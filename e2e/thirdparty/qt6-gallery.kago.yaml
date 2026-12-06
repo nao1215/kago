@@ -1,0 +1,573 @@
+# Mask justification: only the empty native caret is masked at [21,45,4,32]; gallery date, progress and visible model state are fixed before mapping.
+# Toolkit: Qt6
+# Install: sudo apt install qt6-base-examples qt6-base-dev
+# Approved-with: pending; installed/reference version 6.10.2
+# Covers: qt6-gallery-editing, qt6-gallery-cursor, qt6-gallery-child-process, qt6-gallery-splash, qt6-gallery-dialog, qt6-gallery-menu, qt6-gallery-second-window, qt6-gallery-animation, qt6-gallery-delayed-redraw
+# Failures are kago's to fix here; nothing is reported upstream.
+# Host approval and five checks are required; no sandbox GUI result is claimed.
+# Known limitation: the windowflags example changes an independent preview window; kago has no explicit selector for that second top-level.
+# Host verification pending: the launch subject stays pinned; dialog input selects window: active explicitly.
+# Animation and delayed redraw use the local Qt native timing fixture; gallery, dialog and windowflags probes use installed examples.
+version: '1'
+suite:
+  name: qt6-gallery third-party contracts
+app:
+  command: /usr/lib/x86_64-linux-gnu/qt6/examples/widgets/gallery/bin/gallery
+  args: []
+  cwd: .
+  size:
+  - 1024
+  - 768
+  env:
+    HOME: '{{work}}/home'
+    XDG_CONFIG_HOME: '{{work}}/config'
+    XDG_DATA_HOME: '{{work}}/data'
+    XDG_CACHE_HOME: '{{work}}/cache'
+    XDG_STATE_HOME: '{{work}}/state'
+    LANG: C.UTF-8
+    LC_ALL: C.UTF-8
+    TZ: UTC
+    GTK_THEME: Adwaita:light
+    GDK_BACKEND: x11
+    QT_QPA_PLATFORM: xcb
+    QT_STYLE_OVERRIDE: Fusion
+    QT_SCALE_FACTOR: '1'
+    GDK_SCALE: '1'
+    GSETTINGS_BACKEND: memory
+    SDL_VIDEODRIVER: x11
+    WINIT_UNIX_BACKEND: x11
+    DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
+  files:
+    home/.keep: ''
+    config/.keep: ''
+    data/.keep: ''
+    cache/.keep: ''
+    state/.keep: ''
+    config/gtk-3.0/settings.ini: '[Settings]
+
+      gtk-theme-name=Adwaita
+
+      gtk-application-prefer-dark-theme=false
+
+      gtk-cursor-blink=false
+
+      '
+    config/gtk-4.0/settings.ini: '[Settings]
+
+      gtk-theme-name=Adwaita
+
+      gtk-application-prefer-dark-theme=false
+
+      gtk-cursor-blink=false
+
+      '
+  timeout: 60s
+settling:
+  quiet: 400ms
+  timeout: 15s
+  masks:
+  - - 12
+    - 690
+    - 1000
+    - 24
+  - - 535
+    - 195
+    - 230
+    - 28
+scenarios:
+- name: qt6-gallery-editing
+  steps:
+  - click:
+    - 700
+    - 150
+  - shot: entry-focus
+  - key: ctrl+a
+  - shot: selected-initial
+  - type: Kago regression
+  - shot: typed-ascii
+  - type: ' 日本語'
+  - shot: typed-japanese
+  - type: ' café'
+  - shot: typed-accented
+  - key: ctrl+a
+  - shot: shortcut-selection
+  - click:
+    - 735
+    - 150
+    count: 2
+  - shot: double-click-selection
+  - click:
+    - 735
+    - 150
+    button: right
+  - shot: context-menu
+  - key: Escape
+  - shot: context-dismissed
+  - drag:
+    - 700
+    - 150
+    - 850
+    - 150
+  - shot: drag-selection
+  - wheel:
+    - 300
+    - 300
+    - -4
+  - shot: wheel-scrolled
+- name: qt6-gallery-cursor
+  app:
+    command: /usr/lib/x86_64-linux-gnu/qt6/examples/widgets/gallery/bin/gallery
+    args: []
+    cwd: .
+    size:
+    - 1024
+    - 768
+    env:
+      HOME: '{{work}}/home'
+      XDG_CONFIG_HOME: '{{work}}/config'
+      XDG_DATA_HOME: '{{work}}/data'
+      XDG_CACHE_HOME: '{{work}}/cache'
+      XDG_STATE_HOME: '{{work}}/state'
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      TZ: UTC
+      GTK_THEME: Adwaita:light
+      GDK_BACKEND: x11
+      QT_QPA_PLATFORM: xcb
+      QT_STYLE_OVERRIDE: Fusion
+      QT_SCALE_FACTOR: '1'
+      GDK_SCALE: '1'
+      GSETTINGS_BACKEND: memory
+      SDL_VIDEODRIVER: x11
+      WINIT_UNIX_BACKEND: x11
+      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
+    files:
+      home/.keep: ''
+      config/.keep: ''
+      data/.keep: ''
+      cache/.keep: ''
+      state/.keep: ''
+      config/gtk-3.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=true
+
+        '
+      config/gtk-4.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=true
+
+        '
+    timeout: 60s
+  settling:
+    quiet: 800ms
+    timeout: 5s
+    masks:
+    - - 700
+      - 140
+      - 3
+      - 24
+  steps:
+  - click:
+    - 700
+    - 150
+  - shot:
+      name: feature-blinking-cursor
+      masks:
+      - - 700
+        - 140
+        - 3
+        - 24
+- name: qt6-gallery-child-process
+  app:
+    command: /usr/bin/python3
+    args:
+    - fixtures/launch.py
+    - --child
+    - --
+    - /usr/lib/x86_64-linux-gnu/qt6/examples/widgets/gallery/bin/gallery
+    cwd: .
+    size:
+    - 1024
+    - 768
+    env:
+      HOME: '{{work}}/home'
+      XDG_CONFIG_HOME: '{{work}}/config'
+      XDG_DATA_HOME: '{{work}}/data'
+      XDG_CACHE_HOME: '{{work}}/cache'
+      XDG_STATE_HOME: '{{work}}/state'
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      TZ: UTC
+      GTK_THEME: Adwaita:light
+      GDK_BACKEND: x11
+      QT_QPA_PLATFORM: xcb
+      QT_STYLE_OVERRIDE: Fusion
+      QT_SCALE_FACTOR: '1'
+      GDK_SCALE: '1'
+      GSETTINGS_BACKEND: memory
+      SDL_VIDEODRIVER: x11
+      WINIT_UNIX_BACKEND: x11
+      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
+    files:
+      home/.keep: ''
+      config/.keep: ''
+      data/.keep: ''
+      cache/.keep: ''
+      state/.keep: ''
+      config/gtk-3.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=false
+
+        '
+      config/gtk-4.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=false
+
+        '
+    timeout: 60s
+  steps:
+  - shot: feature-child-process
+- name: qt6-gallery-splash
+  app:
+    command: /usr/bin/python3
+    args:
+    - fixtures/launch.py
+    - --child
+    - --splash
+    - Qt6
+    - --
+    - /usr/lib/x86_64-linux-gnu/qt6/examples/widgets/gallery/bin/gallery
+    cwd: .
+    size:
+    - 1024
+    - 768
+    env:
+      HOME: '{{work}}/home'
+      XDG_CONFIG_HOME: '{{work}}/config'
+      XDG_DATA_HOME: '{{work}}/data'
+      XDG_CACHE_HOME: '{{work}}/cache'
+      XDG_STATE_HOME: '{{work}}/state'
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      TZ: UTC
+      GTK_THEME: Adwaita:light
+      GDK_BACKEND: x11
+      QT_QPA_PLATFORM: xcb
+      QT_STYLE_OVERRIDE: Fusion
+      QT_SCALE_FACTOR: '1'
+      GDK_SCALE: '1'
+      GSETTINGS_BACKEND: memory
+      SDL_VIDEODRIVER: x11
+      WINIT_UNIX_BACKEND: x11
+      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
+    files:
+      home/.keep: ''
+      config/.keep: ''
+      data/.keep: ''
+      cache/.keep: ''
+      state/.keep: ''
+      config/gtk-3.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=false
+
+        '
+      config/gtk-4.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=false
+
+        '
+    timeout: 60s
+  steps:
+  - shot: feature-splash
+  - wait:
+      stable: 2s
+      timeout: 8s
+  - shot: after-splash
+- name: qt6-gallery-dialog
+  app:
+    command: /usr/lib/x86_64-linux-gnu/qt6/examples/widgets/dialogs/standarddialogs/bin/standarddialogs
+    args: []
+    cwd: .
+    size:
+    - 1024
+    - 768
+    env:
+      HOME: '{{work}}/home'
+      XDG_CONFIG_HOME: '{{work}}/config'
+      XDG_DATA_HOME: '{{work}}/data'
+      XDG_CACHE_HOME: '{{work}}/cache'
+      XDG_STATE_HOME: '{{work}}/state'
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      TZ: UTC
+      GTK_THEME: Adwaita:light
+      GDK_BACKEND: x11
+      QT_QPA_PLATFORM: xcb
+      QT_STYLE_OVERRIDE: Fusion
+      QT_SCALE_FACTOR: '1'
+      GDK_SCALE: '1'
+      GSETTINGS_BACKEND: memory
+      SDL_VIDEODRIVER: x11
+      WINIT_UNIX_BACKEND: x11
+      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
+    files:
+      home/.keep: ''
+      config/.keep: ''
+      data/.keep: ''
+      cache/.keep: ''
+      state/.keep: ''
+      config/gtk-3.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=false
+
+        '
+      config/gtk-4.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=false
+
+        '
+    timeout: 60s
+  steps:
+  - key: alt+i
+  - shot: feature-dialog-open
+  - key: Escape
+    window: active
+  - shot: feature-dialog-closed
+- name: qt6-gallery-menu
+  steps:
+  - click:
+    - 180
+    - 28
+    after_input: false
+  - wait:
+      stable: 600ms
+      timeout: 8s
+  - shot: feature-menu
+- name: qt6-gallery-second-window
+  steps:
+  - click:
+    - 80
+    - 120
+    after_input: false
+  - wait:
+      stable: 600ms
+      timeout: 8s
+  - shot: feature-second-window
+    window: active
+  app:
+    command: /usr/lib/x86_64-linux-gnu/qt6/examples/widgets/widgets/windowflags/bin/windowflags
+    args: []
+    cwd: .
+    size:
+    - 1024
+    - 768
+    env:
+      HOME: '{{work}}/home'
+      XDG_CONFIG_HOME: '{{work}}/config'
+      XDG_DATA_HOME: '{{work}}/data'
+      XDG_CACHE_HOME: '{{work}}/cache'
+      XDG_STATE_HOME: '{{work}}/state'
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      TZ: UTC
+      GTK_THEME: Adwaita:light
+      GDK_BACKEND: x11
+      QT_QPA_PLATFORM: xcb
+      QT_STYLE_OVERRIDE: Fusion
+      QT_SCALE_FACTOR: '1'
+      GDK_SCALE: '1'
+      GSETTINGS_BACKEND: memory
+      SDL_VIDEODRIVER: x11
+      WINIT_UNIX_BACKEND: x11
+      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
+    files:
+      home/.keep: ''
+      config/.keep: ''
+      data/.keep: ''
+      cache/.keep: ''
+      state/.keep: ''
+      config/gtk-3.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=false
+
+        '
+      config/gtk-4.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=false
+
+        '
+    timeout: 60s
+- name: qt6-gallery-animation
+  steps:
+  - click:
+    - 100
+    - 65
+    after_input: false
+  - wait:
+      stable: 600ms
+      timeout: 8s
+      masks: []
+  - shot: feature-animation
+  app:
+    command: ../../bin/thirdparty/qt6-probe
+    args:
+    - --timing
+    cwd: .
+    size:
+    - 1024
+    - 768
+    env:
+      HOME: '{{work}}/home'
+      XDG_CONFIG_HOME: '{{work}}/config'
+      XDG_DATA_HOME: '{{work}}/data'
+      XDG_CACHE_HOME: '{{work}}/cache'
+      XDG_STATE_HOME: '{{work}}/state'
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      TZ: UTC
+      GTK_THEME: Adwaita:light
+      GDK_BACKEND: x11
+      QT_QPA_PLATFORM: xcb
+      QT_STYLE_OVERRIDE: Fusion
+      QT_SCALE_FACTOR: '1'
+      GDK_SCALE: '1'
+      GSETTINGS_BACKEND: memory
+      SDL_VIDEODRIVER: x11
+      WINIT_UNIX_BACKEND: x11
+      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
+    files:
+      home/.keep: ''
+      config/.keep: ''
+      data/.keep: ''
+      cache/.keep: ''
+      state/.keep: ''
+      config/gtk-3.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=false
+
+        '
+      config/gtk-4.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=false
+
+        '
+    timeout: 60s
+  settling:
+    quiet: 400ms
+    timeout: 8s
+    masks: []
+- name: qt6-gallery-delayed-redraw
+  steps:
+  - click:
+    - 380
+    - 65
+    after_input: false
+  - wait:
+      stable: 600ms
+      timeout: 8s
+      masks: []
+  - shot: feature-delayed-redraw
+  app:
+    command: ../../bin/thirdparty/qt6-probe
+    args:
+    - --timing
+    cwd: .
+    size:
+    - 1024
+    - 768
+    env:
+      HOME: '{{work}}/home'
+      XDG_CONFIG_HOME: '{{work}}/config'
+      XDG_DATA_HOME: '{{work}}/data'
+      XDG_CACHE_HOME: '{{work}}/cache'
+      XDG_STATE_HOME: '{{work}}/state'
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      TZ: UTC
+      GTK_THEME: Adwaita:light
+      GDK_BACKEND: x11
+      QT_QPA_PLATFORM: xcb
+      QT_STYLE_OVERRIDE: Fusion
+      QT_SCALE_FACTOR: '1'
+      GDK_SCALE: '1'
+      GSETTINGS_BACKEND: memory
+      SDL_VIDEODRIVER: x11
+      WINIT_UNIX_BACKEND: x11
+      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
+    files:
+      home/.keep: ''
+      config/.keep: ''
+      data/.keep: ''
+      cache/.keep: ''
+      state/.keep: ''
+      config/gtk-3.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=false
+
+        '
+      config/gtk-4.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=false
+
+        '
+    timeout: 60s
+  settling:
+    quiet: 400ms
+    timeout: 8s
+    masks: []

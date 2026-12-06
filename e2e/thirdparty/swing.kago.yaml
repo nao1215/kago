@@ -1,0 +1,351 @@
+# Mask justification: the empty caret occupies [21,75,3,19] in the supplied host entry-focus image; no typed text is masked.
+# Toolkit: Swing
+# Install: sudo apt install default-jdk
+# Approved-with: pending; installed/reference version JDK 25 (JAVA_HOME may select another JDK)
+# Covers: swing-editing, swing-cursor, swing-child-process, swing-splash
+# Failures are kago's to fix here; nothing is reported upstream.
+# Host approval and five checks are required; no sandbox GUI result is claimed.
+# Host verification pending: the launch subject stays pinned; dialog input selects window: active explicitly.
+version: '1'
+suite:
+  name: swing third-party contracts
+app:
+  command: java
+  args:
+  - -Duser.language=en
+  - -Duser.country=US
+  - -cp
+  - ../../bin/thirdparty
+  - SwingProbe
+  cwd: .
+  size:
+  - 1024
+  - 768
+  env:
+    HOME: '{{work}}/home'
+    XDG_CONFIG_HOME: '{{work}}/config'
+    XDG_DATA_HOME: '{{work}}/data'
+    XDG_CACHE_HOME: '{{work}}/cache'
+    XDG_STATE_HOME: '{{work}}/state'
+    LANG: C.UTF-8
+    LC_ALL: C.UTF-8
+    TZ: UTC
+    GTK_THEME: Adwaita:light
+    GDK_BACKEND: x11
+    QT_QPA_PLATFORM: xcb
+    QT_STYLE_OVERRIDE: Fusion
+    QT_SCALE_FACTOR: '1'
+    GDK_SCALE: '1'
+    GSETTINGS_BACKEND: memory
+    SDL_VIDEODRIVER: x11
+    WINIT_UNIX_BACKEND: x11
+    DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
+  files:
+    home/.keep: ''
+    config/.keep: ''
+    data/.keep: ''
+    cache/.keep: ''
+    state/.keep: ''
+    config/gtk-3.0/settings.ini: '[Settings]
+
+      gtk-theme-name=Adwaita
+
+      gtk-application-prefer-dark-theme=false
+
+      gtk-cursor-blink=false
+
+      '
+    config/gtk-4.0/settings.ini: '[Settings]
+
+      gtk-theme-name=Adwaita
+
+      gtk-application-prefer-dark-theme=false
+
+      gtk-cursor-blink=false
+
+      '
+  timeout: 60s
+settling:
+  quiet: 400ms
+  timeout: 15s
+scenarios:
+- name: swing-editing
+  steps:
+  - click:
+    - 50
+    - 84
+  - shot: entry-focus
+  - key: ctrl+a
+  - shot: selected-initial
+  - type: Kago regression
+  - shot: typed-ascii
+  - type: ' 日本語'
+  - shot: typed-japanese
+  - type: ' café'
+  - shot: typed-accented
+  - key: ctrl+a
+  - shot: shortcut-selection
+  - click:
+    - 85
+    - 84
+    count: 2
+  - shot: double-click-selection
+  - click:
+    - 85
+    - 84
+    button: right
+  - shot: context-menu
+  - key: Escape
+  - shot: context-dismissed
+  - drag:
+    - 50
+    - 84
+    - 200
+    - 84
+  - shot: drag-selection
+  - wheel:
+    - 300
+    - 300
+    - -4
+  - shot: wheel-scrolled
+  - key: alt+f
+  - shot: feature-menu
+  - key: Escape
+  - shot: menu-dismissed
+  - click:
+    - 850
+    - 88
+  - shot: feature-dialog-open
+  - key: Escape
+    window: active
+  - shot: feature-dialog-closed
+  - click:
+    - 850
+    - 283
+    after_input: false
+  - wait:
+      stable: 600ms
+      timeout: 5s
+  - shot: feature-animation
+  - click:
+    - 850
+    - 218
+    after_input: false
+  - wait:
+      stable: 600ms
+      timeout: 5s
+  - shot: feature-delayed-redraw
+  - click:
+    - 850
+    - 153
+  - shot: feature-second-window
+    window: active
+- name: swing-cursor
+  app:
+    command: java
+    args:
+    - -Dkago.cursor=true
+    - -Duser.language=en
+    - -Duser.country=US
+    - -cp
+    - ../../bin/thirdparty
+    - SwingProbe
+    cwd: .
+    size:
+    - 1024
+    - 768
+    env:
+      HOME: '{{work}}/home'
+      XDG_CONFIG_HOME: '{{work}}/config'
+      XDG_DATA_HOME: '{{work}}/data'
+      XDG_CACHE_HOME: '{{work}}/cache'
+      XDG_STATE_HOME: '{{work}}/state'
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      TZ: UTC
+      GTK_THEME: Adwaita:light
+      GDK_BACKEND: x11
+      QT_QPA_PLATFORM: xcb
+      QT_STYLE_OVERRIDE: Fusion
+      QT_SCALE_FACTOR: '1'
+      GDK_SCALE: '1'
+      GSETTINGS_BACKEND: memory
+      SDL_VIDEODRIVER: x11
+      WINIT_UNIX_BACKEND: x11
+      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
+    files:
+      home/.keep: ''
+      config/.keep: ''
+      data/.keep: ''
+      cache/.keep: ''
+      state/.keep: ''
+      config/gtk-3.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=true
+
+        '
+      config/gtk-4.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=true
+
+        '
+    timeout: 60s
+  settling:
+    quiet: 800ms
+    timeout: 5s
+    masks:
+    - - 50
+      - 50
+      - 3
+      - 24
+  steps:
+  - click:
+    - 50
+    - 60
+  - shot:
+      name: feature-blinking-cursor
+      masks:
+      - - 50
+        - 50
+        - 3
+        - 24
+- name: swing-child-process
+  app:
+    command: /usr/bin/python3
+    args:
+    - fixtures/launch.py
+    - --child
+    - --
+    - java
+    - -Duser.language=en
+    - -Duser.country=US
+    - -cp
+    - ../../bin/thirdparty
+    - SwingProbe
+    cwd: .
+    size:
+    - 1024
+    - 768
+    env:
+      HOME: '{{work}}/home'
+      XDG_CONFIG_HOME: '{{work}}/config'
+      XDG_DATA_HOME: '{{work}}/data'
+      XDG_CACHE_HOME: '{{work}}/cache'
+      XDG_STATE_HOME: '{{work}}/state'
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      TZ: UTC
+      GTK_THEME: Adwaita:light
+      GDK_BACKEND: x11
+      QT_QPA_PLATFORM: xcb
+      QT_STYLE_OVERRIDE: Fusion
+      QT_SCALE_FACTOR: '1'
+      GDK_SCALE: '1'
+      GSETTINGS_BACKEND: memory
+      SDL_VIDEODRIVER: x11
+      WINIT_UNIX_BACKEND: x11
+      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
+    files:
+      home/.keep: ''
+      config/.keep: ''
+      data/.keep: ''
+      cache/.keep: ''
+      state/.keep: ''
+      config/gtk-3.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=false
+
+        '
+      config/gtk-4.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=false
+
+        '
+    timeout: 60s
+  steps:
+  - shot: feature-child-process
+- name: swing-splash
+  app:
+    command: /usr/bin/python3
+    args:
+    - fixtures/launch.py
+    - --child
+    - --splash
+    - Swing
+    - --
+    - java
+    - -Duser.language=en
+    - -Duser.country=US
+    - -cp
+    - ../../bin/thirdparty
+    - SwingProbe
+    cwd: .
+    size:
+    - 1024
+    - 768
+    env:
+      HOME: '{{work}}/home'
+      XDG_CONFIG_HOME: '{{work}}/config'
+      XDG_DATA_HOME: '{{work}}/data'
+      XDG_CACHE_HOME: '{{work}}/cache'
+      XDG_STATE_HOME: '{{work}}/state'
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      TZ: UTC
+      GTK_THEME: Adwaita:light
+      GDK_BACKEND: x11
+      QT_QPA_PLATFORM: xcb
+      QT_STYLE_OVERRIDE: Fusion
+      QT_SCALE_FACTOR: '1'
+      GDK_SCALE: '1'
+      GSETTINGS_BACKEND: memory
+      SDL_VIDEODRIVER: x11
+      WINIT_UNIX_BACKEND: x11
+      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
+    files:
+      home/.keep: ''
+      config/.keep: ''
+      data/.keep: ''
+      cache/.keep: ''
+      state/.keep: ''
+      config/gtk-3.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=false
+
+        '
+      config/gtk-4.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=false
+
+        '
+    timeout: 60s
+  steps:
+  - shot: feature-splash
+  - wait:
+      stable: 2s
+      timeout: 8s
+  - shot: after-splash

@@ -20,6 +20,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K015", "thirdparty-matrix", "Required toolkit features need input and checkpoint evidence", "Add a concrete spec probe for every missing matrix cell", "TestThirdpartyMatrix/TestThirdpartyMatrixGuard"},
 	{"K014", "measure-names", "Metric labels are local to a scenario", "Remove the scenario prefix from measure labels", "TestVocabularyMeasureNames/TestVocabularyMeasureNamesGuard"},
 	{"K013", "format-round-trip", "Canonical formatting preserves the spec and reaches a fixed point", "Preserve every value and emit deterministic YAML", "TestFormatProperties/TestFormatPropertiesGuard"},
 	{"K008", "diagnostics", "User errors carry registered repair guidance", "Report a registered diagnostic matching the exit code", "TestDiagnostics/TestDiagnosticsGuard/TestSpecDiagnostics/TestSpecDiagnosticsGuard"},
@@ -168,6 +169,9 @@ func checkDocs(f *ast.File, add func(string, string)) {
 // Scan collects violations across repository Go files.
 func Scan(root string) (map[string][]string, error) {
 	all := scanVocabulary(root)
+	if issues := CheckThirdparty(os.DirFS(filepath.Join(root, "e2e/thirdparty"))); len(issues) > 0 {
+		all["K015"] = issues
+	}
 	confined, err := os.OpenRoot(root)
 	if err != nil {
 		return nil, err

@@ -1,0 +1,228 @@
+# Toolkit: SDL2
+# Install: sudo apt install libsdl2-dev build-essential
+# Approved-with: libsdl2-dev 2.32.10+dfsg-6
+# Covers: sdl2-events, sdl2-child-process, sdl2-splash
+# Failures are kago's to fix here; nothing is reported upstream.
+# Host approval and five checks are required; no sandbox GUI result is claimed.
+# Host verification pending: the launch subject stays pinned; dialog input selects window: active explicitly.
+version: '1'
+suite:
+  name: sdl2 third-party contracts
+app:
+  command: ../../bin/thirdparty/sdl2
+  args: []
+  cwd: .
+  size:
+  - 1024
+  - 768
+  env:
+    HOME: '{{work}}/home'
+    XDG_CONFIG_HOME: '{{work}}/config'
+    XDG_DATA_HOME: '{{work}}/data'
+    XDG_CACHE_HOME: '{{work}}/cache'
+    XDG_STATE_HOME: '{{work}}/state'
+    LANG: C.UTF-8
+    LC_ALL: C.UTF-8
+    TZ: UTC
+    GTK_THEME: Adwaita:light
+    GDK_BACKEND: x11
+    QT_QPA_PLATFORM: xcb
+    QT_STYLE_OVERRIDE: Fusion
+    QT_SCALE_FACTOR: '1'
+    GDK_SCALE: '1'
+    GSETTINGS_BACKEND: memory
+    SDL_VIDEODRIVER: x11
+    WINIT_UNIX_BACKEND: x11
+    DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
+  files:
+    home/.keep: ''
+    config/.keep: ''
+    data/.keep: ''
+    cache/.keep: ''
+    state/.keep: ''
+    config/gtk-3.0/settings.ini: '[Settings]
+
+      gtk-theme-name=Adwaita
+
+      gtk-application-prefer-dark-theme=false
+
+      gtk-cursor-blink=false
+
+      '
+    config/gtk-4.0/settings.ini: '[Settings]
+
+      gtk-theme-name=Adwaita
+
+      gtk-application-prefer-dark-theme=false
+
+      gtk-cursor-blink=false
+
+      '
+  timeout: 60s
+settling:
+  quiet: 400ms
+  timeout: 15s
+scenarios:
+- name: sdl2-events
+  steps:
+  - type: Kago
+  - shot: typed-ascii
+  - key: ctrl+b
+  - shot: shortcut
+  - click:
+    - 120
+    - 120
+  - shot: clicked
+  - click:
+    - 120
+    - 120
+    count: 2
+  - shot: double-clicked
+  - drag:
+    - 120
+    - 120
+    - 400
+    - 300
+  - shot: dragged
+  - wheel:
+    - 400
+    - 300
+    - -3
+  - shot: wheel
+  - key: n
+  - shot: feature-second-window
+    window: active
+  - key: a
+    after_input: false
+  - wait:
+      stable: 600ms
+      timeout: 5s
+  - shot: feature-animation
+  - key: d
+    after_input: false
+  - wait:
+      stable: 600ms
+      timeout: 5s
+  - shot: feature-delayed-redraw
+- name: sdl2-child-process
+  app:
+    command: /usr/bin/python3
+    args:
+    - fixtures/launch.py
+    - --child
+    - --
+    - ../../bin/thirdparty/sdl2
+    cwd: .
+    size:
+    - 1024
+    - 768
+    env:
+      HOME: '{{work}}/home'
+      XDG_CONFIG_HOME: '{{work}}/config'
+      XDG_DATA_HOME: '{{work}}/data'
+      XDG_CACHE_HOME: '{{work}}/cache'
+      XDG_STATE_HOME: '{{work}}/state'
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      TZ: UTC
+      GTK_THEME: Adwaita:light
+      GDK_BACKEND: x11
+      QT_QPA_PLATFORM: xcb
+      QT_STYLE_OVERRIDE: Fusion
+      QT_SCALE_FACTOR: '1'
+      GDK_SCALE: '1'
+      GSETTINGS_BACKEND: memory
+      SDL_VIDEODRIVER: x11
+      WINIT_UNIX_BACKEND: x11
+      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
+    files:
+      home/.keep: ''
+      config/.keep: ''
+      data/.keep: ''
+      cache/.keep: ''
+      state/.keep: ''
+      config/gtk-3.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=false
+
+        '
+      config/gtk-4.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=false
+
+        '
+    timeout: 60s
+  steps:
+  - shot: feature-child-process
+- name: sdl2-splash
+  app:
+    command: /usr/bin/python3
+    args:
+    - fixtures/launch.py
+    - --child
+    - --splash
+    - SDL2
+    - --
+    - ../../bin/thirdparty/sdl2
+    cwd: .
+    size:
+    - 1024
+    - 768
+    env:
+      HOME: '{{work}}/home'
+      XDG_CONFIG_HOME: '{{work}}/config'
+      XDG_DATA_HOME: '{{work}}/data'
+      XDG_CACHE_HOME: '{{work}}/cache'
+      XDG_STATE_HOME: '{{work}}/state'
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      TZ: UTC
+      GTK_THEME: Adwaita:light
+      GDK_BACKEND: x11
+      QT_QPA_PLATFORM: xcb
+      QT_STYLE_OVERRIDE: Fusion
+      QT_SCALE_FACTOR: '1'
+      GDK_SCALE: '1'
+      GSETTINGS_BACKEND: memory
+      SDL_VIDEODRIVER: x11
+      WINIT_UNIX_BACKEND: x11
+      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
+    files:
+      home/.keep: ''
+      config/.keep: ''
+      data/.keep: ''
+      cache/.keep: ''
+      state/.keep: ''
+      config/gtk-3.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=false
+
+        '
+      config/gtk-4.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=false
+
+        '
+    timeout: 60s
+  steps:
+  - shot: feature-splash
+  - wait:
+      stable: 2s
+      timeout: 8s
+  - shot: after-splash

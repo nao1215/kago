@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
 	"github.com/jezek/xgb/xtest"
 	"github.com/nao1215/kago/internal/driver"
@@ -18,7 +19,12 @@ var keyNames = map[string]uint32{"ctrl": 0xffe3, "control": 0xffe3, "shift": 0xf
 
 // Input injects events into the private display.
 func (s *session) Input(ctx context.Context, in driver.Input) (err error) {
+	ctx, cancel := context.WithTimeout(ctx, driver.OperationTimeout(ctx))
+	defer cancel()
 	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := s.prepareInput(ctx, in.Kind == "key" || in.Kind == "type"); err != nil {
 		return err
 	}
 	var held []string
@@ -41,7 +47,7 @@ func (s *session) Input(ctx context.Context, in driver.Input) (err error) {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			if err := s.typeRune(r); err != nil {
+			if err := s.typeRune(ctx, r); err != nil {
 				return err
 			}
 		}
@@ -148,6 +154,15 @@ func (s *session) chord(text string) (err error) {
 	return nil
 }
 func (s *session) move(ctx context.Context, x, y int) error {
+	if s.explicitWindow {
+		geometry, err := xproto.GetGeometry(s.conn, xproto.Drawable(s.window)).Reply()
+		if err != nil {
+			return err
+		}
+		if x < 0 || y < 0 || x >= int(geometry.Width) || y >= int(geometry.Height) {
+			return fmt.Errorf("pointer (%d, %d) is outside selected client %dx%d", x, y, geometry.Width, geometry.Height)
+		}
+	}
 	// #nosec G115 -- Values come from the X11 keycode range or validated client coordinates.
 	translated, err := xproto.TranslateCoordinates(s.conn, s.window, s.root, int16(x), int16(y)).Reply()
 	if err != nil {
@@ -158,12 +173,19 @@ func (s *session) move(ctx context.Context, x, y int) error {
 	}
 	return awaitPointer(ctx, translated.DstX, translated.DstY, func() (*xproto.QueryPointerReply, error) { return xproto.QueryPointer(s.conn, s.root).Reply() })
 }
-func (s *session) button(button byte, down bool) error {
+func (s *session) button(ctx context.Context, button byte, down bool) error {
 	kind := byte(xproto.ButtonRelease)
 	if down {
 		kind = xproto.ButtonPress
 	}
-	return xtest.FakeInputChecked(s.conn, kind, button, 0, s.root, 0, 0, 0).Check()
+	if err := xtest.FakeInputChecked(s.conn, kind, button, 0, s.root, 0, 0, 0).Check(); err != nil {
+		return err
+	}
+	// Scroll buttons can be synthesized as an atomic press/release pair.
+	if button > 3 {
+		return nil
+	}
+	return awaitButton(ctx, button, down, func() (*xproto.QueryPointerReply, error) { return xproto.QueryPointer(s.conn, s.root).Reply() })
 }
 func (s *session) pointer(ctx context.Context, in driver.Input) (err error) {
 	p := in.Points
@@ -180,10 +202,10 @@ func (s *session) pointer(ctx context.Context, in driver.Input) (err error) {
 		if len(p) != 4 {
 			return fmt.Errorf("drag needs four coordinates")
 		}
-		if err := s.button(1, true); err != nil {
+		if err := s.button(ctx, 1, true); err != nil {
 			return err
 		}
-		defer func() { err = errors.Join(err, s.button(1, false)) }()
+		defer func() { err = errors.Join(err, s.button(ctx, 1, false)) }()
 		for i := 1; i <= 5; i++ {
 			if err := s.move(ctx, p[0]+(p[2]-p[0])*i/5, p[1]+(p[3]-p[1])*i/5); err != nil {
 				return err
@@ -223,51 +245,233 @@ func (s *session) clicks(ctx context.Context, in driver.Input) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := s.button(button, true); err != nil {
+		if err := s.button(ctx, button, true); err != nil {
 			return err
 		}
-		if err := s.button(button, false); err != nil {
+		if err := s.button(ctx, button, false); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (s *session) typeRune(r rune) (err error) {
+// prepareInput runs within the deadline Input sets.
+func (s *session) prepareInput(ctx context.Context, keyboard bool) error {
+	for {
+		if err := s.refreshTarget(ctx); err != nil {
+			return err
+		}
+		if err := s.activate(ctx, keyboard); err == nil {
+			return nil
+		} else if !vanishedWindow(err) {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("application focus did not settle after a window transition: %w", err)
+		}
+	}
+}
+
+func (s *session) typeRune(ctx context.Context, r rune) error {
 	sym, err := symbol(string(r))
 	if err != nil {
 		return err
 	}
-	if _, _, err := s.mapping(sym); err == nil {
-		return s.chord(string(r))
-	}
-	code := xproto.Setup(s.conn).MaxKeycode
-	original, err := xproto.GetKeyboardMapping(s.conn, code, 1).Reply()
-	if err != nil {
-		return err
-	}
-	replacement := make([]xproto.Keysym, original.KeysymsPerKeycode)
-	for i := range replacement {
-		replacement[i] = xproto.Keysym(sym)
-	}
-	if err := xproto.ChangeKeyboardMappingChecked(s.conn, 1, code, original.KeysymsPerKeycode, replacement).Check(); err != nil {
-		return err
-	}
-	defer func() {
-		restore := xproto.ChangeKeyboardMappingChecked(s.conn, 1, code, original.KeysymsPerKeycode, original.Keysyms).Check()
-		if err == nil {
-			err = restore
+	// Another client may have remapped a spare keycode since it was assigned.
+	if epoch := s.keymapEpoch.Load(); epoch != s.unicodeEpoch {
+		if _, err := s.retainUnicode(); err != nil {
+			return err
 		}
-	}()
+		s.unicodeEpoch = epoch
+	}
+	code, ok := s.unicode.lookup(sym)
+	if !ok {
+		if _, _, err := s.mapping(sym); err == nil {
+			return s.chord(string(r))
+		}
+		if code, err = s.unicodeKey(ctx, sym); err != nil {
+			return err
+		}
+	}
 	if err := xtest.FakeInputChecked(s.conn, xproto.KeyPress, byte(code), 0, s.root, 0, 0, 0).Check(); err != nil {
 		return err
 	}
 	return xtest.FakeInputChecked(s.conn, xproto.KeyRelease, byte(code), 0, s.root, 0, 0, 0).Check()
 }
 
+// keyPool tracks spare keycodes remapped to characters the keymap lacks. A
+// client decodes a key event with the mapping current when it reads the event,
+// so a keycode is only reused after a fence proves the client has read every
+// event sent with its previous character.
+type keyPool struct {
+	codes  map[uint32]xproto.Keycode
+	syms   map[xproto.Keycode]uint32
+	used   map[xproto.Keycode]uint64
+	tick   uint64
+	fenced uint64
+}
+
+// lookup returns the keycode holding sym and records its use.
+func (p *keyPool) lookup(sym uint32) (xproto.Keycode, bool) {
+	code, ok := p.codes[sym]
+	if ok {
+		p.tick++
+		p.used[code] = p.tick
+	}
+	return code, ok
+}
+
+// assign records that code now holds sym and is in use.
+func (p *keyPool) assign(sym uint32, code xproto.Keycode) {
+	if p.codes == nil {
+		p.codes, p.syms, p.used = map[uint32]xproto.Keycode{}, map[xproto.Keycode]uint32{}, map[xproto.Keycode]uint64{}
+	}
+	p.codes[sym], p.syms[code] = code, sym
+	p.tick++
+	p.used[code] = p.tick
+}
+
+// evict frees the least recently used keycode whose last use precedes the
+// latest fence.
+func (p *keyPool) evict() (xproto.Keycode, bool) {
+	var oldest xproto.Keycode
+	found := false
+	for code, used := range p.used {
+		if used <= p.fenced && (!found || used < p.used[oldest]) {
+			oldest, found = code, true
+		}
+	}
+	if found {
+		p.remove(oldest)
+	}
+	return oldest, found
+}
+
+// fence marks every use so far as read by the client.
+func (p *keyPool) fence() { p.fenced = p.tick }
+
+// retain drops assignments for which keep reports false, such as keycodes
+// another client remapped.
+func (p *keyPool) retain(keep func(xproto.Keycode, uint32) bool) {
+	for code, sym := range p.syms {
+		if !keep(code, sym) {
+			p.remove(code)
+		}
+	}
+}
+
+func (p *keyPool) remove(code xproto.Keycode) {
+	delete(p.codes, p.syms[code])
+	delete(p.syms, code)
+	delete(p.used, code)
+}
+
+// unicodeKey maps sym to a spare keycode, reusing one only after the client
+// answered a _NET_WM_PING sent after the keycode's last use.
+func (s *session) unicodeKey(ctx context.Context, sym uint32) (xproto.Keycode, error) {
+	mapping, err := s.retainUnicode()
+	if err != nil {
+		return 0, err
+	}
+	code, err := unusedKey(mapping, xproto.Setup(s.conn).MinKeycode)
+	if err != nil {
+		code, err = s.reuseKey(ctx, sym)
+		if err != nil {
+			return 0, err
+		}
+	}
+	replacement := make([]xproto.Keysym, mapping.KeysymsPerKeycode)
+	for i := range replacement {
+		replacement[i] = xproto.Keysym(sym)
+	}
+	if err := xproto.ChangeKeyboardMappingChecked(s.conn, 1, code, mapping.KeysymsPerKeycode, replacement).Check(); err != nil {
+		return 0, err
+	}
+	s.unicode.assign(sym, code)
+	s.keymap = nil
+	return code, nil
+}
+
+// retainUnicode reads the server keymap and drops spare-keycode assignments it no longer holds.
+func (s *session) retainUnicode() (*xproto.GetKeyboardMappingReply, error) {
+	setup := xproto.Setup(s.conn)
+	mapping, err := xproto.GetKeyboardMapping(s.conn, setup.MinKeycode, byte(setup.MaxKeycode-setup.MinKeycode+1)).Reply()
+	if err != nil {
+		return nil, err
+	}
+	width := int(mapping.KeysymsPerKeycode)
+	s.unicode.retain(func(code xproto.Keycode, held uint32) bool {
+		offset := (int(code) - int(setup.MinKeycode)) * width
+		return width > 0 && offset >= 0 && offset < len(mapping.Keysyms) && uint32(mapping.Keysyms[offset]) == held
+	})
+	return mapping, nil
+}
+
+func (s *session) reuseKey(ctx context.Context, sym uint32) (xproto.Keycode, error) {
+	if code, ok := s.unicode.evict(); ok {
+		return code, nil
+	}
+	if err := s.ping(ctx); err != nil {
+		return 0, fmt.Errorf("no spare keycode for U+%04X: the client may still be decoding the %d remapped keycodes and %w; split the type step", sym&0xffffff, len(s.unicode.syms), err)
+	}
+	s.unicode.fence()
+	if code, ok := s.unicode.evict(); ok {
+		return code, nil
+	}
+	return 0, fmt.Errorf("private X11 keymap has no spare keycode for U+%04X", sym&0xffffff)
+}
+
+// ping sends _NET_WM_PING to the selected client and waits for its reply. A
+// client answers after reading every event queued before the ping.
+func (s *session) ping(ctx context.Context) error {
+	protocols, err := xproto.GetProperty(s.conn, false, s.window, s.wmProtocols, xproto.AtomAtom, 0, 64).Reply()
+	if err != nil {
+		return err
+	}
+	supported := false
+	for offset := 0; offset+4 <= len(protocols.Value); offset += 4 {
+		supported = supported || xproto.Atom(xgb.Get32(protocols.Value[offset:])) == s.netWmPing
+	}
+	if !supported {
+		return fmt.Errorf("it does not support _NET_WM_PING")
+	}
+	s.pingSerial++
+	serial := s.pingSerial
+	event := xproto.ClientMessageEvent{Format: 32, Window: s.window, Type: s.wmProtocols, Data: xproto.ClientMessageDataUnionData32New([]uint32{uint32(s.netWmPing), serial, uint32(s.window), 0, 0})}
+	if err := xproto.SendEventChecked(s.conn, false, s.window, xproto.EventMaskNoEvent, string(event.Bytes())).Check(); err != nil {
+		return err
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("it did not answer _NET_WM_PING: %w", ctx.Err())
+		case answered := <-s.pongs:
+			if answered == serial {
+				return nil
+			}
+		}
+	}
+}
+
+func unusedKey(mapping *xproto.GetKeyboardMappingReply, first xproto.Keycode) (xproto.Keycode, error) {
+	width := int(mapping.KeysymsPerKeycode)
+	if width == 0 {
+		return 0, fmt.Errorf("empty X11 keymap")
+	}
+	for offset := len(mapping.Keysyms) - width; offset >= 0; offset -= width {
+		empty := true
+		for _, sym := range mapping.Keysyms[offset : offset+width] {
+			empty = empty && sym == 0
+		}
+		if empty {
+			// #nosec G115 -- The index is bounded by the server keymap keycode range.
+			return first + xproto.Keycode(offset/width), nil
+		}
+	}
+	return 0, fmt.Errorf("private X11 keymap has no unused keycode for another Unicode character")
+}
+
 func awaitPointer(ctx context.Context, x, y int16, query func() (*xproto.QueryPointerReply, error)) error {
-	ctx, cancel := context.WithTimeout(ctx, time.Second)
-	defer cancel()
 	ticker := time.NewTicker(2 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -281,6 +485,26 @@ func awaitPointer(ctx context.Context, x, y int16, query func() (*xproto.QueryPo
 		select {
 		case <-ctx.Done():
 			return fmt.Errorf("pointer did not reach (%d,%d), remained at (%d,%d): %w", x, y, pointer.RootX, pointer.RootY, ctx.Err())
+		case <-ticker.C:
+		}
+	}
+}
+
+func awaitButton(ctx context.Context, button byte, down bool, query func() (*xproto.QueryPointerReply, error)) error {
+	mask := uint16(1) << (button + 7)
+	ticker := time.NewTicker(2 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		pointer, err := query()
+		if err != nil {
+			return err
+		}
+		if (pointer.Mask&mask != 0) == down {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("button %d down=%t was not acknowledged: %w", button, down, ctx.Err())
 		case <-ticker.C:
 		}
 	}

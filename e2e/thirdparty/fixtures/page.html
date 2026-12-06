@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>Local Chromium controls</title>
+<style>body{font:18px sans-serif;margin:20px;background:#eee;color:#111}input{width:630px;font:20px sans-serif}textarea{display:block;width:630px;height:420px;margin-top:35px}button{position:absolute;left:740px;width:230px;height:40px}#box{width:100px;height:30px;background:#357;position:relative}dialog{width:300px}#menu{position:absolute;top:300px;left:740px;background:white;padding:20px}input,textarea{caret-color:transparent}/* No blinking caret in this fixture; the cursor case enables it explicitly. */</style>
+<input id="entry" autofocus><textarea id="text"></textarea>
+<button style="top:45px" onclick="document.querySelector('dialog').showModal()">Dialog</button>
+<button style="top:110px" onclick="window.open(location.href,'second','width=400,height=240')">Second window</button>
+<button style="top:175px" onclick="setTimeout(()=>status.textContent='Delayed redraw complete',300)">Delayed redraw</button>
+<button style="top:240px" onclick="box.animate([{left:'0px'},{left:'300px'}],{duration:350,fill:'forwards'})">Animate</button>
+<button style="top:305px" onclick="menu.hidden=!menu.hidden">Menu</button><div id="menu" hidden>Local popover</div>
+<dialog><p>Local dialog</p><form method="dialog"><button style="position:static">Close</button></form></dialog>
+<p id="status">Ready</p><div id="box" draggable="true"></div>
+<script>const status=document.querySelector('#status'),box=document.querySelector('#box'),menu=document.querySelector('#menu');document.querySelector('#text').value=Array.from({length:80},(_,i)=>'Line '+i).join('\n');document.addEventListener('keydown',e=>{if(e.key==='F8')document.querySelector('#entry').style.caretColor='#111';});</script>

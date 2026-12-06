@@ -2,6 +2,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -10,10 +11,21 @@ import (
 
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
+	"github.com/nao1215/kago/internal/process"
 )
 
 type application struct {
+	depth                     byte
+	frameTicks                int
+	hidden                    bool
 	popup                     xproto.Window
+	secondary                 xproto.Window
+	focusWidget               xproto.Window
+	text                      string
+	startupTicks              int
+	minimumTicks              int
+	decoyOpened               bool
+	protocols, ping           xproto.Atom
 	c                         *xgb.Conn
 	window                    xproto.Window
 	gc                        xproto.Gcontext
@@ -36,18 +48,54 @@ func main() {
 	}
 }
 func run() error {
+	if os.Getenv("KAGO_LAUNCH_CHILD") == "1" {
+		if err := os.Unsetenv("KAGO_LAUNCH_CHILD"); err != nil {
+			return err
+		}
+		executable, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		_, err = process.Start(context.Background(), executable, nil, os.Environ(), "", io.Discard)
+		return err
+	}
+	if code := os.Getenv("KAGO_EXIT"); code != "" {
+		// Exit before mapping a window, like an application started with bad arguments.
+		status, err := strconv.Atoi(code)
+		if err != nil {
+			return err
+		}
+		os.Exit(status)
+	}
 	c, err := xgb.NewConn()
 	if err != nil {
 		return err
 	}
 	defer c.Close()
 	a := application{markerAnimation: os.Getenv("KAGO_ANIMATE_MARKER") == "1", c: c, width: 320, height: 240, ready: os.Getenv("KAGO_READY"), changes: make(chan uint32, 8)}
+	switch os.Getenv("KAGO_MIN_SIZE") {
+	case "1":
+		a.width, a.height = 400, 300
+	case "late":
+		a.minimumTicks = 3
+	}
 	if value := os.Getenv("KAGO_INITIAL_STATE"); value != "" {
 		n, err := strconv.ParseUint(value, 10, 32)
 		if err != nil {
 			return err
 		}
 		a.state = uint32(n)
+	}
+	if os.Getenv("KAGO_ARGB") == "1" {
+		a.frameTicks = 12
+	}
+	if os.Getenv("KAGO_SPLASH") == "1" {
+		a.startupTicks = 15
+	}
+	if os.Getenv("KAGO_DECOY") == "1" {
+		if err := a.openDecoy(); err != nil {
+			return err
+		}
 	}
 	if err := a.create(); err != nil {
 		return err
@@ -74,6 +122,12 @@ func run() error {
 		case err := <-failures:
 			return err
 		case state := <-a.changes:
+			if a.hidden {
+				if err := xproto.MapWindowChecked(a.c, a.window).Check(); err != nil {
+					return err
+				}
+				a.hidden = false
+			}
 			a.state = state
 			if err := a.signal("idle"); err != nil {
 				return err
@@ -99,9 +153,13 @@ func (a *application) create() error {
 		return err
 	}
 	a.window = window
-	mask := uint32(xproto.CwBackPixel | xproto.CwEventMask)
+	visual, colormap, err := a.visual(screen)
+	if err != nil {
+		return err
+	}
+	mask := uint32(xproto.CwBackPixel | xproto.CwBorderPixel | xproto.CwEventMask | xproto.CwColormap)
 	events := uint32(xproto.EventMaskExposure | xproto.EventMaskKeyPress | xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease | xproto.EventMaskPointerMotion | xproto.EventMaskStructureNotify)
-	if err := xproto.CreateWindowChecked(a.c, screen.RootDepth, window, screen.Root, 0, 0, a.width, a.height, 0, xproto.WindowClassInputOutput, screen.RootVisual, mask, []uint32{0x183046, events}).Check(); err != nil {
+	if err := xproto.CreateWindowChecked(a.c, a.depth, window, screen.Root, 0, 0, a.width, a.height, 0, xproto.WindowClassInputOutput, visual, mask, []uint32{0, 0, events, uint32(colormap)}).Check(); err != nil {
 		return err
 	}
 	if err := a.identify(window); err != nil {
@@ -125,6 +183,22 @@ func (a *application) create() error {
 	if err := xproto.MapWindowChecked(a.c, window).Check(); err != nil {
 		return err
 	}
+	if os.Getenv("KAGO_CHILD_FOCUS") == "1" {
+		focus, err := xproto.NewWindowId(a.c)
+		if err != nil {
+			return err
+		}
+		if err := xproto.CreateWindowChecked(a.c, 0, focus, window, 0, 0, 1, 1, 0, xproto.WindowClassInputOnly, 0, xproto.CwEventMask, []uint32{xproto.EventMaskKeyPress}).Check(); err != nil {
+			return err
+		}
+		if err := xproto.MapWindowChecked(a.c, focus).Check(); err != nil {
+			return err
+		}
+		a.focusWidget = focus
+	}
+	if a.frameTicks > 0 {
+		return a.signal("busy")
+	}
 	return a.signal("idle")
 }
 func (a *application) signal(value string) error {
@@ -134,6 +208,9 @@ func (a *application) signal(value string) error {
 	return os.WriteFile(a.ready, []byte(value), 0600)
 }
 func (a *application) draw() error {
+	if a.frameTicks > 0 {
+		return nil
+	}
 	if err := a.backBuffer(); err != nil {
 		return err
 	}
@@ -160,7 +237,7 @@ func (a *application) backBuffer() error {
 	if err != nil {
 		return err
 	}
-	depth := xproto.Setup(a.c).DefaultScreen(a.c).RootDepth
+	depth := a.depth
 	if err := xproto.CreatePixmapChecked(a.c, depth, buffer, xproto.Drawable(a.window), a.width, a.height).Check(); err != nil {
 		return err
 	}
@@ -172,13 +249,13 @@ func (a *application) backBuffer() error {
 func (a *application) paint(target xproto.Drawable) error {
 	colors := []uint32{0x183046, 0xd35400, 0x2980b9, 0x27ae60, 0x8e44ad, 0xf1c40f, 0x16a085, 0x34495e, 0x111111, 0xeeeeee}
 	// #nosec G115 -- The PID, fixed palette and short state label fit the X11 protocol fields.
-	if err := xproto.ChangeGCChecked(a.c, a.gc, xproto.GcForeground, []uint32{colors[a.state%uint32(len(colors))]}).Check(); err != nil {
+	if err := xproto.ChangeGCChecked(a.c, a.gc, xproto.GcForeground, []uint32{colors[a.state%uint32(len(colors))] | 0xff000000}).Check(); err != nil {
 		return err
 	}
 	if err := xproto.PolyFillRectangleChecked(a.c, target, a.gc, []xproto.Rectangle{{Width: a.width, Height: a.height}}).Check(); err != nil {
 		return err
 	}
-	if err := xproto.ChangeGCChecked(a.c, a.gc, xproto.GcForeground, []uint32{0xffffff}).Check(); err != nil {
+	if err := xproto.ChangeGCChecked(a.c, a.gc, xproto.GcForeground, []uint32{0xffffffff}).Check(); err != nil {
 		return err
 	}
 	if a.marker {
@@ -187,6 +264,9 @@ func (a *application) paint(target xproto.Drawable) error {
 			return err
 		}
 	}
+	if os.Getenv("KAGO_BLANK") == "1" {
+		return nil
+	}
 	text := fmt.Sprintf("kago state %d", a.state)
 	// #nosec G115 -- The PID, fixed palette and short state label fit the X11 protocol fields.
 	return xproto.ImageText8Checked(a.c, byte(len(text)), target, a.gc, 20, 30, text).Check()
@@ -194,14 +274,36 @@ func (a *application) paint(target xproto.Drawable) error {
 func (a *application) event(event xgb.Event) error {
 	switch e := event.(type) {
 	case xproto.ExposeEvent:
-		return a.draw()
+		if e.Window == a.secondary {
+			return a.drawSecondary()
+		}
+		if e.Window != a.window {
+			return nil
+		}
+		if err := a.draw(); err != nil {
+			return err
+		}
+		if os.Getenv("KAGO_DECOY_ABOVE") == "1" && !a.decoyOpened {
+			// The decoy maps over the main client, so pointer input must raise main first.
+			a.decoyOpened = true
+			return a.openSecondary(false)
+		}
+		return nil
 	case xproto.ConfigureNotifyEvent:
+		if e.Window != a.window {
+			return nil
+		}
 		a.width = e.Width
 		a.height = e.Height
 		return a.draw()
 	case xproto.KeyPressEvent:
-		return a.key(e.Detail)
+		return a.key(e.Detail, e.Event)
+	case xproto.ClientMessageEvent:
+		return a.answerPing(e)
 	case xproto.ButtonPressEvent:
+		if err := a.pointerReceipt("press", e.EventX, e.EventY); err != nil {
+			return err
+		}
 		a.pressed = e.Detail == 1
 		switch e.Detail {
 		case 1:
@@ -215,6 +317,9 @@ func (a *application) event(event xgb.Event) error {
 		}
 		return a.draw()
 	case xproto.ButtonReleaseEvent:
+		if err := a.pointerReceipt("release", e.EventX, e.EventY); err != nil {
+			return err
+		}
 		a.pressed = false
 	case xproto.MotionNotifyEvent:
 		if a.pressed {
@@ -224,7 +329,7 @@ func (a *application) event(event xgb.Event) error {
 	}
 	return nil
 }
-func (a *application) key(code xproto.Keycode) error {
+func (a *application) key(code xproto.Keycode, target xproto.Window) error {
 	if os.Getenv("KAGO_TRACE_INPUTS") == "1" {
 		defer func() {
 			_, _ = fmt.Fprintf(os.Stdout, "keycode=%d state=%d marker=%t animation=%t\n", code, a.state, a.marker, a.markerAnimation)
@@ -236,6 +341,23 @@ func (a *application) key(code xproto.Keycode) error {
 	}
 	if len(mapping.Keysyms) == 0 {
 		return nil
+	}
+	sym := mapping.Keysyms[0]
+	if sym&0xff000000 == 0x01000000 {
+		sym &= 0x00ffffff
+	}
+	a.text += string(rune(sym))
+	if path := os.Getenv("KAGO_TYPED"); path != "" {
+		// #nosec G703 -- KAGO_TYPED explicitly selects this test process's receipt file.
+		if err := os.WriteFile(path, []byte(a.text), 0600); err != nil {
+			return err
+		}
+	}
+	if target == a.secondary && sym != 0xff1b {
+		if err := xproto.ChangeWindowAttributesChecked(a.c, target, xproto.CwBackPixel, []uint32{0x2980b9}).Check(); err != nil {
+			return err
+		}
+		return xproto.ClearAreaChecked(a.c, true, target, 0, 0, 0, 0).Check()
 	}
 	switch mapping.Keysyms[0] {
 	case 'd', 'g':
@@ -250,8 +372,32 @@ func (a *application) key(code xproto.Keycode) error {
 	case 'a':
 		a.animation = 12
 		return a.signal("busy")
+	case 0xffc5:
+		if err := xproto.UnmapWindowChecked(a.c, a.window).Check(); err != nil {
+			return err
+		}
+		a.hidden = true
+		state := a.state
+		time.AfterFunc(300*time.Millisecond, func() { a.changes <- state })
+		return nil
+	case 0xffc6:
+		return xproto.ConfigureWindowChecked(a.c, a.window, xproto.ConfigWindowWidth|xproto.ConfigWindowHeight, []uint32{400, 300}).Check()
+	case 0xffc4:
+		return a.openSecondary(false)
+	case 0xffc3:
+		return a.openSecondary(true)
+	case 0xff1b:
+		if a.secondary != 0 {
+			err := xproto.DestroyWindowChecked(a.c, a.secondary).Check()
+			a.secondary = 0
+			return err
+		}
+		a.state = 1
 	case 'p':
 		return a.togglePopup()
+	case 'q':
+		// Exit mid-scenario, like a crash; the window vanishes without a replacement.
+		os.Exit(0)
 	case 'm':
 		a.marker = !a.marker
 	case 'r':
@@ -263,6 +409,38 @@ func (a *application) key(code xproto.Keycode) error {
 }
 
 func (a *application) tick() error {
+	if a.frameTicks > 0 {
+		a.frameTicks--
+		if a.frameTicks == 0 {
+			if err := a.draw(); err != nil {
+				return err
+			}
+			return a.signal("idle")
+		}
+	}
+	if a.focusWidget != 0 {
+		focus, err := xproto.GetInputFocus(a.c).Reply()
+		if err != nil {
+			return err
+		}
+		if focus.Focus == a.window {
+			if err := xproto.SetInputFocusChecked(a.c, xproto.InputFocusPointerRoot, a.focusWidget, xproto.TimeCurrentTime).Check(); err != nil {
+				return err
+			}
+		}
+	}
+	if a.minimumTicks > 0 {
+		a.minimumTicks--
+		if a.minimumTicks == 0 {
+			return a.growToMinimum()
+		}
+	}
+	if a.startupTicks > 0 {
+		a.startupTicks--
+		if a.startupTicks == 0 {
+			return a.replaceWindow()
+		}
+	}
 	if a.markerAnimation {
 		a.marker = !a.marker
 		if err := a.draw(); err != nil {
@@ -285,7 +463,51 @@ func (a *application) tick() error {
 
 func init() { xgb.Logger.SetOutput(io.Discard) }
 
+// minimumHints sets a 400x300 WM_NORMAL_HINTS minimum on window.
+func (a *application) minimumHints(window xproto.Window) error {
+	hints := make([]byte, 72)
+	xgb.Put32(hints, 16)
+	xgb.Put32(hints[20:], 400)
+	xgb.Put32(hints[24:], 300)
+	return xproto.ChangePropertyChecked(a.c, xproto.PropModeReplace, window, xproto.AtomWmNormalHints, xproto.AtomWmSizeHints, 32, 18, hints).Check()
+}
+
+// growToMinimum publishes the minimum after the window is mapped and drawn, then
+// resizes to it, as GTK does once it has measured its widgets.
+func (a *application) growToMinimum() error {
+	if err := a.minimumHints(a.window); err != nil {
+		return err
+	}
+	return xproto.ConfigureWindowChecked(a.c, a.window, xproto.ConfigWindowWidth|xproto.ConfigWindowHeight, []uint32{400, 300}).Check()
+}
+
 func (a *application) identify(window xproto.Window) error {
+	if os.Getenv("KAGO_MIN_SIZE") == "1" {
+		if err := a.minimumHints(window); err != nil {
+			return err
+		}
+	}
+	name := "kago secondary"
+	if window == a.window {
+		name = "kago main"
+		if err := a.supportPing(window); err != nil {
+			return err
+		}
+	}
+	// #nosec G115 -- These test window titles contain fewer than 32 bytes.
+	if err := xproto.ChangePropertyChecked(a.c, xproto.PropModeReplace, window, xproto.AtomWmName, xproto.AtomString, 8, uint32(len(name)), []byte(name)).Check(); err != nil {
+		return err
+	}
+	if os.Getenv("KAGO_NO_FOCUS") == "1" {
+		hints := make([]byte, 36)
+		xgb.Put32(hints, 1)
+		if err := xproto.ChangePropertyChecked(a.c, xproto.PropModeReplace, window, xproto.AtomWmHints, xproto.AtomWmHints, 32, 9, hints).Check(); err != nil {
+			return err
+		}
+	}
+	if os.Getenv("KAGO_NO_PID") == "1" {
+		return nil
+	}
 	atom, err := xproto.InternAtom(a.c, false, 11, "_NET_WM_PID").Reply()
 	if err != nil {
 		return err
@@ -298,6 +520,32 @@ func (a *application) identify(window xproto.Window) error {
 	}
 
 	return nil
+}
+
+// supportPing advertises _NET_WM_PING; kago pings before reusing a remapped keycode.
+func (a *application) supportPing(window xproto.Window) error {
+	protocols, err := xproto.InternAtom(a.c, false, 12, "WM_PROTOCOLS").Reply()
+	if err != nil {
+		return err
+	}
+	ping, err := xproto.InternAtom(a.c, false, 12, "_NET_WM_PING").Reply()
+	if err != nil {
+		return err
+	}
+	a.protocols, a.ping = protocols.Atom, ping.Atom
+	data := make([]byte, 4)
+	xgb.Put32(data, uint32(ping.Atom))
+	return xproto.ChangePropertyChecked(a.c, xproto.PropModeReplace, window, protocols.Atom, xproto.AtomAtom, 32, 1, data).Check()
+}
+
+// answerPing returns a _NET_WM_PING to the root window after every earlier event was handled.
+func (a *application) answerPing(e xproto.ClientMessageEvent) error {
+	if e.Type != a.protocols || e.Format != 32 || xproto.Atom(e.Data.Data32[0]) != a.ping {
+		return nil
+	}
+	root := xproto.Setup(a.c).DefaultScreen(a.c).Root
+	e.Window = root
+	return xproto.SendEventChecked(a.c, false, root, xproto.EventMaskSubstructureNotify|xproto.EventMaskSubstructureRedirect, string(e.Bytes())).Check()
 }
 
 func (a *application) togglePopup() error {
@@ -320,4 +568,119 @@ func (a *application) togglePopup() error {
 	}
 	a.popup = window
 	return xproto.MapWindowChecked(a.c, window).Check()
+}
+
+func (a *application) replaceWindow() error {
+	if err := xproto.DestroyWindowChecked(a.c, a.window).Check(); err != nil {
+		return err
+	}
+	a.state = 7
+	return a.create()
+}
+
+// openDecoy maps the secondary client before the main one exists. It waits for
+// the decoy's first exposure: when both windows map within the same moment, labwc
+// sometimes never maps the second one on the Wayland side, so it can never be
+// activated or raised (observed with labwc 0.9.3 and Xwayland).
+func (a *application) openDecoy() error {
+	if err := a.openSecondary(false); err != nil {
+		return err
+	}
+	for {
+		event, err := a.c.WaitForEvent()
+		if err != nil {
+			return err
+		}
+		if expose, ok := event.(xproto.ExposeEvent); ok && expose.Window == a.secondary {
+			return a.drawSecondary()
+		}
+	}
+}
+
+func (a *application) openSecondary(dialog bool) error {
+	if a.secondary != 0 {
+		return nil
+	}
+	screen := xproto.Setup(a.c).DefaultScreen(a.c)
+	window, err := xproto.NewWindowId(a.c)
+	if err != nil {
+		return err
+	}
+	if err := xproto.CreateWindowChecked(a.c, screen.RootDepth, window, screen.Root, 60, 60, 160, 120, 0, xproto.WindowClassInputOutput, screen.RootVisual, xproto.CwBackPixel|xproto.CwEventMask, []uint32{0x27ae60, xproto.EventMaskKeyPress | xproto.EventMaskExposure}).Check(); err != nil {
+		return err
+	}
+	if err := a.identify(window); err != nil {
+		return err
+	}
+	if dialog {
+		data := make([]byte, 4)
+		xgb.Put32(data, uint32(a.window))
+		if err := xproto.ChangePropertyChecked(a.c, xproto.PropModeReplace, window, xproto.AtomWmTransientFor, xproto.AtomWindow, 32, 1, data).Check(); err != nil {
+			return err
+		}
+	}
+	a.secondary = window
+	if err := xproto.MapWindowChecked(a.c, window).Check(); err != nil {
+		return err
+	}
+	return nil
+}
+
+// drawSecondary marks the secondary client's top-left corner so its frames are never one colour.
+// It uses its own graphics context because the secondary client can differ in depth from the main one.
+func (a *application) drawSecondary() error {
+	gc, err := xproto.NewGcontextId(a.c)
+	if err != nil {
+		return err
+	}
+	if err := xproto.CreateGCChecked(a.c, gc, xproto.Drawable(a.secondary), xproto.GcForeground, []uint32{0xffffff}).Check(); err != nil {
+		return err
+	}
+	defer func() { _ = xproto.FreeGCChecked(a.c, gc).Check() }()
+	return xproto.PolyFillRectangleChecked(a.c, xproto.Drawable(a.secondary), gc, []xproto.Rectangle{{X: 10, Y: 10, Width: 40, Height: 10}}).Check()
+}
+
+func (a *application) visual(screen *xproto.ScreenInfo) (xproto.Visualid, xproto.Colormap, error) {
+	a.depth = screen.RootDepth
+	if os.Getenv("KAGO_ARGB") != "1" {
+		return screen.RootVisual, screen.DefaultColormap, nil
+	}
+	for _, depth := range screen.AllowedDepths {
+		if depth.Depth != 32 {
+			continue
+		}
+		for _, visual := range depth.Visuals {
+			if visual.Class != xproto.VisualClassTrueColor {
+				continue
+			}
+			colormap, err := xproto.NewColormapId(a.c)
+			if err != nil {
+				return 0, 0, err
+			}
+			if err := xproto.CreateColormapChecked(a.c, xproto.ColormapAllocNone, colormap, screen.Root, visual.VisualId).Check(); err != nil {
+				return 0, 0, err
+			}
+			a.depth = 32
+			return visual.VisualId, colormap, nil
+		}
+	}
+	return 0, 0, fmt.Errorf("ARGB test requires a depth-32 TrueColor visual")
+}
+
+func (a *application) pointerReceipt(kind string, x, y int16) error {
+	path := os.Getenv("KAGO_POINTER_EVENTS")
+	if path == "" {
+		return nil
+	}
+	// #nosec G304 G703 -- This test process explicitly receives its receipt path from the caller.
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(file, "%s %d %d\n", kind, x, y)
+	closeErr := file.Close()
+	if err != nil {
+		return err
+	}
+	return closeErr
 }

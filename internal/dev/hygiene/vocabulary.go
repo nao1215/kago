@@ -185,7 +185,7 @@ func typeMatches(kind string, typ reflect.Type) bool {
 		return typ.Kind() == reflect.Slice && typeMatches(strings.TrimSuffix(kind, "[]"), typ.Elem())
 	}
 	switch kind {
-	case "metric_name", "string", "duration", "version", "button":
+	case "metric_name", "string", "duration", "version", "button", "window":
 		return typ.Kind() == reflect.String
 	case "boolean", "true":
 		return typ.Kind() == reflect.Bool

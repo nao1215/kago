@@ -55,8 +55,11 @@ func packed(img *image.RGBA) []byte {
 
 // Compare compares RGB channels, excluding masks, without encoding images.
 func Compare(old, cur *image.RGBA, masks [][]int, channel int, maxPercent float64) (Comparison, error) {
-	if old == nil || cur == nil || old.Rect.Size() != cur.Rect.Size() {
-		return Comparison{}, fmt.Errorf("baseline size differs from captured size")
+	if old == nil || cur == nil {
+		return Comparison{}, fmt.Errorf("missing frame for comparison")
+	}
+	if old.Rect.Size() != cur.Rect.Size() {
+		return Comparison{}, fmt.Errorf("baseline size %dx%d differs from captured size %dx%d", old.Rect.Dx(), old.Rect.Dy(), cur.Rect.Dx(), cur.Rect.Dy())
 	}
 	if old.Rect.Empty() {
 		return Comparison{}, fmt.Errorf("empty frame")
@@ -177,4 +180,24 @@ func savePNG(path string, img *image.RGBA) error {
 		return closeErr
 	}
 	return os.Rename(f.Name(), path)
+}
+
+// BlankFrame reports empty, uniform or entirely transparent pixels before masking.
+func BlankFrame(img *image.RGBA) bool {
+	if img == nil || img.Rect.Empty() {
+		return true
+	}
+	first := img.RGBAAt(img.Rect.Min.X, img.Rect.Min.Y)
+	uniform, transparent := true, true
+	for y := img.Rect.Min.Y; y < img.Rect.Max.Y; y++ {
+		for x := img.Rect.Min.X; x < img.Rect.Max.X; x++ {
+			pixel := img.RGBAAt(x, y)
+			uniform = uniform && pixel == first
+			transparent = transparent && pixel.A == 0
+			if !uniform && !transparent {
+				return false
+			}
+		}
+	}
+	return true
 }

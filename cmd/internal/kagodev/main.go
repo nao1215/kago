@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -25,10 +26,13 @@ func main() {
 
 func run() error {
 	if len(os.Args) != 2 {
-		return fmt.Errorf("usage: go tool kagodev lint|deadcode|generate")
+		return fmt.Errorf("usage: go tool kagodev lint|deadcode|generate|scan-shots")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
+	if os.Args[1] == "scan-shots" {
+		return scanShots()
+	}
 	if os.Args[1] == "generate" {
 		return generate()
 	}
@@ -139,4 +143,48 @@ func generate() error {
 		return err
 	}
 	return os.WriteFile("schema/vocabulary.txt", engine.VocabularyReference(), 0600)
+}
+
+func scanShots() error {
+	count, offenders := 0, 0
+	for _, root := range []string{"e2e", "examples"} {
+		err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+			if os.IsNotExist(err) && path == root {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			if entry.IsDir() || !strings.Contains(filepath.ToSlash(path), "/__screens__/") || filepath.Ext(path) != ".png" {
+				return nil
+			}
+			// #nosec G304 -- The scanner opens baseline paths beneath its fixed repository roots.
+			file, err := os.OpenInRoot(".", path)
+			if err != nil {
+				return err
+			}
+			frame, decodeErr := engine.DecodePNG(file)
+			closeErr := file.Close()
+			if decodeErr != nil {
+				return fmt.Errorf("%s: %w", path, decodeErr)
+			}
+			if closeErr != nil {
+				return closeErr
+			}
+			count++
+			if engine.BlankFrame(frame) {
+				offenders++
+				_, err = fmt.Fprintln(os.Stdout, path)
+			}
+			return err
+		})
+		if err != nil {
+			return err
+		}
+	}
+	if offenders > 0 {
+		return fmt.Errorf("%d suspicious images among %d approved PNGs", offenders, count)
+	}
+	_, err := fmt.Fprintf(os.Stdout, "No suspicious images among %d approved PNGs\n", count)
+	return err
 }

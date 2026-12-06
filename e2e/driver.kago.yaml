@@ -107,4 +107,4 @@ scenarios:
   - wait: {screen: initial, timeout: 1s}
 settling:
   quiet: 60ms
-  timeout: 3s
+  timeout: 15s

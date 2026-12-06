@@ -107,6 +107,7 @@ func TestMeasurementVocabulary(t *testing.T) {
 		"repeat: {count: 0, steps: [{key: x}]}",
 		"repeat: {count: 1001, steps: [{key: x}]}",
 		"repeat: {count: 2, steps: []}",
+		"repeat: {count: 2, steps: [{key: x}]}, window: active",
 		"repeat: {count: 2, steps: [{key: x}]}, measure: bad",
 		"shot: initial, measure: bad",
 		"key: x, measure: ''",
@@ -162,6 +163,7 @@ func (d *measuredDriver) Input(_ context.Context, _ driver.Input) error {
 func (d *measuredDriver) Capture(context.Context) (*image.RGBA, error) {
 	f := image.NewRGBA(image.Rect(0, 0, 8, 8))
 	f.Pix[0] = d.value
+	f.Pix[len(f.Pix)-1] = 255 // an opaque corner keeps the window painted
 	return f, nil
 }
 func (d *measuredDriver) Memory(context.Context) (uint64, error) {
@@ -223,7 +225,7 @@ func TestMeasuredLatencyExcludesQuiet(t *testing.T) {
 func TestRepeatFailureKeepsCompletedSamples(t *testing.T) {
 	spec, options := makeSpec(t)
 	key := "x"
-	spec.Scenarios[0].Steps = []Step{{Repeat: &Repeat{Count: 3, Steps: []Step{{Key: &key, Measure: "op"}, {Shot: &Shot{Name: "missing"}}}}}}
+	spec.Scenarios[0].Steps = []Step{{Repeat: &Repeat{Count: 3, Steps: []Step{{Key: &key, Measure: "op"}, {Shot: &Shot{AllowBlank: true, Name: "missing"}}}}}}
 	d := &measuredDriver{fakeDriver: newFake(), rss: []uint64{100, 120}}
 	result := Run(context.Background(), spec, spec.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
 	if result.Error == "" || result.Execution || len(result.Steps) != 2 {
@@ -436,6 +438,7 @@ func (d *delayedScreenDriver) Input(context.Context, driver.Input) error {
 
 func (d *delayedScreenDriver) Capture(context.Context) (*image.RGBA, error) {
 	frame := image.NewRGBA(image.Rect(0, 0, 8, 8))
+	frame.Pix[len(frame.Pix)-1] = 255 // an opaque corner keeps the window painted
 	if d.painted.Load() {
 		frame.Pix[0], frame.Pix[3] = 255, 255
 	}
@@ -514,5 +517,17 @@ func TestMeasuredReadyRejectsUnchangedSignal(t *testing.T) {
 	result := runFake(t, spec, options, newFake())
 	if !strings.Contains(result.Error, `KGO4002: measure "test.unchanged": no signal change after input`) || result.Steps[0].Measurement != nil {
 		t.Fatal("stale ready signal exported as a duration", result)
+	}
+}
+
+func TestMeasurementWindowSelection(t *testing.T) {
+	key := "x"
+	for _, windows := range [][2]string{{"", "subject"}, {"active", "active"}, {"active", ""}, {"", "active"}} {
+		steps := []Step{{Key: &key, Window: windows[0], Measure: "input"}, {Wait: &Wait{Stable: "1ms"}, Window: windows[1]}}
+		err := validateMeasurementWaits(steps, Stability{})
+		wantError := (windows[0] == "active") != (windows[1] == "active")
+		if (err != nil) != wantError {
+			t.Fatalf("windows %v: %v", windows, err)
+		}
 	}
 }

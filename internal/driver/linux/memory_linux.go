@@ -15,6 +15,7 @@ import (
 
 type residentProcess struct {
 	parent  int
+	group   int
 	pages   uint64
 	started string
 }
@@ -24,13 +25,18 @@ func (s *session) Memory(ctx context.Context) (uint64, error) {
 	if s.app == nil {
 		return 0, fmt.Errorf("application not launched")
 	}
-	select {
-	case <-s.app.Done():
-		return 0, fmt.Errorf("application exited before RSS sample")
-	default:
-	}
 	// #nosec G115 -- The operating system page size is positive and fits uint64.
-	return residentTree(ctx, "/proc", s.app.PID(), uint64(os.Getpagesize()))
+	rss, err := residentTree(ctx, "/proc", s.app.PID(), uint64(os.Getpagesize()))
+	if err == nil {
+		return rss, nil
+	}
+	pid := s.propertyWindow(s.window, "_NET_WM_PID")
+	if pid == 0 {
+		return 0, err
+	}
+	// The selected client belongs to the exclusively owned display, including detached launchers.
+	// #nosec G115 -- The operating system page size is positive and fits uint64.
+	return residentTree(ctx, "/proc", int(pid), uint64(os.Getpagesize()))
 }
 
 func residentTree(ctx context.Context, root string, pid int, pageSize uint64) (uint64, error) {
@@ -57,14 +63,23 @@ func residentTree(ctx context.Context, root string, pid int, pageSize uint64) (u
 		processes[id] = p
 	}
 	original, ok := processes[pid]
-	if !ok {
-		return 0, fmt.Errorf("process %d disappeared before RSS sample", pid)
-	}
+
 	children := map[int][]int{}
 	for id, p := range processes {
 		children[p.parent] = append(children[p.parent], id)
 	}
-	queue := []int{pid}
+	var queue []int
+	if ok {
+		queue = append(queue, pid)
+	}
+	for id, p := range processes {
+		if p.group == pid {
+			queue = append(queue, id)
+		}
+	}
+	if len(queue) == 0 {
+		return 0, fmt.Errorf("process group %d disappeared before RSS sample", pid)
+	}
 	seen := map[int]bool{}
 	var pages uint64
 	for len(queue) > 0 {
@@ -81,12 +96,14 @@ func residentTree(ctx context.Context, root string, pid int, pageSize uint64) (u
 		pages += n
 		queue = append(queue, children[id]...)
 	}
-	current, err := readResident(filepath.Join(root, strconv.Itoa(pid), "stat"))
-	if err != nil {
-		return 0, err
-	}
-	if current.started != original.started {
-		return 0, fmt.Errorf("process identity changed during RSS sample")
+	if ok {
+		current, err := readResident(filepath.Join(root, strconv.Itoa(pid), "stat"))
+		if err != nil {
+			return 0, err
+		}
+		if current.started != original.started {
+			return 0, fmt.Errorf("process identity changed during RSS sample")
+		}
 	}
 	if pageSize == 0 || pages > ^uint64(0)/pageSize {
 		return 0, fmt.Errorf("RSS byte count overflow")
@@ -116,5 +133,9 @@ func readResident(path string) (residentProcess, error) {
 	if err != nil {
 		return residentProcess{}, err
 	}
-	return residentProcess{parent: parent, pages: pages, started: fields[19]}, nil
+	group, err := strconv.Atoi(fields[2])
+	if err != nil {
+		return residentProcess{}, err
+	}
+	return residentProcess{parent: parent, group: group, pages: pages, started: fields[19]}, nil
 }

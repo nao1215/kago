@@ -11,52 +11,94 @@ import (
 	"math/bits"
 	"time"
 
-	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/damage"
 	"github.com/jezek/xgb/xproto"
+	"github.com/nao1215/kago/internal/driver"
 )
 
-// Capture composites owned X11 client windows within the main client bounds.
+// Capture reads the selected client's actual bounds and owned overlapping clients.
 func (s *session) Capture(ctx context.Context) (*image.RGBA, error) {
 	start := time.Now()
 	defer func() { s.captureCount.Add(1); s.captureNanos.Add(time.Since(start).Nanoseconds()) }()
-	if err := ctx.Err(); err != nil {
-		return nil, err
+	ctx, cancel := context.WithTimeout(ctx, driver.OperationTimeout(ctx))
+	defer cancel()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		if err := s.refreshTarget(ctx); err != nil {
+			return nil, err
+		}
+		frame, err := s.captureClients()
+		if err == nil {
+			s.capturedWindow = s.window
+		}
+		if err == nil || !vanishedWindow(err) {
+			return frame, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("application client changed during frame capture: %w", ctx.Err())
+		case <-ticker.C:
+		}
 	}
-	frame, err := s.captureDrawable(s.window, s.width, s.height)
+}
+func (s *session) captureClients() (*image.RGBA, error) {
+	frame, err := s.captureDrawable(s.window)
 	if err != nil {
 		return nil, err
 	}
-	windows, err := s.ownedWindows(s.root, 0)
+	// A client can publish its minimum size after the requested size was confirmed.
+	if s.window == s.subject && (frame.Rect.Dx() != s.width || frame.Rect.Dy() != s.height) {
+		if _, err := s.sizeObservation(s.width, s.height); err != nil {
+			return nil, err
+		}
+	}
+	windows, err := s.clientWindows(s.root, 0)
 	if err != nil {
 		return nil, err
 	}
 	above := false
 	for _, window := range windows {
-		if window == s.window {
+		if window.id == s.window {
 			above = true
 			continue
 		}
 		if !above {
 			continue
 		}
-		if err := s.captureOverlay(window, frame); err != nil && !vanishedWindow(err) {
+		if err := s.captureOverlay(window.id, frame); err != nil && !vanishedWindow(err) {
 			return nil, err
 		}
 	}
+	opaque(frame)
 	return frame, nil
 }
-func (s *session) captureDrawable(window xproto.Window, width, height int) (*image.RGBA, error) {
+
+// opaque places a premultiplied frame over opaque black.
+// Partially transparent pixels do not survive PNG encoding exactly; opaque ones do,
+// so a capture compares equal to its approved file.
+func opaque(frame *image.RGBA) {
+	for i := 3; i < len(frame.Pix); i += 4 {
+		frame.Pix[i] = 255
+	}
+}
+func (s *session) captureDrawable(window xproto.Window) (*image.RGBA, error) {
+	geometry, err := xproto.GetGeometry(s.conn, xproto.Drawable(window)).Reply()
+	if err != nil {
+		return nil, err
+	}
+	width, height := int(geometry.Width), int(geometry.Height)
 	if width < 1 || height < 1 || width > 8192 || height > 8192 || width*height > 32_000_000 {
 		return nil, fmt.Errorf("unsupported drawable size %dx%d", width, height)
 	}
-	// #nosec G115 -- Client dimensions are bounded at launch; RGB components are normalized to 0..255.
+	// #nosec G115 -- Client dimensions are bounded above.
 	reply, err := xproto.GetImage(s.conn, xproto.ImageFormatZPixmap, xproto.Drawable(window), 0, 0, uint16(width), uint16(height), 0xffffffff).Reply()
 	if err != nil {
 		return nil, err
 	}
 	return decodeImage(xproto.Setup(s.conn), reply, width, height)
 }
+
 func decodeImage(setup *xproto.SetupInfo, reply *xproto.GetImageReply, width, height int) (*image.RGBA, error) {
 	bpp, pad := 0, 0
 	for _, format := range setup.PixmapFormats {
@@ -113,37 +155,6 @@ func component(pixel, mask uint32) byte {
 	return byte(value * 255 / (mask >> shift))
 }
 
-func (s *session) ownedWindows(parent xproto.Window, depth int) ([]xproto.Window, error) {
-	if depth > 8 {
-		return nil, fmt.Errorf("X11 window tree exceeds eight levels")
-	}
-	tree, err := xproto.QueryTree(s.conn, parent).Reply()
-	if err != nil {
-		return nil, err
-	}
-	var windows []xproto.Window
-	for _, window := range tree.Children {
-		attrs, err := xproto.GetWindowAttributes(s.conn, window).Reply()
-		if err != nil || attrs.MapState != xproto.MapStateViewable {
-			continue
-		}
-		prop, err := xproto.GetProperty(s.conn, false, window, s.pidAtom, xproto.AtomCardinal, 0, 1).Reply()
-		if err != nil {
-			continue
-		}
-		// #nosec G115 -- Process IDs are positive OS identifiers in the X11 CARDINAL range.
-		if len(prop.Value) == 4 && xgb.Get32(prop.Value) == uint32(s.app.PID()) {
-			windows = append(windows, window)
-			continue
-		}
-		children, err := s.ownedWindows(window, depth+1)
-		if err != nil && !vanishedWindow(err) {
-			return nil, err
-		}
-		windows = append(windows, children...)
-	}
-	return windows, nil
-}
 func (s *session) captureOverlay(window xproto.Window, frame *image.RGBA) error {
 	geometry, err := xproto.GetGeometry(s.conn, xproto.Drawable(window)).Reply()
 	if err != nil {
@@ -160,14 +171,14 @@ func (s *session) captureOverlay(window xproto.Window, frame *image.RGBA) error 
 	if err := s.watchDamage(window); err != nil {
 		return err
 	}
-	overlay, err := s.captureDrawable(window, int(geometry.Width), int(geometry.Height))
+	overlay, err := s.captureDrawable(window)
 	if err != nil {
 		return err
 	}
-	composite(frame, overlay, bounds.Min)
+	blend(frame, overlay, bounds.Min)
 	return nil
 }
-func composite(frame, overlay *image.RGBA, origin image.Point) {
+func blend(frame, overlay *image.RGBA, origin image.Point) {
 	draw.Draw(frame, overlay.Bounds().Add(origin), overlay, overlay.Bounds().Min, draw.Over)
 }
 func (s *session) watchDamage(window xproto.Window) error {
@@ -187,7 +198,7 @@ func (s *session) watchDamage(window xproto.Window) error {
 
 func vanishedWindow(err error) bool {
 	switch err.(type) {
-	case xproto.WindowError, xproto.DrawableError:
+	case xproto.WindowError, xproto.DrawableError, xproto.MatchError:
 		return true
 	default:
 		return false

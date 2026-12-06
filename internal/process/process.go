@@ -136,3 +136,9 @@ type Options struct {
 
 // Wait returns the exit error after the child and its output have been reaped.
 func (c *Child) Wait() error { <-c.done; return c.err }
+
+// CheckExecutable verifies that a command can be resolved on the current PATH.
+func CheckExecutable(name string) error {
+	_, err := exec.LookPath(name)
+	return err
+}

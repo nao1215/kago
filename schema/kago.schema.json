@@ -51,6 +51,15 @@
           "maxItems": 2,
           "minItems": 2,
           "type": "array"
+        },
+        "timeout": {
+          "description": "Maximum time allowed for the condition or each driver operation (app default: 30s); does not limit the application lifetime.",
+          "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
+          "type": "string"
+        },
+        "window_title": {
+          "description": "Go regular expression filtering eligible initial or replacement subject titles. Omission accepts any title; focus changes never replace a live subject.",
+          "type": "string"
         }
       },
       "required": [
@@ -151,6 +160,10 @@
         {
           "additionalProperties": false,
           "properties": {
+            "allow_blank": {
+              "description": "Explicitly permit a uniform or entirely transparent checkpoint; defaults to false and ignores masks when checking for blank frames.",
+              "type": "boolean"
+            },
             "masks": {
               "description": "Client rectangles excluded from visual changes.",
               "items": {
@@ -195,7 +208,7 @@
           "type": "string"
         },
         "timeout": {
-          "description": "Maximum time allowed for the condition.",
+          "description": "Maximum time allowed for the condition or each driver operation (app default: 30s); does not limit the application lifetime.",
           "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
           "type": "string"
         },
@@ -272,7 +285,7 @@
           "type": "string"
         },
         "timeout": {
-          "description": "Maximum time allowed for the condition.",
+          "description": "Maximum time allowed for the condition or each driver operation (app default: 30s); does not limit the application lifetime.",
           "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
           "type": "string"
         }
@@ -413,6 +426,13 @@
           "maxItems": 3,
           "minItems": 3,
           "type": "array"
+        },
+        "window": {
+          "description": "Step-local subject or active client for input, waits and capture; omission selects the launch subject, replaced only after destruction. Active waits up to app.timeout for the window manager to report an active application client other than the subject; it is not resized, and its shots have its own size, flattened onto opaque black like every capture. A destroyed explicit target returns to the subject.",
+          "enum": [
+            "subject",
+            "active"
+          ]
         }
       },
       "type": "object"
@@ -504,7 +524,7 @@
           "type": "string"
         },
         "timeout": {
-          "description": "Maximum time allowed for the condition.",
+          "description": "Maximum time allowed for the condition or each driver operation (app default: 30s); does not limit the application lifetime.",
           "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
           "type": "string"
         }

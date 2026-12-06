@@ -42,6 +42,10 @@ type Suite struct {
 
 // App configures one application launch.
 type App struct {
+	// WindowTitle filters initial and replacement subjects by a Go regular expression.
+	WindowTitle string `json:"window_title,omitempty"`
+	// Timeout bounds each driver startup, window, input and capture operation; the default is 30s.
+	Timeout string `json:"timeout,omitempty"`
 	// Command names an executable without shell expansion.
 	Command string `json:"command,omitempty"`
 	// Args contains literal arguments.
@@ -130,6 +134,8 @@ type Scenario struct {
 
 // Step holds exactly one action plus optional input modifiers.
 type Step struct {
+	// Window selects subject or active for this step; omission always returns to the subject.
+	Window string `json:"window,omitempty"`
 	// Measure names input completion latency and resident-memory samples.
 	Measure string `json:"measure,omitempty"`
 	// Repeat executes a nested sequence a bounded number of times.
@@ -163,6 +169,8 @@ type Step struct {
 
 // Shot identifies a baseline and optional comparison overrides.
 type Shot struct {
+	// AllowBlank explicitly permits uniform or entirely transparent checkpoint images.
+	AllowBlank bool `json:"allow_blank,omitempty"`
 	// Name identifies the approved PNG.
 	Name string `json:"name,omitempty"`
 	// Masks contains ignored [x,y,width,height] rectangles.
@@ -263,6 +271,12 @@ func (s *Spec) validate() error {
 }
 
 func validateApp(a App) error {
+	if _, err := regexp.Compile(a.WindowTitle); err != nil {
+		return fmt.Errorf("app.window_title: %w", err)
+	}
+	if _, err := duration(a.Timeout, 30*time.Second); err != nil {
+		return err
+	}
 	if a.Command == "" {
 		return fmt.Errorf("app.command is required")
 	}
@@ -357,6 +371,12 @@ func validateShot(s Shot) error {
 func validateStep(s Step, app App) error {
 	if err := validateChoice(reflect.ValueOf(s)); err != nil {
 		return err
+	}
+	if s.Window != "" && s.Window != "subject" && s.Window != "active" {
+		return fmt.Errorf("window must be subject or active")
+	}
+	if s.Repeat != nil && s.Window != "" {
+		return fmt.Errorf("window belongs on individual repeated steps")
 	}
 	input := s.input()
 	if s.Measure != "" && input.Kind == "" {

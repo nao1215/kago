@@ -1,0 +1,449 @@
+# Required cells describe authored coverage, not a successful GUI run.
+# Known driver limitations remain required; only host reports establish success.
+version: 1
+toolkits:
+- GTK4
+- GTK3
+- Qt6
+- Tk
+- wxWidgets
+- Swing
+- SDL2
+- Rust-winit
+- Electron
+- Chromium
+- X11
+features:
+  ascii:
+    GTK4:
+      status: required
+    GTK3:
+      status: required
+    Qt6:
+      status: required
+    Tk:
+      status: required
+    wxWidgets:
+      status: required
+    Swing:
+      status: required
+    SDL2:
+      status: required
+    Rust-winit:
+      status: required
+    Electron:
+      status: required
+    Chromium:
+      status: required
+    X11:
+      status: not applicable
+      reason: xeyes has no editable text, menus, dialogs or startup splash; it exposes
+        pointer-following eyes only.
+  japanese:
+    GTK4:
+      status: required
+    GTK3:
+      status: required
+    Qt6:
+      status: required
+    Tk:
+      status: required
+    wxWidgets:
+      status: required
+    Swing:
+      status: required
+    SDL2:
+      status: not applicable
+      reason: SDL2 supplies an event loop and drawing surface, not text widgets, menus,
+        dialogs or a blinking text caret; this probe tests its input events and rendering.
+    Rust-winit:
+      status: required
+    Electron:
+      status: required
+    Chromium:
+      status: required
+    X11:
+      status: not applicable
+      reason: xeyes has no editable text, menus, dialogs or startup splash; it exposes
+        pointer-following eyes only.
+  accented:
+    GTK4:
+      status: required
+    GTK3:
+      status: required
+    Qt6:
+      status: required
+    Tk:
+      status: required
+    wxWidgets:
+      status: required
+    Swing:
+      status: required
+    SDL2:
+      status: not applicable
+      reason: SDL2 supplies an event loop and drawing surface, not text widgets, menus,
+        dialogs or a blinking text caret; this probe tests its input events and rendering.
+    Rust-winit:
+      status: required
+    Electron:
+      status: required
+    Chromium:
+      status: required
+    X11:
+      status: not applicable
+      reason: xeyes has no editable text, menus, dialogs or startup splash; it exposes
+        pointer-following eyes only.
+  shortcut:
+    GTK4:
+      status: required
+    GTK3:
+      status: required
+    Qt6:
+      status: required
+    Tk:
+      status: required
+    wxWidgets:
+      status: required
+    Swing:
+      status: required
+    SDL2:
+      status: required
+    Rust-winit:
+      status: required
+    Electron:
+      status: required
+    Chromium:
+      status: required
+    X11:
+      status: not applicable
+      reason: xeyes has no editable text, menus, dialogs or startup splash; it exposes
+        pointer-following eyes only.
+  click:
+    GTK4:
+      status: required
+    GTK3:
+      status: required
+    Qt6:
+      status: required
+    Tk:
+      status: required
+    wxWidgets:
+      status: required
+    Swing:
+      status: required
+    SDL2:
+      status: required
+    Rust-winit:
+      status: required
+    Electron:
+      status: required
+    Chromium:
+      status: required
+    X11:
+      status: required
+  double-click:
+    GTK4:
+      status: required
+    GTK3:
+      status: required
+    Qt6:
+      status: required
+    Tk:
+      status: required
+    wxWidgets:
+      status: required
+    Swing:
+      status: required
+    SDL2:
+      status: required
+    Rust-winit:
+      status: required
+    Electron:
+      status: required
+    Chromium:
+      status: required
+    X11:
+      status: not applicable
+      reason: xeyes has no editable text, menus, dialogs or startup splash; it exposes
+        pointer-following eyes only.
+  context-menu:
+    GTK4:
+      status: required
+    GTK3:
+      status: required
+    Qt6:
+      status: required
+    Tk:
+      status: required
+    wxWidgets:
+      status: required
+    Swing:
+      status: required
+    SDL2:
+      status: not applicable
+      reason: SDL2 supplies an event loop and drawing surface, not text widgets, menus,
+        dialogs or a blinking text caret; this probe tests its input events and rendering.
+    Rust-winit:
+      status: required
+    Electron:
+      status: required
+    Chromium:
+      status: required
+    X11:
+      status: not applicable
+      reason: xeyes has no editable text, menus, dialogs or startup splash; it exposes
+        pointer-following eyes only.
+  drag:
+    GTK4:
+      status: required
+    GTK3:
+      status: required
+    Qt6:
+      status: required
+    Tk:
+      status: required
+    wxWidgets:
+      status: required
+    Swing:
+      status: required
+    SDL2:
+      status: required
+    Rust-winit:
+      status: required
+    Electron:
+      status: required
+    Chromium:
+      status: required
+    X11:
+      status: not applicable
+      reason: xeyes has no editable text, menus, dialogs or startup splash; it exposes
+        pointer-following eyes only.
+  wheel:
+    GTK4:
+      status: required
+    GTK3:
+      status: required
+    Qt6:
+      status: required
+    Tk:
+      status: required
+    wxWidgets:
+      status: required
+    Swing:
+      status: required
+    SDL2:
+      status: required
+    Rust-winit:
+      status: required
+    Electron:
+      status: required
+    Chromium:
+      status: required
+    X11:
+      status: not applicable
+      reason: xeyes has no editable text, menus, dialogs or startup splash; it exposes
+        pointer-following eyes only.
+  menu:
+    GTK4:
+      status: required
+    GTK3:
+      status: required
+    Qt6:
+      status: required
+    Tk:
+      status: required
+    wxWidgets:
+      status: required
+    Swing:
+      status: required
+    SDL2:
+      status: not applicable
+      reason: SDL2 supplies an event loop and drawing surface, not text widgets, menus,
+        dialogs or a blinking text caret; this probe tests its input events and rendering.
+    Rust-winit:
+      status: required
+    Electron:
+      status: required
+    Chromium:
+      status: required
+    X11:
+      status: not applicable
+      reason: xeyes has no editable text, menus, dialogs or startup splash; it exposes
+        pointer-following eyes only.
+  dialog:
+    GTK4:
+      status: required
+    GTK3:
+      status: required
+    Qt6:
+      status: required
+    Tk:
+      status: required
+    wxWidgets:
+      status: required
+    Swing:
+      status: required
+    SDL2:
+      status: not applicable
+      reason: SDL2 supplies an event loop and drawing surface, not text widgets, menus,
+        dialogs or a blinking text caret; this probe tests its input events and rendering.
+    Rust-winit:
+      status: required
+    Electron:
+      status: required
+    Chromium:
+      status: required
+    X11:
+      status: not applicable
+      reason: xeyes has no editable text, menus, dialogs or startup splash; it exposes
+        pointer-following eyes only.
+  second-window:
+    GTK4:
+      status: required
+    GTK3:
+      status: required
+    Qt6:
+      status: required
+    Tk:
+      status: required
+    wxWidgets:
+      status: required
+    Swing:
+      status: required
+    SDL2:
+      status: required
+    Rust-winit:
+      status: required
+    Electron:
+      status: required
+    Chromium:
+      status: required
+    X11:
+      status: not applicable
+      reason: xeyes has no editable text, menus, dialogs or startup splash; it exposes
+        pointer-following eyes only.
+  animation:
+    GTK4:
+      status: required
+    GTK3:
+      status: required
+    Qt6:
+      status: required
+    Tk:
+      status: required
+    wxWidgets:
+      status: required
+    Swing:
+      status: required
+    SDL2:
+      status: required
+    Rust-winit:
+      status: required
+    Electron:
+      status: required
+    Chromium:
+      status: required
+    X11:
+      status: required
+  delayed-redraw:
+    GTK4:
+      status: required
+    GTK3:
+      status: required
+    Qt6:
+      status: required
+    Tk:
+      status: required
+    wxWidgets:
+      status: required
+    Swing:
+      status: required
+    SDL2:
+      status: required
+    Rust-winit:
+      status: required
+    Electron:
+      status: required
+    Chromium:
+      status: required
+    X11:
+      status: not applicable
+      reason: xeyes has no editable text, menus, dialogs or startup splash; it exposes
+        pointer-following eyes only.
+  blinking-cursor:
+    GTK4:
+      status: required
+    GTK3:
+      status: required
+    Qt6:
+      status: required
+    Tk:
+      status: required
+    wxWidgets:
+      status: required
+    Swing:
+      status: required
+    SDL2:
+      status: not applicable
+      reason: SDL2 supplies an event loop and drawing surface, not text widgets, menus,
+        dialogs or a blinking text caret; this probe tests its input events and rendering.
+    Rust-winit:
+      status: required
+    Electron:
+      status: required
+    Chromium:
+      status: required
+    X11:
+      status: not applicable
+      reason: xeyes has no editable text, menus, dialogs or startup splash; it exposes
+        pointer-following eyes only.
+  splash:
+    GTK4:
+      status: required
+    GTK3:
+      status: required
+    Qt6:
+      status: required
+    Tk:
+      status: required
+    wxWidgets:
+      status: required
+    Swing:
+      status: required
+    SDL2:
+      status: required
+    Rust-winit:
+      status: required
+    Electron:
+      status: not applicable
+      reason: VS Code has no separate startup splash window.
+    Chromium:
+      status: not applicable
+      reason: Chromium app mode has no separate startup splash window.
+    X11:
+      status: not applicable
+      reason: xeyes has no editable text, menus, dialogs or startup splash; it exposes
+        pointer-following eyes only.
+  child-process:
+    GTK4:
+      status: required
+    GTK3:
+      status: required
+    Qt6:
+      status: required
+    Tk:
+      status: required
+    wxWidgets:
+      status: required
+    Swing:
+      status: required
+    SDL2:
+      status: required
+    Rust-winit:
+      status: required
+    Electron:
+      status: required
+    Chromium:
+      status: required
+    X11:
+      status: required

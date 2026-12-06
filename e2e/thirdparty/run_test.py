@@ -1,0 +1,123 @@
+"""Offline contracts for approval order, failure retention and app selection."""
+import importlib.util
+import json
+import socket
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+module = importlib.util.spec_from_file_location('thirdparty_runner', Path(__file__).with_name('run.py'))
+runner = importlib.util.module_from_spec(module)
+module.loader.exec_module(runner)
+
+class RunnerContracts(unittest.TestCase):
+    def test_short_socket_directory_and_template_working_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)/('long-artifacts-'*12)
+            output.mkdir()
+            document = {'app': {'command': 'app', 'cwd': '{{work}}/home'}, 'scenarios': []}
+            directories = []
+            def fake(argv, log, timeout, environment):
+                directory = Path(environment['TMPDIR'])
+                directories.append(directory)
+                path = directory/'kago-scenario-1234567890'/'chrome'/'SingletonSocket'
+                path.parent.mkdir(parents=True)
+                with socket.socket(socket.AF_UNIX) as listener:
+                    listener.bind(str(path))
+                return {'exit': 1, 'timeout': False, 'seconds': 0}
+            with patch.object(runner, 'execute', side_effect=fake):
+                runner.run_app('case', document, output, True, 1)
+            self.assertEqual('{{work}}/home', document['app']['cwd'])
+            self.assertEqual(6, len(directories))
+            self.assertTrue(all(not directory.exists() for directory in directories))
+
+    def test_six_invocations_and_failure_does_not_stop_checks(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            document = {'app': {'command': 'app', 'cwd': '.', 'copy_files': {'page': 'fixtures/page.html'}}, 'scenarios': []}
+            calls = []
+            def fake(argv, log, timeout, environment):
+                calls.append(argv)
+                return {'argv': [str(x) for x in argv], 'exit': 1 if len(calls) == 3 else 0, 'timeout': False, 'seconds': 1, 'log': str(log)}
+            with patch.object(runner, 'execute', side_effect=fake):
+                path, records = runner.run_app('case', document, output, True, 1)
+            self.assertEqual(6, len(calls))
+            self.assertEqual(['approve']+[f'check-{n}' for n in range(1,6)], [r['phase'] for r in records])
+            self.assertEqual([True]+[False]*5, ['--update-snapshots' in call for call in calls])
+            self.assertEqual(1, records[2]['exit'])
+            self.assertTrue(path.is_file())
+            self.assertTrue(Path(document['app']['copy_files']['page']).is_absolute())
+
+    def test_failed_approval_is_not_published_and_missing_app_continues(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            specs = root/'specs'; specs.mkdir()
+            for name in ('missing', 'ok'):
+                (specs/(name+'.kago.yaml')).write_text('version: "1"')
+            seen = []
+            def prepare(name, output):
+                seen.append(name)
+                if name == 'missing': raise FileNotFoundError('missing executable')
+                return {'app': {'command': 'app'}, 'scenarios': []}
+            records = [{'exit': 1, 'timeout': False}]+[{'exit': 0, 'timeout': False}]*5
+            with patch.multiple(runner, ROOT=root, SPECS=specs), patch.object(runner, 'versions', return_value={}), patch.object(runner, 'prepare', side_effect=prepare), patch.object(runner, 'run_app', return_value=(specs/'ok.kago.yaml', records)), patch.object(runner, 'publish_baselines') as publish:
+                self.assertEqual(1, runner.main(['--verify']))
+            self.assertEqual(['missing', 'ok'], seen)
+            publish.assert_not_called()
+            result=json.loads(next((root/'plan/verify').glob('*/summary.json')).read_text())
+            self.assertEqual(['missing dependency', 'failed'], [row['status'] for row in result])
+
+    def test_timeout_is_not_success_even_with_zero_exit(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary); specs=root/'specs'; specs.mkdir()
+            (specs/'case.kago.yaml').write_text('version: "1"')
+            with patch.multiple(runner, ROOT=root, SPECS=specs), patch.object(runner, 'versions', return_value={}), patch.object(runner, 'prepare', return_value={}), patch.object(runner, 'run_app', return_value=(specs/'case.kago.yaml', [{'exit': 0, 'timeout': True}])), patch.object(runner, 'publish_baselines') as publish:
+                self.assertEqual(1, runner.main(['--verify', '--app', 'case']))
+                publish.assert_not_called()
+
+    def test_bad_reports_retain_all_six_attempts(self):
+        for content in (None, '{', '[]', '[{}]'):
+            with self.subTest(report=content), tempfile.TemporaryDirectory() as temporary:
+                output = Path(temporary)
+                document = {'app': {'command': 'app'}, 'scenarios': [{'name': 'case'}]}
+                def fake(argv, log, timeout, environment):
+                    if content is not None:
+                        artifact = Path(argv[argv.index('--artifacts-dir')+1])
+                        artifact.mkdir(parents=True)
+                        (artifact/'report.json').write_text(content)
+                    return {'exit': 0, 'timeout': False, 'seconds': 0}
+                with patch.object(runner, 'execute', side_effect=fake):
+                    _, records = runner.run_app('case', document, output, True, 1)
+                self.assertEqual(6, len(records))
+                self.assertTrue(all(not record['report_valid'] for record in records))
+
+    def test_success_publishes_only_owned_baselines_after_five_checks(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary); specs = root/'specs'; specs.mkdir()
+            (specs/'case.kago.yaml').write_text('# Approved-with: pending\nversion: "1"\n')
+            old = specs/'__screens__/linux-x11-100x100/case'; old.mkdir(parents=True)
+            (old/'obsolete.png').write_bytes(b'old')
+            unrelated = old.parent/'unrelated'; unrelated.mkdir()
+            (unrelated/'retained.png').write_bytes(b'unchanged')
+            calls = []
+            def fake(argv, log, timeout, environment):
+                calls.append(argv)
+                artifact = Path(argv[argv.index('--artifacts-dir')+1]); artifact.mkdir(parents=True)
+                (artifact/'report.json').write_text(json.dumps([{'name': 'case', 'duration_ns': 1}]))
+                if '--update-snapshots' in argv:
+                    baseline = Path(argv[-1]).parent/'__screens__/linux-x11-100x100/case'
+                    baseline.mkdir(parents=True); (baseline/'shot.png').write_bytes(b'new')
+                self.assertFalse((old/'shot.png').exists())
+                return {'exit': 0, 'timeout': False, 'seconds': 0}
+            metadata = {'app': 'case', 'package': 'app 1.0'}
+            document = {'app': {'command': 'app'}, 'scenarios': [{'name': 'case'}]}
+            with patch.multiple(runner, ROOT=root, SPECS=specs), patch.object(runner, 'versions', return_value=metadata), patch.object(runner, 'prepare', return_value=document), patch.object(runner, 'execute', side_effect=fake):
+                self.assertEqual(0, runner.main(['--verify']))
+            self.assertEqual(6, len(calls))
+            self.assertEqual(b'new', (old/'shot.png').read_bytes())
+            self.assertFalse((old/'obsolete.png').exists())
+            self.assertEqual(b'unchanged', (unrelated/'retained.png').read_bytes())
+            self.assertIn('# Approved-with: app 1.0', (specs/'case.kago.yaml').read_text())
+
+if __name__ == '__main__': unittest.main()

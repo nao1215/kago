@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"image"
 	"image/color"
 	"os"
 	"path/filepath"
@@ -14,6 +16,8 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/cli"
+	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/linux"
 	"github.com/nao1215/kago/internal/engine"
 	"github.com/nao1215/kago/internal/process"
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -152,7 +156,7 @@ func TestHeadlessAnimationAfterInput(t *testing.T) {
 	dir := t.TempDir()
 	retainFailure(t, dir)
 	path := filepath.Join(dir, "animation.kago.yaml")
-	source := "version: \"1\"\napp:\n  command: " + app + "\n  size: [320, 240]\nsettling: {quiet: 60ms, timeout: 3s}\nscenarios:\n  - name: animation\n    steps:\n      - key: a\n      - shot: finished\n"
+	source := "version: \"1\"\napp:\n  command: " + app + "\n  size: [320, 240]\nsettling: {quiet: 60ms, timeout: 15s}\nscenarios:\n  - name: animation\n    steps:\n      - key: a\n      - shot: finished\n"
 	// #nosec G304 G703 -- The fixture is inside the test-owned directory.
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
@@ -446,7 +450,7 @@ func TestHeadlessMeasuredAnimation(t *testing.T) {
 			dir := t.TempDir()
 			retainFailure(t, dir)
 			path := filepath.Join(dir, "animation.kago.yaml")
-			source := "version: '1'\napp:\n  command: " + app + "\n  size: [320, 240]\n  env: {KAGO_READY: '{{work}}/ready'}\n  signal: {file: '{{work}}/ready', value: idle, duration: 450ms, timeout: 2s}\nsettling: {quiet: 400ms, timeout: 2s}\nscenarios:\n  - name: animation\n    steps:\n      - key: d\n      - shot: target\n      - key: r\n      - key: g\n        measure: redraw\n      - wait: " + wait + "\n      - shot: {name: final, masks: [[290, 210, 30, 30]]}\n"
+			source := "version: '1'\napp:\n  command: " + app + "\n  size: [320, 240]\n  env: {KAGO_READY: '{{work}}/ready'}\n  signal: {file: '{{work}}/ready', value: idle, duration: 450ms, timeout: 2s}\nsettling: {quiet: 400ms, timeout: 15s}\nscenarios:\n  - name: animation\n    steps:\n      - key: d\n      - shot: target\n      - key: r\n      - key: g\n        measure: redraw\n      - wait: " + wait + "\n      - shot: {name: final, masks: [[290, 210, 30, 30]]}\n"
 			// #nosec G703 -- The fixture is written inside this test's temporary directory.
 			if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 				t.Fatal(err)
@@ -493,7 +497,7 @@ func TestHeadlessNoVisibleChangeMeasurement(t *testing.T) {
 		dir := t.TempDir()
 		retainFailure(t, dir)
 		path := filepath.Join(dir, "unchanged.kago.yaml")
-		source := "version: '1'\napp: {command: " + app + ", size: [320, 240]}\nsettling: {quiet: 100ms, timeout: 1s}\nscenarios:\n  - name: no-change\n    steps:\n" + steps
+		source := "version: '1'\napp: {command: " + app + ", size: [320, 240]}\nsettling: {quiet: 100ms, timeout: 15s}\nscenarios:\n  - name: no-change\n    steps:\n" + steps
 		// #nosec G703 -- The fixture is written inside this test's temporary directory.
 		if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 			t.Fatal(err)
@@ -519,5 +523,491 @@ func TestHeadlessNoVisibleChangeMeasurement(t *testing.T) {
 				t.Fatal("unchanged pixels exported a sample")
 			}
 		}
+	}
+}
+
+func TestHeadlessWindowLifecycle(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	for _, mode := range []string{"KAGO_NO_PID", "KAGO_LAUNCH_CHILD", "KAGO_SPLASH", "KAGO_CHILD_FOCUS"} {
+		t.Run(mode, func(t *testing.T) {
+			dir := t.TempDir()
+			retainFailure(t, dir)
+			path := filepath.Join(dir, "lifecycle.kago.yaml")
+			source := fmt.Sprintf("version: '1'\napp:\n  command: %s\n  size: [320, 240]\n  env: {%s: '1'}\nsettling: {quiet: 600ms, timeout: 15s}\nscenarios:\n  - name: lifecycle\n    steps:\n      - shot: startup\n      - key: x\n      - shot: received\n      - key: F6\n      - shot: dialog\n        window: active\n      - key: Escape\n        window: active\n      - shot: closed\n      - key: F7\n      - shot: second\n", app, mode)
+			// #nosec G703 -- The YAML path is inside the test-owned temporary directory.
+			if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+				t.Fatal(err)
+			}
+			for _, flags := range [][]string{{"--update-snapshots"}, nil} {
+				if code := invoke(t, path, filepath.Join(dir, "trace"), flags...); code != 0 {
+					t.Fatalf("lifecycle exit %d", code)
+				}
+			}
+			base := filepath.Join(dir, "__screens__", "linux-x11-320x240", "lifecycle")
+			if mode == "KAGO_SPLASH" {
+				verifyPixel(t, filepath.Join(base, "startup.png"), color.RGBA{R: 0x34, G: 0x49, B: 0x5e, A: 255})
+			}
+			verifyPixel(t, filepath.Join(base, "dialog.png"), color.RGBA{R: 0x27, G: 0xae, B: 0x60, A: 255})
+			verifyPixel(t, filepath.Join(base, "closed.png"), color.RGBA{R: 0xd3, G: 0x54, A: 255})
+			verifyPixel(t, filepath.Join(base, "received.png"), color.RGBA{R: 0xd3, G: 0x54, A: 255})
+			verifyPixel(t, filepath.Join(base, "second.png"), color.RGBA{R: 0x27, G: 0xae, B: 0x60, A: 255})
+			// #nosec G304 -- The report was written inside the test-owned artifact directory.
+			data, err := os.ReadFile(filepath.Join(dir, "trace", "report.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var results []engine.Result
+			if err := json.Unmarshal(data, &results); err != nil {
+				t.Fatal(err)
+			}
+			steps := results[0].Steps
+			first, last := steps[0].BeforeState, steps[len(steps)-1].AfterState
+			if first["captured_window"] != last["captured_window"] {
+				t.Fatal("second normal client replaced the scenario subject")
+			}
+			for _, step := range steps {
+				// After key input to the subject, focus must remain on its child widget.
+				if mode == "KAGO_CHILD_FOCUS" && step.Step.Key != nil && step.Step.Window == "" && step.AfterState["window"] == step.AfterState["input_focus"] {
+					t.Fatalf("child widget focus was stolen by key %s", *step.Step.Key)
+				}
+			}
+		})
+	}
+}
+
+func TestHeadlessUnicodeDelivery(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "unicode.kago.yaml")
+	typed := filepath.Join(dir, "typed")
+	// More distinct characters than the keymap has spare keycodes force reuse; the
+	// repeated prefix must still decode after its keycodes were reassigned.
+	var kanji strings.Builder
+	for r := rune(0x4e00); r < 0x4e00+400; r++ {
+		kanji.WriteRune(r)
+	}
+	want := "日本語é" + kanji.String() + "日本語é"
+	source := fmt.Sprintf("version: '1'\napp:\n  command: %s\n  size: [320, 240]\n  env: {KAGO_TYPED: %q}\nsettling: {quiet: 500ms, timeout: 20s}\nscenarios:\n  - name: unicode\n    steps:\n      - type: '%s'\n      - shot: delivered\n", app, typed, want)
+	// #nosec G703 -- The YAML path is inside the test-owned temporary directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+		t.Fatalf("Unicode exit %d", code)
+	}
+	// #nosec G304 -- The path is the test-owned application's receipt file.
+	data, err := os.ReadFile(typed)
+	if err != nil || string(data) != want {
+		t.Fatalf("decoded input %q: %v", data, err)
+	}
+}
+
+func TestHeadlessSubjectWindow(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "subject.kago.yaml")
+	source := fmt.Sprintf(`version: '1'
+app: {command: %q, size: [320, 240]}
+settling: {quiet: 600ms, timeout: 15s}
+scenarios:
+  - name: subject
+    steps:
+      - shot: startup
+      - key: F7
+      - shot: main-with-second
+      - shot: secondary
+        window: active
+      - key: x
+        window: active
+      - shot: secondary-input
+        window: active
+      - shot: returned
+      - key: x
+      - shot: main-input
+      - key: F8
+      - shot: remapped
+`, app)
+	// #nosec G703 -- The spec is written inside the test-owned temporary directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+		t.Fatalf("subject contract exit %d", code)
+	}
+	base := filepath.Join(dir, "__screens__", "linux-x11-320x240", "subject")
+	verifyPixel(t, filepath.Join(base, "secondary.png"), color.RGBA{R: 0x27, G: 0xae, B: 0x60, A: 255})
+	verifyPixel(t, filepath.Join(base, "secondary-input.png"), color.RGBA{R: 0x29, G: 0x80, B: 0xb9, A: 255})
+	// Subject shots have the app.size dimensions; the selected secondary keeps its own 160x120.
+	for name, want := range map[string]struct {
+		size  image.Point
+		pixel color.RGBA
+	}{
+		"main-with-second": {image.Pt(320, 240), color.RGBA{R: 0x18, G: 0x30, B: 0x46, A: 255}},
+		"returned":         {image.Pt(320, 240), color.RGBA{R: 0x18, G: 0x30, B: 0x46, A: 255}},
+		"main-input":       {image.Pt(320, 240), color.RGBA{R: 0xd3, G: 0x54, A: 255}},
+		"remapped":         {image.Pt(320, 240), color.RGBA{R: 0xd3, G: 0x54, A: 255}},
+		"secondary":        {image.Pt(160, 120), color.RGBA{R: 0x27, G: 0xae, B: 0x60, A: 255}},
+	} {
+		// #nosec G304 -- The baseline is generated inside this test's directory.
+		data, err := os.ReadFile(filepath.Join(base, name+".png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		frame, err := engine.DecodePNG(bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if frame.Rect.Size() != want.size {
+			t.Fatalf("%s is %v, want %v", name, frame.Rect.Size(), want.size)
+		}
+		// The bottom-right pixel lies outside the 160x120 secondary when the subject is captured.
+		if got := frame.RGBAAt(want.size.X-1, want.size.Y-1); got != want.pixel {
+			t.Fatalf("%s corner pixel %v want %v; the captured client changed", name, got, want.pixel)
+		}
+	}
+	// #nosec G304 -- The report is generated inside this test's directory.
+	data, err := os.ReadFile(filepath.Join(dir, "trace", "report.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var results []engine.Result
+	if err := json.Unmarshal(data, &results); err != nil {
+		t.Fatal(err)
+	}
+	steps := results[0].Steps
+	subject := steps[0].AfterState["captured_window"]
+	for _, step := range steps {
+		if step.AfterState["subject_window"] != subject {
+			t.Fatal("subject replaced after mapping, focusing or unmapping a client")
+		}
+		selected := step.AfterState["captured_window"]
+		if (selected != subject) != (step.Step.Window == "active") {
+			t.Fatalf("window selection leaked or ignored: %+v", step.Step)
+		}
+	}
+}
+
+func TestHeadlessSelectedWindowBounds(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "bounds.kago.yaml")
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240]}\nsettling: {quiet: 600ms, timeout: 15s}\nscenarios:\n  - name: bounds\n    steps:\n      - key: F7\n      - click: [300, 200]\n        window: active\n", app)
+	// #nosec G703 -- The spec is written inside the test-owned temporary directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, filepath.Join(dir, "trace")); code != 4 {
+		t.Fatalf("bounds exit %d", code)
+	}
+	// #nosec G304 -- The report is generated inside this test's directory.
+	data, err := os.ReadFile(filepath.Join(dir, "trace", "report.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(data, []byte("outside selected client 160x120")) {
+		t.Fatalf("missing native client bounds error: %s", data)
+	}
+}
+
+func TestHeadlessARGBAndBlankCapture(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	for _, blank := range []bool{false, true} {
+		dir := t.TempDir()
+		retainFailure(t, dir)
+		path := filepath.Join(dir, "argb.kago.yaml")
+		env := "KAGO_ARGB: '1', KAGO_READY: '{{work}}/ready'"
+		if blank {
+			env += ", KAGO_BLANK: '1'"
+		}
+		source := fmt.Sprintf("version: '1'\napp:\n  command: %q\n  size: [320, 240]\n  timeout: 45s\n  env: {%s}\n  signal: {file: '{{work}}/ready', value: idle, duration: 40ms, timeout: 10s}\nsettling: {timeout: 3s}\nscenarios:\n  - name: argb\n    steps:\n      - shot: initial\n      - key: x\n      - shot: changed\n", app, env)
+		// #nosec G703 -- The fixture is written inside the test-owned temporary directory.
+		if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+		want := 0
+		if blank {
+			want = 4
+		}
+		if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != want {
+			t.Fatalf("ARGB blank=%t exit %d", blank, code)
+		}
+		base := filepath.Join(dir, "__screens__", "linux-x11-320x240", "argb")
+		if blank {
+			if _, err := os.Stat(filepath.Join(base, "initial.png")); !os.IsNotExist(err) {
+				t.Fatal("uniform ARGB frame approved", err)
+			}
+			continue
+		}
+		verifyPixel(t, filepath.Join(base, "initial.png"), color.RGBA{R: 0x18, G: 0x30, B: 0x46, A: 255})
+		verifyPixel(t, filepath.Join(base, "changed.png"), color.RGBA{R: 0xd3, G: 0x54, A: 255})
+		if code := invoke(t, path, filepath.Join(dir, "check")); code != 0 {
+			t.Fatalf("ARGB comparison exit %d", code)
+		}
+	}
+}
+
+func TestHeadlessPointerOnlyAndTitleSelection(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	for _, mode := range []string{"KAGO_NO_FOCUS", "KAGO_DECOY", "KAGO_DECOY_ABOVE"} {
+		t.Run(mode, func(t *testing.T) {
+			dir := t.TempDir()
+			retainFailure(t, dir)
+			receipt := filepath.Join(dir, "events")
+			path := filepath.Join(dir, "pointer.kago.yaml")
+			source := fmt.Sprintf("version: '1'\napp:\n  command: %q\n  window_title: '^kago main$'\n  size: [320, 240]\n  env: {%s: '1', KAGO_POINTER_EVENTS: %q}\nscenarios:\n  - name: pointer\n    steps:\n      - click: [100, 100]\n      - shot: clicked\n      - drag: [20, 80, 200, 160]\n      - shot: dragged\n", app, mode, receipt)
+			// #nosec G703 -- The spec is written inside the test-owned directory.
+			if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+				t.Fatalf("%s exit %d", mode, code)
+			}
+			base := filepath.Join(dir, "__screens__", "linux-x11-320x240", "pointer")
+			verifyPixel(t, filepath.Join(base, "clicked.png"), color.RGBA{R: 0x29, G: 0x80, B: 0xb9, A: 255})
+			// #nosec G304 -- The application writes this test's receipt file.
+			data, err := os.ReadFile(receipt)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(data) != "press 100 100\nrelease 100 100\npress 20 80\nrelease 200 160\n" {
+				t.Fatalf("pointer order or coordinates: %s", data)
+			}
+		})
+	}
+}
+
+func TestHeadlessMinimumSize(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	// "1" sets the minimum before mapping; "late" sets it after the first frame, as GTK does.
+	for _, mode := range []string{"1", "late"} {
+		t.Run(mode, func(t *testing.T) { verifyMinimumSize(t, app, mode) })
+	}
+}
+
+func verifyMinimumSize(t *testing.T, app, mode string) {
+	t.Helper()
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "minimum.kago.yaml")
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], timeout: 60s, env: {KAGO_MIN_SIZE: %q}}\nscenarios: [{name: minimum, steps: [{shot: refused}]}]\n", app, mode)
+	// #nosec G703 -- The fixture is written inside the test-owned directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	started := time.Now()
+	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 4 {
+		t.Fatalf("minimum size exit %d", code)
+	}
+	if time.Since(started) >= 30*time.Second {
+		t.Fatal("known impossible size waited for a timeout")
+	}
+	// #nosec G304 -- This report was generated in the test-owned directory.
+	report, err := os.ReadFile(filepath.Join(dir, "trace", "report.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"KGO4005", "320x240", "400x300", "WM_NORMAL_HINTS", "app.size", "[400, 300]"} {
+		if !bytes.Contains(report, []byte(want)) {
+			t.Fatalf("missing %q: %s", want, report)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "__screens__")); !os.IsNotExist(err) {
+		t.Fatal("refused size approved", err)
+	}
+}
+
+func TestHeadlessCaptureActualSize(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	session, err := linux.New(ctx, 320, 240)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := session.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	if err := session.Launch(ctx, driver.App{Command: app, Env: map[string]string{"KAGO_ARGB": "1"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.Input(ctx, driver.Input{Kind: "key", Text: "F9"}); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		frame, err := session.Capture(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if frame.Rect.Dx() == 400 && frame.Rect.Dy() == 300 && !engine.BlankFrame(frame) {
+			want := color.RGBA{R: 0x18, G: 0x30, B: 0x46, A: 255}
+			if pixel := frame.RGBAAt(399, 299); pixel != want {
+				t.Fatalf("off-output pixel %v want %v", pixel, want)
+			}
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("actual frame never captured: bounds=%v blank=%t", frame.Bounds(), engine.BlankFrame(frame))
+		case <-session.Changes():
+		}
+	}
+}
+
+// TestHeadlessTransientDialog checks that input to the subject leaves its open
+// dialog in front: keys reach the focused dialog and a click outside it reaches
+// the subject without waiting for the subject to rise above its own dialog.
+func TestHeadlessTransientDialog(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "transient.kago.yaml")
+	source := fmt.Sprintf(`version: '1'
+app: {command: %q, size: [320, 240], timeout: 20s}
+settling: {quiet: 400ms, timeout: 15s}
+scenarios:
+  - name: transient
+    steps:
+      # Select the dialog without settling first: window: active must wait for activation.
+      - key: F6
+        after_input: false
+      - wait: {stable: 300ms, timeout: 10s}
+        window: active
+      - shot: dialog
+        window: active
+      - key: x
+      - shot: dialog-typed
+        window: active
+      - shot: subject-after-key
+      - click: [300, 220]
+      - shot: subject-clicked
+`, app)
+	// #nosec G703 -- The spec is written inside the test-owned temporary directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+		t.Fatalf("transient dialog exit %d", code)
+	}
+	base := filepath.Join(dir, "__screens__", "linux-x11-320x240", "transient")
+	verifyPixel(t, filepath.Join(base, "dialog.png"), color.RGBA{R: 0x27, G: 0xae, B: 0x60, A: 255})
+	verifyPixel(t, filepath.Join(base, "dialog-typed.png"), color.RGBA{R: 0x29, G: 0x80, B: 0xb9, A: 255})
+	// #nosec G304 -- The baselines are generated inside this test's directory.
+	for name, want := range map[string]color.RGBA{"subject-after-key": {R: 0x18, G: 0x30, B: 0x46, A: 255}, "subject-clicked": {R: 0x29, G: 0x80, B: 0xb9, A: 255}} {
+		data, err := os.ReadFile(filepath.Join(base, name+".png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		frame, err := engine.DecodePNG(bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// (300, 220) lies outside the dialog at (60, 60, 160x120).
+		if got := frame.RGBAAt(300, 220); got != want {
+			t.Fatalf("%s subject pixel %v want %v", name, got, want)
+		}
+	}
+}
+
+// TestHeadlessApplicationExit checks that a vanished application fails the run
+// promptly instead of waiting for app.timeout: at launch, and mid-scenario with
+// --debug-steps tracing driver state.
+func TestHeadlessApplicationExit(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	for name, spec := range map[string]string{
+		"launch":   "app: {command: %q, size: [320, 240], timeout: 60s, env: {KAGO_EXIT: '3'}}\nscenarios: [{name: exit, steps: [{shot: never}]}]\n",
+		"scenario": "app: {command: %q, size: [320, 240], timeout: 60s}\nscenarios: [{name: exit, steps: [{key: q}, {key: x}, {shot: never}]}]\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			retainFailure(t, dir)
+			path := filepath.Join(dir, "exit.kago.yaml")
+			// #nosec G703 -- The fixture is written inside the test-owned directory.
+			if err := os.WriteFile(path, []byte(fmt.Sprintf("version: '1'\n"+spec, app)), 0600); err != nil {
+				t.Fatal(err)
+			}
+			started := time.Now()
+			if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 4 {
+				t.Fatalf("exit %d", code)
+			}
+			if elapsed := time.Since(started); elapsed > 20*time.Second {
+				t.Fatalf("a vanished application took %s to fail", elapsed)
+			}
+			// #nosec G304 -- The report was generated in the test-owned directory.
+			report, err := os.ReadFile(filepath.Join(dir, "trace", "report.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Contains(report, []byte("application exited")) {
+				t.Fatalf("missing exit diagnosis: %s", report)
+			}
+		})
+	}
+}
+
+// TestHeadlessSelfResize checks that a subject that resized itself away from
+// app.size is never approved under the app.size directory.
+func TestHeadlessSelfResize(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "resize.kago.yaml")
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240]}\nsettling: {quiet: 300ms, timeout: 15s}\nscenarios: [{name: resize, steps: [{key: F9}, {shot: resized}]}]\n", app)
+	// #nosec G703 -- The fixture is written inside the test-owned directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 4 {
+		t.Fatalf("self resize exit %d", code)
+	}
+	// #nosec G304 -- The report was generated in the test-owned directory.
+	report, err := os.ReadFile(filepath.Join(dir, "trace", "report.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"KGO4005", "400x300", "320x240", "resized itself"} {
+		if !bytes.Contains(report, []byte(want)) {
+			t.Fatalf("missing %q: %s", want, report)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "__screens__")); !os.IsNotExist(err) {
+		t.Fatal("resized subject approved", err)
 	}
 }

@@ -15,6 +15,7 @@ e2e: build
 	KAGO_E2E_ARTIFACTS=$(E2E_ARTIFACTS) KAGO_BIN=$(CURDIR)/bin/kago KAGO_TESTAPP=$(CURDIR)/bin/kago-testapp $(GO) test -tags=e2e -count=1 -timeout=5m ./internal/dev/integration
 lint: arch deadcode complexity
 	$(GO) tool kagodev lint
+	$(GO) tool kagodev scan-shots
 	$(GOLANGCI_LINT) run ./...
 	$(GOLANGCI_LINT) fmt --diff
 	$(GO) mod tidy -diff
@@ -33,3 +34,9 @@ e2e-cli-core: build
 e2e-cli: e2e-cli-core
 	$(GO) build -o bin/kago-testapp ./internal/dev/testapp
 	$(ATAGO) run --parallel 1 --artifacts-dir $(CLI_ARTIFACTS)/gui e2e/atago/gui.atago.yaml
+
+.PHONY: thirdparty
+thirdparty: build
+	$(GO) test ./internal/dev/hygiene -run Thirdparty -count=1
+	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s e2e/thirdparty -p '*_test.py'
+	PYTHONDONTWRITEBYTECODE=1 python3 e2e/thirdparty/run.py --app "$(APP)"

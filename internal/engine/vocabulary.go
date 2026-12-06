@@ -39,6 +39,7 @@ var vocabulary = []Word{
 	{"args", map[string]string{"App": "Args"}, "string[]", "Literal application arguments.", nil, false},
 	{"env", map[string]string{"App": "Env"}, "strings", "Application environment overrides.", nil, false},
 	{"cwd", map[string]string{"App": "Cwd"}, "string", "Application working directory, relative to the spec.", nil, false},
+	{"window_title", map[string]string{"App": "WindowTitle"}, "string", "Go regular expression filtering eligible initial or replacement subject titles. Omission accepts any title; focus changes never replace a live subject.", nil, false},
 	{"size", map[string]string{"App": "Size"}, "point", "Logical client width and height.", []string{"App"}, false},
 	{"signal", map[string]string{"App": "Ready"}, "Signal", "Application readiness file contract.", nil, false},
 	{"copy_files", map[string]string{"App": "CopyFiles"}, "strings", "Work destinations mapped to source filenames.", nil, false},
@@ -46,13 +47,14 @@ var vocabulary = []Word{
 	{"file", map[string]string{"Signal": "File"}, "string", "Signal filename, relative to the application working directory.", []string{"Signal"}, false},
 	{"value", map[string]string{"Signal": "Value"}, "string", "Expected signal content after trimming whitespace.", []string{"Signal"}, false},
 	{"duration", map[string]string{"Signal": "Duration"}, "duration", "Minimum continuous signal hold interval.", nil, false},
-	{"timeout", map[string]string{"Signal": "Timeout", "Stability": "Timeout", "Wait": "Timeout"}, "duration", "Maximum time allowed for the condition.", nil, false},
+	{"timeout", map[string]string{"App": "Timeout", "Signal": "Timeout", "Stability": "Timeout", "Wait": "Timeout"}, "duration", "Maximum time allowed for the condition or each driver operation (app default: 30s); does not limit the application lifetime.", nil, false},
 	{"quiet", map[string]string{"Stability": "Quiet"}, "duration", "Minimum interval without visible changes.", nil, false},
 	{"after_input", map[string]string{"Stability": "AfterInput", "Step": "AfterInput"}, "boolean", "Whether input is followed by automatic settling.", nil, false},
 	{"masks", map[string]string{"Stability": "Masks", "Wait": "Masks", "Shot": "Masks"}, "rectangles", "Client rectangles excluded from visual changes.", nil, false},
 	{"channel", map[string]string{"Threshold": "Channel"}, "channel", "Largest permitted RGB channel delta, 0 through 255.", nil, false},
 	{"percent", map[string]string{"Threshold": "Percent"}, "percentage", "Largest permitted changed-pixel percentage, 0 through 100.", nil, false},
 	{"steps", map[string]string{"Scenario": "Steps", "Repeat": "Steps"}, "Step[]", "Ordered scenario actions.", []string{"Scenario", "Repeat"}, false},
+	{"window", map[string]string{"Step": "Window"}, "window", "Step-local subject or active client for input, waits and capture; omission selects the launch subject, replaced only after destruction. Active waits up to app.timeout for the window manager to report an active application client other than the subject; it is not resized, and its shots have its own size, flattened onto opaque black like every capture. A destroyed explicit target returns to the subject.", nil, false},
 	{"measure", map[string]string{"Step": "Measure"}, "metric_name", "Scenario-local metric label without the scenario prefix; completion uses the following condition wait or automatic settling.", nil, false},
 	{"repeat", map[string]string{"Step": "Repeat"}, "Repeat", "Repeated action sequence.", nil, true},
 	{"expect", map[string]string{"Scenario": "Expect"}, "Expect", "Machine-independent assertions.", nil, false},
@@ -69,6 +71,7 @@ var vocabulary = []Word{
 	{"wheel", map[string]string{"Step": "Wheel"}, "wheel", "Client coordinates and signed wheel notches [x,y,notches].", nil, true},
 	{"modifiers", map[string]string{"Step": "Modifiers"}, "string[]", "Keys held during the input action.", nil, false},
 	{"wait", map[string]string{"Step": "Wait"}, "Wait", "One waiting condition.", nil, true},
+	{"allow_blank", map[string]string{"Shot": "AllowBlank"}, "boolean", "Explicitly permit a uniform or entirely transparent checkpoint; defaults to false and ignores masks when checking for blank frames.", nil, false},
 	{"shot", map[string]string{"Step": "Shot"}, "Shot", "Approved image comparison or update.", nil, true},
 	{"for", map[string]string{"Wait": "For"}, "duration", "Explicit wait duration.", nil, true},
 	{"stable", map[string]string{"Wait": "Stable"}, "duration", "Required visual quiet interval.", nil, true},
@@ -296,6 +299,10 @@ func checkWord(w Word, value reflect.Value) error {
 		}
 	case "rectangles":
 		return validateMasks(value.Interface().([][]int))
+	case "window":
+		if value.String() != "subject" && value.String() != "active" {
+			return fmt.Errorf("expected subject or active")
+		}
 	case "button":
 		if value.String() != "left" && value.String() != "right" && value.String() != "middle" {
 			return fmt.Errorf("expected left, right or middle")
@@ -420,6 +427,8 @@ func schemaKind(kind string) map[string]any {
 		return map[string]any{"type": "string", "pattern": `^\+?(([0-9]+(\.[0-9]*)?|\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$`}
 	case "true":
 		return map[string]any{"const": true}
+	case "window":
+		return map[string]any{"enum": []string{"subject", "active"}}
 	case "button":
 		return map[string]any{"enum": []string{"left", "right", "middle"}}
 	case "point", "drag", "wheel", "rectangle":

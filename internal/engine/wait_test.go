@@ -260,3 +260,24 @@ func TestReadyEndpointUsesSuccessfulHoldStart(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestStableTreatsResizeAsChange(t *testing.T) {
+	changes := make(chan struct{}, 1)
+	changes <- struct{}{}
+	calls := 0
+	capture := func(context.Context) (*image.RGBA, error) {
+		calls++
+		n := 1
+		if calls == 1 {
+			n = 2
+		}
+		return image.NewRGBA(image.Rect(0, 0, n, n)), nil
+	}
+	if err := WaitStable(context.Background(), changes, capture, nil, 20*time.Millisecond, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	// Initial frame, the resized frame after the notification, and the quiet confirmation.
+	if calls < 3 {
+		t.Fatalf("settled after %d captures", calls)
+	}
+}
