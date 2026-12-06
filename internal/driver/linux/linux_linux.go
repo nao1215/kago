@@ -26,6 +26,9 @@ import (
 	"github.com/nao1215/kago/internal/process"
 )
 
+// Platform names the baseline namespace of approved images this driver captures.
+const Platform = "linux-x11"
+
 var displayPattern = regexp.MustCompile(`xwayland is running on display (:[0-9]+)`)
 var waylandPattern = regexp.MustCompile(`WAYLAND_DISPLAY=([a-zA-Z0-9_.-]+)`)
 

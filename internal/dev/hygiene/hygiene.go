@@ -4,6 +4,7 @@ package hygiene
 import (
 	"fmt"
 	"go/ast"
+	"go/build/constraint"
 	"go/parser"
 	"go/token"
 	"io/fs"
@@ -22,6 +23,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K025", "platform-wiring", "Only Linux builds import the Linux driver, so kago still builds for other systems", "Import internal/driver/linux from a _linux.go file or a file whose build constraint requires linux", "TestPlatformWiring/TestPlatformWiringGuard"},
 	{"K024", "size-limits", "The client and frame size limits are named once in the driver contract", "Use driver.MaxSide, driver.MaxPixels or driver.CheckSize", "TestSizeLimits/TestSizeLimitsGuard"},
 	{"K023", "atago-alignment", "A key kago shares with atago keeps atago's kind and meaning unless an exception says why", "Rename the key to atago's word, or record the atago counterpart or exception in atago.go", "TestAtagoAlignment/TestAtagoAlignmentGuard/TestAtagoSnapshot"},
 	{"K022", "decision-tests", "Every decision names test functions that exist", "Correct the Tests list of the decision", "TestDecisionTests/TestDecisionTestsGuard"},
@@ -61,6 +63,7 @@ func Check(root, path string, data []byte) map[string][]string {
 		return findings
 	}
 	checkImports(path, f, add)
+	checkPlatformWiring(path, f, add)
 	checkComments(f, add)
 	checkDiagnostics(path, f, add)
 	checkDefaults(path, f, add)
@@ -501,4 +504,37 @@ func checkSizeLimits(path string, f *ast.File, add func(string, string)) {
 		}
 		return true
 	})
+}
+
+// linuxDriver is the import path only Linux builds may use.
+const linuxDriver = "github.com/nao1215/kago/internal/driver/linux"
+
+// checkPlatformWiring rejects an import of the Linux driver from a file that also builds on other systems.
+func checkPlatformWiring(path string, f *ast.File, add func(string, string)) {
+	if strings.HasSuffix(path, "_linux.go") || strings.HasSuffix(path, "_linux_test.go") {
+		return
+	}
+	for _, imp := range f.Imports {
+		if name, _ := strconv.Unquote(imp.Path.Value); name != linuxDriver {
+			continue
+		}
+		if !linuxOnly(f) {
+			add("K025", "imports the Linux driver without a linux build constraint")
+		}
+	}
+}
+
+// linuxOnly reports whether the file's build constraint fails whenever linux is not set.
+func linuxOnly(f *ast.File) bool {
+	for _, group := range f.Comments {
+		if group.Pos() > f.Package {
+			break
+		}
+		for _, c := range group.List {
+			if expr, err := constraint.Parse(c.Text); err == nil {
+				return !expr.Eval(func(tag string) bool { return tag != "linux" })
+			}
+		}
+	}
+	return false
 }

@@ -36,8 +36,8 @@ type Metric struct {
 	Value float64 `json:"value"`
 }
 
-// MetricNames returns the complete namespace and rejects normalization collisions.
-func MetricNames(scenario Scenario) ([]string, error) {
+// metricNames returns the complete namespace and rejects normalization collisions.
+func metricNames(scenario Scenario) ([]string, error) {
 	names := []string{metricName(scenario.Name, "rss_end")}
 	err := walkSteps(scenario.Steps, func(step Step, _ int) error {
 		if step.Measure == "" {

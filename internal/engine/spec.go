@@ -432,7 +432,7 @@ func validateScenarioSteps(s Scenario, app App, settling settling) error {
 	if err := validateMeasurementWaits(s.Steps, settling); err != nil {
 		return err
 	}
-	if _, err := MetricNames(s); err != nil {
+	if _, err := metricNames(s); err != nil {
 		return err
 	}
 	if s.Assert != nil && (s.Assert.RSSGrowth == nil || measures[s.Assert.RSSGrowth.After] < 2) {
@@ -635,4 +635,29 @@ func (s *Spec) resolve(scenario Scenario) resolved {
 		r.signal = &signal
 	}
 	return r
+}
+
+// CheckRun rejects scenario names and metric names that repeat across the specs of one run.
+func CheckRun(specs []*Spec) error {
+	names := map[string]bool{}
+	metrics := map[string]bool{}
+	for _, spec := range specs {
+		for _, s := range spec.Scenarios {
+			if names[s.Name] {
+				return diag.Spec.Errorf("%s:1: scenario names must be unique across this run: %s", spec.Path, s.Name)
+			}
+			names[s.Name] = true
+			identifiers, err := metricNames(s)
+			if err != nil {
+				return diag.Spec.Errorf("%s:1: %w", spec.Path, err)
+			}
+			for _, name := range identifiers {
+				if metrics[name] {
+					return diag.Spec.Errorf("%s:1: duplicate metric name %q", spec.Path, name)
+				}
+				metrics[name] = true
+			}
+		}
+	}
+	return nil
 }

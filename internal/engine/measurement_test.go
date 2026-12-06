@@ -130,7 +130,7 @@ func TestMeasurementVocabulary(t *testing.T) {
 		if err != nil || !reflect.DeepEqual(spec, again) {
 			t.Fatal(err, string(data))
 		}
-		names, err := MetricNames(again.Scenarios[0])
+		names, err := metricNames(again.Scenarios[0])
 		if err != nil || names[1] != "mixed.case-1.op" {
 			t.Fatal(names, err)
 		}

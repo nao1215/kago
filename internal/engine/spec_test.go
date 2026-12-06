@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nao1215/kago/internal/diag"
 	"pgregory.net/rapid"
 )
 
@@ -85,4 +86,28 @@ func dur(text string) Duration {
 		panic(err)
 	}
 	return d
+}
+
+func TestCheckRun(t *testing.T) {
+	parse := func(path, source string) *Spec {
+		spec, err := Parse(path, []byte(source))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return spec
+	}
+	one := parse("one.kago.yaml", minimalSpec)
+	measured := parse("measured.kago.yaml", strings.Replace(minimalSpec, "- shot: initial", "- {key: x, measure: op}", 1))
+	if err := CheckRun([]*Spec{one}); err != nil {
+		t.Fatal(err)
+	}
+	for want, specs := range map[string][]*Spec{
+		"two.kago.yaml:1: scenario names must be unique across this run: test": {one, parse("two.kago.yaml", minimalSpec)},
+		`other.kago.yaml:1: duplicate metric name "test.`:                      {measured, parse("other.kago.yaml", strings.Replace(strings.Replace(minimalSpec, "name: test", "name: Test", 1), "- shot: initial", "- {key: x, measure: op}", 1))},
+	} {
+		err := CheckRun(specs)
+		if code, _ := diag.Of(err); code != diag.Spec || !strings.Contains(err.Error(), want) {
+			t.Fatalf("want %q, got %v", want, err)
+		}
+	}
 }

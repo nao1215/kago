@@ -16,7 +16,7 @@ import (
 	"sync"
 
 	"github.com/nao1215/kago/internal/diag"
-	"github.com/nao1215/kago/internal/driver/linux"
+	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/engine"
 )
 
@@ -88,6 +88,10 @@ func run(ctx context.Context, args []string, out, stderr io.Writer) int {
 	if *parallel < 1 {
 		return emit(stderr, diag.Invocation.Errorf("parallel must be positive"))
 	}
+	name, factory, err := platformDriver()
+	if err != nil {
+		return emit(stderr, err)
+	}
 	jobs, err := loadJobs(flags.Args())
 	if err != nil {
 		return emit(stderr, diag.Ensure(err, diag.Selection))
@@ -99,7 +103,7 @@ func run(ctx context.Context, args []string, out, stderr io.Writer) int {
 	if *metrics != "" {
 		*parallel = 1
 	}
-	results := execute(ctx, jobs, *parallel, engine.Options{Platform: "linux-x11", Update: *update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir})
+	results := execute(ctx, jobs, *parallel, factory, engine.Options{Platform: name, Update: *update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir})
 	if err := engine.WriteReport(dir, results); err != nil {
 		return emit(stderr, diag.Output.Errorf("%w", err))
 	}
@@ -123,7 +127,7 @@ func run(ctx context.Context, args []string, out, stderr io.Writer) int {
 	_, _ = fmt.Fprintf(out, "Trace: %s\n", filepath.Join(dir, "report.html"))
 	return code
 }
-func execute(ctx context.Context, jobs []job, parallel int, options engine.Options) []engine.Result {
+func execute(ctx context.Context, jobs []job, parallel int, factory driver.Factory, options engine.Options) []engine.Result {
 	results := make([]engine.Result, len(jobs))
 	queue := make(chan int)
 	var workers sync.WaitGroup
@@ -131,7 +135,7 @@ func execute(ctx context.Context, jobs []job, parallel int, options engine.Optio
 		workers.Go(func() {
 			for i := range queue {
 				j := jobs[i]
-				results[i] = engine.Run(ctx, j.spec, j.scenario, linux.New, options)
+				results[i] = engine.Run(ctx, j.spec, j.scenario, factory, options)
 			}
 		})
 	}
@@ -147,29 +151,20 @@ func loadJobs(paths []string) ([]job, error) {
 	if err != nil {
 		return nil, err
 	}
-	var jobs []job
-	names := map[string]bool{}
-	metrics := map[string]bool{}
+	specs := make([]*engine.Spec, 0, len(files))
 	for _, path := range files {
 		spec, err := engine.Load(path)
 		if err != nil {
 			return nil, err
 		}
+		specs = append(specs, spec)
+	}
+	if err := engine.CheckRun(specs); err != nil {
+		return nil, err
+	}
+	var jobs []job
+	for _, spec := range specs {
 		for _, s := range spec.Scenarios {
-			if names[s.Name] {
-				return nil, diag.Spec.Errorf("%s:1: scenario names must be unique across this run: %s", path, s.Name)
-			}
-			names[s.Name] = true
-			identifiers, err := engine.MetricNames(s)
-			if err != nil {
-				return nil, diag.Spec.Errorf("%s:1: %w", path, err)
-			}
-			for _, name := range identifiers {
-				if metrics[name] {
-					return nil, diag.Spec.Errorf("%s:1: duplicate metric name %q", path, name)
-				}
-				metrics[name] = true
-			}
 			jobs = append(jobs, job{spec, s})
 		}
 	}
@@ -252,6 +247,14 @@ func specTargets(targets []string) ([]string, error) {
 		return nil, fmt.Errorf("no *.kago.yaml (or *.kago.yml) files found in %s", strings.Join(quoted, ", "))
 	}
 	return files, nil
+}
+
+// unsupported reports an operating system kago has no driver for; nil on Linux.
+func unsupported(goos string) error {
+	if goos == "linux" {
+		return nil
+	}
+	return diag.Platform.Errorf("kago run supports only Linux so far; %s is not supported yet", goos)
 }
 
 func emit(w io.Writer, err error) int {
