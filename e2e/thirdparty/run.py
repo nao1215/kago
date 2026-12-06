@@ -220,6 +220,44 @@ def publish_baselines(path, metadata):
     spec.write_text('\n'.join('# Approved-with: '+metadata['package'] if line.startswith('# Approved-with:') else line for line in lines)+'\n')
 
 
+def known_failures(path):
+    """Map each scenario expected to fail in check mode to its entry."""
+    if not path.is_file(): return {}
+    document = yaml.safe_load(path.read_text()) or {}
+    return {entry['scenario']: entry for entry in document.get('failures') or []}
+
+
+def failing_scenarios(document, records):
+    """Name the scenarios that failed; without a readable report every scenario counts as failed."""
+    names = {scenario['name'] for scenario in document['scenarios']}
+    if len(records) != 1 or records[0]['timeout'] or 'scenarios' not in records[0]:
+        return names
+    reported = {result['name']: result for result in records[0]['scenarios']}
+    failed = {name for name in names if name not in reported or reported[name].get('error')}
+    return failed if failed or records[0]['exit'] == 0 else names
+
+
+def judge(row, scenarios, failing, known):
+    """Set a check-mode status from the failing scenarios and the known-failure list.
+
+    A known failure that fails is expected; one that passes is stale unless it is
+    marked intermittent, so the list cannot outlive the problem it records.
+    """
+    expected = {name for name in scenarios if name in known}
+    unexpected = sorted(failing - expected)
+    stale = sorted(name for name in expected - failing if not known[name].get('intermittent'))
+    if unexpected: row['unexpected_failures'] = unexpected
+    if stale: row['stale_known_failures'] = stale
+    if failing & expected: row['expected_failures'] = sorted(failing & expected)
+    if unexpected or stale: row['status'] = 'failed'
+    elif failing: row['status'] = 'expected failure'
+    else: row['status'] = 'passed'
+    for name in stale:
+        print(f'{name}: passed; remove it from known_failures.yaml', flush=True)
+    for name in unexpected:
+        print(f'{name}: unexpected failure', flush=True)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument('--app', default='', help='one spec stem, or all specs when empty')
@@ -239,6 +277,7 @@ def main(argv=None):
     parent = ROOT / 'plan/verify'; parent.mkdir(parents=True, exist_ok=True)
     output = Path(tempfile.mkdtemp(prefix=datetime.datetime.now().strftime('thirdparty-%Y%m%d-%H%M%S-'), dir=parent))
     print('Artifacts: '+str(output), flush=True)
+    known = known_failures(SPECS / 'known_failures.yaml') if mode == 'check' else {}
     summary = []
     for name in names:
         app_output = output / name; app_output.mkdir()
@@ -252,6 +291,9 @@ def main(argv=None):
                 passed = len(records) == len(phases(mode)) and all(record['exit'] == 0 and not record['timeout'] and record.get('report_valid', False) for record in records)
                 row.update(status='passed' if passed else 'failed', runs=records)
                 if mode != 'check' and passed: publish_baselines(path, metadata)
+                if mode == 'check':
+                    scenarios = [scenario['name'] for scenario in document['scenarios']]
+                    judge(row, scenarios, set() if passed else failing_scenarios(document, records), known)
         except (FileNotFoundError, subprocess.CalledProcessError) as error:
             row.update(status='missing dependency', error=str(error))
         except (OSError, RuntimeError, ValueError) as error:
@@ -259,7 +301,7 @@ def main(argv=None):
         summary.append(row)
         (output / 'summary.json').write_text(json.dumps(summary, indent=2)+'\n')
         print(name+': '+row['status']+(' — '+row['error'] if 'error' in row else ''), flush=True)
-    return int(any(row['status'] not in ('passed', 'prepared (GUI not run)') for row in summary))
+    return int(any(row['status'] not in ('passed', 'expected failure', 'prepared (GUI not run)') for row in summary))
 
 
 if __name__ == '__main__':
