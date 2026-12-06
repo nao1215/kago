@@ -1,4 +1,4 @@
-# Mask justification: feature-dialog-open masks only the Modified cell of document.txt in the file chooser; the scenario saves the file, so it always shows the run's clock time.
+# Mask justification: feature-dialog-open captures the file chooser and masks only the Modified cell of document.txt; the scenario saves the file, so it always shows the run's clock time.
 # Toolkit: GTK4
 # Install: sudo apt install gnome-text-editor
 # Approved-with: gnome-text-editor 50.1-0ubuntu0.1
@@ -278,13 +278,16 @@ scenarios:
     - 1000
     - 740
   - key: ctrl+o
+  # The chooser maps after the editor settles; selecting the active client
+  # waits for it.
   - shot:
       name: feature-dialog-open
       masks:
-      - - 826
-        - 265
-        - 96
+      - - 712
+        - 64
+        - 110
         - 50
+    window: active
   - key: Escape
     window: active
   - shot: feature-dialog-closed
