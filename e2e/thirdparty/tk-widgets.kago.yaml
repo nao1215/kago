@@ -10,7 +10,7 @@
 # The adapter bounds the native progress bars at 350ms; the notebook demo supplies its original 500ms redraw.
 version: '1'
 suite:
-  name: tk-widgets third-party contracts
+  name: tk-widgets-third-party-contracts
 app:
   command: wish
   args:
@@ -87,7 +87,7 @@ scenarios:
   - click:
     - 185
     - 130
-    count: 2
+    times: 2
   - shot: double-click-selection
   - click:
     - 185

@@ -8,7 +8,7 @@
 # The launch subject stays pinned; the dialog is an in-page <dialog>, and only the window.open popup uses window: active.
 version: '1'
 suite:
-  name: google-chrome third-party contracts
+  name: google-chrome-third-party-contracts
 app:
   command: google-chrome
   args:
@@ -94,7 +94,7 @@ scenarios:
   - click:
     - 85
     - 35
-    count: 2
+    times: 2
   - shot: double-click-selection
   - click:
     - 85

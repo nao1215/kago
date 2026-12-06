@@ -246,7 +246,7 @@ func inputCoverage(step engine.Step, found map[string]bool) {
 	}
 	if step.Click != nil {
 		found["click"] = true
-		if step.Count == 2 {
+		if step.Times == 2 {
 			found["double-click"] = true
 		}
 		if step.Button == "right" {

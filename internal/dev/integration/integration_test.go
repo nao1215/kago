@@ -659,7 +659,7 @@ func TestHeadlessDoubleClickGap(t *testing.T) {
 	retainFailure(t, dir)
 	path := filepath.Join(dir, "double.kago.yaml")
 	events := filepath.Join(dir, "events")
-	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], env: {KAGO_EVENT_LOG: %q}}\nsettling: {quiet: 300ms, timeout: 15s}\nscenarios: [{name: double, steps: [{click: [100, 100], count: 2}]}]\n", app, events)
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], env: {KAGO_EVENT_LOG: %q}}\nsettling: {quiet: 300ms, timeout: 15s}\nscenarios: [{name: double, steps: [{click: [100, 100], times: 2}]}]\n", app, events)
 	// #nosec G703 -- The YAML path is inside the test-owned temporary directory.
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)

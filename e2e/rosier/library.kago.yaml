@@ -2,7 +2,7 @@
 # .github/workflows/rosier.yml pins. Run e2e/rosier/prepare.sh first.
 version: '1'
 suite:
-  name: rosier library
+  name: rosier-library
 app:
   command: /tmp/kago-rosier/rosier
   size:

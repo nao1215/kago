@@ -295,7 +295,7 @@ func firstShot(steps []Step) *Shot {
 	return nil
 }
 func (s Step) input() driver.Input {
-	in := driver.Input{Modifiers: s.Modifiers, Button: s.Button, Count: s.Count}
+	in := driver.Input{Modifiers: s.Modifiers, Button: s.Button, Count: s.Times}
 	if s.Key != nil {
 		in.Kind = "key"
 		in.Text = *s.Key

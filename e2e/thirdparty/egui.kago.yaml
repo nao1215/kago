@@ -10,7 +10,7 @@
 # The wrapper adds F9 for a native secondary viewport and a separate startup splash mode.
 version: '1'
 suite:
-  name: egui third-party contracts
+  name: egui-third-party-contracts
 app:
   command: ../../bin/thirdparty/rust/release/kago-egui-demo
   args: []
@@ -85,7 +85,7 @@ scenarios:
   - click:
     - 135
     - 60
-    count: 2
+    times: 2
   - shot: double-click-selection
   - click:
     - 135

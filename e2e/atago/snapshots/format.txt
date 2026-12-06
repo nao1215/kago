@@ -12,7 +12,7 @@ scenarios:
   - click:
     - 12
     - 14
-    count: 2
+    times: 2
   - wait:
       timeout: "1s"
       stable: "20ms"

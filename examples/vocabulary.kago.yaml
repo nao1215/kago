@@ -26,7 +26,7 @@ scenarios:
       - type: text
       - click: [80, 80]
         button: middle
-        count: 2
+        times: 2
         modifiers: [shift]
       - move: [30, 80]
         after_input: false

@@ -7,7 +7,7 @@
 # Host verification pending: the launch subject stays pinned; dialog input selects window: active explicitly.
 version: '1'
 suite:
-  name: sdl2 third-party contracts
+  name: sdl2-third-party-contracts
 app:
   command: ../../bin/thirdparty/sdl2
   args: []
@@ -76,7 +76,7 @@ scenarios:
   - click:
     - 120
     - 120
-    count: 2
+    times: 2
   - shot: double-clicked
   - drag:
     - 120

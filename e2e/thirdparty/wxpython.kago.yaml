@@ -9,7 +9,7 @@
 # The fixture name avoids shadowing the installed wx package on Python import.
 version: '1'
 suite:
-  name: wxpython third-party contracts
+  name: wxpython-third-party-contracts
 app:
   command: /usr/bin/python3
   args:
@@ -85,7 +85,7 @@ scenarios:
   - click:
     - 85
     - 88
-    count: 2
+    times: 2
   - shot: double-click-selection
   - click:
     - 85

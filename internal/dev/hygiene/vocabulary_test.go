@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -47,6 +48,10 @@ func TestVocabularyMeaningGuard(t *testing.T) {
 	words[0].Bindings["App"] = "Size"
 	if len(CheckVocabulary(words, engine.Kinds())["K010"]) == 0 {
 		t.Fatal("conflicting types accepted")
+	}
+	unused := append(engine.Kinds(), engine.Kind{Name: "unused", Type: reflect.TypeFor[string]()})
+	if len(CheckVocabulary(engine.Vocabulary(), unused)["K010"]) == 0 {
+		t.Fatal("unused kind accepted")
 	}
 }
 func TestVocabularyCoverage(t *testing.T) {
@@ -161,7 +166,7 @@ func TestFormatProperties(t *testing.T) {
 			point := []int{rapid.IntRange(0, 319).Draw(t, "x"), rapid.IntRange(0, 239).Draw(t, "y")}
 			switch rapid.IntRange(0, 7).Draw(t, "kind") {
 			case 0:
-				s.Steps = append(s.Steps, engine.Step{Click: point, Count: 2, Button: "right"})
+				s.Steps = append(s.Steps, engine.Step{Click: point, Times: 2, Button: "right"})
 			case 1:
 				text := rapid.String().Draw(t, "text")
 				s.Steps = append(s.Steps, engine.Step{Type: &text})
@@ -228,5 +233,34 @@ func TestVocabularyMeasureNamesGuard(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "must not start with its scenario name") {
 			t.Fatal("scenario prefix accepted", name, err)
 		}
+	}
+}
+
+func TestBindingEquivalence(t *testing.T) {
+	if issues := CheckBindingEquivalence(engine.Vocabulary(), engine.Kinds(), engine.Parse); len(issues) > 0 {
+		t.Fatal(strings.Join(issues, "\n"))
+	}
+}
+
+func TestBindingEquivalenceGuard(t *testing.T) {
+	// A parser that rejects one timeout only inside settling stands for a value rule written outside the kind table.
+	scoped := func(path string, data []byte) (*engine.Spec, error) {
+		if bytes.Contains(data, []byte("settling: {timeout: 1s")) || bytes.Contains(data, []byte("quiet: 1ns, timeout: 1s}")) {
+			return nil, fmt.Errorf("seeded settling-only rule")
+		}
+		return engine.Parse(path, data)
+	}
+	issues := CheckBindingEquivalence(engine.Vocabulary(), engine.Kinds(), scoped)
+	if len(issues) == 0 || !strings.Contains(strings.Join(issues, "\n"), "timeout: value 1s") {
+		t.Fatal("scope-specific value rule accepted", issues)
+	}
+	words := engine.Vocabulary()
+	for i := range words {
+		if words[i].Key == "timeout" {
+			words[i].Kind = "missing"
+		}
+	}
+	if len(CheckBindingEquivalence(words, engine.Kinds(), engine.Parse)) == 0 {
+		t.Fatal("reused key without boundary samples accepted")
 	}
 }

@@ -8,7 +8,7 @@
 # Host verification pending: the launch subject stays pinned; dialog input selects window: active explicitly.
 version: '1'
 suite:
-  name: swing third-party contracts
+  name: swing-third-party-contracts
 app:
   command: java
   args:
@@ -91,7 +91,7 @@ scenarios:
   - click:
     - 85
     - 84
-    count: 2
+    times: 2
   - shot: double-click-selection
   - click:
     - 85

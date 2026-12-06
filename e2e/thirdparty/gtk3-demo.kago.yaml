@@ -10,7 +10,7 @@
 # Mask justification: the empty insertion caret is located from run1 full-resolution frames; the surrounding text remains compared.
 version: '1'
 suite:
-  name: gtk3-demo third-party contracts
+  name: gtk3-demo-third-party-contracts
 app:
   command: gtk3-demo
   # gtk3-demo --run also maps its main window; select the demo window by title.
@@ -88,7 +88,7 @@ scenarios:
   - click:
     - 255
     - 110
-    count: 2
+    times: 2
   - shot: double-click-selection
   - click:
     - 255

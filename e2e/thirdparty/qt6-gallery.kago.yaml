@@ -10,7 +10,7 @@
 # Animation, delayed redraw, cursor, editing and the splash replacement use the local Qt probe (qt6.cpp); dialog and windowflags use installed examples.
 version: '1'
 suite:
-  name: qt6-gallery third-party contracts
+  name: qt6-gallery-third-party-contracts
 app:
   # The probe builds the installed gallery with its timers stopped, a fixed
   # date and a plain line edit; the stock gallery animates its progress bar
@@ -99,7 +99,7 @@ scenarios:
   - click:
     - 735
     - 112
-    count: 2
+    times: 2
   - shot: double-click-selection
   - click:
     - 735

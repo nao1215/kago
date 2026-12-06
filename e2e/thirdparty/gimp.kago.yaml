@@ -7,7 +7,7 @@
 # Host verification pending: the launch subject stays pinned; dialog input selects window: active explicitly.
 version: '1'
 suite:
-  name: gimp third-party contracts
+  name: gimp-third-party-contracts
 app:
   command: gimp
   args:

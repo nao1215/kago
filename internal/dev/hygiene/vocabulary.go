@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/nao1215/kago/internal/cli"
@@ -139,6 +140,9 @@ func CheckDiagnostic(exit int, output string) error {
 func scanVocabulary(root string) map[string][]string {
 	words := engine.Vocabulary()
 	findings := CheckVocabulary(words, engine.Kinds())
+	if issues := CheckBindingEquivalence(words, engine.Kinds(), engine.Parse); len(issues) > 0 {
+		findings["K016"] = issues
+	}
 	for _, dir := range []string{"examples", "e2e"} {
 		paths, err := filepath.Glob(filepath.Join(root, dir, "*.kago.yaml"))
 		if err != nil {
@@ -300,4 +304,152 @@ func CheckFormat(spec *engine.Spec, format func(*engine.Spec) ([]byte, error)) e
 		return fmt.Errorf("format is not a fixed point for %s", spec.Path)
 	}
 	return nil
+}
+
+// pairs is an ordered YAML flow mapping of keys to literal values.
+type pairs [][2]string
+
+func (p pairs) set(key, value string) pairs {
+	out := pairs{}
+	for _, kv := range p {
+		if kv[0] != key {
+			out = append(out, kv)
+		}
+	}
+	return append(out, [2]string{key, value})
+}
+
+func (p pairs) String() string {
+	items := make([]string, len(p))
+	for i, kv := range p {
+		items[i] = kv[0] + ": " + kv[1]
+	}
+	return "{" + strings.Join(items, ", ") + "}"
+}
+
+// bindingSpec writes key: value in one scope of a minimal spec whose other
+// fields satisfy every cross-field rule, and returns where the scope decodes to.
+func bindingSpec(scope, key, value string) (string, func(*engine.Spec) reflect.Value, bool) {
+	app := pairs{{"command", "app"}, {"size", "[320, 240]"}}
+	scenario := pairs{{"name", "s"}}
+	stepValue := pairs{{"key", "x"}}.String()
+	top := pairs{{"version", "'1'"}}
+	first := func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.Scenarios[0].Steps[0]).Elem() }
+	var locate func(*engine.Spec) reflect.Value
+	switch scope {
+	case "Spec":
+		top = top.set(key, value)
+		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(s).Elem() }
+	case "Suite":
+		top = top.set("suite", pairs{{"name", "s"}}.set(key, value).String())
+		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.Suite).Elem() }
+	case "App":
+		app = app.set(key, value)
+		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.App).Elem() }
+	case "Signal":
+		app = app.set("signal", pairs{{"file", "ready"}, {"value", "idle"}, {"timeout", "1h"}, {"duration", "1ns"}}.set(key, value).String())
+		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(s.App.Ready).Elem() }
+	case "Stability":
+		top = top.set("settling", pairs{{"timeout", "1h"}, {"quiet", "1ns"}}.set(key, value).String())
+		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.Stable).Elem() }
+	case "Threshold":
+		top = top.set("threshold", pairs{}.set(key, value).String())
+		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.Compare).Elem() }
+	case "Scenario":
+		scenario = scenario.set(key, value)
+		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.Scenarios[0]).Elem() }
+	case "Step":
+		stepValue = pairs{{"click", "[1, 1]"}}.set(key, value).String()
+		locate = first
+	case "Repeat":
+		stepValue = pairs{{"repeat", pairs{{"count", "1"}, {"steps", "[{key: x}]"}}.set(key, value).String()}}.String()
+		locate = func(s *engine.Spec) reflect.Value { return first(s).FieldByName("Repeat").Elem() }
+	case "Wait":
+		stepValue = pairs{{"wait", pairs{{"stable", "1ns"}, {"timeout", "1h"}}.set(key, value).String()}}.String()
+		locate = func(s *engine.Spec) reflect.Value { return first(s).FieldByName("Wait").Elem() }
+	case "Shot":
+		stepValue = pairs{{"shot", pairs{{"name", "initial"}}.set(key, value).String()}}.String()
+		locate = func(s *engine.Spec) reflect.Value { return first(s).FieldByName("Shot").Elem() }
+	default:
+		return "", nil, false
+	}
+	if _, ok := scenario.lookup("steps"); !ok {
+		scenario = scenario.set("steps", "["+stepValue+"]")
+	}
+	if _, ok := top.lookup("app"); !ok {
+		top = top.set("app", app.String())
+	}
+	if _, ok := top.lookup("scenarios"); !ok {
+		top = top.set("scenarios", "["+scenario.String()+"]")
+	}
+	return top.String(), locate, true
+}
+
+func (p pairs) lookup(key string) (string, bool) {
+	for _, kv := range p {
+		if kv[0] == key {
+			return kv[1], true
+		}
+	}
+	return "", false
+}
+
+// CheckBindingEquivalence parses every boundary sample of a reused key's kind in
+// each scope binding it; acceptance and the decoded value must agree across scopes.
+func CheckBindingEquivalence(words []engine.Word, kinds []engine.Kind, parse func(string, []byte) (*engine.Spec, error)) []string {
+	samples := map[string][]string{}
+	for _, k := range kinds {
+		samples[k.Name] = k.Samples
+	}
+	var issues []string
+	for _, w := range words {
+		if len(w.Bindings) < 2 {
+			continue
+		}
+		if len(samples[w.Kind]) == 0 {
+			issues = append(issues, fmt.Sprintf("%s: kind %s has no boundary samples", w.Key, w.Kind))
+			continue
+		}
+		scopes := make([]string, 0, len(w.Bindings))
+		for scope := range w.Bindings {
+			scopes = append(scopes, scope)
+		}
+		sort.Strings(scopes)
+		for _, sample := range samples[w.Kind] {
+			if issue := compareBindings(w, scopes, sample, parse); issue != "" {
+				issues = append(issues, issue)
+			}
+		}
+	}
+	return issues
+}
+
+func compareBindings(w engine.Word, scopes []string, sample string, parse func(string, []byte) (*engine.Spec, error)) string {
+	type outcome struct {
+		accepted bool
+		value    any
+	}
+	var first outcome
+	for i, scope := range scopes {
+		source, locate, ok := bindingSpec(scope, w.Key, sample)
+		if !ok {
+			return fmt.Sprintf("%s: no binding template for scope %s", w.Key, scope)
+		}
+		var got outcome
+		if spec, err := parse("binding.kago.yaml", []byte(source)); err == nil {
+			field := locate(spec).FieldByName(w.Bindings[scope])
+			if field.Kind() == reflect.Pointer && !field.IsNil() {
+				field = field.Elem()
+			}
+			got = outcome{true, field.Interface()}
+		}
+		if i == 0 {
+			first = got
+			continue
+		}
+		if got.accepted != first.accepted || !reflect.DeepEqual(got.value, first.value) {
+			return fmt.Sprintf("%s: value %s is accepted=%t in %s but accepted=%t in %s", w.Key, sample, first.accepted, scopes[0], got.accepted, scope)
+		}
+	}
+	return ""
 }

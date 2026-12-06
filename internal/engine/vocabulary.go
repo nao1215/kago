@@ -38,7 +38,7 @@ var vocabulary = []Word{
 	{"settling", map[string]string{"Spec": "Stable", "Scenario": "Stable"}, "Stability", "Automatic visual settling after launch and input.", nil, nil},
 	{"threshold", map[string]string{"Spec": "Compare", "Shot": "Threshold"}, "Threshold", "Allowed channel delta and changed-pixel percentage.", nil, nil},
 	{"scenarios", map[string]string{"Spec": "Scenarios"}, "Scenario[]", "Isolated scenarios to execute.", []string{"Spec"}, nil},
-	{"name", map[string]string{"Suite": "Name", "Scenario": "Name", "Shot": "Name"}, "string", "Identifier used to label the object.", []string{"Scenario", "Shot", "Suite"}, nil},
+	{"name", map[string]string{"Suite": "Name", "Scenario": "Name", "Shot": "Name"}, "identifier", "Filesystem-safe identifier that labels the object.", []string{"Scenario", "Shot", "Suite"}, nil},
 	{"command", map[string]string{"App": "Command"}, "string", "Executable to launch without a shell.", []string{"App"}, nil},
 	{"args", map[string]string{"App": "Args"}, "string[]", "Literal application arguments.", nil, nil},
 	{"env", map[string]string{"App": "Env"}, "strings", "Application environment overrides.", nil, nil},
@@ -69,7 +69,8 @@ var vocabulary = []Word{
 	{"type", map[string]string{"Step": "Type"}, "string", "Literal text to type.", nil, step},
 	{"click", map[string]string{"Step": "Click"}, "point", "Client position to click.", nil, step},
 	{"button", map[string]string{"Step": "Button"}, "button", "Click button: left, right or middle.", nil, nil},
-	{"count", map[string]string{"Step": "Count", "Repeat": "Count"}, "count", "Number of executions.", []string{"Repeat"}, nil},
+	{"times", map[string]string{"Step": "Times"}, "clicks", "Presses the click button this many times as one click sequence: 1, or 2 for a double click.", nil, nil},
+	{"count", map[string]string{"Repeat": "Count"}, "iterations", "Number of times the repeated steps run, 1 through 1000.", []string{"Repeat"}, nil},
 	{"move", map[string]string{"Step": "Move"}, "point", "Client position to move the pointer to.", nil, step},
 	{"drag", map[string]string{"Step": "Drag"}, "drag", "Client start and end coordinates [x1,y1,x2,y2].", nil, step},
 	{"wheel", map[string]string{"Step": "Wheel"}, "wheel", "Client coordinates and signed wheel notches [x,y,notches].", nil, step},
@@ -524,12 +525,18 @@ var kinds = map[string]kind{
 		}
 		return nil
 	}, []string{`1.5`, `0`, `-1`, `.inf`, `.nan`}},
-	"count": {reflect.TypeFor[int](), shape(atLeast(1)), func(v reflect.Value) error {
-		if v.Int() < 1 {
-			return fmt.Errorf("count must be positive")
+	"clicks": {reflect.TypeFor[int](), shape(map[string]any{"type": "integer", "minimum": 1, "maximum": 2}), func(v reflect.Value) error {
+		if v.Int() < 1 || v.Int() > 2 {
+			return fmt.Errorf("must be 1 or 2")
 		}
 		return nil
-	}, []string{`0`, `1`, `2`, `3`, `1000`, `1001`}},
+	}, []string{`0`, `1`, `2`, `3`}},
+	"iterations": {reflect.TypeFor[int](), shape(map[string]any{"type": "integer", "minimum": 1, "maximum": maxRepeat}), func(v reflect.Value) error {
+		if v.Int() < 1 || v.Int() > maxRepeat {
+			return fmt.Errorf("must be in 1..%d", maxRepeat)
+		}
+		return nil
+	}, []string{`0`, `1`, `1000`, `1001`}},
 	"Suite":      ref("Suite", reflect.TypeFor[Suite]()),
 	"App":        ref("App", reflect.TypeFor[App](), `{command: app, size: [320, 240]}`, `{command: app}`, `{size: [1, 1]}`, `{}`, `x`),
 	"Signal":     ref("Signal", reflect.TypeFor[Signal]()),

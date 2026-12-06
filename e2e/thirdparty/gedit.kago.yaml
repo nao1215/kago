@@ -9,7 +9,7 @@
 # The launch subject stays pinned; dialog input selects window: active explicitly. The document lives in HOME, so gedit shows it as ~/document.txt rather than the per-run work path.
 version: '1'
 suite:
-  name: gedit third-party contracts
+  name: gedit-third-party-contracts
 app:
   command: gedit
   args:
@@ -284,7 +284,7 @@ scenarios:
   - click:
     - 195
     - 150
-    count: 2
+    times: 2
   - shot:
       name: double-click-selection
       masks:

@@ -10,7 +10,7 @@
 # --skip-welcome and chat.disableAIFeatures keep the first-run onboarding and Copilot panels closed; the document lives in HOME so the file chooser shows ~ instead of the per-run work path.
 version: '1'
 suite:
-  name: code third-party contracts
+  name: code-third-party-contracts
 app:
   command: /usr/share/code/code
   args:
@@ -263,7 +263,7 @@ scenarios:
   - click:
     - 220
     - 87
-    count: 2
+    times: 2
   - shot: double-click-selection
   - click:
     - 195

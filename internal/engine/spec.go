@@ -98,7 +98,7 @@ type Threshold struct {
 
 // Repeat executes its steps Count times.
 type Repeat struct {
-	// Count is the number of executions, from one through 1000.
+	// Count is the number of iterations, from one through 1000.
 	Count int `json:"count"`
 	// Steps contains the actions in each iteration.
 	Steps []Step `json:"steps"`
@@ -151,8 +151,8 @@ type Step struct {
 	Click []int `json:"click,omitempty"`
 	// Button selects left, right or middle for click.
 	Button string `json:"button,omitempty"`
-	// Count selects the number of clicks.
-	Count int `json:"count,omitempty"`
+	// Times presses the button once or twice in one click sequence; 2 is a double click.
+	Times int `json:"times,omitempty"`
 	// Move moves the isolated pointer.
 	Move []int `json:"move,omitempty"`
 	// Drag holds the primary button between two points.
@@ -249,8 +249,8 @@ func (s *Spec) validate() error {
 	}
 	names := map[string]bool{}
 	for _, scenario := range s.Scenarios {
-		if !safeName.MatchString(scenario.Name) || names[scenario.Name] {
-			return fmt.Errorf("invalid or duplicate scenario name %q", scenario.Name)
+		if names[scenario.Name] {
+			return fmt.Errorf("duplicate scenario name %q", scenario.Name)
 		}
 		names[scenario.Name] = true
 		app := s.App
@@ -328,17 +328,11 @@ func validateStep(s Step, app App) error {
 			return err
 		}
 	}
-	if (s.Button != "" || s.Count != 0) && s.Click == nil {
-		return fmt.Errorf("button and count require click")
-	}
-	if s.Count > 2 {
-		return fmt.Errorf("count must be 1 or 2")
+	if (s.Button != "" || s.Times != 0) && s.Click == nil {
+		return fmt.Errorf("button and times require click")
 	}
 	if s.Wait != nil {
 		return validateWait(*s.Wait, app)
-	}
-	if s.Shot != nil && !safeName.MatchString(s.Shot.Name) {
-		return fmt.Errorf("invalid shot name %q", s.Shot.Name)
 	}
 	return nil
 }
@@ -487,8 +481,8 @@ func walkSteps(steps []Step, visit func(Step, int) error) error {
 				}
 				continue
 			}
-			if depth >= maxDepth || r.Count > maxRepeat || times > maxExpanded/r.Count {
-				return fmt.Errorf("repeat requires 1..%d executions, depth <= %d and <= %d expanded steps", maxRepeat, maxDepth, maxExpanded)
+			if depth >= maxDepth || times > maxExpanded/r.Count {
+				return fmt.Errorf("repeat requires depth <= %d and <= %d expanded steps", maxDepth, maxExpanded)
 			}
 			if err := walk(r.Steps, times*r.Count, depth+1); err != nil {
 				return err

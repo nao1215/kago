@@ -257,7 +257,8 @@ func TestRepeatAndExpectationValidation(t *testing.T) {
 	for _, body := range []string{
 		"repeat: {count: 1000, steps: [{repeat: {count: 1000, steps: [{key: x}]}}]}",
 		"repeat: {count: 2, steps: [{key: x, measure: op}, {key: r, measure: op}]}",
-		"click: [1, 1], count: 0",
+		"click: [1, 1], times: 0",
+		"click: [1, 1], times: 3",
 	} {
 		source := strings.Replace(minimalSpec, "shot: initial", "{"+body+"}", 1)
 		if _, err := Parse("bounds.kago.yaml", []byte(source)); err == nil {

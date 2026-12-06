@@ -8,7 +8,7 @@
 # The launch subject stays pinned; dialog input selects window: active explicitly.
 version: '1'
 suite:
-  name: qt6-dialogs third-party contracts
+  name: qt6-dialogs-third-party-contracts
 app:
   command: /usr/lib/x86_64-linux-gnu/qt6/examples/widgets/dialogs/standarddialogs/bin/standarddialogs
   args: []
@@ -102,7 +102,7 @@ scenarios:
     click:
     - 80
     - 48
-    count: 2
+    times: 2
   - shot: double-click-selection
     window: active
   - window: active

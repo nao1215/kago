@@ -9,7 +9,7 @@
 # The document lives directly under isolated HOME so its subtitle displays Home rather than the random work path.
 version: '1'
 suite:
-  name: gnome-text-editor third-party contracts
+  name: gnome-text-editor-third-party-contracts
 app:
   command: gnome-text-editor
   args:
@@ -247,7 +247,7 @@ scenarios:
   - click:
     - 195
     - 150
-    count: 2
+    times: 2
   - shot: double-click-selection
   - click:
     - 195

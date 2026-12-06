@@ -9,7 +9,7 @@
 # Mask justification: the empty insertion caret is located from run1 full-resolution frames; the surrounding text remains compared.
 version: '1'
 suite:
-  name: iced third-party contracts
+  name: iced-third-party-contracts
 app:
   command: ../../bin/thirdparty/rust/release/kago-iced-example
   args: []
@@ -84,7 +84,7 @@ scenarios:
   - click:
     - 135
     - 45
-    count: 2
+    times: 2
   - shot: double-click-selection
   - click:
     - 135

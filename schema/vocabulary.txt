@@ -4,7 +4,7 @@ app | Scenario, Spec | App | required:  | choice:  | Application launch configur
 settling | Scenario, Spec | Stability | required:  | choice:  | Automatic visual settling after launch and input.
 threshold | Shot, Spec | Threshold | required:  | choice:  | Allowed channel delta and changed-pixel percentage.
 scenarios | Spec | Scenario[] | required: Spec | choice:  | Isolated scenarios to execute.
-name | Scenario, Shot, Suite | string | required: Scenario, Shot, Suite | choice:  | Identifier used to label the object.
+name | Scenario, Shot, Suite | identifier | required: Scenario, Shot, Suite | choice:  | Filesystem-safe identifier that labels the object.
 command | App | string | required: App | choice:  | Executable to launch without a shell.
 args | App | string[] | required:  | choice:  | Literal application arguments.
 env | App | strings | required:  | choice:  | Application environment overrides.
@@ -35,7 +35,8 @@ key | Step | string | required:  | choice: Step | Named key or chord to send.
 type | Step | string | required:  | choice: Step | Literal text to type.
 click | Step | point | required:  | choice: Step | Client position to click.
 button | Step | button | required:  | choice:  | Click button: left, right or middle.
-count | Repeat, Step | count | required: Repeat | choice:  | Number of executions.
+times | Step | clicks | required:  | choice:  | Presses the click button this many times as one click sequence: 1, or 2 for a double click.
+count | Repeat | iterations | required: Repeat | choice:  | Number of times the repeated steps run, 1 through 1000.
 move | Step | point | required:  | choice: Step | Client position to move the pointer to.
 drag | Step | drag | required:  | choice: Step | Client start and end coordinates [x1,y1,x2,y2].
 wheel | Step | wheel | required:  | choice: Step | Client coordinates and signed wheel notches [x,y,notches].
