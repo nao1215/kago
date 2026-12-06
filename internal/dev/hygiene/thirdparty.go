@@ -1,0 +1,262 @@
+package hygiene
+
+import (
+	"fmt"
+	"io/fs"
+	"strings"
+	"unicode"
+
+	"github.com/goccy/go-yaml"
+	"github.com/nao1215/kago/internal/engine"
+)
+
+type coverageCell struct {
+	Status string `json:"status"`
+	Reason string `json:"reason"`
+}
+type coverageMatrix struct {
+	Version  int                                `json:"version"`
+	Toolkits []string                           `json:"toolkits"`
+	Features map[string]map[string]coverageCell `json:"features"`
+}
+
+var coverageRows = []string{"ascii", "japanese", "accented", "shortcut", "click", "double-click", "context-menu", "drag", "wheel", "menu", "dialog", "second-window", "animation", "delayed-redraw", "blinking-cursor", "splash", "child-process"}
+
+// CheckThirdparty requires concrete spec steps and checkpoints for matrix cells.
+func CheckThirdparty(root fs.FS) []string {
+	data, err := fs.ReadFile(root, "matrix.yaml")
+	if err != nil {
+		return []string{err.Error()}
+	}
+	var matrix coverageMatrix
+	if err := yaml.UnmarshalWithOptions(data, &matrix, yaml.Strict()); err != nil {
+		return []string{err.Error()}
+	}
+	found := map[string]map[string]bool{}
+	paths, err := fs.Glob(root, "*.kago.yaml")
+	if err != nil {
+		return []string{err.Error()}
+	}
+	var issues []string
+	for _, path := range paths {
+		source, err := fs.ReadFile(root, path)
+		if err != nil {
+			issues = append(issues, err.Error())
+			continue
+		}
+		toolkit := headerValue(source, "Toolkit")
+		spec, err := engine.Parse(path, source)
+		if err != nil {
+			issues = append(issues, err.Error())
+			continue
+		}
+		if found[toolkit] == nil {
+			found[toolkit] = map[string]bool{}
+		}
+		issues = append(issues, checkThirdpartySpec(path, source, spec)...)
+		for _, scenario := range spec.Scenarios {
+			app := spec.App
+			if scenario.App != nil {
+				app = *scenario.App
+			}
+			collectCoverage(scenario.Steps, app, found[toolkit])
+		}
+	}
+	return append(issues, checkCoverageCells(matrix, found)...)
+}
+func headerValue(source []byte, name string) string {
+	for _, line := range strings.Split(string(source), "\n") {
+		if value, ok := strings.CutPrefix(line, "# "+name+": "); ok {
+			return value
+		}
+	}
+	return ""
+}
+func checkThirdpartySpec(path string, source []byte, spec *engine.Spec) []string {
+	var issues []string
+	for _, field := range []string{"Toolkit", "Install", "Approved-with", "Covers"} {
+		if headerValue(source, field) == "" {
+			issues = append(issues, path+": missing "+field+" header")
+		}
+	}
+	if !strings.Contains(string(source), "nothing is reported upstream") {
+		issues = append(issues, path+": missing failure ownership")
+	}
+	apps := []engine.App{spec.App}
+	for _, scenario := range spec.Scenarios {
+		if scenario.App != nil {
+			apps = append(apps, *scenario.App)
+		}
+	}
+	for _, app := range apps {
+		for _, key := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"} {
+			if !strings.HasPrefix(app.Env[key], "{{work}}/") {
+				issues = append(issues, path+": unisolated "+key)
+			}
+		}
+		if app.Env["LANG"] != "C.UTF-8" || app.Env["GTK_THEME"] == "" || app.Env["QT_STYLE_OVERRIDE"] == "" {
+			issues = append(issues, path+": missing locale or theme")
+		}
+	}
+	if strings.Contains(string(source), "masks:") && !strings.Contains(string(source), "# Mask justification:") {
+		issues = append(issues, path+": unexplained mask")
+	}
+	return issues
+}
+func checkCoverageCells(matrix coverageMatrix, found map[string]map[string]bool) []string {
+	var issues []string
+	if matrix.Version != 1 {
+		issues = append(issues, "unsupported matrix version")
+	}
+	columns := map[string]bool{}
+	for _, toolkit := range matrix.Toolkits {
+		if columns[toolkit] {
+			issues = append(issues, "duplicate toolkit "+toolkit)
+		}
+		columns[toolkit] = true
+	}
+	for _, toolkit := range []string{"GTK4", "GTK3", "Qt6", "Tk"} {
+		if !columns[toolkit] {
+			issues = append(issues, "missing toolkit "+toolkit)
+		}
+	}
+	for toolkit := range found {
+		if !columns[toolkit] {
+			issues = append(issues, "undeclared toolkit "+toolkit)
+		}
+	}
+	for _, row := range coverageRows {
+		if _, ok := matrix.Features[row]; !ok {
+			issues = append(issues, "missing matrix row "+row)
+		}
+	}
+	for row, cells := range matrix.Features {
+		for _, toolkit := range matrix.Toolkits {
+			issues = append(issues, checkCoverageCell(row, toolkit, cells[toolkit], found[toolkit][row])...)
+		}
+	}
+	for row := range matrix.Features {
+		if len(matrix.Features[row]) != len(columns) {
+			issues = append(issues, fmt.Sprintf("%s: column count differs", row))
+		}
+	}
+	return issues
+}
+func checkCoverageCell(row, toolkit string, cell coverageCell, present bool) []string {
+	var issues []string
+	required := toolkit == "GTK4" || toolkit == "GTK3" || toolkit == "Qt6" || toolkit == "Tk"
+	if required && cell.Status != "required" {
+		issues = append(issues, row+"/"+toolkit+": required cell cannot be waived")
+	}
+	switch cell.Status {
+	case "required":
+		if !present {
+			issues = append(issues, row+"/"+toolkit+": no input/checkpoint coverage")
+		}
+	case "not applicable":
+		if len(strings.TrimSpace(cell.Reason)) < 24 {
+			issues = append(issues, row+"/"+toolkit+": missing applicability reason")
+		}
+	default:
+		issues = append(issues, row+"/"+toolkit+": missing or invalid cell")
+	}
+	return issues
+}
+
+func collectCoverage(steps []engine.Step, app engine.App, found map[string]bool) {
+	pending := map[string]bool{}
+	action, waited := false, false
+	dialog := false
+	for _, step := range steps {
+		if step.Repeat != nil {
+			collectCoverage(step.Repeat.Steps, app, found)
+			continue
+		}
+		if step.Wait != nil {
+			waited = step.Wait.For == ""
+			continue
+		}
+		if step.Shot == nil {
+			inputCoverage(step, pending)
+			action = true
+			continue
+		}
+		for row := range pending {
+			found[row] = true
+		}
+		name := strings.TrimPrefix(step.Shot.Name, "feature-")
+		dialog = checkpointCoverage(name, step, app, action, waited, dialog, found)
+		pending = map[string]bool{}
+		action, waited = false, false
+	}
+}
+func checkpointCoverage(name string, step engine.Step, app engine.App, action, waited, dialog bool, found map[string]bool) bool {
+	switch name {
+	case "menu", "second-window":
+		if action {
+			found[name] = true
+		}
+	case "dialog-open":
+		dialog = action
+	case "dialog-closed":
+		if dialog && action {
+			found["dialog"] = true
+		}
+	case "animation", "delayed-redraw":
+		if action && waited {
+			found[name] = true
+		}
+	case "blinking-cursor":
+		if action && caretMask(step.Shot.Masks) {
+			found[name] = true
+		}
+	case "splash", "child-process":
+		flag := "--splash"
+		if name == "child-process" {
+			flag = "--child"
+		}
+		for _, arg := range app.Args {
+			if arg == flag {
+				found[name] = true
+			}
+		}
+	}
+	return dialog
+}
+
+func caretMask(masks [][]int) bool {
+	return len(masks) == 1 && len(masks[0]) == 4 && masks[0][2] <= 4 && masks[0][3] <= 40
+}
+func inputCoverage(step engine.Step, found map[string]bool) {
+	if step.Type != nil {
+		for _, r := range *step.Type {
+			if r >= 'A' && r <= 'z' {
+				found["ascii"] = true
+			}
+			if unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana) {
+				found["japanese"] = true
+			}
+			if r > 127 && unicode.In(r, unicode.Latin) {
+				found["accented"] = true
+			}
+		}
+	}
+	if step.Key != nil && strings.Contains(*step.Key, "+") {
+		found["shortcut"] = true
+	}
+	if step.Click != nil {
+		found["click"] = true
+		if step.Count == 2 {
+			found["double-click"] = true
+		}
+		if step.Button == "right" {
+			found["context-menu"] = true
+		}
+	}
+	if step.Drag != nil {
+		found["drag"] = true
+	}
+	if step.Wheel != nil {
+		found["wheel"] = true
+	}
+}

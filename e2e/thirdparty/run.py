@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""Build and run third-party specs; GUI execution is always explicit."""
+import argparse
+import datetime
+import hashlib
+import json
+import os
+from pathlib import Path
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+SPECS = Path(__file__).resolve().parent
+BIN = ROOT / 'bin/thirdparty'
+PACKAGES = {
+    'gtk4-demo': 'gtk-4-examples', 'gtk3-demo': 'gtk-3-examples',
+    'qt6-gallery': 'qt6-base-examples', 'qt6-dialogs': 'qt6-base-examples',
+    'tk-widgets': 'tk8.6-doc', 'wxpython': 'python3-wxgtk4.0',
+    'swing': 'default-jdk', 'sdl2': 'libsdl2-dev',
+    'gnome-calculator': 'gnome-calculator', 'gnome-text-editor': 'gnome-text-editor',
+    'gedit': 'gedit', 'featherpad': 'featherpad', 'xeyes': 'x11-apps',
+    'code': 'code', 'google-chrome': 'google-chrome-stable', 'gimp': 'gimp',
+}
+
+
+def available(command):
+    if '/' in command:
+        path = Path(command)
+        if not path.is_absolute(): path = SPECS / path
+        return path.is_file() and os.access(path, os.X_OK)
+    return shutil.which(command) is not None
+
+
+def execute(argv, log, timeout, environment=None):
+    log.parent.mkdir(parents=True, exist_ok=True)
+    start = time.monotonic()
+    timed_out = False
+    with log.open('w') as output:
+        child = subprocess.Popen([str(x) for x in argv], cwd=ROOT, env=environment,
+                                 stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            code = child.wait(timeout=timeout)
+        except (subprocess.TimeoutExpired, KeyboardInterrupt) as error:
+            # This process group belongs to this invocation, never to the host session.
+            os.killpg(child.pid, signal.SIGINT)
+            try:
+                code = child.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                os.killpg(child.pid, signal.SIGKILL)
+                code = child.wait()
+            if isinstance(error, KeyboardInterrupt): raise
+            timed_out = True
+    return {'argv': [str(x) for x in argv], 'exit': code, 'timeout': timed_out,
+            'seconds': time.monotonic()-start, 'log': str(log)}
+
+
+def query(argv):
+    return subprocess.run(argv, capture_output=True, text=True, timeout=30, check=True).stdout.strip()
+
+
+def versions(name):
+    result = {'app': name, 'approved': False, 'platform': sys.platform,
+              'locale': 'C.UTF-8', 'gtk_theme': 'Adwaita:light', 'qt_style': 'Fusion'}
+    package = PACKAGES.get(name)
+    if package:
+        try:
+            result['package'] = query(['dpkg-query', '-W', '-f=${Package} ${Version}', package])
+        except (OSError, subprocess.SubprocessError):
+            result['package'] = 'not installed: ' + package
+    else:
+        result['package'] = 'egui 0.31.1 / eframe 0.31.1' if name == 'egui' else 'iced 0.13.1'
+    if name == 'swing':
+        try: result['compiler'] = query(['javac', '-version'])
+        except (OSError, subprocess.SubprocessError): result['compiler'] = 'unavailable'
+    result['spec_sha256'] = hashlib.sha256((SPECS / (name+'.kago.yaml')).read_bytes()).hexdigest()
+    try:
+        result['rendering_packages'] = query(['dpkg-query', '-W', '-f=${Package} ${Version}\n',
+                                             'labwc', 'xwayland', 'fonts-noto-cjk', 'libgl1-mesa-dri'])
+    except (OSError, subprocess.SubprocessError):
+        result['rendering_packages'] = 'unavailable'
+    return result
+
+
+def build_commands(name):
+    fixture = SPECS / 'fixtures'
+    if name == 'swing':
+        return [['javac', '-d', BIN, fixture / 'SwingProbe.java', fixture / 'SwingSplash.java']]
+    if name == 'sdl2':
+        flags = shlex.split(query(['sdl2-config', '--cflags', '--libs']))
+        return [['cc', '-std=c11', '-Wall', '-Wextra', '-Werror', fixture / 'sdl.c', '-o', BIN / 'sdl2', *flags]]
+    if name == 'qt6-gallery':
+        flags = shlex.split(query(['pkg-config', '--cflags', '--libs', 'Qt6Widgets']))
+        gallery = Path('/usr/lib/x86_64-linux-gnu/qt6/examples/widgets/gallery')
+        moc = Path(query(['qtpaths6', '--query', 'QT_HOST_LIBEXECS'])) / 'moc'
+        generated = BIN / 'moc_widgetgallery.cpp'
+        return [[moc, gallery / 'widgetgallery.h', '-o', generated],
+                ['c++', '-std=c++17', '-Wall', '-Wextra', '-Werror', '-I'+str(gallery),
+                 fixture / 'qt6.cpp', gallery / 'widgetgallery.cpp', generated,
+                 '-o', BIN / 'qt6-probe', *flags]]
+    if name in ('egui', 'iced'):
+        return [['cargo', 'build', '--locked', '--release', '--manifest-path', fixture / 'rust/Cargo.toml', '-j', '4']]
+    if name == 'wxpython':
+        return [['/usr/bin/python3', '-c', f'import sys; sys.path.insert(0, {str(fixture)!r}); import wx; print(wx.version())']]
+    if name in ('gtk4-demo', 'gtk3-demo'):
+        version = '4.0' if name == 'gtk4-demo' else '3.0'
+        return [['/usr/bin/python3', '-c', f'import gi; gi.require_version("Gtk", "{version}"); from gi.repository import Gtk']]
+    if name == 'tk-widgets':
+        return [['/usr/bin/python3', '-c', 'import tkinter']]
+    return []
+
+
+def prepare(name, output):
+    BIN.mkdir(parents=True, exist_ok=True)
+    if name not in ('sdl2', 'xeyes') and not Path('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc').is_file():
+        raise FileNotFoundError('install fonts-noto-cjk for Japanese glyph coverage')
+    if name == 'featherpad' and not query(['dpkg-query', '-W', '-f=${Version}', 'featherpad']).startswith('1.6.3'):
+        raise RuntimeError('this spec requires FeatherPad 1.6.3')
+    commands = build_commands(name)
+    for number, argv in enumerate(commands):
+        environment = dict(os.environ)
+        environment['CARGO_HOME'] = str(Path(os.environ.get('CARGO_HOME', Path.home()/'.cache/kago-thirdparty-cargo')))
+        environment['CARGO_TARGET_DIR'] = str(BIN / 'rust')
+        record = execute(argv, output / f'build-{number}.log', 1200, environment)
+        (output / f'build-{number}.json').write_text(json.dumps(record, indent=2)+'\n')
+        if record['exit'] or record['timeout']:
+            raise RuntimeError(f'build failed; see {record["log"]}')
+    document = yaml.safe_load((SPECS / (name+'.kago.yaml')).read_text())
+    apps = [document['app']] + [scenario['app'] for scenario in document['scenarios'] if 'app' in scenario]
+    missing = [app['command'] for app in apps if not available(app['command'])]
+    for app in apps:
+        args = app.get('args', [])
+        if '--child' in args:
+            command = args[args.index('--')+1]
+            if not available(command): missing.append(command)
+    if missing: raise FileNotFoundError('missing executable(s): '+', '.join(sorted(set(missing))))
+    if name == 'tk-widgets' and not Path('/usr/share/tcltk/tk8.6/demos/widget').is_file():
+        raise FileNotFoundError('install tk8.6-doc: widget demo is missing')
+    return document
+
+
+def staged_spec(name, document, output, verify):
+    # Resolve only path bases; the isolated work paths and all steps are preserved.
+    for app in [document['app']] + [s['app'] for s in document['scenarios'] if 'app' in s]:
+        cwd = Path(app.get('cwd', '.'))
+        if not cwd.is_absolute() and '{{work}}' not in str(cwd): cwd = SPECS / cwd
+        app['cwd'] = str(cwd)
+        if '/' in app['command'] and not Path(app['command']).is_absolute():
+            app['command'] = str(cwd / app['command'])
+        app['copy_files'] = {key: str((SPECS / value).resolve()) for key, value in app.get('copy_files', {}).items()}
+    path = output / 'spec' / (name+'.kago.yaml')
+    path.parent.mkdir(parents=True, exist_ok=True)
+    yaml.SafeDumper.ignore_aliases = lambda self, value: True
+    path.write_text(yaml.safe_dump(document, sort_keys=False, allow_unicode=True))
+    if not verify and (SPECS / '__screens__').exists():
+        shutil.copytree(SPECS / '__screens__', path.parent / '__screens__')
+    return path
+
+
+def run_app(name, document, output, verify, timeout):
+    path = staged_spec(name, document, output, verify)
+    records = []
+    phases = ['approve'] + [f'check-{n}' for n in range(1, 6)] if verify else ['check']
+    for phase in phases:
+        artifact = output / phase
+        argv = [ROOT / 'bin/kago', 'run', '--parallel', '1', '--keep-shots', '--debug-steps', '--artifacts-dir', artifact]
+        if phase == 'approve': argv += ['--update-snapshots']
+        argv += [path]
+        environment = dict(os.environ)
+        # Keep both application profiles and their singleton sockets below Unix path limits.
+        with tempfile.TemporaryDirectory(prefix='kago-tp-', dir='/tmp') as temporary:
+            environment['TMPDIR'] = temporary
+            record = execute(argv, output / (phase+'.log'), timeout, environment)
+        record['phase'] = phase
+        record['report_valid'] = False
+        report = artifact / 'report.json'
+        if report.is_file():
+            try:
+                results = json.loads(report.read_text())
+                record['scenarios'] = [{'name': r['name'], 'error': r.get('error'), 'duration_ns': r['duration_ns']} for r in results]
+                expected = sorted(scenario['name'] for scenario in document['scenarios'])
+                record['report_valid'] = bool(expected) and sorted(r['name'] for r in results) == expected and all(not r.get('error') for r in results)
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                record['report_error'] = str(error)
+        records.append(record)
+        (output / 'commands.json').write_text(json.dumps(records, indent=2)+'\n')
+        print(f'{name} {phase}: exit={record["exit"]}, timeout={record["timeout"]}, {record["seconds"]:.2f}s', flush=True)
+    return path, records
+
+
+def publish_baselines(path, metadata):
+    source = path.parent / '__screens__'
+    if not source.exists(): raise RuntimeError('approval created no baseline images')
+    for scenario in source.glob('*/*'):
+        if not scenario.is_dir(): continue
+        destination = SPECS / '__screens__' / scenario.relative_to(source)
+        destination.mkdir(parents=True, exist_ok=True)
+        for old in destination.glob('*.png'):
+            if not (scenario / old.name).exists(): old.unlink()
+        shutil.copytree(scenario, destination, dirs_exist_ok=True)
+    metadata['approved'] = True
+    destination = SPECS / '__screens__' / 'approval-metadata'
+    destination.mkdir(parents=True, exist_ok=True)
+    (destination / (metadata['app']+'.json')).write_text(json.dumps(metadata, indent=2)+'\n')
+    spec = SPECS / (metadata['app']+'.kago.yaml')
+    lines = spec.read_text().splitlines()
+    spec.write_text('\n'.join('# Approved-with: '+metadata['package'] if line.startswith('# Approved-with:') else line for line in lines)+'\n')
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--app', default='', help='one spec stem, or all specs when empty')
+    parser.add_argument('--verify', action='store_true', help='approve in staging, then run five checks')
+    parser.add_argument('--prepare-only', action='store_true', help='build/check dependencies without a display')
+    parser.add_argument('--list', action='store_true', help='list selected specs and package versions without launching')
+    parser.add_argument('--timeout', type=int, default=600, help='seconds per kago invocation')
+    args = parser.parse_args(argv)
+    specs = {p.stem.removesuffix('.kago'): p for p in SPECS.glob('*.kago.yaml')}
+    if args.app and args.app not in specs: parser.error('unknown application: '+args.app)
+    names = [args.app] if args.app else sorted(specs)
+    if args.list:
+        print(json.dumps([versions(name) for name in names], indent=2)); return 0
+    parent = ROOT / 'plan/verify'; parent.mkdir(parents=True, exist_ok=True)
+    output = Path(tempfile.mkdtemp(prefix=datetime.datetime.now().strftime('thirdparty-%Y%m%d-%H%M%S-'), dir=parent))
+    print('Artifacts: '+str(output), flush=True)
+    summary = []
+    for name in names:
+        app_output = output / name; app_output.mkdir()
+        metadata = versions(name); row = {'app': name, 'versions': metadata}
+        try:
+            document = prepare(name, app_output)
+            if args.prepare_only:
+                row['status'] = 'prepared (GUI not run)'
+            else:
+                path, records = run_app(name, document, app_output, args.verify, args.timeout)
+                passed = len(records) == (6 if args.verify else 1) and all(record['exit'] == 0 and not record['timeout'] and record.get('report_valid', False) for record in records)
+                row.update(status='passed' if passed else 'failed', runs=records)
+                if args.verify and passed: publish_baselines(path, metadata)
+        except (FileNotFoundError, subprocess.CalledProcessError) as error:
+            row.update(status='missing dependency', error=str(error))
+        except (OSError, RuntimeError, ValueError) as error:
+            row.update(status='failed', error=str(error))
+        summary.append(row)
+        (output / 'summary.json').write_text(json.dumps(summary, indent=2)+'\n')
+        print(name+': '+row['status']+(' — '+row['error'] if 'error' in row else ''), flush=True)
+    return int(any(row['status'] not in ('passed', 'prepared (GUI not run)') for row in summary))
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

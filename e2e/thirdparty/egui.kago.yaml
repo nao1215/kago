@@ -1,0 +1,263 @@
+# Toolkit: Rust-winit
+# Install: sudo apt install cargo libx11-dev libxkbcommon-dev libgl1-mesa-dev
+# Approved-with: egui 0.31.1 / eframe 0.31.1
+# Covers: egui-controls, egui-child-process, egui-second-window, egui-splash
+# Failures are kago's to fix here; nothing is reported upstream.
+# Host approval and five checks are required; no sandbox GUI result is claimed.
+# Known limitation: the fixed egui controls and upstream WidgetGallery replace the overlapping draggable default windows; the revised layout needs a host run.
+# Host verification pending: the launch subject stays pinned; dialog input selects window: active explicitly.
+# The upstream WidgetGallery is in a fixed side panel; native text/menu/modal controls occupy fixed client rectangles.
+# The wrapper adds F9 for a native secondary viewport and a separate startup splash mode.
+version: '1'
+suite:
+  name: egui third-party contracts
+app:
+  command: ../../bin/thirdparty/rust/release/kago-egui-demo
+  args: []
+  cwd: .
+  size:
+  - 1024
+  - 768
+  env:
+    HOME: '{{work}}/home'
+    XDG_CONFIG_HOME: '{{work}}/config'
+    XDG_DATA_HOME: '{{work}}/data'
+    XDG_CACHE_HOME: '{{work}}/cache'
+    XDG_STATE_HOME: '{{work}}/state'
+    LANG: C.UTF-8
+    LC_ALL: C.UTF-8
+    TZ: UTC
+    GTK_THEME: Adwaita:light
+    GDK_BACKEND: x11
+    QT_QPA_PLATFORM: xcb
+    QT_STYLE_OVERRIDE: Fusion
+    QT_SCALE_FACTOR: '1'
+    GDK_SCALE: '1'
+    GSETTINGS_BACKEND: memory
+    SDL_VIDEODRIVER: x11
+    WINIT_UNIX_BACKEND: x11
+    DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
+  files:
+    home/.keep: ''
+    config/.keep: ''
+    data/.keep: ''
+    cache/.keep: ''
+    state/.keep: ''
+    config/gtk-3.0/settings.ini: '[Settings]
+
+      gtk-theme-name=Adwaita
+
+      gtk-application-prefer-dark-theme=false
+
+      gtk-cursor-blink=false
+
+      '
+    config/gtk-4.0/settings.ini: '[Settings]
+
+      gtk-theme-name=Adwaita
+
+      gtk-application-prefer-dark-theme=false
+
+      gtk-cursor-blink=false
+
+      '
+  timeout: 60s
+settling:
+  quiet: 400ms
+  timeout: 15s
+scenarios:
+- name: egui-controls
+  steps:
+  - click:
+    - 100
+    - 60
+  - shot: entry-focus
+  - key: ctrl+a
+  - shot: selected-initial
+  - type: Kago regression
+  - shot: typed-ascii
+  - type: ' 日本語'
+  - shot: typed-japanese
+  - type: ' café'
+  - shot: typed-accented
+  - key: ctrl+a
+  - shot: shortcut-selection
+  - click:
+    - 135
+    - 60
+    count: 2
+  - shot: double-click-selection
+  - click:
+    - 135
+    - 60
+    button: right
+  - shot: context-menu
+  - key: Escape
+  - shot: context-dismissed
+  - drag:
+    - 100
+    - 60
+    - 250
+    - 60
+  - shot: drag-selection
+  - wheel:
+    - 300
+    - 300
+    - -4
+  - shot: wheel-scrolled
+  - click:
+    - 40
+    - 560
+    after_input: false
+  - wait:
+      stable: 600ms
+      timeout: 8s
+  - shot: feature-menu
+  - key: Escape
+  - shot: menu-closed
+  - click:
+    - 220
+    - 565
+    after_input: false
+  - wait:
+      stable: 600ms
+      timeout: 8s
+  - shot: feature-dialog-open
+  - key: Escape
+    window: active
+  - shot: feature-dialog-closed
+  - click:
+    - 390
+    - 565
+    after_input: false
+  - wait:
+      stable: 600ms
+      timeout: 8s
+  - shot: feature-animation
+- name: egui-child-process
+  app:
+    command: /usr/bin/python3
+    args:
+    - fixtures/launch.py
+    - --child
+    - --
+    - ../../bin/thirdparty/rust/release/kago-egui-demo
+    cwd: .
+    size:
+    - 1024
+    - 768
+    env:
+      HOME: '{{work}}/home'
+      XDG_CONFIG_HOME: '{{work}}/config'
+      XDG_DATA_HOME: '{{work}}/data'
+      XDG_CACHE_HOME: '{{work}}/cache'
+      XDG_STATE_HOME: '{{work}}/state'
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      TZ: UTC
+      GTK_THEME: Adwaita:light
+      GDK_BACKEND: x11
+      QT_QPA_PLATFORM: xcb
+      QT_STYLE_OVERRIDE: Fusion
+      QT_SCALE_FACTOR: '1'
+      GDK_SCALE: '1'
+      GSETTINGS_BACKEND: memory
+      SDL_VIDEODRIVER: x11
+      WINIT_UNIX_BACKEND: x11
+      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
+    files:
+      home/.keep: ''
+      config/.keep: ''
+      data/.keep: ''
+      cache/.keep: ''
+      state/.keep: ''
+      config/gtk-3.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=false
+
+        '
+      config/gtk-4.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=false
+
+        '
+    timeout: 60s
+  steps:
+  - shot: feature-child-process
+- name: egui-second-window
+  steps:
+  - key: F9
+  - shot: feature-second-window
+    window: active
+- name: egui-splash
+  app:
+    command: /usr/bin/python3
+    args:
+    - fixtures/launch.py
+    - --child
+    - --splash
+    - Rust-winit
+    - --
+    - ../../bin/thirdparty/rust/release/kago-egui-demo
+    cwd: .
+    size:
+    - 1024
+    - 768
+    env:
+      HOME: '{{work}}/home'
+      XDG_CONFIG_HOME: '{{work}}/config'
+      XDG_DATA_HOME: '{{work}}/data'
+      XDG_CACHE_HOME: '{{work}}/cache'
+      XDG_STATE_HOME: '{{work}}/state'
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      TZ: UTC
+      GTK_THEME: Adwaita:light
+      GDK_BACKEND: x11
+      QT_QPA_PLATFORM: xcb
+      QT_STYLE_OVERRIDE: Fusion
+      QT_SCALE_FACTOR: '1'
+      GDK_SCALE: '1'
+      GSETTINGS_BACKEND: memory
+      SDL_VIDEODRIVER: x11
+      WINIT_UNIX_BACKEND: x11
+      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
+    files:
+      home/.keep: ''
+      config/.keep: ''
+      data/.keep: ''
+      cache/.keep: ''
+      state/.keep: ''
+      config/gtk-3.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=false
+
+        '
+      config/gtk-4.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=false
+
+        '
+    timeout: 60s
+  steps:
+  - shot: feature-splash
+  - wait:
+      stable: 2s
+      timeout: 8s
+  - shot: after-splash

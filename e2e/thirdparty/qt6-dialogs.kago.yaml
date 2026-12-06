@@ -1,0 +1,133 @@
+# Toolkit: Qt6
+# Install: sudo apt install qt6-base-examples
+# Approved-with: qt6-base-examples 6.10.2+dfsg-7
+# Covers: qt6-input-dialog
+# Dialog coordinates use its native client area; the run1 image showed a 200x104 dialog.
+# Failures are kago's to fix here; nothing is reported upstream.
+# Host approval and five checks are required; no sandbox GUI result is claimed.
+# Host verification pending: the launch subject stays pinned; dialog input selects window: active explicitly.
+version: '1'
+suite:
+  name: qt6-dialogs third-party contracts
+app:
+  command: /usr/lib/x86_64-linux-gnu/qt6/examples/widgets/dialogs/standarddialogs/bin/standarddialogs
+  args: []
+  cwd: .
+  size:
+  - 1024
+  - 768
+  env:
+    HOME: '{{work}}/home'
+    XDG_CONFIG_HOME: '{{work}}/config'
+    XDG_DATA_HOME: '{{work}}/data'
+    XDG_CACHE_HOME: '{{work}}/cache'
+    XDG_STATE_HOME: '{{work}}/state'
+    LANG: C.UTF-8
+    LC_ALL: C.UTF-8
+    TZ: UTC
+    GTK_THEME: Adwaita:light
+    GDK_BACKEND: x11
+    QT_QPA_PLATFORM: xcb
+    QT_STYLE_OVERRIDE: Fusion
+    QT_SCALE_FACTOR: '1'
+    GDK_SCALE: '1'
+    GSETTINGS_BACKEND: memory
+    SDL_VIDEODRIVER: x11
+    WINIT_UNIX_BACKEND: x11
+    DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
+  files:
+    home/.keep: ''
+    config/.keep: ''
+    data/.keep: ''
+    cache/.keep: ''
+    state/.keep: ''
+    config/gtk-3.0/settings.ini: '[Settings]
+
+      gtk-theme-name=Adwaita
+
+      gtk-application-prefer-dark-theme=false
+
+      gtk-cursor-blink=false
+
+      '
+    config/gtk-4.0/settings.ini: '[Settings]
+
+      gtk-theme-name=Adwaita
+
+      gtk-application-prefer-dark-theme=false
+
+      gtk-cursor-blink=false
+
+      '
+  timeout: 60s
+settling:
+  quiet: 400ms
+  timeout: 15s
+scenarios:
+- name: qt6-input-dialog
+  steps:
+  - key: alt+t
+  - shot: feature-dialog-open
+    window: active
+  - window: active
+    click:
+    - 50
+    - 48
+  - shot: entry-focus
+    window: active
+  - key: ctrl+a
+    window: active
+  - shot: selected-initial
+    window: active
+  - type: Kago regression
+    window: active
+  - shot: typed-ascii
+    window: active
+  - type: ' 日本語'
+    window: active
+  - shot: typed-japanese
+    window: active
+  - type: ' café'
+    window: active
+  - shot: typed-accented
+    window: active
+  - key: ctrl+a
+    window: active
+  - shot: shortcut-selection
+    window: active
+  - window: active
+    click:
+    - 80
+    - 48
+    count: 2
+  - shot: double-click-selection
+    window: active
+  - window: active
+    click:
+    - 80
+    - 48
+    button: right
+  - shot: context-menu
+    window: active
+  - key: Escape
+    window: active
+  - shot: context-dismissed
+    window: active
+  - window: active
+    drag:
+    - 50
+    - 48
+    - 170
+    - 48
+  - shot: drag-selection
+    window: active
+  - window: active
+    wheel:
+    - 100
+    - 48
+    - -4
+  - shot: wheel-scrolled
+    window: active
+  - key: Escape
+    window: active
+  - shot: feature-dialog-closed

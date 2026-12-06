@@ -1,0 +1,7 @@
+[package]
+name = "kago-iced-example"
+version = "0.1.0"
+edition = "2021"
+publish = false
+[dependencies]
+iced = { version = "=0.13.1", default-features = false, features = ["tiny-skia", "fira-sans"] }

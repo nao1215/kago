@@ -33,3 +33,9 @@ e2e-cli-core: build
 e2e-cli: e2e-cli-core
 	$(GO) build -o bin/kago-testapp ./internal/dev/testapp
 	$(ATAGO) run --parallel 1 --artifacts-dir $(CLI_ARTIFACTS)/gui e2e/atago/gui.atago.yaml
+
+.PHONY: thirdparty
+thirdparty: build
+	$(GO) test ./internal/dev/hygiene -run Thirdparty -count=1
+	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s e2e/thirdparty -p '*_test.py'
+	PYTHONDONTWRITEBYTECODE=1 python3 e2e/thirdparty/run.py --app "$(APP)"

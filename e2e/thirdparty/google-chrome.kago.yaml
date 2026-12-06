@@ -1,0 +1,239 @@
+# Toolkit: Chromium
+# Install: sudo apt install google-chrome-stable (Google apt repository)
+# Approved-with: google-chrome-stable 158.0.8127.88-1
+# Covers: chrome-local-controls, chrome-cursor, google-chrome-child-process
+# Failures are kago's to fix here; nothing is reported upstream.
+# Host approval and five checks are required; no sandbox GUI result is claimed.
+# Mask justification: the local page hides its caret except the explicit F8 cursor scenario; only the empty input caret is masked there.
+# Host verification pending: the launch subject stays pinned; dialog input selects window: active explicitly.
+version: '1'
+suite:
+  name: google-chrome third-party contracts
+app:
+  command: google-chrome
+  args:
+  - --ozone-platform=x11
+  - --no-first-run
+  - --no-default-browser-check
+  - --disable-background-networking
+  - --disable-component-update
+  - --disable-sync
+  - --password-store=basic
+  - --user-data-dir={{work}}/chrome
+  - --app=file://{{work}}/page.html
+  cwd: .
+  size:
+  - 1024
+  - 768
+  env:
+    HOME: '{{work}}/home'
+    XDG_CONFIG_HOME: '{{work}}/config'
+    XDG_DATA_HOME: '{{work}}/data'
+    XDG_CACHE_HOME: '{{work}}/cache'
+    XDG_STATE_HOME: '{{work}}/state'
+    LANG: C.UTF-8
+    LC_ALL: C.UTF-8
+    TZ: UTC
+    GTK_THEME: Adwaita:light
+    GDK_BACKEND: x11
+    QT_QPA_PLATFORM: xcb
+    QT_STYLE_OVERRIDE: Fusion
+    QT_SCALE_FACTOR: '1'
+    GDK_SCALE: '1'
+    GSETTINGS_BACKEND: memory
+    SDL_VIDEODRIVER: x11
+    WINIT_UNIX_BACKEND: x11
+    DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
+  files:
+    home/.keep: ''
+    config/.keep: ''
+    data/.keep: ''
+    cache/.keep: ''
+    state/.keep: ''
+    config/gtk-3.0/settings.ini: '[Settings]
+
+      gtk-theme-name=Adwaita
+
+      gtk-application-prefer-dark-theme=false
+
+      gtk-cursor-blink=false
+
+      '
+    config/gtk-4.0/settings.ini: '[Settings]
+
+      gtk-theme-name=Adwaita
+
+      gtk-application-prefer-dark-theme=false
+
+      gtk-cursor-blink=false
+
+      '
+  copy_files:
+    page.html: fixtures/page.html
+  timeout: 60s
+settling:
+  quiet: 400ms
+  timeout: 15s
+scenarios:
+- name: chrome-local-controls
+  steps:
+  - click:
+    - 50
+    - 35
+  - shot: entry-focus
+  - key: ctrl+a
+  - shot: selected-initial
+  - type: Kago regression
+  - shot: typed-ascii
+  - type: ' 日本語'
+  - shot: typed-japanese
+  - type: ' café'
+  - shot: typed-accented
+  - key: ctrl+a
+  - shot: shortcut-selection
+  - click:
+    - 85
+    - 35
+    count: 2
+  - shot: double-click-selection
+  - click:
+    - 85
+    - 35
+    button: right
+  - shot: context-menu
+  - key: Escape
+  - shot: context-dismissed
+  - drag:
+    - 50
+    - 35
+    - 200
+    - 35
+  - shot: drag-selection
+  - wheel:
+    - 300
+    - 300
+    - -4
+  - shot: wheel-scrolled
+  - click:
+    - 850
+    - 325
+  - shot: feature-menu
+  - click:
+    - 850
+    - 325
+  - shot: menu-dismissed
+  - click:
+    - 850
+    - 65
+  - shot: feature-dialog-open
+  - key: Escape
+    window: active
+  - shot: feature-dialog-closed
+  - click:
+    - 850
+    - 260
+    after_input: false
+  - wait:
+      stable: 600ms
+      timeout: 5s
+  - shot: feature-animation
+  - click:
+    - 850
+    - 195
+    after_input: false
+  - wait:
+      stable: 600ms
+      timeout: 5s
+  - shot: feature-delayed-redraw
+  - click:
+    - 850
+    - 130
+  - shot: feature-second-window
+    window: active
+- name: chrome-cursor
+  settling:
+    quiet: 800ms
+    timeout: 5s
+    masks:
+    - - 24
+      - 24
+      - 3
+      - 25
+  steps:
+  - key: F8
+  - shot:
+      name: feature-blinking-cursor
+      masks:
+      - - 24
+        - 24
+        - 3
+        - 25
+- name: google-chrome-child-process
+  app:
+    command: /usr/bin/python3
+    args:
+    - fixtures/launch.py
+    - --child
+    - --
+    - google-chrome
+    - --ozone-platform=x11
+    - --no-first-run
+    - --no-default-browser-check
+    - --disable-background-networking
+    - --disable-component-update
+    - --disable-sync
+    - --password-store=basic
+    - --user-data-dir={{work}}/chrome
+    - --app=file://{{work}}/page.html
+    cwd: .
+    size:
+    - 1024
+    - 768
+    env:
+      HOME: '{{work}}/home'
+      XDG_CONFIG_HOME: '{{work}}/config'
+      XDG_DATA_HOME: '{{work}}/data'
+      XDG_CACHE_HOME: '{{work}}/cache'
+      XDG_STATE_HOME: '{{work}}/state'
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      TZ: UTC
+      GTK_THEME: Adwaita:light
+      GDK_BACKEND: x11
+      QT_QPA_PLATFORM: xcb
+      QT_STYLE_OVERRIDE: Fusion
+      QT_SCALE_FACTOR: '1'
+      GDK_SCALE: '1'
+      GSETTINGS_BACKEND: memory
+      SDL_VIDEODRIVER: x11
+      WINIT_UNIX_BACKEND: x11
+      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
+    files:
+      home/.keep: ''
+      config/.keep: ''
+      data/.keep: ''
+      cache/.keep: ''
+      state/.keep: ''
+      config/gtk-3.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=false
+
+        '
+      config/gtk-4.0/settings.ini: '[Settings]
+
+        gtk-theme-name=Adwaita
+
+        gtk-application-prefer-dark-theme=false
+
+        gtk-cursor-blink=false
+
+        '
+    copy_files:
+      page.html: fixtures/page.html
+    timeout: 60s
+  steps:
+  - shot: feature-child-process
