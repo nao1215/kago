@@ -22,6 +22,9 @@ app:
   - 1024
   - 768
   env:
+    # labwc does not reparent X11 clients; without this AWT never paints its
+    # frames and guesses decoration insets (1014x738 for a 1024x768 frame).
+    _JAVA_AWT_WM_NONREPARENTING: '1'
     HOME: '{{work}}/home'
     XDG_CONFIG_HOME: '{{work}}/config'
     XDG_DATA_HOME: '{{work}}/data'
@@ -155,6 +158,9 @@ scenarios:
     - 1024
     - 768
     env:
+      # labwc does not reparent X11 clients; without this AWT never paints its
+      # frames and guesses decoration insets (1014x738 for a 1024x768 frame).
+      _JAVA_AWT_WM_NONREPARENTING: '1'
       HOME: '{{work}}/home'
       XDG_CONFIG_HOME: '{{work}}/config'
       XDG_DATA_HOME: '{{work}}/data'
@@ -235,6 +241,9 @@ scenarios:
     - 1024
     - 768
     env:
+      # labwc does not reparent X11 clients; without this AWT never paints its
+      # frames and guesses decoration insets (1014x738 for a 1024x768 frame).
+      _JAVA_AWT_WM_NONREPARENTING: '1'
       HOME: '{{work}}/home'
       XDG_CONFIG_HOME: '{{work}}/config'
       XDG_DATA_HOME: '{{work}}/data'
@@ -300,6 +309,9 @@ scenarios:
     - 1024
     - 768
     env:
+      # labwc does not reparent X11 clients; without this AWT never paints its
+      # frames and guesses decoration insets (1014x738 for a 1024x768 frame).
+      _JAVA_AWT_WM_NONREPARENTING: '1'
       HOME: '{{work}}/home'
       XDG_CONFIG_HOME: '{{work}}/config'
       XDG_DATA_HOME: '{{work}}/data'
