@@ -3,7 +3,9 @@ package engine
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -17,66 +19,68 @@ type Word struct {
 	Key string
 	// Bindings maps object names to implementation fields.
 	Bindings map[string]string
-	// Kind describes the value contract.
+	// Kind names the value contract in the kind table.
 	Kind string
 	// Meaning describes the same behavior in every scope.
 	Meaning string
 	// Required lists scopes in which the key must occur.
 	Required []string
-	// Choice marks an action or wait condition that excludes the others in its scope.
-	Choice bool
+	// Choice lists scopes in which the key is one of mutually exclusive actions or conditions.
+	Choice []string
 }
 
+var step, wait = []string{"Step"}, []string{"Wait"}
+
 var vocabulary = []Word{
-	{"version", map[string]string{"Spec": "Version"}, "version", "Schema version, currently 1.", []string{"Spec"}, false},
-	{"suite", map[string]string{"Spec": "Suite"}, "Suite", "Suite report label.", nil, false},
-	{"app", map[string]string{"Spec": "App", "Scenario": "App"}, "App", "Application launch configuration.", nil, false},
-	{"settling", map[string]string{"Spec": "Stable", "Scenario": "Stable"}, "Stability", "Automatic visual settling after launch and input.", nil, false},
-	{"threshold", map[string]string{"Spec": "Compare", "Shot": "Threshold"}, "Threshold", "Allowed channel delta and changed-pixel percentage.", nil, false},
-	{"scenarios", map[string]string{"Spec": "Scenarios"}, "Scenario[]", "Isolated scenarios to execute.", []string{"Spec"}, false},
-	{"name", map[string]string{"Suite": "Name", "Scenario": "Name", "Shot": "Name"}, "string", "Identifier used to label the object.", []string{"Scenario", "Shot", "Suite"}, false},
-	{"command", map[string]string{"App": "Command"}, "string", "Executable to launch without a shell.", []string{"App"}, false},
-	{"args", map[string]string{"App": "Args"}, "string[]", "Literal application arguments.", nil, false},
-	{"env", map[string]string{"App": "Env"}, "strings", "Application environment overrides.", nil, false},
-	{"cwd", map[string]string{"App": "Cwd"}, "string", "Application working directory, relative to the spec.", nil, false},
-	{"window_title", map[string]string{"App": "WindowTitle"}, "string", "Go regular expression filtering eligible initial or replacement subject titles. Omission accepts any title; focus changes never replace a live subject.", nil, false},
-	{"size", map[string]string{"App": "Size"}, "point", "Logical client width and height.", []string{"App"}, false},
-	{"signal", map[string]string{"App": "Ready"}, "Signal", "Application readiness file contract.", nil, false},
-	{"copy_files", map[string]string{"App": "CopyFiles"}, "strings", "Work destinations mapped to source filenames.", nil, false},
-	{"files", map[string]string{"App": "Files"}, "strings", "Work destinations mapped to text contents.", nil, false},
-	{"file", map[string]string{"Signal": "File"}, "string", "Signal filename, relative to the application working directory.", []string{"Signal"}, false},
-	{"value", map[string]string{"Signal": "Value"}, "string", "Expected signal content after trimming whitespace.", []string{"Signal"}, false},
-	{"duration", map[string]string{"Signal": "Duration"}, "duration", "Minimum continuous signal hold interval.", nil, false},
-	{"timeout", map[string]string{"App": "Timeout", "Signal": "Timeout", "Stability": "Timeout", "Wait": "Timeout"}, "duration", "Maximum time allowed for the condition or each driver operation (app default: 30s); does not limit the application lifetime.", nil, false},
-	{"quiet", map[string]string{"Stability": "Quiet"}, "duration", "Minimum interval without visible changes.", nil, false},
-	{"after_input", map[string]string{"Stability": "AfterInput", "Step": "AfterInput"}, "boolean", "Whether input is followed by automatic settling.", nil, false},
-	{"masks", map[string]string{"Stability": "Masks", "Wait": "Masks", "Shot": "Masks"}, "rectangles", "Client rectangles excluded from visual changes.", nil, false},
-	{"channel", map[string]string{"Threshold": "Channel"}, "channel", "Largest permitted RGB channel delta, 0 through 255.", nil, false},
-	{"percent", map[string]string{"Threshold": "Percent"}, "percentage", "Largest permitted changed-pixel percentage, 0 through 100.", nil, false},
-	{"steps", map[string]string{"Scenario": "Steps", "Repeat": "Steps"}, "Step[]", "Ordered scenario actions.", []string{"Scenario", "Repeat"}, false},
-	{"window", map[string]string{"Step": "Window"}, "window", "Step-local subject or active client for input, waits and capture; omission selects the launch subject, replaced only after destruction. Active waits up to app.timeout for the window manager to report an active application client other than the subject; it is not resized, and its shots have its own size, flattened onto opaque black like every capture. A destroyed explicit target returns to the subject.", nil, false},
-	{"measure", map[string]string{"Step": "Measure"}, "metric_name", "Scenario-local metric label without the scenario prefix; completion uses the following condition wait or automatic settling.", nil, false},
-	{"repeat", map[string]string{"Step": "Repeat"}, "Repeat", "Repeated action sequence.", nil, true},
-	{"expect", map[string]string{"Scenario": "Expect"}, "Expect", "Machine-independent assertions.", nil, false},
-	{"rss_growth", map[string]string{"Expect": "RSSGrowth"}, "RSSGrowth", "Relative resident memory growth between repeated samples.", []string{"Expect"}, false},
-	{"after", map[string]string{"RSSGrowth": "After"}, "metric_name", "Repeated measurement whose first and last RSS samples are compared.", []string{"RSSGrowth"}, false},
-	{"at_most", map[string]string{"RSSGrowth": "AtMost"}, "number", "Maximum last-to-first resident memory ratio.", []string{"RSSGrowth"}, false},
-	{"key", map[string]string{"Step": "Key"}, "string", "Named key or chord to send.", nil, true},
-	{"type", map[string]string{"Step": "Type"}, "string", "Literal text to type.", nil, true},
-	{"click", map[string]string{"Step": "Click"}, "point", "Client position to click.", nil, true},
-	{"button", map[string]string{"Step": "Button"}, "button", "Click button: left, right or middle.", nil, false},
-	{"count", map[string]string{"Step": "Count", "Repeat": "Count"}, "count", "Number of executions.", []string{"Repeat"}, false},
-	{"move", map[string]string{"Step": "Move"}, "point", "Client position to move the pointer to.", nil, true},
-	{"drag", map[string]string{"Step": "Drag"}, "drag", "Client start and end coordinates [x1,y1,x2,y2].", nil, true},
-	{"wheel", map[string]string{"Step": "Wheel"}, "wheel", "Client coordinates and signed wheel notches [x,y,notches].", nil, true},
-	{"modifiers", map[string]string{"Step": "Modifiers"}, "string[]", "Keys held during the input action.", nil, false},
-	{"wait", map[string]string{"Step": "Wait"}, "Wait", "One waiting condition.", nil, true},
-	{"allow_blank", map[string]string{"Shot": "AllowBlank"}, "boolean", "Explicitly permit a uniform or entirely transparent checkpoint; defaults to false and ignores masks when checking for blank frames.", nil, false},
-	{"shot", map[string]string{"Step": "Shot"}, "Shot", "Approved image comparison or update.", nil, true},
-	{"for", map[string]string{"Wait": "For"}, "duration", "Explicit wait duration.", nil, true},
-	{"stable", map[string]string{"Wait": "Stable"}, "duration", "Required visual quiet interval.", nil, true},
-	{"ready", map[string]string{"Wait": "Ready"}, "true", "Wait for the configured application signal.", nil, true},
-	{"screen", map[string]string{"Wait": "Screen"}, "string", "Approved image name to wait for.", nil, true},
+	{"version", map[string]string{"Spec": "Version"}, "version", "Schema version, currently 1.", []string{"Spec"}, nil},
+	{"suite", map[string]string{"Spec": "Suite"}, "Suite", "Suite report label.", nil, nil},
+	{"app", map[string]string{"Spec": "App", "Scenario": "App"}, "App", "Application launch configuration.", nil, nil},
+	{"settling", map[string]string{"Spec": "Stable", "Scenario": "Stable"}, "Stability", "Automatic visual settling after launch and input.", nil, nil},
+	{"threshold", map[string]string{"Spec": "Compare", "Shot": "Threshold"}, "Threshold", "Allowed channel delta and changed-pixel percentage.", nil, nil},
+	{"scenarios", map[string]string{"Spec": "Scenarios"}, "Scenario[]", "Isolated scenarios to execute.", []string{"Spec"}, nil},
+	{"name", map[string]string{"Suite": "Name", "Scenario": "Name", "Shot": "Name"}, "string", "Identifier used to label the object.", []string{"Scenario", "Shot", "Suite"}, nil},
+	{"command", map[string]string{"App": "Command"}, "string", "Executable to launch without a shell.", []string{"App"}, nil},
+	{"args", map[string]string{"App": "Args"}, "string[]", "Literal application arguments.", nil, nil},
+	{"env", map[string]string{"App": "Env"}, "strings", "Application environment overrides.", nil, nil},
+	{"cwd", map[string]string{"App": "Cwd"}, "string", "Application working directory, relative to the spec.", nil, nil},
+	{"window_title", map[string]string{"App": "WindowTitle"}, "regexp", "Go regular expression filtering eligible initial or replacement subject titles. Omission accepts any title; focus changes never replace a live subject.", nil, nil},
+	{"size", map[string]string{"App": "Size"}, "size", "Logical client width and height.", []string{"App"}, nil},
+	{"signal", map[string]string{"App": "Ready"}, "Signal", "Application readiness file contract.", nil, nil},
+	{"copy_files", map[string]string{"App": "CopyFiles"}, "work_files", "Work destinations mapped to source filenames.", nil, nil},
+	{"files", map[string]string{"App": "Files"}, "work_files", "Work destinations mapped to text contents.", nil, nil},
+	{"file", map[string]string{"Signal": "File"}, "string", "Signal filename, relative to the application working directory.", []string{"Signal"}, nil},
+	{"value", map[string]string{"Signal": "Value"}, "string", "Expected signal content after trimming whitespace.", []string{"Signal"}, nil},
+	{"duration", map[string]string{"Signal": "Duration"}, "duration", "Minimum continuous signal hold interval.", nil, nil},
+	{"timeout", map[string]string{"App": "Timeout", "Signal": "Timeout", "Stability": "Timeout", "Wait": "Timeout"}, "duration", "Maximum time allowed for the condition or each driver operation (app default: 30s); does not limit the application lifetime.", nil, nil},
+	{"quiet", map[string]string{"Stability": "Quiet"}, "duration", "Minimum interval without visible changes.", nil, nil},
+	{"after_input", map[string]string{"Stability": "AfterInput", "Step": "AfterInput"}, "boolean", "Whether input is followed by automatic settling.", nil, nil},
+	{"masks", map[string]string{"Stability": "Masks", "Wait": "Masks", "Shot": "Masks"}, "rectangles", "Client rectangles excluded from visual changes.", nil, nil},
+	{"channel", map[string]string{"Threshold": "Channel"}, "channel", "Largest permitted RGB channel delta, 0 through 255.", nil, nil},
+	{"percent", map[string]string{"Threshold": "Percent"}, "percentage", "Largest permitted changed-pixel percentage, 0 through 100.", nil, nil},
+	{"steps", map[string]string{"Scenario": "Steps", "Repeat": "Steps"}, "Step[]", "Ordered scenario actions.", []string{"Scenario", "Repeat"}, nil},
+	{"window", map[string]string{"Step": "Window"}, "window", "Step-local subject or active client for input, waits and capture; omission selects the launch subject, replaced only after destruction. Active waits up to app.timeout for the window manager to report an active application client other than the subject; it is not resized, and its shots have its own size, flattened onto opaque black like every capture. A destroyed explicit target returns to the subject.", nil, nil},
+	{"measure", map[string]string{"Step": "Measure"}, "metric_name", "Scenario-local metric label without the scenario prefix; completion uses the following condition wait or automatic settling.", nil, nil},
+	{"repeat", map[string]string{"Step": "Repeat"}, "Repeat", "Repeated action sequence.", nil, step},
+	{"expect", map[string]string{"Scenario": "Expect"}, "Expect", "Machine-independent assertions.", nil, nil},
+	{"rss_growth", map[string]string{"Expect": "RSSGrowth"}, "RSSGrowth", "Relative resident memory growth between repeated samples.", []string{"Expect"}, nil},
+	{"after", map[string]string{"RSSGrowth": "After"}, "metric_name", "Repeated measurement whose first and last RSS samples are compared.", []string{"RSSGrowth"}, nil},
+	{"at_most", map[string]string{"RSSGrowth": "AtMost"}, "ratio", "Maximum last-to-first resident memory ratio.", []string{"RSSGrowth"}, nil},
+	{"key", map[string]string{"Step": "Key"}, "string", "Named key or chord to send.", nil, step},
+	{"type", map[string]string{"Step": "Type"}, "string", "Literal text to type.", nil, step},
+	{"click", map[string]string{"Step": "Click"}, "point", "Client position to click.", nil, step},
+	{"button", map[string]string{"Step": "Button"}, "button", "Click button: left, right or middle.", nil, nil},
+	{"count", map[string]string{"Step": "Count", "Repeat": "Count"}, "count", "Number of executions.", []string{"Repeat"}, nil},
+	{"move", map[string]string{"Step": "Move"}, "point", "Client position to move the pointer to.", nil, step},
+	{"drag", map[string]string{"Step": "Drag"}, "drag", "Client start and end coordinates [x1,y1,x2,y2].", nil, step},
+	{"wheel", map[string]string{"Step": "Wheel"}, "wheel", "Client coordinates and signed wheel notches [x,y,notches].", nil, step},
+	{"modifiers", map[string]string{"Step": "Modifiers"}, "string[]", "Keys held during the input action.", nil, nil},
+	{"wait", map[string]string{"Step": "Wait"}, "Wait", "One waiting condition.", nil, step},
+	{"allow_blank", map[string]string{"Shot": "AllowBlank"}, "boolean", "Explicitly permit a uniform or entirely transparent checkpoint; defaults to false and ignores masks when checking for blank frames.", nil, nil},
+	{"shot", map[string]string{"Step": "Shot"}, "Shot", "Approved image comparison or update.", nil, step},
+	{"for", map[string]string{"Wait": "For"}, "duration", "Explicit wait duration.", nil, wait},
+	{"stable", map[string]string{"Wait": "Stable"}, "duration", "Required visual quiet interval.", nil, wait},
+	{"ready", map[string]string{"Wait": "Ready"}, "true", "Wait for the configured application signal.", nil, wait},
+	{"screen", map[string]string{"Wait": "Screen"}, "identifier", "Approved image name to wait for.", nil, wait},
 }
 
 // Vocabulary returns an independent copy of the authoritative key definitions.
@@ -85,6 +89,7 @@ func Vocabulary() []Word {
 	for i, w := range vocabulary {
 		out[i] = w
 		out[i].Required = append([]string(nil), w.Required...)
+		out[i].Choice = append([]string(nil), w.Choice...)
 		out[i].Bindings = map[string]string{}
 		for scope, field := range w.Bindings {
 			out[i].Bindings[scope] = field
@@ -92,8 +97,8 @@ func Vocabulary() []Word {
 	}
 	return out
 }
-func required(w Word, scope string) bool {
-	for _, s := range w.Required {
+func in(scopes []string, scope string) bool {
+	for _, s := range scopes {
 		if s == scope {
 			return true
 		}
@@ -121,7 +126,7 @@ func shorthand(scope string) *Word {
 	}
 	var field *Word
 	for _, w := range scopeWords(scope) {
-		if required(w, scope) {
+		if in(w.Required, scope) {
 			if field != nil {
 				return nil
 			}
@@ -164,7 +169,11 @@ func decodeObject(node ast.Node, dst reflect.Value) error {
 	scope := dst.Type().Name()
 	if node.Type() == ast.StringType {
 		if word := shorthand(scope); word != nil {
-			return decodeNode(node, dst.FieldByName(word.Bindings[scope]))
+			field := dst.FieldByName(word.Bindings[scope])
+			if err := decodeNode(node, field); err != nil {
+				return err
+			}
+			return checkValue(*word, node, field)
 		}
 	}
 	mapping, ok := node.(ast.MapNode)
@@ -194,16 +203,21 @@ func decodeObject(node ast.Node, dst reflect.Value) error {
 		if err := decodeNode(it.Value(), field); err != nil {
 			return err
 		}
-		if err := checkWord(word, field); err != nil {
-			return nodeError(it.Value(), "%s: %v", word.Key, err)
+		if err := checkValue(word, it.Value(), field); err != nil {
+			return err
 		}
 	}
+	return checkPresence(node, scope, seen)
+}
+
+// checkPresence enforces required keys and the single choice of an action or condition.
+func checkPresence(node ast.Node, scope string, seen map[string]bool) error {
 	choices, selected := 0, 0
 	for _, w := range scopeWords(scope) {
-		if required(w, scope) && !seen[w.Key] {
+		if in(w.Required, scope) && !seen[w.Key] {
 			return nodeError(node, "%s is required", w.Key)
 		}
-		if w.Choice {
+		if in(w.Choice, scope) {
 			choices++
 			if seen[w.Key] {
 				selected++
@@ -212,6 +226,19 @@ func decodeObject(node ast.Node, dst reflect.Value) error {
 	}
 	if choices > 0 && selected != 1 {
 		return nodeError(node, "%s requires exactly one action or condition", scope)
+	}
+	return nil
+}
+func checkValue(w Word, node ast.Node, value reflect.Value) error {
+	if value.Kind() == reflect.Pointer {
+		value = value.Elem()
+	}
+	k := kinds[w.Kind]
+	if k.check == nil {
+		return nil
+	}
+	if err := k.check(value); err != nil {
+		return nodeError(node, "%s: %v", w.Key, err)
 	}
 	return nil
 }
@@ -256,60 +283,6 @@ func decodeScalar(node ast.Node, dst reflect.Value) error {
 	}
 	return yaml.NodeToValue(node, dst.Addr().Interface())
 }
-func checkWord(w Word, value reflect.Value) error {
-	if value.Kind() == reflect.Pointer {
-		value = value.Elem()
-	}
-	switch w.Kind {
-	case "metric_name":
-		if !metricName.MatchString(value.String()) {
-			return fmt.Errorf("expected lowercase metric name")
-		}
-	case "count":
-		if value.Int() < 1 {
-			return fmt.Errorf("count must be positive")
-		}
-	case "version":
-		if value.String() != "1" {
-			return fmt.Errorf("must be '1'")
-		}
-	case "channel":
-		if value.Int() < 0 || value.Int() > 255 {
-			return fmt.Errorf("must be in 0..255")
-		}
-	case "percentage":
-		if !(value.Float() >= 0 && value.Float() <= 100) {
-			return fmt.Errorf("must be in 0..100")
-		}
-
-	case "duration":
-		if value.String() == "" {
-			return fmt.Errorf("duration must not be empty")
-		}
-		_, err := duration(value.String(), 0)
-		return err
-	case "true":
-		if !value.Bool() {
-			return fmt.Errorf("must be true")
-		}
-	case "point", "drag", "wheel":
-		n := map[string]int{"point": 2, "drag": 4, "wheel": 3}[w.Kind]
-		if value.Len() != n {
-			return fmt.Errorf("expected %d integers", n)
-		}
-	case "rectangles":
-		return validateMasks(value.Interface().([][]int))
-	case "window":
-		if value.String() != "subject" && value.String() != "active" {
-			return fmt.Errorf("expected subject or active")
-		}
-	case "button":
-		if value.String() != "left" && value.String() != "right" && value.String() != "middle" {
-			return fmt.Errorf("expected left, right or middle")
-		}
-	}
-	return nil
-}
 
 // Format prints the canonical mapping form using vocabulary order.
 func Format(spec *Spec) ([]byte, error) { return yaml.Marshal(canonical(reflect.ValueOf(*spec))) }
@@ -322,7 +295,7 @@ func canonical(value reflect.Value) any {
 		result := yaml.MapSlice{}
 		for _, w := range scopeWords(value.Type().Name()) {
 			field := value.FieldByName(w.Bindings[value.Type().Name()])
-			if !field.IsZero() || required(w, value.Type().Name()) {
+			if !field.IsZero() || in(w.Required, value.Type().Name()) {
 				result = append(result, yaml.MapItem{Key: w.Key, Value: canonical(field)})
 			}
 		}
@@ -351,12 +324,12 @@ func VocabularyReference() []byte {
 			scopes = append(scopes, s)
 		}
 		sort.Strings(scopes)
-		fmt.Fprintf(&b, "%s | %s | %s | required: %s | choice: %t | %s\n", w.Key, strings.Join(scopes, ", "), w.Kind, strings.Join(w.Required, ", "), w.Choice, w.Meaning)
+		fmt.Fprintf(&b, "%s | %s | %s | required: %s | choice: %s | %s\n", w.Key, strings.Join(scopes, ", "), w.Kind, strings.Join(w.Required, ", "), strings.Join(w.Choice, ", "), w.Meaning)
 	}
 	return []byte(b.String())
 }
 
-// JSONSchema derives strict object keys and value shapes from the vocabulary.
+// JSONSchema derives strict object keys and value shapes from the vocabulary and kind table.
 func JSONSchema() ([]byte, error) {
 	defs := map[string]any{}
 	for _, w := range vocabulary {
@@ -373,23 +346,21 @@ func JSONSchema() ([]byte, error) {
 func schemaObject(scope string) map[string]any {
 	props := map[string]any{}
 	req := []string{}
+	var choices []string
 	for _, w := range scopeWords(scope) {
-		shape := schemaKind(w.Kind)
+		shape := kinds[w.Kind].schema()
 		shape["description"] = w.Meaning
 		props[w.Key] = shape
-		if required(w, scope) {
+		if in(w.Required, scope) {
 			req = append(req, w.Key)
+		}
+		if in(w.Choice, scope) {
+			choices = append(choices, w.Key)
 		}
 	}
 	object := map[string]any{"type": "object", "properties": props, "additionalProperties": false}
 	if len(req) > 0 {
 		object["required"] = req
-	}
-	var choices []string
-	for _, w := range scopeWords(scope) {
-		if w.Choice {
-			choices = append(choices, w.Key)
-		}
 	}
 	if len(choices) > 0 {
 		alternatives := []any{}
@@ -399,46 +370,9 @@ func schemaObject(scope string) map[string]any {
 		object["oneOf"] = alternatives
 	}
 	if w := shorthand(scope); w != nil {
-		return map[string]any{"oneOf": []any{object, schemaKind(w.Kind)}}
+		return map[string]any{"oneOf": []any{object, kinds[w.Kind].schema()}}
 	}
 	return object
-}
-func schemaKind(kind string) map[string]any {
-	if strings.HasSuffix(kind, "[]") {
-		return map[string]any{"type": "array", "items": schemaKind(strings.TrimSuffix(kind, "[]"))}
-	}
-	switch kind {
-	case "metric_name":
-		return map[string]any{"type": "string", "pattern": metricName.String()}
-	case "count":
-		return map[string]any{"type": "integer", "minimum": 1}
-	case "version":
-		return map[string]any{"const": "1"}
-	case "channel":
-		return map[string]any{"type": "integer", "minimum": 0, "maximum": 255}
-	case "percentage":
-		return map[string]any{"type": "number", "minimum": 0, "maximum": 100}
-
-	case "string", "boolean", "integer", "number":
-		return map[string]any{"type": kind}
-	case "strings":
-		return map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}
-	case "duration":
-		return map[string]any{"type": "string", "pattern": `^\+?(([0-9]+(\.[0-9]*)?|\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$`}
-	case "true":
-		return map[string]any{"const": true}
-	case "window":
-		return map[string]any{"enum": []string{"subject", "active"}}
-	case "button":
-		return map[string]any{"enum": []string{"left", "right", "middle"}}
-	case "point", "drag", "wheel", "rectangle":
-		n := map[string]int{"point": 2, "drag": 4, "wheel": 3, "rectangle": 4}[kind]
-		return map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "minItems": n, "maxItems": n}
-	case "rectangles":
-		return map[string]any{"type": "array", "items": schemaKind("rectangle")}
-	default:
-		return map[string]any{"$ref": "#/$defs/" + kind}
-	}
 }
 
 type quoted string
@@ -451,15 +385,161 @@ type quotedMap map[string]string
 // MarshalYAML quotes arbitrary file contents, environment values and mapping keys.
 func (m quotedMap) MarshalYAML() ([]byte, error) { return json.Marshal(map[string]string(m)) }
 
-func validateChoice(value reflect.Value) error {
-	count := 0
-	for _, w := range scopeWords(value.Type().Name()) {
-		if w.Choice && !value.FieldByName(w.Bindings[value.Type().Name()]).IsZero() {
-			count++
-		}
+// kind is one value contract: the Go type of every bound field, its JSON
+// Schema, the check decoding applies, and YAML samples on both sides of its edges.
+type kind struct {
+	goType  reflect.Type
+	schema  func() map[string]any
+	check   func(reflect.Value) error
+	samples []string
+}
+
+// Kind describes one value contract for repository checks.
+type Kind struct {
+	// Name is the spelling used by Word.Kind.
+	Name string
+	// Type is the Go type of every bound field, pointers removed.
+	Type reflect.Type
+	// Samples are YAML values on both sides of the contract's edges.
+	Samples []string
+}
+
+// Kinds returns the value contracts in name order.
+func Kinds() []Kind {
+	out := make([]Kind, 0, len(kinds))
+	for name, k := range kinds {
+		out = append(out, Kind{Name: name, Type: k.goType, Samples: append([]string(nil), k.samples...)})
 	}
-	if count != 1 {
-		return fmt.Errorf("%s requires exactly one action or condition", value.Type().Name())
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+func shape(fields map[string]any) func() map[string]any {
+	return func() map[string]any {
+		out := make(map[string]any, len(fields))
+		for k, v := range fields {
+			out[k] = v
+		}
+		return out
+	}
+}
+func ref(name string, t reflect.Type, samples ...string) kind {
+	return kind{goType: t, schema: shape(map[string]any{"$ref": "#/$defs/" + name}), samples: samples}
+}
+func list(elem string, t reflect.Type, samples ...string) kind {
+	return kind{goType: t, schema: shape(map[string]any{"type": "array", "minItems": 1, "items": map[string]any{"$ref": "#/$defs/" + elem}}), check: nonempty, samples: samples}
+}
+func integers(n int, items ...map[string]any) map[string]any {
+	return map[string]any{"type": "array", "minItems": n, "maxItems": n, "items": map[string]any{"type": "integer"}, "prefixItems": items}
+}
+func atLeast(n int) map[string]any { return map[string]any{"type": "integer", "minimum": n} }
+func oneOfStrings(values ...string) func(reflect.Value) error {
+	return func(v reflect.Value) error {
+		if !in(values, v.String()) {
+			return fmt.Errorf("expected %s", strings.Join(values, ", "))
+		}
+		return nil
+	}
+}
+func nonempty(v reflect.Value) error {
+	if v.Len() == 0 {
+		return fmt.Errorf("must not be empty")
 	}
 	return nil
+}
+
+// coordinates requires n integers whose first positions values are client coordinates.
+func coordinates(n, positions int) func(reflect.Value) error {
+	return func(v reflect.Value) error {
+		if v.Len() != n {
+			return fmt.Errorf("expected %d integers", n)
+		}
+		for i := range positions {
+			if v.Index(i).Int() < 0 {
+				return fmt.Errorf("coordinates must not be negative")
+			}
+		}
+		return nil
+	}
+}
+
+var (
+	stringType  = reflect.TypeFor[string]()
+	intsType    = reflect.TypeFor[[]int]()
+	stringsType = reflect.TypeFor[map[string]string]()
+	boolType    = reflect.TypeFor[bool]()
+)
+
+var kinds = map[string]kind{
+	"version": {stringType, shape(map[string]any{"const": "1"}), func(v reflect.Value) error {
+		if v.String() != "1" {
+			return fmt.Errorf("must be '1'")
+		}
+		return nil
+	}, []string{`'1'`, `'2'`, `1`, `''`}},
+	"string":     {stringType, shape(map[string]any{"type": "string"}), nil, []string{`x`, `''`, `1`, `[x]`}},
+	"identifier": {stringType, shape(map[string]any{"type": "string", "pattern": safeName.String()}), checkIdentifier, []string{`a`, `A-b_c.9`, `'a b'`, `.a`, `''`, `'../x'`, `1`}},
+	"regexp": {stringType, shape(map[string]any{"type": "string", "format": "regex"}), func(v reflect.Value) error {
+		_, err := regexp.Compile(v.String())
+		return err
+	}, []string{`'.*'`, `'['`, `''`}},
+	"metric_name": {stringType, shape(map[string]any{"type": "string", "pattern": metricPattern.String()}), func(v reflect.Value) error {
+		if !metricPattern.MatchString(v.String()) {
+			return fmt.Errorf("expected lowercase metric name")
+		}
+		return nil
+	}, []string{`a.b-c_1`, `A`, `''`, `.a`}},
+	"window":     {stringType, shape(map[string]any{"enum": []string{"subject", "active"}}), oneOfStrings("subject", "active"), []string{`subject`, `active`, `focused`, `''`}},
+	"button":     {stringType, shape(map[string]any{"enum": []string{"left", "right", "middle"}}), oneOfStrings("left", "right", "middle"), []string{`left`, `right`, `middle`, `wheel-up`, `''`}},
+	"string[]":   {reflect.TypeFor[[]string](), shape(map[string]any{"type": "array", "items": map[string]any{"type": "string"}}), nil, []string{`[a, b]`, `[]`, `[1]`, `x`}},
+	"strings":    {stringsType, shape(map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}), nil, []string{`{A: b}`, `{}`, `{A: 1}`, `[a]`}},
+	"work_files": {stringsType, shape(map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}), checkWorkFiles, []string{`{a.txt: x}`, `{'{{work}}/a': x}`, `{../a: x}`, `{/abs: x}`}},
+	"size":       {intsType, shape(integers(2, map[string]any{"minimum": 1, "maximum": maxSide}, map[string]any{"minimum": 1, "maximum": maxSide})), checkSize, []string{`[1, 1]`, `[8192, 3906]`, `[0, 1]`, `[8193, 1]`, `[8192, 8192]`, `[1]`}},
+	"point":      {intsType, shape(integers(2, atLeast(0), atLeast(0))), coordinates(2, 2), []string{`[0, 0]`, `[-1, 0]`, `[1]`, `[1, 2, 3]`}},
+	"drag":       {intsType, shape(integers(4, atLeast(0), atLeast(0), atLeast(0), atLeast(0))), coordinates(4, 4), []string{`[0, 0, 1, 1]`, `[0, 0, -1, 1]`, `[0, 0, 1]`}},
+	"wheel":      {intsType, shape(integers(3, atLeast(0), atLeast(0), map[string]any{"minimum": -maxNotches, "maximum": maxNotches})), checkWheel, []string{`[0, 0, 1]`, `[0, 0, -1000]`, `[0, 0, 1001]`, `[-1, 0, 1]`, `[0, 0]`}},
+	"rectangles": {reflect.TypeFor[[][]int](), shape(map[string]any{"type": "array", "items": integers(4, atLeast(0), atLeast(0), atLeast(1), atLeast(1))}), func(v reflect.Value) error {
+		return validateMasks(v.Interface().([][]int))
+	}, []string{`[[0, 0, 1, 1]]`, `[]`, `[[0, 0, 0, 1]]`, `[[-1, 0, 1, 1]]`, `[[0, 0, 1]]`}},
+	"duration": {stringType, shape(map[string]any{"type": "string", "pattern": durationPattern, "not": map[string]any{"pattern": zeroDurationPattern}}), func(v reflect.Value) error {
+		_, err := parseDuration(v.String())
+		return err
+	}, []string{`1ns`, `1s`, `1h`, `0s`, `-1s`, `1`, `x`, `''`}},
+	"boolean": {boolType, shape(map[string]any{"type": "boolean"}), nil, []string{`true`, `false`, `'true'`, `1`}},
+	"true": {boolType, shape(map[string]any{"const": true}), func(v reflect.Value) error {
+		if !v.Bool() {
+			return fmt.Errorf("must be true")
+		}
+		return nil
+	}, []string{`true`, `false`}},
+	"channel": {reflect.TypeFor[int](), shape(map[string]any{"type": "integer", "minimum": 0, "maximum": 255}), func(v reflect.Value) error {
+		return checkChannel(int(v.Int()))
+	}, []string{`0`, `255`, `-1`, `256`, `1.5`}},
+	"percentage": {reflect.TypeFor[float64](), shape(map[string]any{"type": "number", "minimum": 0, "maximum": 100}), func(v reflect.Value) error {
+		return checkPercent(v.Float())
+	}, []string{`0`, `100`, `-0.1`, `100.1`, `.nan`, `5`}},
+	"ratio": {reflect.TypeFor[float64](), shape(map[string]any{"type": "number", "exclusiveMinimum": 0}), func(v reflect.Value) error {
+		if !(v.Float() > 0) || math.IsInf(v.Float(), 0) {
+			return fmt.Errorf("must be a finite positive ratio")
+		}
+		return nil
+	}, []string{`1.5`, `0`, `-1`, `.inf`, `.nan`}},
+	"count": {reflect.TypeFor[int](), shape(atLeast(1)), func(v reflect.Value) error {
+		if v.Int() < 1 {
+			return fmt.Errorf("count must be positive")
+		}
+		return nil
+	}, []string{`0`, `1`, `2`, `3`, `1000`, `1001`}},
+	"Suite":      ref("Suite", reflect.TypeFor[Suite]()),
+	"App":        ref("App", reflect.TypeFor[App](), `{command: app, size: [320, 240]}`, `{command: app}`, `{size: [1, 1]}`, `{}`, `x`),
+	"Signal":     ref("Signal", reflect.TypeFor[Signal]()),
+	"Stability":  ref("Stability", reflect.TypeFor[Stability](), `{}`, `{timeout: 1s}`, `{quiet: 2s, timeout: 1s}`, `x`),
+	"Threshold":  ref("Threshold", reflect.TypeFor[Threshold](), `{channel: 1}`, `{}`, `{percent: 101}`, `x`),
+	"Repeat":     ref("Repeat", reflect.TypeFor[Repeat]()),
+	"Expect":     ref("Expect", reflect.TypeFor[Expect]()),
+	"RSSGrowth":  ref("RSSGrowth", reflect.TypeFor[RSSGrowth]()),
+	"Wait":       ref("Wait", reflect.TypeFor[Wait]()),
+	"Shot":       ref("Shot", reflect.TypeFor[Shot]()),
+	"Scenario[]": list("Scenario", reflect.TypeFor[[]Scenario](), `[]`),
+	"Step[]":     list("Step", reflect.TypeFor[[]Step](), `[{key: x}]`, `[]`, `x`),
 }

@@ -287,14 +287,9 @@ func (e *execution) awaitPaint(ctx context.Context, s Stability) error {
 
 // firstShot returns the first checkpoint the steps reach, looking inside repeats.
 func firstShot(steps []Step) *Shot {
-	for _, step := range steps {
+	for _, step := range expandedSteps(steps) {
 		if step.Shot != nil {
 			return step.Shot
-		}
-		if step.Repeat != nil {
-			if shot := firstShot(step.Repeat.Steps); shot != nil {
-				return shot
-			}
 		}
 	}
 	return nil
@@ -433,13 +428,8 @@ func (e *execution) action(ctx context.Context, s Step, t *Trace, completion *Tr
 	if s.Measure != "" {
 		return e.measuredInput(ctx, s, t, completion)
 	}
-	in := s.input()
-	in.Text = e.expand(in.Text)
-	if in.Kind != "" {
-		inputStart := time.Now()
-		inputErr := e.device.Input(ctx, in)
-		t.InputDuration = time.Since(inputStart)
-		if err := inputErr; err != nil {
+	if s.input().Kind != "" {
+		if _, err := e.deliver(ctx, s, t); err != nil {
 			return err
 		}
 		after := e.stability().AfterInput
@@ -466,6 +456,17 @@ func (e *execution) action(ctx context.Context, s Step, t *Trace, completion *Tr
 	}
 	return fmt.Errorf("missing action")
 }
+
+// deliver sends the step's input and returns when delivery started.
+func (e *execution) deliver(ctx context.Context, s Step, t *Trace) (time.Time, error) {
+	in := s.input()
+	in.Text = e.expand(in.Text)
+	start := time.Now()
+	err := e.device.Input(ctx, in)
+	t.InputDuration = time.Since(start)
+	return start, err
+}
+
 func (e *execution) until(ctx context.Context, u Wait, before *image.RGBA) error {
 	e.seen[u.Screen] = true
 	old, err := loadPNG(filepath.Join(e.baselines, u.Screen+".png"))

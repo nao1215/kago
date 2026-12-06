@@ -271,10 +271,15 @@ func TestRepeatAndExpectationValidation(t *testing.T) {
 	key := "x"
 	disabled := false
 	spec.Scenarios[0].Steps = []Step{{Repeat: &Repeat{Count: 2, Steps: []Step{{Key: &key, Measure: "op"}}}}}
-	for _, growth := range []*RSSGrowth{{After: "missing", AtMost: 1.5}, {After: "op", AtMost: 0}, {After: "op", AtMost: math.Inf(1)}} {
-		spec.Scenarios[0].Expect = &Expect{RSSGrowth: growth}
-		if err := spec.validate(); err == nil {
-			t.Fatal(growth)
+	spec.Scenarios[0].Expect = &Expect{RSSGrowth: &RSSGrowth{After: "missing", AtMost: 1.5}}
+	if err := spec.validate(); err == nil {
+		t.Fatal("unrepeated measurement accepted")
+	}
+	for _, ratio := range []string{"0", ".inf"} {
+		source := strings.Replace(minimalSpec, "  - name: test\n", "  - name: test\n    expect: {rss_growth: {after: op, at_most: "+ratio+"}}\n", 1)
+		source = strings.Replace(source, "shot: initial", "repeat: {count: 2, steps: [{key: x, measure: op}]}", 1)
+		if _, err := Parse("growth.kago.yaml", []byte(source)); err == nil {
+			t.Fatal(ratio, err)
 		}
 	}
 	spec.Scenarios[0].Expect = nil

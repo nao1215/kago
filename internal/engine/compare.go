@@ -2,6 +2,7 @@ package engine
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -64,10 +65,7 @@ func Compare(old, cur *image.RGBA, masks [][]int, channel int, maxPercent float6
 	if old.Rect.Empty() {
 		return Comparison{}, fmt.Errorf("empty frame")
 	}
-	if err := validateThreshold(Threshold{Channel: &channel, Percent: &maxPercent}); err != nil {
-		return Comparison{}, err
-	}
-	if err := validateShot(Shot{Name: "comparison", Masks: masks}); err != nil {
+	if err := errors.Join(checkChannel(channel), checkPercent(maxPercent), validateMasks(masks)); err != nil {
 		return Comparison{}, err
 	}
 	result := Comparison{Match: true}

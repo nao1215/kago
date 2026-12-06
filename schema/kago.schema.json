@@ -50,15 +50,29 @@
           },
           "maxItems": 2,
           "minItems": 2,
+          "prefixItems": [
+            {
+              "maximum": 8192,
+              "minimum": 1
+            },
+            {
+              "maximum": 8192,
+              "minimum": 1
+            }
+          ],
           "type": "array"
         },
         "timeout": {
           "description": "Maximum time allowed for the condition or each driver operation (app default: 30s); does not limit the application lifetime.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
           "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
           "type": "string"
         },
         "window_title": {
           "description": "Go regular expression filtering eligible initial or replacement subject titles. Omission accepts any title; focus changes never replace a live subject.",
+          "format": "regex",
           "type": "string"
         }
       },
@@ -91,6 +105,7 @@
         },
         "at_most": {
           "description": "Maximum last-to-first resident memory ratio.",
+          "exclusiveMinimum": 0,
           "type": "number"
         }
       },
@@ -113,6 +128,7 @@
           "items": {
             "$ref": "#/$defs/Step"
           },
+          "minItems": 1,
           "type": "array"
         }
       },
@@ -146,6 +162,7 @@
           "items": {
             "$ref": "#/$defs/Step"
           },
+          "minItems": 1,
           "type": "array"
         }
       },
@@ -172,6 +189,24 @@
                 },
                 "maxItems": 4,
                 "minItems": 4,
+                "prefixItems": [
+                  {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                ],
                 "type": "array"
               },
               "type": "array"
@@ -200,6 +235,9 @@
       "properties": {
         "duration": {
           "description": "Minimum continuous signal hold interval.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
           "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
           "type": "string"
         },
@@ -209,6 +247,9 @@
         },
         "timeout": {
           "description": "Maximum time allowed for the condition or each driver operation (app default: 30s); does not limit the application lifetime.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
           "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
           "type": "string"
         },
@@ -235,6 +276,7 @@
           "items": {
             "$ref": "#/$defs/Scenario"
           },
+          "minItems": 1,
           "type": "array"
         },
         "settling": {
@@ -275,17 +317,41 @@
             },
             "maxItems": 4,
             "minItems": 4,
+            "prefixItems": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "minimum": 1,
+                "type": "integer"
+              }
+            ],
             "type": "array"
           },
           "type": "array"
         },
         "quiet": {
           "description": "Minimum interval without visible changes.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
           "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
           "type": "string"
         },
         "timeout": {
           "description": "Maximum time allowed for the condition or each driver operation (app default: 30s); does not limit the application lifetime.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
           "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
           "type": "string"
         }
@@ -361,6 +427,16 @@
           },
           "maxItems": 2,
           "minItems": 2,
+          "prefixItems": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
           "type": "array"
         },
         "count": {
@@ -375,6 +451,24 @@
           },
           "maxItems": 4,
           "minItems": 4,
+          "prefixItems": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
           "type": "array"
         },
         "key": {
@@ -400,6 +494,16 @@
           },
           "maxItems": 2,
           "minItems": 2,
+          "prefixItems": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
           "type": "array"
         },
         "repeat": {
@@ -425,6 +529,20 @@
           },
           "maxItems": 3,
           "minItems": 3,
+          "prefixItems": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "maximum": 1000,
+              "minimum": -1000
+            }
+          ],
           "type": "array"
         },
         "window": {
@@ -495,6 +613,9 @@
       "properties": {
         "for": {
           "description": "Explicit wait duration.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
           "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
           "type": "string"
         },
@@ -506,6 +627,24 @@
             },
             "maxItems": 4,
             "minItems": 4,
+            "prefixItems": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "minimum": 1,
+                "type": "integer"
+              }
+            ],
             "type": "array"
           },
           "type": "array"
@@ -516,15 +655,22 @@
         },
         "screen": {
           "description": "Approved image name to wait for.",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
           "type": "string"
         },
         "stable": {
           "description": "Required visual quiet interval.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
           "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
           "type": "string"
         },
         "timeout": {
           "description": "Maximum time allowed for the condition or each driver operation (app default: 30s); does not limit the application lifetime.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
           "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
           "type": "string"
         }

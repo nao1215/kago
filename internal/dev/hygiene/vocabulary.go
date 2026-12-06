@@ -22,11 +22,16 @@ import (
 
 var synonyms = [][]string{{"timeout", "deadline", "limit"}, {"wait", "delay", "pause", "sleep"}, {"mask", "masks", "ignore", "exclude"}, {"threshold", "tolerance"}, {"path", "file"}, {"size", "dimensions"}, {"name", "id"}, {"equals", "is", "match"}}
 
-// CheckVocabulary rejects duplicate spellings and conflicting scope contracts.
-func CheckVocabulary(words []engine.Word) map[string][]string {
+// CheckVocabulary rejects duplicate spellings, conflicting scope contracts and kinds outside the kind table.
+func CheckVocabulary(words []engine.Word, kinds []engine.Kind) map[string][]string {
 	findings := map[string][]string{}
 	seen := map[string]bool{}
-	types := map[string]reflect.Type{"Repeat": reflect.TypeFor[engine.Repeat](), "Expect": reflect.TypeFor[engine.Expect](), "RSSGrowth": reflect.TypeFor[engine.RSSGrowth](), "Spec": reflect.TypeFor[engine.Spec](), "App": reflect.TypeFor[engine.App](), "Suite": reflect.TypeFor[engine.Suite](), "Signal": reflect.TypeFor[engine.Signal](), "Stability": reflect.TypeFor[engine.Stability](), "Threshold": reflect.TypeFor[engine.Threshold](), "Scenario": reflect.TypeFor[engine.Scenario](), "Step": reflect.TypeFor[engine.Step](), "Wait": reflect.TypeFor[engine.Wait](), "Shot": reflect.TypeFor[engine.Shot]()}
+	table := map[string]engine.Kind{}
+	for _, k := range kinds {
+		table[k.Name] = k
+	}
+	types := scopeTypes(kinds)
+	used := map[string]bool{}
 	normalize := func(key string) string {
 		return strings.ToLower(strings.NewReplacer("_", "", "-", "", " ", "").Replace(key))
 	}
@@ -36,8 +41,14 @@ func CheckVocabulary(words []engine.Word) map[string][]string {
 			findings["K009"] = append(findings["K009"], "duplicate key "+key)
 		}
 		seen[key] = true
-		if issues := checkBindings(w, types); len(issues) > 0 {
+		used[w.Kind] = true
+		if issues := checkBindings(w, types, table); len(issues) > 0 {
 			findings["K010"] = append(findings["K010"], issues...)
+		}
+	}
+	for _, k := range kinds {
+		if !used[k.Name] {
+			findings["K010"] = append(findings["K010"], "kind "+k.Name+" is not used by any key")
 		}
 	}
 	for _, group := range synonyms {
@@ -127,7 +138,7 @@ func CheckDiagnostic(exit int, output string) error {
 
 func scanVocabulary(root string) map[string][]string {
 	words := engine.Vocabulary()
-	findings := CheckVocabulary(words)
+	findings := CheckVocabulary(words, engine.Kinds())
 	for _, dir := range []string{"examples", "e2e"} {
 		paths, err := filepath.Glob(filepath.Join(root, dir, "*.kago.yaml"))
 		if err != nil {
@@ -180,35 +191,29 @@ func scanVocabulary(root string) map[string][]string {
 	return findings
 }
 
-func typeMatches(kind string, typ reflect.Type) bool {
-	if strings.HasSuffix(kind, "[]") {
-		return typ.Kind() == reflect.Slice && typeMatches(strings.TrimSuffix(kind, "[]"), typ.Elem())
+// scopeTypes maps every object scope to its Go type: the root spec and each struct kind.
+func scopeTypes(kinds []engine.Kind) map[string]reflect.Type {
+	types := map[string]reflect.Type{"Spec": reflect.TypeFor[engine.Spec]()}
+	for _, k := range kinds {
+		t := k.Type
+		if t.Kind() == reflect.Slice {
+			t = t.Elem()
+		}
+		if t.Kind() == reflect.Struct {
+			types[t.Name()] = t
+		}
 	}
-	switch kind {
-	case "metric_name", "string", "duration", "version", "button", "window":
-		return typ.Kind() == reflect.String
-	case "boolean", "true":
-		return typ.Kind() == reflect.Bool
-	case "integer", "channel", "count":
-		return typ.Kind() == reflect.Int
-	case "number", "percentage":
-		return typ.Kind() == reflect.Float64
-	case "strings":
-		return typ.Kind() == reflect.Map && typ.Key().Kind() == reflect.String && typ.Elem().Kind() == reflect.String
-	case "point", "drag", "wheel":
-		return typ == reflect.TypeFor[[]int]()
-	case "rectangles":
-		return typ == reflect.TypeFor[[][]int]()
-	default:
-		return typ.Kind() == reflect.Struct && typ.Name() == kind
-	}
+	return types
 }
 
-func checkBindings(w engine.Word, types map[string]reflect.Type) []string {
+func checkBindings(w engine.Word, types map[string]reflect.Type, kinds map[string]engine.Kind) []string {
 	var issues []string
-	var valueType reflect.Type
 	if w.Meaning == "" || w.Kind == "" || len(w.Bindings) == 0 {
 		issues = append(issues, "incomplete word "+w.Key)
+	}
+	k, ok := kinds[w.Kind]
+	if !ok {
+		issues = append(issues, "kind "+w.Kind+" of "+w.Key+" is missing from the kind table")
 	}
 	for scope, name := range w.Bindings {
 		typ := types[scope]
@@ -216,8 +221,8 @@ func checkBindings(w engine.Word, types map[string]reflect.Type) []string {
 			issues = append(issues, "unknown scope "+scope)
 			continue
 		}
-		field, ok := typ.FieldByName(name)
-		if !ok {
+		field, found := typ.FieldByName(name)
+		if !found {
 			issues = append(issues, "unknown field "+name)
 			continue
 		}
@@ -225,13 +230,9 @@ func checkBindings(w engine.Word, types map[string]reflect.Type) []string {
 		if ft.Kind() == reflect.Pointer {
 			ft = ft.Elem()
 		}
-		if !typeMatches(w.Kind, ft) {
-			issues = append(issues, "loader/schema type mismatch for "+w.Key)
+		if ok && ft != k.Type {
+			issues = append(issues, "loader/schema type mismatch for "+w.Key+" in "+scope)
 		}
-		if valueType != nil && valueType != ft {
-			issues = append(issues, "conflicting type for "+w.Key)
-		}
-		valueType = ft
 	}
 	return issues
 }

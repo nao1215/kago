@@ -17,7 +17,7 @@ import (
 )
 
 func TestVocabularyNames(t *testing.T) {
-	if issues := CheckVocabulary(engine.Vocabulary())["K009"]; len(issues) > 0 {
+	if issues := CheckVocabulary(engine.Vocabulary(), engine.Kinds())["K009"]; len(issues) > 0 {
 		t.Fatal(issues)
 	}
 }
@@ -27,25 +27,25 @@ func TestVocabularyNamesGuard(t *testing.T) {
 		w := words[0]
 		w.Key = key
 		words = append(words, w)
-		if len(CheckVocabulary(words)["K009"]) == 0 {
+		if len(CheckVocabulary(words, engine.Kinds())["K009"]) == 0 {
 			t.Fatal("accepted", key)
 		}
 	}
 }
 func TestVocabularyMeaning(t *testing.T) {
-	if issues := CheckVocabulary(engine.Vocabulary())["K010"]; len(issues) > 0 {
+	if issues := CheckVocabulary(engine.Vocabulary(), engine.Kinds())["K010"]; len(issues) > 0 {
 		t.Fatal(issues)
 	}
 }
 func TestVocabularyMeaningGuard(t *testing.T) {
 	badKind := engine.Vocabulary()
 	badKind[0].Kind = "integer"
-	if len(CheckVocabulary(badKind)["K010"]) == 0 {
+	if len(CheckVocabulary(badKind, engine.Kinds())["K010"]) == 0 {
 		t.Fatal("loader/schema drift accepted")
 	}
 	words := engine.Vocabulary()
 	words[0].Bindings["App"] = "Size"
-	if len(CheckVocabulary(words)["K010"]) == 0 {
+	if len(CheckVocabulary(words, engine.Kinds())["K010"]) == 0 {
 		t.Fatal("conflicting types accepted")
 	}
 }

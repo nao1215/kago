@@ -197,6 +197,21 @@ type Wait struct {
 
 var safeName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
 
+const (
+	// maxSide is the largest client width or height in logical pixels.
+	maxSide = 8192
+	// maxNotches bounds one wheel action.
+	maxNotches = 1000
+	// maxRepeat bounds one repeat's executions.
+	maxRepeat = 1000
+	// maxDepth bounds repeat nesting.
+	maxDepth = 8
+	// maxExpanded bounds the steps of one scenario after repeats are expanded.
+	maxExpanded         = 100000
+	durationPattern     = `^\+?(([0-9]+(\.[0-9]*)?|\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$`
+	zeroDurationPattern = `^\+?(([0]+(\.[0]*)?|\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$`
+)
+
 // Parse rejects malformed, unknown and invalid fields with source context.
 func Parse(path string, data []byte) (*Spec, error) {
 	var spec Spec
@@ -227,17 +242,9 @@ func Load(path string) (*Spec, error) {
 	return Parse(path, data)
 }
 
+// validate checks rules relating two or more fields; single values were checked by their kind while decoding.
 func (s *Spec) validate() error {
-	if s.Version != "1" {
-		return fmt.Errorf("version must be '1'")
-	}
-	if len(s.Scenarios) == 0 {
-		return fmt.Errorf("scenarios must not be empty")
-	}
 	if err := validateStability(s.Stable); err != nil {
-		return err
-	}
-	if err := validateThreshold(s.Compare); err != nil {
 		return err
 	}
 	names := map[string]bool{}
@@ -252,9 +259,6 @@ func (s *Spec) validate() error {
 		}
 		if err := validateApp(app); err != nil {
 			return fmt.Errorf("%s: %w", scenario.Name, err)
-		}
-		if len(scenario.Steps) == 0 {
-			return fmt.Errorf("%s: empty steps", scenario.Name)
 		}
 		settling := s.Stable
 		if scenario.Stable != nil {
@@ -271,43 +275,20 @@ func (s *Spec) validate() error {
 }
 
 func validateApp(a App) error {
-	if _, err := regexp.Compile(a.WindowTitle); err != nil {
-		return fmt.Errorf("app.window_title: %w", err)
-	}
-	if _, err := duration(a.Timeout, 30*time.Second); err != nil {
-		return err
-	}
 	if a.Command == "" {
 		return fmt.Errorf("app.command is required")
 	}
-	if len(a.Size) != 2 || a.Size[0] < 1 || a.Size[1] < 1 || a.Size[0] > 8192 || a.Size[1] > 8192 || a.Size[0]*a.Size[1] > maxFramePixels {
-		return fmt.Errorf("app.size requires dimensions in 1..8192 and at most 32000000 pixels")
-	}
 	if a.Ready != nil {
-		if err := validateSignal(*a.Ready); err != nil {
-			return err
-		}
-	}
-	paths := make([]string, 0, len(a.Files)+len(a.CopyFiles))
-	for path := range a.Files {
-		paths = append(paths, path)
-	}
-	for path := range a.CopyFiles {
-		paths = append(paths, path)
-	}
-	for _, path := range paths {
-		p := strings.TrimPrefix(path, "{{work}}/")
-		if !filepath.IsLocal(p) {
-			return fmt.Errorf("setup file must stay within work: %s", path)
+		hold, _ := duration(a.Ready.Duration, 100*time.Millisecond)
+		limit, _ := duration(a.Ready.Timeout, 60*time.Second)
+		if hold > limit {
+			return fmt.Errorf("ready duration exceeds timeout")
 		}
 	}
 	return nil
 }
 
-func duration(value string, fallback time.Duration) (time.Duration, error) {
-	if value == "" {
-		return fallback, nil
-	}
+func parseDuration(value string) (time.Duration, error) {
 	d, err := time.ParseDuration(value)
 	if err != nil || d <= 0 {
 		return 0, fmt.Errorf("invalid positive duration %q", value)
@@ -315,66 +296,23 @@ func duration(value string, fallback time.Duration) (time.Duration, error) {
 	return d, nil
 }
 
+func duration(value string, fallback time.Duration) (time.Duration, error) {
+	if value == "" {
+		return fallback, nil
+	}
+	return parseDuration(value)
+}
+
 func validateStability(s Stability) error {
-	if err := validateMasks(s.Masks); err != nil {
-		return err
-	}
-	q, err := duration(s.Quiet, 100*time.Millisecond)
-	if err != nil {
-		return err
-	}
-	limit, err := duration(s.Timeout, 10*time.Second)
-	if err != nil {
-		return err
-	}
+	q, _ := duration(s.Quiet, 100*time.Millisecond)
+	limit, _ := duration(s.Timeout, 10*time.Second)
 	if q > limit {
 		return fmt.Errorf("quiet exceeds timeout")
 	}
 	return nil
 }
-func validateSignal(s Signal) error {
-	if s.File == "" {
-		return fmt.Errorf("signal.file is required")
-	}
-	q, err := duration(s.Duration, 100*time.Millisecond)
-	if err != nil {
-		return err
-	}
-	limit, err := duration(s.Timeout, 60*time.Second)
-	if err != nil {
-		return err
-	}
-	if q > limit {
-		return fmt.Errorf("ready duration exceeds timeout")
-	}
-	return nil
-}
-func validateThreshold(t Threshold) error {
-	if t.Channel != nil && (*t.Channel < 0 || *t.Channel > 255) {
-		return fmt.Errorf("channel must be in 0..255")
-	}
-	if t.Percent != nil && !(*t.Percent >= 0 && *t.Percent <= 100) {
-		return fmt.Errorf("percent must be in 0..100")
-	}
-	return nil
-}
-func validateShot(s Shot) error {
-	if !safeName.MatchString(s.Name) {
-		return fmt.Errorf("invalid shot name %q", s.Name)
-	}
-	if err := validateMasks(s.Masks); err != nil {
-		return err
-	}
-	return validateThreshold(s.Threshold)
-}
 
 func validateStep(s Step, app App) error {
-	if err := validateChoice(reflect.ValueOf(s)); err != nil {
-		return err
-	}
-	if s.Window != "" && s.Window != "subject" && s.Window != "active" {
-		return fmt.Errorf("window must be subject or active")
-	}
 	if s.Repeat != nil && s.Window != "" {
 		return fmt.Errorf("window belongs on individual repeated steps")
 	}
@@ -385,52 +323,35 @@ func validateStep(s Step, app App) error {
 	if (len(s.Modifiers) > 0 || s.AfterInput != nil) && input.Kind == "" {
 		return fmt.Errorf("modifiers and after_input require input")
 	}
-	if err := validatePoints(s, app); err != nil {
-		return err
+	if input.Kind != "" && input.Kind != "key" && input.Kind != "type" {
+		if err := validatePoints(input.Points, app); err != nil {
+			return err
+		}
 	}
-	if s.Button != "" || s.Count != 0 {
-		if s.Click == nil {
-			return fmt.Errorf("button and count require click")
-		}
-		if s.Button != "" && s.Button != "left" && s.Button != "right" && s.Button != "middle" {
-			return fmt.Errorf("button must be left, right or middle")
-		}
-		if s.Count != 0 && s.Count != 1 && s.Count != 2 {
-			return fmt.Errorf("count must be 1 or 2")
-		}
+	if (s.Button != "" || s.Count != 0) && s.Click == nil {
+		return fmt.Errorf("button and count require click")
+	}
+	if s.Count > 2 {
+		return fmt.Errorf("count must be 1 or 2")
 	}
 	if s.Wait != nil {
 		return validateWait(*s.Wait, app)
 	}
-	if s.Shot != nil {
-		return validateShot(*s.Shot)
+	if s.Shot != nil && !safeName.MatchString(s.Shot.Name) {
+		return fmt.Errorf("invalid shot name %q", s.Shot.Name)
 	}
-
 	return nil
 }
 
-func validatePoints(s Step, app App) error {
-	for _, item := range []struct {
-		p []int
-		n int
-	}{{s.Click, 2}, {s.Move, 2}, {s.Drag, 4}, {s.Wheel, 3}} {
-		if item.p == nil {
-			continue
-		}
-		if len(item.p) != item.n {
-			return fmt.Errorf("input needs %d coordinates", item.n)
-		}
-		n := item.n
-		if n == 3 {
-			n = 2
-			if item.p[2] < -1000 || item.p[2] > 1000 {
-				return fmt.Errorf("wheel notches exceed 1000")
-			}
-		}
-		for i := 0; i < n; i++ {
-			if item.p[i] < 0 || item.p[i] >= app.Size[i%2] {
-				return fmt.Errorf("input coordinate outside client area")
-			}
+// validatePoints keeps every input position inside the client area; a wheel's third value counts notches.
+func validatePoints(points []int, app App) error {
+	n := len(points)
+	if n == 3 {
+		n = 2
+	}
+	for i := range n {
+		if points[i] >= app.Size[i%2] {
+			return fmt.Errorf("input coordinate outside client area")
 		}
 	}
 	return nil
@@ -454,28 +375,169 @@ func validateMasks(masks [][]int) error {
 }
 
 func validateWait(w Wait, app App) error {
-	if err := validateChoice(reflect.ValueOf(w)); err != nil {
-		return err
-	}
-	for _, d := range []string{w.For, w.Stable, w.Timeout} {
-		if _, err := duration(d, time.Second); err != nil {
-			return err
-		}
-	}
 	if w.Ready && app.Ready == nil {
 		return fmt.Errorf("wait.ready requires app.signal")
-	}
-	if w.Screen != "" && !safeName.MatchString(w.Screen) {
-		return fmt.Errorf("invalid screen name")
 	}
 	if len(w.Masks) > 0 && w.Stable == "" && w.Screen == "" {
 		return fmt.Errorf("masks require stable or screen")
 	}
-	if err := validateMasks(w.Masks); err != nil {
-		return err
-	}
 	if w.Stable != "" {
 		return validateStability(Stability{Quiet: w.Stable, Timeout: w.Timeout})
+	}
+	return nil
+}
+
+func checkIdentifier(v reflect.Value) error {
+	if !safeName.MatchString(v.String()) {
+		return fmt.Errorf("invalid name %q", v.String())
+	}
+	return nil
+}
+
+func checkWorkFiles(v reflect.Value) error {
+	for _, key := range v.MapKeys() {
+		if !filepath.IsLocal(strings.TrimPrefix(key.String(), "{{work}}/")) {
+			return fmt.Errorf("setup file must stay within work: %s", key.String())
+		}
+	}
+	return nil
+}
+
+func checkSize(v reflect.Value) error {
+	size := v.Interface().([]int)
+	if len(size) != 2 || size[0] < 1 || size[1] < 1 || size[0] > maxSide || size[1] > maxSide || size[0]*size[1] > maxFramePixels {
+		return fmt.Errorf("app.size requires dimensions in 1..8192 and at most 32000000 pixels")
+	}
+	return nil
+}
+
+func checkWheel(v reflect.Value) error {
+	if err := coordinates(3, 2)(v); err != nil {
+		return err
+	}
+	if n := v.Index(2).Int(); n < -maxNotches || n > maxNotches {
+		return fmt.Errorf("wheel notches exceed 1000")
+	}
+	return nil
+}
+
+func checkChannel(channel int) error {
+	if channel < 0 || channel > 255 {
+		return fmt.Errorf("must be in 0..255")
+	}
+	return nil
+}
+
+func checkPercent(percent float64) error {
+	if !(percent >= 0 && percent <= 100) {
+		return fmt.Errorf("must be in 0..100")
+	}
+	return nil
+}
+
+// validateScenarioSteps checks rules spanning steps: repeat bounds, unique shots, measurement namespaces and completions.
+func validateScenarioSteps(s Scenario, app App, settling Stability) error {
+	measures := map[string]int{}
+	shots := map[string]bool{}
+	err := walkSteps(s.Steps, func(step Step, times int) error {
+		if err := validateStep(step, app); err != nil {
+			return err
+		}
+		if step.Shot != nil {
+			if shots[step.Shot.Name] {
+				return fmt.Errorf("duplicate shot %s", step.Shot.Name)
+			}
+			shots[step.Shot.Name] = true
+		}
+		if step.Measure != "" {
+			measures[step.Measure] += times
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if err := validateMeasurementWaits(s.Steps, settling); err != nil {
+		return err
+	}
+	if _, err := MetricNames(s); err != nil {
+		return err
+	}
+	if s.Expect != nil && (s.Expect.RSSGrowth == nil || measures[s.Expect.RSSGrowth.After] < 2) {
+		return fmt.Errorf("rss_growth requires an after measurement repeated at least twice")
+	}
+	return nil
+}
+
+// walkSteps visits every authored step once with the number of times it executes,
+// enforcing repeat nesting and the expanded step limit.
+func walkSteps(steps []Step, visit func(Step, int) error) error {
+	total := 0
+	var walk func([]Step, int, int) error
+	walk = func(steps []Step, times, depth int) error {
+		for _, step := range steps {
+			if err := visit(step, times); err != nil {
+				return err
+			}
+			r := step.Repeat
+			if r == nil {
+				total += times
+				if total > maxExpanded {
+					return fmt.Errorf("more than %d expanded steps", maxExpanded)
+				}
+				continue
+			}
+			if depth >= maxDepth || r.Count > maxRepeat || times > maxExpanded/r.Count {
+				return fmt.Errorf("repeat requires 1..%d executions, depth <= %d and <= %d expanded steps", maxRepeat, maxDepth, maxExpanded)
+			}
+			if err := walk(r.Steps, times*r.Count, depth+1); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return walk(steps, 1, 0)
+}
+
+// expandedSteps lists the steps in execution order with every repeat unrolled.
+func expandedSteps(steps []Step) []Step {
+	var result []Step
+	for _, step := range steps {
+		if step.Repeat == nil {
+			result = append(result, step)
+			continue
+		}
+		for range step.Repeat.Count {
+			result = append(result, expandedSteps(step.Repeat.Steps)...)
+		}
+	}
+	return result
+}
+
+// followingWait returns the condition wait completing a measured input at index.
+func followingWait(steps []Step, index int) *Wait {
+	if index+1 < len(steps) {
+		w := steps[index+1].Wait
+		if w != nil && w.For == "" {
+			return w
+		}
+	}
+	return nil
+}
+
+func validateMeasurementWaits(steps []Step, settling Stability) error {
+	steps = expandedSteps(steps)
+	for i, step := range steps {
+		if step.Measure != "" && followingWait(steps, i) != nil && (step.Window == "active") != (steps[i+1].Window == "active") {
+			return fmt.Errorf("measured input and its completion wait must select the same window")
+		}
+		after := settling.AfterInput
+		if step.AfterInput != nil {
+			after = step.AfterInput
+		}
+		if step.Measure != "" && followingWait(steps, i) == nil && after != nil && !*after {
+			return fmt.Errorf("measure requires a following condition wait or automatic settling")
+		}
 	}
 	return nil
 }
