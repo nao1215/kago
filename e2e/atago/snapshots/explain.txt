@@ -1,0 +1,5 @@
+KGO2002: Invalid spec value
+
+A key, value, step or scenario violates the supported vocabulary.
+
+Fix: Correct the named field using the generated schema and reference.

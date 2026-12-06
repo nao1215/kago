@@ -1,0 +1,110 @@
+version: '1'
+suite:
+  name: driver contracts
+app:
+  command: kago-testapp
+  size:
+  - 320
+  - 240
+  env:
+    KAGO_READY: '{{work}}/ready'
+    KAGO_TRACE_INPUTS: '1'
+  signal:
+    file: '{{work}}/ready'
+    value: idle
+    duration: 40ms
+    timeout: 3s
+scenarios:
+- name: input
+  steps:
+  - shot: initial
+  - key: x
+  - shot: key
+  - key: r
+  - wait:
+      screen: initial
+      timeout: 1s
+  - type: Hello
+  - shot: text
+  - click:
+    - 80
+    - 80
+  - shot: click
+  - click:
+    - 80
+    - 80
+    count: 2
+  - shot: double-click
+  - click:
+    - 80
+    - 80
+    button: right
+  - shot: right-click
+  - move:
+    - 20
+    - 80
+  - drag:
+    - 20
+    - 80
+    - 200
+    - 160
+  - shot: drag
+  - wheel:
+    - 80
+    - 80
+    - -2
+    modifiers:
+    - ctrl
+  - shot: wheel-up
+  - wheel:
+    - 80
+    - 80
+    - 2
+  - shot: wheel-down
+  - key: d
+  - wait:
+      ready: true
+  - shot: delayed
+  - key: a
+  - wait:
+      stable: 70ms
+      timeout: 2s
+  - wait:
+      ready: true
+  - shot: animation-finished
+  - shot:
+      name: masked
+      masks:
+      - - 290
+        - 210
+        - 30
+        - 30
+- name: parallel
+  steps:
+  - shot: initial
+  - key: x
+  - shot: key
+  - key: r
+  - wait:
+      screen: initial
+      timeout: 1s
+- name: masks
+  steps:
+  - key: m
+  - shot:
+      name: ignored-corner
+      masks:
+      - - 290
+        - 210
+        - 30
+        - 30
+- name: popup
+  steps:
+  - shot: initial
+  - key: p
+  - shot: open
+  - key: p
+  - wait: {screen: initial, timeout: 1s}
+settling:
+  quiet: 60ms
+  timeout: 3s

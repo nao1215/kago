@@ -1,0 +1,12 @@
+kago — GUI regression spec runner
+Usage: kago <command> [arguments]
+Commands:
+  run [paths]                 Run *.kago.yaml files (directories searched recursively)
+  snapshot update [paths]     Approve captured checkpoints
+  fmt [paths]                Print canonical specs
+  explain CODE               Describe a diagnostic and its fix
+  version                    Print version
+  help                       Show help
+Run options: --parallel N --update-snapshots --keep-shots --debug-steps --artifacts-dir DIR
+Exit codes: 0 passed, 1 assertion failure, 2 spec error, 3 configuration error,
+            4 execution error, 5 internal error.

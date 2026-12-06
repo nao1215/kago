@@ -1,0 +1,18 @@
+version: "1"
+app:
+  command: "app"
+  size:
+  - 320
+  - 240
+scenarios:
+- name: "format"
+  steps:
+  - shot:
+      name: "initial"
+  - click:
+    - 12
+    - 14
+    count: 2
+  - wait:
+      timeout: "1s"
+      stable: "20ms"

@@ -1,0 +1,45 @@
+version: '1'
+suite: {name: kago GUI CLI contracts}
+scenarios:
+  - name: approval repeat and mismatch artifacts
+    steps:
+      - fixture:
+          path: test.kago.yaml
+          content: |
+            version: '1'
+            app:
+              command: '${specdir}/../../bin/kago-testapp'
+              size: [320, 240]
+              env: {KAGO_INITIAL_STATE: '1'}
+            scenarios:
+              - name: pixels
+                steps: [{shot: state}]
+      - run: {command: '${specdir}/../../bin/kago snapshot update --parallel 1 --artifacts-dir approval test.kago.yaml'}
+      - assert:
+          exit_code: 0
+          file:
+            path: __screens__/linux-x11-320x240/pixels/state.png
+            exists: true
+      - run: {command: '${specdir}/../../bin/kago run --parallel 1 --artifacts-dir passing test.kago.yaml'}
+      - assert: {exit_code: 0}
+      - fixture:
+          path: test.kago.yaml
+          content: |
+            version: '1'
+            app:
+              command: '${specdir}/../../bin/kago-testapp'
+              size: [320, 240]
+            scenarios:
+              - name: pixels
+                steps: [{shot: state}]
+      - run: {command: '${specdir}/../../bin/kago run --parallel 1 --artifacts-dir failing test.kago.yaml'}
+      - assert:
+          exit_code: 1
+          stdout: {contains: [FAIL, changed]}
+          file: {path: failing/report.json, exists: true}
+      - assert:
+          file: {path: failing/pixels/state-diff.png, exists: true}
+      - assert:
+          file: {path: failing/pixels/state-actual.png, exists: true}
+      - assert:
+          file: {path: failing/pixels/state-approved.png, exists: true}

@@ -1,0 +1,4 @@
+KGO2001: bad.kago.yaml:1: [1:10] sequence end token ']' not found
+>  1 | version: [
+                ^
+

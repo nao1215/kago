@@ -1,0 +1,93 @@
+version: '1'
+suite: {name: kago CLI contracts}
+scenarios:
+  - name: help
+    steps:
+      - run: {command: '${specdir}/../../bin/kago help'}
+      - assert:
+          exit_code: 0
+          stdout: {snapshot: snapshots/help.txt}
+          stderr: {equals: ''}
+  - name: version
+    steps:
+      - run: {command: '${specdir}/../../bin/kago version'}
+      - assert:
+          exit_code: 0
+          stdout: {equals: "kago devel\n"}
+          stderr: {equals: ''}
+  - name: explain known diagnostic
+    steps:
+      - run: {command: '${specdir}/../../bin/kago explain KGO2002'}
+      - assert:
+          exit_code: 0
+          stdout: {snapshot: snapshots/explain.txt}
+          stderr: {equals: ''}
+  - name: explain unknown diagnostic
+    steps:
+      - run: {command: '${specdir}/../../bin/kago explain KGO9999'}
+      - assert:
+          exit_code: 3
+          stderr: {snapshot: snapshots/unknown.txt}
+  - name: invalid option is coded
+    steps:
+      - run: {command: '${specdir}/../../bin/kago run --parallel 0'}
+      - assert:
+          exit_code: 3
+          stderr: {contains: [KGO3001]}
+  - name: KGO2001 malformed YAML has source location
+    steps:
+      - fixture: {path: bad.kago.yaml, content: 'version: ['}
+      - run: {command: '${specdir}/../../bin/kago fmt bad.kago.yaml'}
+      - assert:
+          exit_code: 2
+          stderr: {snapshot: snapshots/syntax.txt}
+  - name: KGO2002 unknown vocabulary has source location
+    steps:
+      - fixture:
+          path: bad.kago.yaml
+          content: |
+            version: '1'
+            unknown: value
+      - run: {command: '${specdir}/../../bin/kago fmt bad.kago.yaml'}
+      - assert:
+          exit_code: 2
+          stderr: {snapshot: snapshots/spec.txt}
+  - name: canonical format and fixed point
+    steps:
+      - fixture:
+          path: source.kago.yaml
+          content: |
+            version: '1'
+            app: {command: app, size: [320, 240]}
+            scenarios:
+              - name: format
+                steps:
+                  - shot: initial
+                  - click: [12, 14]
+                    count: 2
+                  - wait: {stable: 20ms, timeout: 1s}
+      - run: {command: '${specdir}/../../bin/kago fmt source.kago.yaml'}
+      - assert:
+          exit_code: 0
+          stdout: {snapshot: snapshots/format.txt}
+      - run:
+          shell: true
+          command: '"${specdir}/../../bin/kago" fmt source.kago.yaml > first.yaml && "${specdir}/../../bin/kago" fmt first.yaml > second.yaml && diff -u first.yaml second.yaml'
+      - assert: {exit_code: 0, stdout: {equals: ''}, stderr: {equals: ''}}
+  - name: execution setup failure exits four without a display
+    steps:
+      - fixture:
+          path: failure.kago.yaml
+          content: |
+            version: '1'
+            app:
+              command: unused
+              size: [320, 240]
+              copy_files: {target: missing.txt}
+            scenarios:
+              - name: failure
+                steps: [{shot: initial}]
+      - run: {command: '${specdir}/../../bin/kago run --artifacts-dir artifacts failure.kago.yaml'}
+      - assert:
+          exit_code: 4
+          stdout: {contains: [KGO4002, missing.txt]}

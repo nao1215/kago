@@ -1,0 +1,1 @@
+KGO2002: bad.kago.yaml:2: unknown key "unknown" in Spec
