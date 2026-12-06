@@ -8,9 +8,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
-	"github.com/jezek/xgb/xtest"
 	"github.com/nao1215/kago/internal/driver"
 )
 
@@ -84,11 +82,9 @@ func symbol(name string) (uint32, error) {
 }
 func (s *session) mapping(sym uint32) (xproto.Keycode, bool, error) {
 	setup := xproto.Setup(s.conn)
-	// #nosec G115 -- Values come from the X11 keycode range or validated client coordinates.
-	count := byte(int(setup.MaxKeycode) - int(setup.MinKeycode) + 1)
 	generation := s.keymapEpoch.Load()
 	if s.keymap == nil || s.keymapGeneration != generation {
-		mapping, err := xproto.GetKeyboardMapping(s.conn, setup.MinKeycode, count).Reply()
+		mapping, err := s.keyboardMapping()
 		if err != nil {
 			return 0, false, err
 		}
@@ -118,7 +114,7 @@ func (s *session) key(name string, down bool) error {
 	if down {
 		kind = xproto.KeyPress
 	}
-	return xtest.FakeInputChecked(s.conn, kind, byte(code), 0, s.root, 0, 0, 0).Check()
+	return s.fake(kind, byte(code), 0)
 }
 func (s *session) chord(text string) (err error) {
 	parts := strings.Split(text, "+")
@@ -187,7 +183,7 @@ func (s *session) button(ctx context.Context, button byte, down bool, delay uint
 	if down {
 		kind = xproto.ButtonPress
 	}
-	if err := xtest.FakeInputChecked(s.conn, kind, button, delay, s.root, 0, 0, 0).Check(); err != nil {
+	if err := s.fake(kind, button, delay); err != nil {
 		return err
 	}
 	// Scroll buttons can be synthesized as an atomic press/release pair.
@@ -310,10 +306,10 @@ func (s *session) typeRune(ctx context.Context, r rune) error {
 			return err
 		}
 	}
-	if err := xtest.FakeInputChecked(s.conn, xproto.KeyPress, byte(code), 0, s.root, 0, 0, 0).Check(); err != nil {
+	if err := s.fake(xproto.KeyPress, byte(code), 0); err != nil {
 		return err
 	}
-	return xtest.FakeInputChecked(s.conn, xproto.KeyRelease, byte(code), 0, s.root, 0, 0, 0).Check()
+	return s.fake(xproto.KeyRelease, byte(code), 0)
 }
 
 // keyPool tracks spare keycodes remapped to characters the keymap lacks. A
@@ -448,10 +444,18 @@ func (s *session) assignKey(mapping *xproto.GetKeyboardMappingReply, sym uint32,
 	return nil
 }
 
+// keyboardMapping reads the keysyms of every keycode from the server.
+func (s *session) keyboardMapping() (*xproto.GetKeyboardMappingReply, error) {
+	setup := xproto.Setup(s.conn)
+	// #nosec G115 -- MinKeycode is at least 8, so the count of keycodes fits a byte.
+	count := byte(int(setup.MaxKeycode) - int(setup.MinKeycode) + 1)
+	return xproto.GetKeyboardMapping(s.conn, setup.MinKeycode, count).Reply()
+}
+
 // retainUnicode reads the server keymap and drops spare-keycode assignments it no longer holds.
 func (s *session) retainUnicode() (*xproto.GetKeyboardMappingReply, error) {
 	setup := xproto.Setup(s.conn)
-	mapping, err := xproto.GetKeyboardMapping(s.conn, setup.MinKeycode, byte(setup.MaxKeycode-setup.MinKeycode+1)).Reply()
+	mapping, err := s.keyboardMapping()
 	if err != nil {
 		return nil, err
 	}
@@ -480,13 +484,13 @@ func (s *session) reuseKey(ctx context.Context, sym uint32) (xproto.Keycode, err
 // ping sends _NET_WM_PING to the selected client and waits for its reply. A
 // client answers after reading every event queued before the ping.
 func (s *session) ping(ctx context.Context) error {
-	protocols, err := xproto.GetProperty(s.conn, false, s.window, s.wmProtocols, xproto.AtomAtom, 0, 64).Reply()
+	protocols, err := s.property(s.window, "WM_PROTOCOLS", xproto.AtomAtom, 64)
 	if err != nil {
 		return err
 	}
 	supported := false
-	for offset := 0; offset+4 <= len(protocols.Value); offset += 4 {
-		supported = supported || xproto.Atom(xgb.Get32(protocols.Value[offset:])) == s.netWmPing
+	for _, protocol := range card32s(protocols.Value) {
+		supported = supported || xproto.Atom(protocol) == s.netWmPing
 	}
 	if !supported {
 		return fmt.Errorf("it does not support _NET_WM_PING")
