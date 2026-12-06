@@ -1,0 +1,23 @@
+name: Set up kago
+description: Install Go and, when asked, the headless compositor and the tools the GUI tests need.
+inputs:
+  gui:
+    description: Install labwc, Xwayland, wlr-randr and the lavapipe Vulkan driver.
+    default: "false"
+  atago:
+    description: Install atago for the CLI contract specs.
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go.mod
+    - name: Install the compositor
+      if: inputs.gui == 'true'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends labwc xwayland wlr-randr mesa-vulkan-drivers
+    - if: inputs.atago == 'true'
+      uses: nao1215/setup-atago@e573acee4be10bbfc6089f3319cb406918d566fa # v0.1.6
