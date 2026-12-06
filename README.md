@@ -13,10 +13,10 @@ kago runs on Linux only. Applications are driven through X11, so an application 
 
 ## Install
 
-kago needs Go, labwc, Xwayland and wlr-randr. On Ubuntu:
+kago needs Go, labwc, Xwayland, wlr-randr and Mesa's software Vulkan driver (lavapipe), which applications are given so that they render the same way on every machine. On Ubuntu:
 
 ```shell
-sudo apt install labwc xwayland wlr-randr
+sudo apt install labwc xwayland wlr-randr mesa-vulkan-drivers
 ```
 
 ```shell
