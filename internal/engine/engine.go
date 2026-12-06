@@ -338,7 +338,7 @@ func (e *execution) step(ctx context.Context, index int, s Step, completion *Tra
 		if err != nil {
 			var fail assertion
 			if !errors.As(err, &fail) {
-				err = diag.Ensure(err, diag.Execution)
+				err = executionError(err)
 			}
 			trace.Error = err.Error()
 			if completion != nil && completion.Reason != "" {
@@ -661,11 +661,25 @@ func (e *execution) wait(ctx context.Context, w Wait, t *Trace) error {
 	}
 }
 
+// executionError classifies an error that is not an assertion failure. A
+// driver's SizeError becomes the window-size diagnostic with the app.size that fits.
+func executionError(err error) error {
+	var size *driver.SizeError
+	if _, coded := diag.Of(err); coded || !errors.As(err, &size) {
+		return diag.Ensure(err, diag.Execution)
+	}
+	fit := size.Fits()
+	if size.Hint == "" {
+		return diag.WindowSize.Errorf("%w; raise app.size to at least [%d, %d] or check application sizing constraints", err, fit[0], fit[1])
+	}
+	return diag.WindowSize.Errorf("%w; raise app.size to at least [%d, %d]", err, fit[0], fit[1])
+}
+
 func setFailure(result *Result, err error) {
 	var fail assertion
 	result.Execution = !errors.As(err, &fail)
 	if result.Execution {
-		err = diag.Ensure(err, diag.Execution)
+		err = executionError(err)
 	}
 	result.Error = err.Error()
 }

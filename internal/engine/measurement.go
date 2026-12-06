@@ -10,8 +10,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/nao1215/kago/internal/diag"
 )
 
 var metricPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]*$`)
@@ -96,7 +94,7 @@ func (e *execution) measuredInput(ctx context.Context, s Step, trace *Trace, com
 		err = fmt.Errorf("no visible change after input")
 	}
 	if err != nil {
-		return diag.Ensure(fmt.Errorf("measure %q: %w", metricName(e.scenario.Name, s.Measure), err), diag.Execution)
+		return executionError(fmt.Errorf("measure %q: %w", metricName(e.scenario.Name, s.Measure), err))
 	}
 	rss, err := e.device.Memory(ctx)
 	if err != nil {

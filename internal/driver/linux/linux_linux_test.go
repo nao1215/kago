@@ -18,6 +18,7 @@ import (
 	"github.com/jezek/xgb/xproto"
 
 	"github.com/nao1215/kago/internal/diag"
+	"github.com/nao1215/kago/internal/driver"
 
 	"github.com/nao1215/kago/internal/process"
 )
@@ -286,10 +287,9 @@ func TestSizeFailureDiagnostic(t *testing.T) {
 	err := awaitSize(ctx, 640, 480, func() (*xproto.GetGeometryReply, error) {
 		return &xproto.GetGeometryReply{Width: 640, Height: 666}, nil
 	})
-	for _, want := range []string{"KGO4005", "640x480", "640x666", "app.size", "[640, 666]"} {
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Fatalf("missing %q: %v", want, err)
-		}
+	var size *driver.SizeError
+	if !errors.As(err, &size) || size.Requested != [2]int{640, 480} || size.Observed != [2]int{640, 666} || size.Hint != "" || size.Fits() != [2]int{640, 666} {
+		t.Fatalf("size error lost the sizes: %#v", err)
 	}
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("lost cancellation: %v", err)
@@ -329,10 +329,9 @@ func TestMinimumSizeHints(t *testing.T) {
 func TestImpossibleSizeFailsBeforeWaiting(t *testing.T) {
 	geometry := &xproto.GetGeometryReply{Width: 640, Height: 666}
 	err := checkMinimum(640, 480, geometry, [2]int{640, 666})
-	for _, want := range []string{"KGO4005", "640x480", "640x666", "WM_NORMAL_HINTS", "app.size", "[640, 666]"} {
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Fatalf("missing %q: %v", want, err)
-		}
+	var size *driver.SizeError
+	if !errors.As(err, &size) || size.Requested != [2]int{640, 480} || size.Minimum != [2]int{640, 666} || size.Hint != "WM_NORMAL_HINTS" || size.Fits() != [2]int{640, 666} {
+		t.Fatalf("size error lost the minimum: %#v", err)
 	}
 	for _, size := range [][2]int{{640, 666}, {720, 720}} {
 		if err := checkMinimum(size[0], size[1], geometry, [2]int{640, 666}); err != nil {

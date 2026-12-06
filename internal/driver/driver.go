@@ -23,6 +23,42 @@ func CheckSize(width, height int) error {
 	return nil
 }
 
+// SizeError reports a client that did not take the requested size. The engine
+// turns it into the user-facing diagnostic.
+type SizeError struct {
+	// Requested is the size the driver asked for.
+	Requested [2]int
+	// Observed is the client size when the driver gave up.
+	Observed [2]int
+	// Minimum is the smallest size the client accepts, when Hint names where it came from.
+	Minimum [2]int
+	// Hint names the client property that published Minimum; empty when the client published none.
+	Hint string
+	// Err is why the driver stopped waiting, such as its operation deadline.
+	Err error
+}
+
+// Error states the requested, observed and minimum sizes.
+func (e *SizeError) Error() string {
+	if e.Hint != "" {
+		return fmt.Sprintf("requested %dx%d, observed client %dx%d; %s minimum %dx%d", e.Requested[0], e.Requested[1], e.Observed[0], e.Observed[1], e.Hint, e.Minimum[0], e.Minimum[1])
+	}
+	return fmt.Sprintf("window size did not settle: got %dx%d, want %dx%d: %v", e.Observed[0], e.Observed[1], e.Requested[0], e.Requested[1], e.Err)
+}
+
+// Unwrap returns why waiting stopped.
+func (e *SizeError) Unwrap() error { return e.Err }
+
+// Fits returns the smallest size covering the request and the published minimum,
+// or the observed size when the client published no minimum.
+func (e *SizeError) Fits() [2]int {
+	other := e.Observed
+	if e.Hint != "" {
+		other = e.Minimum
+	}
+	return [2]int{max(e.Requested[0], other[0]), max(e.Requested[1], other[1])}
+}
+
 // InputKind names one input operation.
 type InputKind string
 
