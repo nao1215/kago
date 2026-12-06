@@ -5,8 +5,8 @@
 # Failures are kago's to fix here; nothing is reported upstream.
 # Host approval and five checks are required; no sandbox GUI result is claimed.
 # Mask justification: the cursor scenario masks only a 3x24 insertion-caret rectangle. Verify its location in the first host trace; no text area is masked.
-# Known limitation: demo launchers can expose several same-PID top-level windows; kago currently chooses one and has no window selector. Demo names/coordinates need host validation. The animation probe uses GtkStack transitions; the delayed-redraw probe uses GtkSearchEntry debounce and its result label.
-# Host verification pending: the launch subject stays pinned; dialog input selects window: active explicitly.
+# gtk4-demo --run maps only the demo window. gtk4-demo-application fails to build its window with GTK 4.22 (invalid property session-id), so the menu uses gtk4-print-editor and the second window is a demo started from the gtk4-demo browser. The animation probe uses GtkStack transitions; the delayed-redraw probe uses GtkSearchEntry debounce and its result label.
+# The launch subject stays pinned; dialog input selects window: active explicitly.
 # Mask justification: the empty insertion caret is located from run1 full-resolution frames; the surrounding text remains compared.
 version: '1'
 suite:
@@ -304,7 +304,9 @@ scenarios:
   - shot: after-splash
 - name: gtk4-demo-menu
   app:
-    command: gtk4-demo-application
+    # gtk4-demo-application cannot build its window with this GTK (invalid
+    # property session-id); the print editor example has a GtkPopoverMenuBar.
+    command: gtk4-print-editor
     args: []
     cwd: .
     size:
@@ -426,7 +428,7 @@ scenarios:
   - shot: feature-dialog-closed
 - name: gtk4-demo-second-window
   app:
-    command: gtk4-demo-application
+    command: gtk4-demo
     args: []
     cwd: .
     size:
@@ -476,8 +478,14 @@ scenarios:
 
         '
     timeout: 60s
+  # gtk4-demo-application, the GtkApplication example, cannot build its window
+  # with this GTK (invalid property session-id). The demo browser's Run button
+  # opens the selected demo as a second top-level instead.
   steps:
-  - key: ctrl+n
+  - type: Stack
+  - click:
+    - 49
+    - 34
     after_input: false
   - wait:
       stable: 600ms
@@ -552,9 +560,11 @@ scenarios:
     args:
     - --run=search_entry
     cwd: .
+    # The search_entry demo window is not resizable; GTK restores its natural
+    # size (356x175 under the CI fonts) after the first relayout.
     size:
-    - 1024
-    - 768
+    - 356
+    - 175
     env:
       HOME: '{{work}}/home'
       XDG_CONFIG_HOME: '{{work}}/config'
