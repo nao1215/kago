@@ -20,6 +20,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K018", "atomic-output", "Engine outputs are replaced atomically and privately in one place", "Write through writeFile or writeBytes", "TestAtomicOutput/TestAtomicOutputGuard"},
 	{"K017", "engine-defaults", "Engine defaults are named once so the schema and the runtime cannot disagree", "Add a constant to the engine defaults block and use it", "TestEngineDefaults/TestEngineDefaultsGuard"},
 	{"K016", "binding-equivalence", "A key bound in several scopes accepts and means the same values in each", "Split the key or move its value rule into its kind", "TestBindingEquivalence/TestBindingEquivalenceGuard"},
 	{"K015", "thirdparty-matrix", "Required toolkit features need input and checkpoint evidence", "Add a concrete spec probe for every missing matrix cell", "TestThirdpartyMatrix/TestThirdpartyMatrixGuard"},
@@ -55,6 +56,7 @@ func Check(root, path string, data []byte) map[string][]string {
 	checkComments(f, add)
 	checkDiagnostics(path, f, add)
 	checkDefaults(path, f, add)
+	checkOutputs(path, f, add)
 	if strings.HasSuffix(path, "_test.go") {
 		impl := strings.TrimSuffix(path, "_test.go") + ".go"
 		if _, err := os.Stat(filepath.Join(root, impl)); err != nil || badTest.MatchString(path) {
@@ -299,6 +301,30 @@ func checkDefaults(path string, f *ast.File, add func(string, string)) {
 			}
 			if ident, ok := s.X.(*ast.Ident); ok && ident.Name == alias {
 				add("K017", "duration literal time."+s.Sel.Name+" outside the defaults constants")
+			}
+			return true
+		})
+	}
+}
+
+var fileCreators = map[string]bool{"Create": true, "WriteFile": true, "CreateTemp": true, "OpenFile": true}
+
+// checkOutputs rejects engine file creation outside writeFile.
+func checkOutputs(path string, f *ast.File, add func(string, string)) {
+	if !strings.HasPrefix(path, "internal/engine/") || strings.HasSuffix(path, "_test.go") {
+		return
+	}
+	for _, decl := range f.Decls {
+		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Name.Name == "writeFile" && fn.Recv == nil {
+			continue
+		}
+		ast.Inspect(decl, func(n ast.Node) bool {
+			s, ok := n.(*ast.SelectorExpr)
+			if !ok || !fileCreators[s.Sel.Name] {
+				return true
+			}
+			if ident, ok := s.X.(*ast.Ident); ok && ident.Name == "os" {
+				add("K018", "os."+s.Sel.Name+" outside writeFile")
 			}
 			return true
 		})

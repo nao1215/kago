@@ -405,8 +405,7 @@ func (e *execution) traceFrame(ctx context.Context, index int, phase string, t *
 	if err != nil {
 		return err
 	}
-	// #nosec G703 -- The generated filename is joined to the scenario artifact directory.
-	if err := os.WriteFile(filepath.Join(e.artifacts, fmt.Sprintf("%03d-%s-state.json", index+1, phase)), data, 0600); err != nil {
+	if err := writeBytes(filepath.Join(e.artifacts, fmt.Sprintf("%03d-%s-state.json", index+1, phase)), data); err != nil {
 		return err
 	}
 	if phase == "before" {
@@ -612,12 +611,7 @@ func (e *execution) setupFile(path string, content []byte) error {
 	if !filepath.IsLocal(path) {
 		return fmt.Errorf("setup path escapes work")
 	}
-	target := filepath.Join(e.work, path)
-	if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
-		return err
-	}
-	// #nosec G703 -- The destination is checked with filepath.IsLocal and joined to a private temporary directory.
-	return os.WriteFile(target, content, 0600)
+	return writeBytes(filepath.Join(e.work, path), content)
 }
 
 func (e *execution) workdir() string {

@@ -10,7 +10,6 @@ import (
 	"image/png"
 	"io"
 	"os"
-	"path/filepath"
 )
 
 const maxFramePixels = 32_000_000
@@ -158,23 +157,7 @@ func loadPNG(path string) (*image.RGBA, error) {
 	return DecodePNG(f)
 }
 func savePNG(path string, img *image.RGBA) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(filepath.Dir(path), ".kago-*.png")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.Remove(f.Name()) }()
-	err = png.Encode(f, img)
-	closeErr := f.Close()
-	if err != nil {
-		return err
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	return os.Rename(f.Name(), path)
+	return writeFile(path, func(w io.Writer) error { return png.Encode(w, img) })
 }
 
 // BlankFrame reports empty, uniform or entirely transparent pixels before masking.
