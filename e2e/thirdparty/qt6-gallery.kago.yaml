@@ -5,7 +5,7 @@
 # Covers: qt6-gallery-editing, qt6-gallery-cursor, qt6-gallery-child-process, qt6-gallery-splash, qt6-gallery-dialog, qt6-gallery-menu, qt6-gallery-second-window, qt6-gallery-animation, qt6-gallery-delayed-redraw
 # Failures are kago's to fix here; nothing is reported upstream.
 # Host approval and five checks are required; no sandbox GUI result is claimed.
-# Known limitation: the windowflags example changes an independent preview window; kago has no explicit selector for that second top-level.
+# Second window: toggling a hint makes the windowflags example re-create its Preview top-level, which the window manager activates; window: active selects it.
 # Host verification pending: the launch subject stays pinned; dialog input selects window: active explicitly.
 # Animation and delayed redraw use the local Qt native timing fixture; gallery, dialog and windowflags probes use installed examples.
 version: '1'
@@ -252,7 +252,9 @@ scenarios:
     - --splash
     - Qt6
     - --
-    - /usr/lib/x86_64-linux-gnu/qt6/examples/widgets/gallery/bin/gallery
+    # The probe's gallery stops the stock gallery's progress timer, which never lets the replacement settle.
+    - ../../bin/thirdparty/qt6-probe
+    - --gallery
     cwd: .
     size:
     - 1024
@@ -377,9 +379,11 @@ scenarios:
   - shot: feature-menu
 - name: qt6-gallery-second-window
   steps:
+  # Toggling "Window title" makes the example re-create the Preview top-level;
+  # the window manager activates it on the new map.
   - click:
-    - 80
-    - 120
+    - 295
+    - 484
     after_input: false
   - wait:
       stable: 600ms
@@ -389,6 +393,8 @@ scenarios:
   app:
     command: /usr/lib/x86_64-linux-gnu/qt6/examples/widgets/widgets/windowflags/bin/windowflags
     args: []
+    # The controller and its Preview map together; pin the controller as the subject.
+    window_title: ^Window Flags$
     cwd: .
     size:
     - 1024

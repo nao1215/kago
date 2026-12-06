@@ -21,6 +21,7 @@ int main(int argc, char **argv) {
         gallery.findChild<QTabWidget *>("bottomLeftTabWidget")->setCurrentIndex(1);
         auto *entry = gallery.findChild<QLineEdit *>("lineEdit");
         entry->setEchoMode(QLineEdit::Normal); entry->setText("Initial text");
+        gallery.resize(1024, 768);
         gallery.show();
         return app.exec();
     }
