@@ -76,3 +76,29 @@ func TestReportPreservesIndividualSamples(t *testing.T) {
 		t.Fatal("metrics median changed", metrics)
 	}
 }
+
+func TestReportDurationRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	step := Step{Wait: &Wait{StableFor: dur("1500ms"), Timeout: dur("2s")}}
+	if err := WriteReport(dir, []Result{{Name: "case", Steps: []Trace{{Step: step}}}}); err != nil {
+		t.Fatal(err)
+	}
+	// #nosec G304 -- The report is inside the test-owned directory.
+	data, err := os.ReadFile(filepath.Join(dir, "report.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"stable_for": "1500ms"`) {
+		t.Fatalf("duration spelling not kept:\n%s", data)
+	}
+	var results []Result
+	if err := json.Unmarshal(data, &results); err != nil || !reflect.DeepEqual(results[0].Steps[0].Step, step) {
+		t.Fatal("report did not decode back", err)
+	}
+	var d Duration
+	for _, bad := range []string{`"0s"`, `5`, `"x"`} {
+		if json.Unmarshal([]byte(bad), &d) == nil {
+			t.Fatal("accepted", bad)
+		}
+	}
+}

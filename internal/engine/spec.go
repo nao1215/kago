@@ -566,6 +566,20 @@ func (d Duration) String() string { return d.text }
 // MarshalJSON writes the spelling written in the spec.
 func (d Duration) MarshalJSON() ([]byte, error) { return json.Marshal(d.text) }
 
+// UnmarshalJSON reads a spelling written by MarshalJSON, so report.json decodes into Result.
+func (d *Duration) UnmarshalJSON(data []byte) error {
+	var text string
+	if err := json.Unmarshal(data, &text); err != nil {
+		return err
+	}
+	parsed, err := ParseDuration(text)
+	if err != nil {
+		return err
+	}
+	*d = parsed
+	return nil
+}
+
 // settling is automatic settling with every default applied.
 type settling struct {
 	stableFor, timeout time.Duration
