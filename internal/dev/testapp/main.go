@@ -606,7 +606,12 @@ func (a *application) openSecondary(dialog bool) error {
 	if err != nil {
 		return err
 	}
-	if err := xproto.CreateWindowChecked(a.c, screen.RootDepth, window, screen.Root, 60, 60, 160, 120, 0, xproto.WindowClassInputOutput, screen.RootVisual, xproto.CwBackPixel|xproto.CwEventMask, []uint32{0x27ae60, xproto.EventMaskKeyPress | xproto.EventMaskExposure}).Check(); err != nil {
+	x, y, width, height := int16(60), int16(60), uint16(160), uint16(120)
+	if os.Getenv("KAGO_SECONDARY_FULL") == "1" {
+		// A top-level as large as the output, like a toolkit window after a splash.
+		x, y, width, height = 0, 0, a.width, a.height
+	}
+	if err := xproto.CreateWindowChecked(a.c, screen.RootDepth, window, screen.Root, x, y, width, height, 0, xproto.WindowClassInputOutput, screen.RootVisual, xproto.CwBackPixel|xproto.CwEventMask, []uint32{0x27ae60, xproto.EventMaskKeyPress | xproto.EventMaskExposure}).Check(); err != nil {
 		return err
 	}
 	if err := a.identify(window); err != nil {

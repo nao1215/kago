@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -1009,5 +1010,40 @@ func TestHeadlessSelfResize(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "__screens__")); !os.IsNotExist(err) {
 		t.Fatal("resized subject approved", err)
+	}
+}
+
+// TestHeadlessFullSizeSecondWindow checks that a second top-level mapped at the
+// output size keeps that size: the compositor must not fit it to the output
+// together with server-side decorations (Qt, egui and Swing windows after a
+// splash came out 1022x740 or 1014x738 at app.size 1024x768).
+func TestHeadlessFullSizeSecondWindow(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "full.kago.yaml")
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], env: {KAGO_SECONDARY_FULL: '1'}}\nsettling: {quiet: 400ms, timeout: 15s}\nscenarios: [{name: full, steps: [{key: F7}, {shot: second, window: active}]}]\n", app)
+	// #nosec G703 -- The fixture is written inside the test-owned directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+		t.Fatalf("full-size second window exit %d", code)
+	}
+	// #nosec G304 -- The image was approved inside the test-owned directory.
+	file, err := os.Open(filepath.Join(dir, "__screens__", "linux-x11-320x240", "full", "second.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = file.Close() }()
+	config, err := png.DecodeConfig(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config.Width != 320 || config.Height != 240 {
+		t.Fatalf("second window captured at %dx%d, want 320x240", config.Width, config.Height)
 	}
 }

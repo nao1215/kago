@@ -68,6 +68,12 @@ type session struct {
 	closeErr         error
 }
 
+// compositorConfig is labwc's rc.xml. The window rule keeps every client
+// undecorated from its map request on: a decorated client that maps at the
+// output size is shrunk to fit the output with its title bar and keeps that
+// size before kago configures it.
+const compositorConfig = `<labwc_config><core><decoration>client</decoration></core><theme><borderWidth>0</borderWidth></theme><keyboard><default/></keyboard><windowRules><windowRule identifier="*" serverDecoration="no"/></windowRules></labwc_config>`
+
 // New starts an isolated compositor and XWayland server.
 func New(ctx context.Context, width, height int) (driver.Driver, error) {
 	if width < 1 || height < 1 || width > 8192 || height > 8192 {
@@ -96,7 +102,7 @@ func (s *session) start(ctx context.Context) error {
 	if err := os.MkdirAll(config, 0700); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(config, "rc.xml"), []byte(`<labwc_config><core><decoration>client</decoration></core><theme><borderWidth>0</borderWidth></theme><keyboard><default/></keyboard></labwc_config>`), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(config, "rc.xml"), []byte(compositorConfig), 0600); err != nil {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(config, "autostart"), nil, 0600); err != nil {
@@ -535,15 +541,6 @@ func (s *session) Resize(ctx context.Context, width, height int) error {
 		return fmt.Errorf("invalid client dimensions")
 	}
 	if _, err := s.sizeObservation(width, height); err != nil {
-		return err
-	}
-	motif, err := s.atom("_MOTIF_WM_HINTS")
-	if err != nil {
-		return err
-	}
-	data := make([]byte, 20)
-	xgb.Put32(data, 2)
-	if err := xproto.ChangePropertyChecked(s.conn, xproto.PropModeReplace, s.window, motif, motif, 32, 5, data).Check(); err != nil {
 		return err
 	}
 	if err := xproto.ConfigureWindowChecked(s.conn, s.window, xproto.ConfigWindowX|xproto.ConfigWindowY|xproto.ConfigWindowWidth|xproto.ConfigWindowHeight, []uint32{0, 0, uint32(width), uint32(height)}).Check(); err != nil {
