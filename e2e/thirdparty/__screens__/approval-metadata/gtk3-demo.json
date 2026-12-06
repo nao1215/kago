@@ -6,6 +6,6 @@
   "gtk_theme": "Adwaita:light",
   "qt_style": "Fusion",
   "package": "gtk-3-examples 3.24.52-0ubuntu1",
-  "spec_sha256": "53f1549ffbefcc8e11805eaf624ccddd6aaf7701aef4c315190a46f0af303100",
+  "spec_sha256": "35a3fbcf359362bb0922110ceed3d3f2ed9f6722afd77378f94f39019d274ab7",
   "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlabwc 0.9.3-1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nxwayland 2:24.1.10-1"
 }

@@ -6,6 +6,6 @@
   "gtk_theme": "Adwaita:light",
   "qt_style": "Fusion",
   "package": "google-chrome-stable 158.0.8127.107-1",
-  "spec_sha256": "26deed543ea39052ccb179397817adf28e83e4fd3460c969fc7ee20f18838f82",
+  "spec_sha256": "3b285843f06de3945015fb16c47f1a6abab8a84829d6bf636be8009f61e81a0b",
   "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlabwc 0.9.3-1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nxwayland 2:24.1.10-1"
 }

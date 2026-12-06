@@ -6,6 +6,6 @@
   "gtk_theme": "Adwaita:light",
   "qt_style": "Fusion",
   "package": "egui 0.31.1 / eframe 0.31.1",
-  "spec_sha256": "a264b10363e2e15b4424f8c25248e482d0bca99cfbdd9a422456a61623bbb789",
+  "spec_sha256": "380b0a0f9c76a8d7d2fe4b2f260802247f6a353ed23956d50f65e7faa490290c",
   "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlabwc 0.9.3-1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nxwayland 2:24.1.10-1"
 }
