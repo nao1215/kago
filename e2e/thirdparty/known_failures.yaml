@@ -22,9 +22,3 @@ failures:
 - app: code
   scenario: code-child-process
   reason: No CI baseline; CI approval of code fails in code-document and code-cursor.
-- app: gedit
-  scenario: gedit-document
-  reason: The title and status bar show the random kago work path, so every run differs.
-- app: gnome-text-editor
-  scenario: gnome-text-editor-document
-  reason: The file chooser shows the file time and a tooltip with the random kago work path.
