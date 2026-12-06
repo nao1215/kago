@@ -6,6 +6,6 @@
   "gtk_theme": "Adwaita:light",
   "qt_style": "Fusion",
   "package": "qt6-base-examples 6.10.2+dfsg-7",
-  "spec_sha256": "b2a334044da0b57fe2f67173fc24a582c886f162933642d7fa087c36c87c92f9",
-  "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlabwc 0.9.3-1\nlibgl1-mesa-dri 26.0.8-1ubuntu0.3\nlibgl1-mesa-dri 26.0.8-1ubuntu0.3\nxwayland 2:24.1.10-1"
+  "spec_sha256": "78903a4eb928592c2fd865df6f2a0bff5973d9239e604f6d594092cb816c6467",
+  "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlabwc 0.9.3-1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nxwayland 2:24.1.10-1"
 }

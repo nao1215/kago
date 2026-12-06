@@ -1,0 +1,11 @@
+{
+  "app": "gnome-text-editor",
+  "approved": true,
+  "platform": "linux",
+  "locale": "C.UTF-8",
+  "gtk_theme": "Adwaita:light",
+  "qt_style": "Fusion",
+  "package": "gnome-text-editor 50.1-0ubuntu0.1",
+  "spec_sha256": "0f7bdd4af8208ab90dc89a0918c1269065d08ca97a16e1b655dfc5d7a20216dc",
+  "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlabwc 0.9.3-1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nxwayland 2:24.1.10-1"
+}
