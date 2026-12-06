@@ -4,6 +4,7 @@ package linux
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -139,5 +140,63 @@ func TestKeyPoolReusesOnlyFencedKeycodes(t *testing.T) {
 	pool.retain(func(code xproto.Keycode, _ uint32) bool { return code != 200 })
 	if _, held := pool.syms[200]; held {
 		t.Fatal("remapped keycode kept")
+	}
+}
+
+// TestMigratedKeySpellings proves that every key value the specs used before
+// the atago chord syntax resolves, in its new spelling, to the same keysyms in
+// the same order, so the same keys and the same shift handling reach the client.
+func TestMigratedKeySpellings(t *testing.T) {
+	// The resolver before the change: '+'-joined parts, this name table, F1..F12, or one character.
+	oldNames := map[string]uint32{"ctrl": 0xffe3, "control": 0xffe3, "shift": 0xffe1, "alt": 0xffe9, "super": 0xffeb, "escape": 0xff1b, "return": 0xff0d, "enter": 0xff0d, "tab": 0xff09, "backspace": 0xff08, "delete": 0xffff, "home": 0xff50, "end": 0xff57, "left": 0xff51, "up": 0xff52, "right": 0xff53, "down": 0xff54, "pageup": 0xff55, "pagedown": 0xff56, "space": 32, "question": 63, "period": 46, "comma": 44, "greater": 62, "less": 60, "bracketright": 93, "bracketleft": 91, "next": 0xff56, "prior": 0xff55, "plus": 43, "minus": 45}
+	old := func(text string) []uint32 {
+		parts := strings.Split(text, "+")
+		if text == "+" {
+			parts = []string{"plus"}
+		}
+		var syms []uint32
+		for _, part := range parts {
+			if sym, ok := oldNames[strings.ToLower(part)]; ok {
+				syms = append(syms, sym)
+				continue
+			}
+			if r := []rune(part); len(r) == 1 {
+				syms = append(syms, uint32(r[0]))
+				continue
+			}
+			var n int
+			if _, err := fmt.Sscanf(strings.ToUpper(part), "F%d", &n); err != nil || n < 1 || n > 12 {
+				t.Fatalf("old resolver rejects %q", text)
+			}
+			// #nosec G115 -- n is checked to be in 1..12.
+			syms = append(syms, uint32(0xffbd+n))
+		}
+		return syms
+	}
+	for before, after := range map[string]string{
+		"Right": "right", "Left": "left", "Up": "up", "Down": "down", "End": "end", "Escape": "esc", "Return": "enter",
+		"BackSpace": "backspace", "Prior": "pageup", "Next": "pagedown", "space": "space", "question": "question",
+		"period": "period", "comma": "comma", "less": "less", "greater": "greater", "bracketleft": "bracketleft",
+		"bracketright": "bracketright", "F6": "f6", "F7": "f7", "F8": "f8", "F9": "f9", "F10": "f10", "F11": "f11",
+		"ctrl+a": "ctrl-a", "ctrl+b": "ctrl-b", "ctrl+s": "ctrl-s", "ctrl+o": "ctrl-o", "ctrl+n": "ctrl-n",
+		"ctrl+4": "ctrl-4", "ctrl+5": "ctrl-5", "ctrl+home": "ctrl-home", "alt+f": "alt-f", "alt+m": "alt-m",
+		"alt+t": "alt-t", "alt+n": "alt-n", "alt+i": "alt-i", "ctrl+shift+n": "ctrl-shift-n", "ctrl+shift+p": "ctrl-shift-p",
+		"ctrl+shift+e": "ctrl-shift-e", "x": "x", "A": "A", "2": "2", "+": "+", "minus": "-", "control+a": "ctrl-a",
+	} {
+		keys, err := driver.ParseChord(after)
+		if err != nil {
+			t.Fatalf("%s: %v", after, err)
+		}
+		var syms []uint32
+		for _, key := range keys {
+			sym, err := symbol(key)
+			if err != nil {
+				t.Fatalf("%s: %v", after, err)
+			}
+			syms = append(syms, sym)
+		}
+		if want := old(before); fmt.Sprint(syms) != fmt.Sprint(want) {
+			t.Errorf("%q resolved to %#x, %q to %#x", before, want, after, syms)
+		}
 	}
 }
