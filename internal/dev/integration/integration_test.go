@@ -837,7 +837,7 @@ func TestHeadlessCaptureActualSize(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	if err := session.Launch(ctx, driver.App{Command: app, Width: 320, Height: 240, Env: map[string]string{"KAGO_ARGB": "1"}}); err != nil {
+	if err := session.Launch(ctx, driver.App{Command: app, Env: map[string]string{"KAGO_ARGB": "1"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := session.Input(ctx, driver.Input{Kind: "key", Text: "F9"}); err != nil {

@@ -428,7 +428,7 @@
           "type": "array"
         },
         "window": {
-          "description": "Step-local subject or active client for input, waits and capture; omission selects the launch subject, replaced only after destruction. Active resolves once per step and does not resize the client; native pixels are anchored at the origin of the app-size canvas with transparent padding or clipping. A destroyed explicit target returns to the subject.",
+          "description": "Step-local subject or active client for input, waits and capture; omission selects the launch subject, replaced only after destruction. Active waits up to app.timeout for the window manager to report an active application client other than the subject; it is not resized, and its shots have its own size, flattened onto opaque black like every capture. A destroyed explicit target returns to the subject.",
           "enum": [
             "subject",
             "active"

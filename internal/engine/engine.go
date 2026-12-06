@@ -233,7 +233,7 @@ func (e *execution) launch(ctx context.Context) error {
 	for i, v := range e.app.Args {
 		args[i] = e.expand(v)
 	}
-	app := driver.App{WindowTitle: e.app.WindowTitle, Command: e.expand(e.app.Command), Args: args, Env: env, Dir: e.workdir(), Width: e.app.Size[0], Height: e.app.Size[1]}
+	app := driver.App{WindowTitle: e.app.WindowTitle, Command: e.expand(e.app.Command), Args: args, Env: env, Dir: e.workdir()}
 	if err := e.device.Launch(ctx, app); err != nil {
 		return err
 	}
@@ -255,13 +255,17 @@ func (e *execution) launch(ctx context.Context) error {
 // renderer can take over a second for its first frame with a cold shader cache.
 // A window that stays blank is left to the shot blank guard and allow_blank.
 func (e *execution) awaitPaint(ctx context.Context, s Stability) error {
+	if first := firstShot(e.scenario.Steps); first != nil && first.AllowBlank {
+		// The first checkpoint declares a blank start screen, so a blank frame is settled.
+		return nil
+	}
 	timeout, _ := duration(s.Timeout, 10*time.Second)
 	wait, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	for {
 		frame, err := e.device.Capture(wait)
 		if err != nil {
-			if ctx.Err() == nil && wait.Err() != nil {
+			if ctx.Err() == nil && wait.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
 				return nil
 			}
 			return err
@@ -278,6 +282,21 @@ func (e *execution) awaitPaint(ctx context.Context, s Stability) error {
 			}
 		}
 	}
+}
+
+// firstShot returns the first checkpoint the steps reach, looking inside repeats.
+func firstShot(steps []Step) *Shot {
+	for _, step := range steps {
+		if step.Shot != nil {
+			return step.Shot
+		}
+		if step.Repeat != nil {
+			if shot := firstShot(step.Repeat.Steps); shot != nil {
+				return shot
+			}
+		}
+	}
+	return nil
 }
 func (s Step) input() driver.Input {
 	in := driver.Input{Modifiers: s.Modifiers, Button: s.Button, Count: s.Count}
@@ -349,6 +368,10 @@ func (e *execution) step(ctx context.Context, index int, s Step, completion *Tra
 	err = e.action(ctx, s, &trace, completion)
 	if captureErr := e.traceFrame(ctx, index, "after", &trace); captureErr != nil {
 		return trace, fmt.Errorf("trace capture: %w (step error: %v)", captureErr, err)
+	}
+	if selector, ok := e.device.(driver.WindowSelector); ok && err == nil && s.Window == "active" {
+		// Selection is step-local: later memory samples and traces use the subject again.
+		err = selector.SelectWindow(ctx, "")
 	}
 	return trace, err
 }
@@ -433,7 +456,7 @@ func (e *execution) action(ctx context.Context, s Step, t *Trace, completion *Tr
 		t.WaitDuration = time.Since(start)
 		return err
 	case s.Shot != nil:
-		return e.shot(ctx, *s.Shot, t)
+		return e.shot(ctx, *s.Shot, t, s.Window != "active")
 	}
 	return fmt.Errorf("missing action")
 }
@@ -478,16 +501,34 @@ func (e *execution) until(ctx context.Context, u Wait, before *image.RGBA) error
 		}
 	}
 }
-func (e *execution) shot(ctx context.Context, s Shot, t *Trace) error {
-	cur, err := e.device.Capture(ctx)
-	if err != nil {
-		return err
+
+// admissible rejects a capture that must not be compared or approved: a subject
+// checkpoint must have the app.size dimensions, because its baseline lives under
+// the app.size directory, and no checkpoint may be blank unless allowed.
+func (e *execution) admissible(s Shot, cur *image.RGBA, t *Trace, subject bool) error {
+	if subject && (cur.Rect.Dx() != e.app.Size[0] || cur.Rect.Dy() != e.app.Size[1]) {
+		if err := e.artifact(s.Name+"-actual.png", cur, &t.Actual); err != nil {
+			return err
+		}
+		return diag.WindowSize.Errorf("shot %s: the application window is %dx%d, app.size is %dx%d; the application resized itself; set app.size to [%d, %d] if that size is intended (kago explain KGO4005)", s.Name, cur.Rect.Dx(), cur.Rect.Dy(), e.app.Size[0], e.app.Size[1], cur.Rect.Dx(), cur.Rect.Dy())
 	}
 	if !s.AllowBlank && BlankFrame(cur) {
 		if err := e.artifact(s.Name+"-actual.png", cur, &t.Actual); err != nil {
 			return err
 		}
 		return diag.BlankCapture.Errorf("shot %s is uniform or entirely transparent; inspect %s; run kago explain KGO4003", s.Name, t.Actual)
+	}
+	return nil
+}
+
+// shot checks a checkpoint against its baseline or approves it.
+func (e *execution) shot(ctx context.Context, s Shot, t *Trace, subject bool) error {
+	cur, err := e.device.Capture(ctx)
+	if err != nil {
+		return err
+	}
+	if err := e.admissible(s, cur, t, subject); err != nil {
+		return err
 	}
 	e.seen[s.Name] = true
 	path := filepath.Join(e.baselines, s.Name+".png")

@@ -24,7 +24,7 @@ masks | Shot, Stability, Wait | rectangles | required:  | choice: false | Client
 channel | Threshold | channel | required:  | choice: false | Largest permitted RGB channel delta, 0 through 255.
 percent | Threshold | percentage | required:  | choice: false | Largest permitted changed-pixel percentage, 0 through 100.
 steps | Repeat, Scenario | Step[] | required: Scenario, Repeat | choice: false | Ordered scenario actions.
-window | Step | window | required:  | choice: false | Step-local subject or active client for input, waits and capture; omission selects the launch subject, replaced only after destruction. Active resolves once per step and does not resize the client; native pixels are anchored at the origin of the app-size canvas with transparent padding or clipping. A destroyed explicit target returns to the subject.
+window | Step | window | required:  | choice: false | Step-local subject or active client for input, waits and capture; omission selects the launch subject, replaced only after destruction. Active waits up to app.timeout for the window manager to report an active application client other than the subject; it is not resized, and its shots have its own size, flattened onto opaque black like every capture. A destroyed explicit target returns to the subject.
 measure | Step | metric_name | required:  | choice: false | Scenario-local metric label without the scenario prefix; completion uses the following condition wait or automatic settling.
 repeat | Step | Repeat | required:  | choice: true | Repeated action sequence.
 expect | Scenario | Expect | required:  | choice: false | Machine-independent assertions.

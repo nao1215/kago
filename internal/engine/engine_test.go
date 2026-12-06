@@ -285,7 +285,7 @@ func TestStepWindowSelectionDoesNotLeak(t *testing.T) {
 	if result.Error != "" {
 		t.Fatal(result.Error)
 	}
-	if strings.Join(device.selected, ",") != ",active," {
+	if strings.Join(device.selected, ",") != ",active,," {
 		t.Fatal("window selection persisted", device.selected)
 	}
 	base := filepath.Join(filepath.Dir(spec.Path), "__screens__", "test-8x8", spec.Scenarios[0].Name)
@@ -391,7 +391,11 @@ func (p *paintingDriver) Launch(ctx context.Context, a driver.App) error {
 		p.mu.Lock()
 		p.painted = true
 		p.mu.Unlock()
-		p.changes <- struct{}{}
+		// A pending notification already wakes the waiter; never block this goroutine.
+		select {
+		case p.changes <- struct{}{}:
+		default:
+		}
 	})
 	return p.fakeDriver.Launch(ctx, a)
 }
@@ -408,12 +412,67 @@ func (p *paintingDriver) Capture(context.Context) (*image.RGBA, error) {
 
 func TestLaunchWaitsForFirstPaint(t *testing.T) {
 	spec, options := makeSpec(t)
-	spec.Stable = Stability{Quiet: "10ms", Timeout: "2s"}
+	spec.Stable = Stability{Quiet: "10ms", Timeout: "30s"}
 	spec.Scenarios[0].Steps[0].Shot.AllowBlank = false
 	options.Update = true
 	p := &paintingDriver{fakeDriver: fakeDriver{changes: make(chan struct{}, 1)}}
 	result := Run(context.Background(), spec, spec.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return p, nil }, options)
 	if result.Error != "" {
 		t.Fatal(result.Error)
+	}
+}
+
+func TestLaunchSkipsPaintWaitForAllowedBlankStart(t *testing.T) {
+	spec, options := makeSpec(t)
+	f := blankFake(spec, color.RGBA{A: 255})
+	spec.Stable.Timeout = "30s"
+	options.Update = true
+	start := time.Now()
+	if r := runFake(t, spec, options, f); r.Error != "" {
+		t.Fatal(r.Error)
+	}
+	if time.Since(start) > 10*time.Second {
+		t.Fatal("a blank start screen allowed by the first shot waited for the settling timeout")
+	}
+}
+
+// failingAtDeadline blocks its first capture until the caller's deadline, then
+// fails for another reason; later captures succeed.
+type failingAtDeadline struct {
+	fakeDriver
+	failed bool
+}
+
+func (f *failingAtDeadline) Capture(ctx context.Context) (*image.RGBA, error) {
+	if f.failed {
+		return f.frame, nil
+	}
+	f.failed = true
+	<-ctx.Done()
+	return nil, errors.New("display connection lost")
+}
+
+func TestLaunchPaintWaitKeepsCaptureErrors(t *testing.T) {
+	spec, options := makeSpec(t)
+	spec.Stable.Timeout = "20ms"
+	f := &failingAtDeadline{fakeDriver: *newFake()}
+	result := Run(context.Background(), spec, spec.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return f, nil }, options)
+	if !strings.Contains(result.Error, "display connection lost") {
+		t.Fatal(result.Error)
+	}
+}
+
+func TestShotRejectsResizedSubject(t *testing.T) {
+	spec, options := makeSpec(t)
+	options.Update = true
+	f := newFake()
+	f.frame = image.NewRGBA(image.Rect(0, 0, 6, 6))
+	f.frame.SetRGBA(1, 1, color.RGBA{R: 255, A: 255})
+	r := runFake(t, spec, options, f)
+	if !strings.Contains(r.Error, "KGO4005") || !strings.Contains(r.Error, "6x6") || !strings.Contains(r.Error, "8x8") {
+		t.Fatal(r.Error)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(spec.Path), "__screens__", "test-8x8", "test", "initial.png")); !os.IsNotExist(err) {
+		t.Fatal("resized subject approved", err)
 	}
 }

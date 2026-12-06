@@ -19,10 +19,6 @@ type App struct {
 	Env map[string]string
 	// Dir is the application's working directory.
 	Dir string
-	// Width is the client width in logical pixels.
-	Width int
-	// Height is the client height in logical pixels.
-	Height int
 }
 
 // Input describes an action in logical client coordinates.
