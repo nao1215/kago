@@ -4,7 +4,8 @@ ATAGO ?= atago
 CLI_ARTIFACTS ?= plan/verify/cli-artifacts
 E2E_ARTIFACTS ?= $(CURDIR)/plan/verify/e2e-artifacts
 GOLANGCI_LINT ?= golangci-lint
-.PHONY: test lint build e2e e2e-cli e2e-cli-core deadcode complexity arch
+ATAGO_VERSION ?= latest
+.PHONY: test lint build e2e e2e-cli e2e-cli-core deadcode complexity arch atago-vocabulary
 
 test:
 	$(GO) test ./...
@@ -27,6 +28,10 @@ deadcode:
 	$(GO) tool kagodev deadcode
 complexity:
 	$(GOLANGCI_LINT) run -c .golangci-complexity.yml --new-from-merge-base=$(BASE) ./...
+
+# Refresh the atago vocabulary snapshot the K023 alignment rule compares against.
+atago-vocabulary:
+	$(GO) tool kagodev atago-vocabulary $(ATAGO_VERSION)
 
 e2e-cli-core: build
 	$(ATAGO) run --parallel 4 --artifacts-dir $(CLI_ARTIFACTS)/cli e2e/atago/cli.atago.yaml

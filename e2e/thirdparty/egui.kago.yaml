@@ -63,7 +63,7 @@ app:
       '
   timeout: 60s
 settling:
-  quiet: 400ms
+  stable_for: 400ms
   timeout: 15s
 scenarios:
 - name: egui-controls
@@ -110,7 +110,7 @@ scenarios:
     - 560
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 8s
   - shot: feature-menu
   - key: Escape
@@ -120,7 +120,7 @@ scenarios:
     - 565
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 8s
   - shot: feature-dialog-open
   # The dialog is an egui::Modal drawn inside the subject, not a top-level.
@@ -131,7 +131,7 @@ scenarios:
     - 565
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 8s
   - shot: feature-animation
 - name: egui-child-process
@@ -258,6 +258,6 @@ scenarios:
   steps:
   - shot: feature-splash
   - wait:
-      stable: 2s
+      stable_for: 2s
       timeout: 8s
   - shot: after-splash

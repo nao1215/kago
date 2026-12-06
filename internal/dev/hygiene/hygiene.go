@@ -22,6 +22,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K023", "atago-alignment", "A key kago shares with atago keeps atago's kind and meaning unless an exception says why", "Rename the key to atago's word, or record the atago counterpart or exception in atago.go", "TestAtagoAlignment/TestAtagoAlignmentGuard/TestAtagoSnapshot"},
 	{"K022", "decision-tests", "Every decision names test functions that exist", "Correct the Tests list of the decision", "TestDecisionTests/TestDecisionTestsGuard"},
 	{"K021", "report-keys", "Serialized steps use the spec's own keys", "Make the JSON tag of a bound field equal its vocabulary key", "TestReportKeys/TestReportKeysGuard"},
 	{"K020", "value-rules", "A single field's value rule lives in its kind, so every scope applies it", "Move the range or enum check into the kind table", "TestValueRules/TestValueRulesGuard"},
@@ -184,6 +185,9 @@ func Scan(root string) (map[string][]string, error) {
 	all := scanVocabulary(root)
 	if issues := CheckDecisionTests(Decisions, os.DirFS(filepath.Join(root, "internal/dev/hygiene"))); len(issues) > 0 {
 		all["K022"] = issues
+	}
+	if issues := scanAtago(root); len(issues) > 0 {
+		all["K023"] = issues
 	}
 	if issues := CheckThirdparty(os.DirFS(filepath.Join(root, "e2e/thirdparty"))); len(issues) > 0 {
 		all["K015"] = issues

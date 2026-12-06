@@ -31,12 +31,12 @@ app:
   signal:
     file: '{{work}}/busy'
     value: idle
-    duration: 500ms
+    stable_for: 500ms
     timeout: 60s
   copy_files:
     data/rosier.db: /tmp/kago-rosier/rosier.db
 settling:
-  quiet: 350ms
+  stable_for: 350ms
   timeout: 60s
 scenarios:
 - name: scroll
@@ -59,7 +59,7 @@ scenarios:
     - 500
     after_input: false
   - wait:
-      stable: 500ms
+      stable_for: 500ms
       timeout: 60s
   - wait:
       ready: true
@@ -68,11 +68,11 @@ scenarios:
     - 640
     - 400
     - -5
-    modifiers:
+    mods:
     - ctrl
     after_input: false
   - wait:
-      stable: 500ms
+      stable_for: 500ms
       timeout: 60s
   - wait:
       ready: true

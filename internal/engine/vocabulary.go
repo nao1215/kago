@@ -51,9 +51,8 @@ var vocabulary = []Word{
 	{"files", map[string]string{"App": "Files"}, "work_files", "Work destinations mapped to text contents.", nil, nil},
 	{"file", map[string]string{"Signal": "File"}, "string", "Signal filename, relative to the application working directory.", []string{"Signal"}, nil},
 	{"value", map[string]string{"Signal": "Value"}, "string", "Expected signal content after trimming whitespace.", []string{"Signal"}, nil},
-	{"duration", map[string]string{"Signal": "Duration"}, "duration", "Minimum continuous signal hold interval.", nil, nil},
 	{"timeout", map[string]string{"App": "Timeout", "Signal": "Timeout", "Stability": "Timeout", "Wait": "Timeout"}, "duration", "Maximum time allowed for the condition or each driver operation; does not limit the application lifetime.", nil, nil},
-	{"quiet", map[string]string{"Stability": "Quiet"}, "duration", "Minimum interval without visible changes.", nil, nil},
+	{"stable_for", map[string]string{"Signal": "StableFor", "Stability": "StableFor", "Wait": "StableFor"}, "duration", "How long the observed state must hold without interruption: the signal's value, or the unmasked pixels.", nil, wait},
 	{"after_input", map[string]string{"Stability": "AfterInput", "Step": "AfterInput"}, "boolean", "Whether input is followed by automatic settling.", nil, nil},
 	{"masks", map[string]string{"Stability": "Masks", "Wait": "Masks", "Shot": "Masks"}, "rectangles", "Client rectangles excluded from visual changes.", nil, nil},
 	{"channel", map[string]string{"Threshold": "Channel"}, "channel", "Largest permitted RGB channel delta, 0 through 255.", nil, nil},
@@ -62,8 +61,8 @@ var vocabulary = []Word{
 	{"window", map[string]string{"Step": "Window"}, "window", "Step-local subject or active client for input, waits and capture; omission selects the launch subject, replaced only after destruction. Active waits up to app.timeout for the window manager to report an active application client other than the subject; it is not resized, and its shots have its own size, flattened onto opaque black like every capture. A destroyed explicit target returns to the subject.", nil, nil},
 	{"measure", map[string]string{"Step": "Measure"}, "metric_name", "Scenario-local metric label without the scenario prefix; completion uses the following condition wait or automatic settling.", nil, nil},
 	{"repeat", map[string]string{"Step": "Repeat"}, "Repeat", "Repeated action sequence.", nil, step},
-	{"expect", map[string]string{"Scenario": "Expect"}, "Expect", "Machine-independent assertions.", nil, nil},
-	{"rss_growth", map[string]string{"Expect": "RSSGrowth"}, "RSSGrowth", "Relative resident memory growth between repeated samples.", []string{"Expect"}, nil},
+	{"assert", map[string]string{"Scenario": "Assert"}, "Assert", "Machine-independent assertions checked after the steps.", nil, nil},
+	{"rss_growth", map[string]string{"Assert": "RSSGrowth"}, "RSSGrowth", "Relative resident memory growth between repeated samples.", []string{"Assert"}, nil},
 	{"after", map[string]string{"RSSGrowth": "After"}, "metric_name", "Repeated measurement whose first and last RSS samples are compared.", []string{"RSSGrowth"}, nil},
 	{"at_most", map[string]string{"RSSGrowth": "AtMost"}, "ratio", "Maximum last-to-first resident memory ratio.", []string{"RSSGrowth"}, nil},
 	{"key", map[string]string{"Step": "Key"}, "string", "Named key or chord to send.", nil, step},
@@ -75,12 +74,11 @@ var vocabulary = []Word{
 	{"move", map[string]string{"Step": "Move"}, "point", "Client position to move the pointer to.", nil, step},
 	{"drag", map[string]string{"Step": "Drag"}, "drag", "Client start and end coordinates [x1,y1,x2,y2].", nil, step},
 	{"wheel", map[string]string{"Step": "Wheel"}, "wheel", "Client coordinates and signed wheel notches [x,y,notches].", nil, step},
-	{"modifiers", map[string]string{"Step": "Modifiers"}, "string[]", "Keys held during the input action.", nil, nil},
+	{"mods", map[string]string{"Step": "Mods"}, "string[]", "Modifier keys held during the input action.", nil, nil},
 	{"wait", map[string]string{"Step": "Wait"}, "Wait", "One waiting condition.", nil, step},
 	{"allow_blank", map[string]string{"Shot": "AllowBlank"}, "boolean", "Explicitly permit a uniform checkpoint or an entirely transparent approved image; ignores masks when checking for blank frames.", nil, nil},
 	{"shot", map[string]string{"Step": "Shot"}, "Shot", "Approved image comparison or update.", nil, step},
-	{"for", map[string]string{"Wait": "For"}, "duration", "Explicit wait duration.", nil, wait},
-	{"stable", map[string]string{"Wait": "Stable"}, "duration", "Required visual quiet interval.", nil, wait},
+	{"delay", map[string]string{"Wait": "Delay"}, "duration", "Fixed wait, for when no observable condition exists.", nil, wait},
 	{"ready", map[string]string{"Wait": "Ready"}, "true", "Wait for the configured application signal.", nil, wait},
 	{"screen", map[string]string{"Wait": "Screen"}, "identifier", "Approved image name to wait for.", nil, wait},
 }
@@ -425,16 +423,36 @@ type Kind struct {
 	Type reflect.Type
 	// Samples are YAML values on both sides of the contract's edges.
 	Samples []string
+	// JSON is the JSON value class the schema accepts: string, integer, number, boolean, array or object.
+	JSON string
 }
 
 // Kinds returns the value contracts in name order.
 func Kinds() []Kind {
 	out := make([]Kind, 0, len(kinds))
 	for name, k := range kinds {
-		out = append(out, Kind{Name: name, Type: k.goType, Samples: append([]string(nil), k.samples...)})
+		out = append(out, Kind{Name: name, Type: k.goType, Samples: append([]string(nil), k.samples...), JSON: jsonClass(k.schema())})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
+}
+
+// jsonClass names the JSON value a kind's schema accepts.
+func jsonClass(schema map[string]any) string {
+	switch {
+	case schema["type"] != nil:
+		return schema["type"].(string)
+	case schema["$ref"] != nil:
+		return "object"
+	case schema["enum"] != nil:
+		return "string"
+	}
+	switch schema["const"].(type) {
+	case bool:
+		return "boolean"
+	default:
+		return "string"
+	}
 }
 
 func shape(fields map[string]any) func() map[string]any {
@@ -559,10 +577,10 @@ var kinds = map[string]kind{
 	"Suite":      ref("Suite", reflect.TypeFor[Suite]()),
 	"App":        ref("App", reflect.TypeFor[App](), `{command: app, size: [320, 240]}`, `{command: app}`, `{size: [1, 1]}`, `{}`, `x`),
 	"Signal":     ref("Signal", reflect.TypeFor[Signal]()),
-	"Stability":  ref("Stability", reflect.TypeFor[Stability](), `{}`, `{timeout: 1s}`, `{quiet: 2s, timeout: 1s}`, `x`),
+	"Stability":  ref("Stability", reflect.TypeFor[Stability](), `{}`, `{timeout: 1s}`, `{stable_for: 2s, timeout: 1s}`, `x`),
 	"Threshold":  ref("Threshold", reflect.TypeFor[Threshold](), `{channel: 1}`, `{}`, `{percent: 101}`, `x`),
 	"Repeat":     ref("Repeat", reflect.TypeFor[Repeat]()),
-	"Expect":     ref("Expect", reflect.TypeFor[Expect]()),
+	"Assert":     ref("Assert", reflect.TypeFor[Assert]()),
 	"RSSGrowth":  ref("RSSGrowth", reflect.TypeFor[RSSGrowth]()),
 	"Wait":       ref("Wait", reflect.TypeFor[Wait]()),
 	"Shot":       ref("Shot", reflect.TypeFor[Shot]()),

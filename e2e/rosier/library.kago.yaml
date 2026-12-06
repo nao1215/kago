@@ -31,12 +31,12 @@ app:
   signal:
     file: '{{work}}/busy'
     value: idle
-    duration: 500ms
+    stable_for: 500ms
     timeout: 60s
   copy_files:
     data/rosier.db: /tmp/kago-rosier/rosier.db
 settling:
-  quiet: 350ms
+  stable_for: 350ms
   timeout: 60s
 scenarios:
 - name: library
@@ -63,11 +63,11 @@ scenarios:
     - 640
     - 400
     - -3
-    modifiers:
+    mods:
     - ctrl
     after_input: false
   - wait:
-      stable: 1500ms
+      stable_for: 1500ms
       timeout: 60s
   - wait:
       ready: true
@@ -76,11 +76,11 @@ scenarios:
     - 640
     - 400
     - 6
-    modifiers:
+    mods:
     - ctrl
     after_input: false
   - wait:
-      stable: 1500ms
+      stable_for: 1500ms
       timeout: 60s
   - wait:
       ready: true
@@ -89,7 +89,7 @@ scenarios:
     - 640
     - 400
     - -3
-    modifiers:
+    mods:
     - ctrl
   - wait:
       ready: true

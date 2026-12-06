@@ -31,12 +31,12 @@ app:
   signal:
     file: '{{work}}/busy'
     value: idle
-    duration: 500ms
+    stable_for: 500ms
     timeout: 60s
   copy_files:
     data/rosier.db: /tmp/kago-rosier/rosier.db
 settling:
-  quiet: 350ms
+  stable_for: 350ms
   timeout: 60s
 scenarios:
 - name: overlays
@@ -65,7 +65,7 @@ scenarios:
     - 18
     after_input: false
   - wait:
-      stable: 700ms
+      stable_for: 700ms
       timeout: 60s
   - shot: help-from-title-bar
   - key: Escape
@@ -74,7 +74,7 @@ scenarios:
     - 766
     after_input: false
   - wait:
-      stable: 700ms
+      stable_for: 700ms
       timeout: 60s
   - shot: sponsor
   - key: Escape

@@ -31,12 +31,12 @@ app:
   signal:
     file: '{{work}}/busy'
     value: idle
-    duration: 500ms
+    stable_for: 500ms
     timeout: 60s
   copy_files:
     data/rosier.db: /tmp/kago-rosier/rosier.db
 settling:
-  quiet: 350ms
+  stable_for: 350ms
   timeout: 60s
 scenarios:
 - name: book
@@ -69,14 +69,14 @@ scenarios:
     - 400
     after_input: false
   - wait:
-      stable: 400ms
+      stable_for: 400ms
       timeout: 60s
   - click:
     - 674
     - 66
     after_input: false
   - wait:
-      stable: 500ms
+      stable_for: 500ms
       timeout: 60s
   - shot: menu
   - click:
@@ -89,21 +89,21 @@ scenarios:
   - wait:
       ready: true
   - wait:
-      for: 3000ms
+      delay: 3000ms
   - shot: one-page
   - move:
     - 640
     - 400
     after_input: false
   - wait:
-      stable: 400ms
+      stable_for: 400ms
       timeout: 60s
   - click:
     - 674
     - 66
     after_input: false
   - wait:
-      stable: 500ms
+      stable_for: 500ms
       timeout: 60s
   - click:
     - 680
@@ -120,5 +120,5 @@ scenarios:
     - 900
     - 12
   - wait:
-      for: 3000ms
+      delay: 3000ms
   - shot: vertical

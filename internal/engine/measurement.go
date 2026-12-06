@@ -169,10 +169,10 @@ func WriteMetrics(path string, results []Result) error {
 }
 
 func checkGrowth(scenario Scenario, traces []Trace) error {
-	if scenario.Expect == nil || scenario.Expect.RSSGrowth == nil {
+	if scenario.Assert == nil || scenario.Assert.RSSGrowth == nil {
 		return nil
 	}
-	g := scenario.Expect.RSSGrowth
+	g := scenario.Assert.RSSGrowth
 	name := metricName(scenario.Name, g.After)
 	var samples []uint64
 	for _, trace := range traces {

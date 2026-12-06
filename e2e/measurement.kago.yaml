@@ -1,9 +1,9 @@
 version: '1'
 app: {command: kago-testapp, size: [320, 240]}
-settling: {quiet: 400ms, timeout: 15s}
+settling: {stable_for: 400ms, timeout: 15s}
 scenarios:
   - name: measurement
-    expect: {rss_growth: {after: delayed, at_most: 1.5}}
+    assert: {rss_growth: {after: delayed, at_most: 1.5}}
     steps:
       - repeat:
           count: 3

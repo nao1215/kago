@@ -167,7 +167,7 @@ func TestFormatProperties(t *testing.T) {
 				text := rapid.String().Draw(t, "text")
 				s.Steps = append(s.Steps, engine.Step{Type: &text})
 			case 2:
-				s.Steps = append(s.Steps, engine.Step{Wait: &engine.Wait{Stable: duration(t, "10ms"), Timeout: duration(t, "1s"), Masks: [][]int{{point[0], point[1], 1, 1}}}})
+				s.Steps = append(s.Steps, engine.Step{Wait: &engine.Wait{StableFor: duration(t, "10ms"), Timeout: duration(t, "1s"), Masks: [][]int{{point[0], point[1], 1, 1}}}})
 			case 3:
 				value := rapid.Bool().Draw(t, "after")
 				s.Steps = append(s.Steps, engine.Step{Move: point, AfterInput: &value})
@@ -177,7 +177,7 @@ func TestFormatProperties(t *testing.T) {
 			case 5:
 				s.Steps = append(s.Steps, engine.Step{Drag: []int{0, 0, point[0], point[1]}})
 			case 6:
-				s.Steps = append(s.Steps, engine.Step{Wheel: []int{point[0], point[1], rapid.IntRange(-5, 5).Filter(func(n int) bool { return n != 0 }).Draw(t, "notches")}, Modifiers: []string{"ctrl"}})
+				s.Steps = append(s.Steps, engine.Step{Wheel: []int{point[0], point[1], rapid.IntRange(-5, 5).Filter(func(n int) bool { return n != 0 }).Draw(t, "notches")}, Mods: []string{"ctrl"}})
 			case 7:
 				channel := rapid.IntRange(0, 255).Draw(t, "channel")
 				percent := float64(rapid.IntRange(0, 100).Draw(t, "percent"))
@@ -241,7 +241,7 @@ func TestBindingEquivalence(t *testing.T) {
 func TestBindingEquivalenceGuard(t *testing.T) {
 	// A parser that rejects one timeout only inside settling stands for a value rule written outside the kind table.
 	scoped := func(path string, data []byte) (*engine.Spec, error) {
-		if bytes.Contains(data, []byte("settling: {timeout: 1s")) || bytes.Contains(data, []byte("quiet: 1ns, timeout: 1s}")) {
+		if bytes.Contains(data, []byte("settling: {timeout: 1s")) || bytes.Contains(data, []byte("stable_for: 1ns, timeout: 1s}")) {
 			return nil, fmt.Errorf("seeded settling-only rule")
 		}
 		return engine.Parse(path, data)

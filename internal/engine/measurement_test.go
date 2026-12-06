@@ -121,7 +121,7 @@ func TestMeasurementVocabulary(t *testing.T) {
 		key := "x"
 		spec.Scenarios[0].Name = "Mixed.Case-1"
 		spec.Scenarios[0].Steps = []Step{{Repeat: &Repeat{Count: n, Steps: []Step{{Key: &key, Measure: "op"}}}}}
-		spec.Scenarios[0].Expect = &Expect{RSSGrowth: &RSSGrowth{After: "op", AtMost: 1.5}}
+		spec.Scenarios[0].Assert = &Assert{RSSGrowth: &RSSGrowth{After: "op", AtMost: 1.5}}
 		data, err := Format(spec)
 		if err != nil {
 			t.Fatal(err)
@@ -168,7 +168,7 @@ func TestRepeatedMeasurementsAndFailureOutput(t *testing.T) {
 		spec, options := makeSpec(t)
 		key := "x"
 		spec.Scenarios[0].Steps = []Step{{Repeat: &Repeat{Count: 2, Steps: []Step{{Key: &key, Measure: "op"}}}}}
-		spec.Scenarios[0].Expect = &Expect{RSSGrowth: &RSSGrowth{After: "op", AtMost: 1.5}}
+		spec.Scenarios[0].Assert = &Assert{RSSGrowth: &RSSGrowth{After: "op", AtMost: 1.5}}
 		d := &measuredDriver{fakeDriver: newFake(), rss: []uint64{100, growth, 300}}
 		result := Run(context.Background(), spec, spec.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
 		if (growth == 200) != (result.Error != "") || result.Execution {
@@ -232,7 +232,7 @@ func TestRepeatFailureKeepsCompletedSamples(t *testing.T) {
 }
 
 func TestGrowthBoundaries(t *testing.T) {
-	scenario := Scenario{Name: "case", Expect: &Expect{RSSGrowth: &RSSGrowth{After: "op", AtMost: 1.5}}}
+	scenario := Scenario{Name: "case", Assert: &Assert{RSSGrowth: &RSSGrowth{After: "op", AtMost: 1.5}}}
 	for _, tc := range []struct {
 		first, last uint64
 		fails       bool
@@ -263,18 +263,18 @@ func TestRepeatAndExpectationValidation(t *testing.T) {
 	key := "x"
 	disabled := false
 	spec.Scenarios[0].Steps = []Step{{Repeat: &Repeat{Count: 2, Steps: []Step{{Key: &key, Measure: "op"}}}}}
-	spec.Scenarios[0].Expect = &Expect{RSSGrowth: &RSSGrowth{After: "missing", AtMost: 1.5}}
+	spec.Scenarios[0].Assert = &Assert{RSSGrowth: &RSSGrowth{After: "missing", AtMost: 1.5}}
 	if err := spec.validate(); err == nil {
 		t.Fatal("unrepeated measurement accepted")
 	}
 	for _, ratio := range []string{"0", ".inf"} {
-		source := strings.Replace(minimalSpec, "  - name: test\n", "  - name: test\n    expect: {rss_growth: {after: op, at_most: "+ratio+"}}\n", 1)
+		source := strings.Replace(minimalSpec, "  - name: test\n", "  - name: test\n    assert: {rss_growth: {after: op, at_most: "+ratio+"}}\n", 1)
 		source = strings.Replace(source, "shot: initial", "repeat: {count: 2, steps: [{key: x, measure: op}]}", 1)
 		if _, err := Parse("growth.kago.yaml", []byte(source)); err == nil {
 			t.Fatal(ratio, err)
 		}
 	}
-	spec.Scenarios[0].Expect = nil
+	spec.Scenarios[0].Assert = nil
 	spec.Scenarios[0].Stable = &Stability{AfterInput: &disabled}
 	if err := spec.validate(); err == nil {
 		t.Fatal("disabled scenario settling accepted")
@@ -340,18 +340,18 @@ func TestMeasuredFollowingWait(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			spec, options := makeSpec(t)
 			file := filepath.Join(t.TempDir(), "ready")
-			spec.App.Ready = &Signal{File: file, Value: "idle", Duration: dur("10ms"), Timeout: dur("1s")}
+			spec.App.Ready = &Signal{File: file, Value: "idle", StableFor: dur("10ms"), Timeout: dur("1s")}
 			if err := os.WriteFile(file, []byte("idle"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			spec.Stable = Stability{Quiet: dur("10ms"), Timeout: dur("60ms")}
+			spec.Stable = Stability{StableFor: dur("10ms"), Timeout: dur("60ms")}
 			key := "a"
 			steps := []Step{{Key: &key, Measure: "animation"}}
 			waits := map[string]*Wait{
 				"ready": {Ready: true}, "timeout": {Ready: true, Timeout: dur("5ms")},
-				"stable": {Stable: dur("10ms"), Timeout: dur("60ms"), Masks: [][]int{{0, 0, 8, 8}}},
+				"stable": {StableFor: dur("10ms"), Timeout: dur("60ms"), Masks: [][]int{{0, 0, 8, 8}}},
 				"screen": {Screen: "target", Masks: [][]int{{0, 0, 8, 8}}},
-				"for":    {For: dur("1ms")},
+				"for":    {Delay: dur("1ms")},
 			}
 			if w := waits[kind]; w != nil {
 				steps = append(steps, Step{Wait: w})
@@ -398,11 +398,11 @@ func TestFollowingWaitAcrossRepeats(t *testing.T) {
 	spec, options := makeSpec(t)
 	key := "x"
 	spec.Stable.Timeout = dur("1s")
-	spec.Scenarios[0].Stable = &Stability{Quiet: dur("1ms"), Timeout: dur("1s")}
+	spec.Scenarios[0].Stable = &Stability{StableFor: dur("1ms"), Timeout: dur("1s")}
 	spec.Scenarios[0].Steps = []Step{
 		{Repeat: &Repeat{Count: 2, Steps: []Step{
 			{Repeat: &Repeat{Count: 1, Steps: []Step{{Key: &key, Measure: "op", AfterInput: new(false)}}}},
-			{Wait: &Wait{Stable: dur("2ms"), Timeout: dur("1s")}},
+			{Wait: &Wait{StableFor: dur("2ms"), Timeout: dur("1s")}},
 		}}},
 	}
 	if err := spec.validate(); err != nil {
@@ -478,7 +478,7 @@ func TestNoVisibleChangeRejectsSample(t *testing.T) {
 			spec.Scenarios[0].Steps = []Step{{Key: &red, Measure: "good"}, {Key: &noop, Measure: "unobserved"}}
 			if masked {
 				spec.Scenarios[0].Steps[1].Key = &red
-				spec.Scenarios[0].Steps = append(spec.Scenarios[0].Steps, Step{Wait: &Wait{Stable: dur("1ms"), Timeout: dur("1s"), Masks: [][]int{{0, 0, 8, 8}}}})
+				spec.Scenarios[0].Steps = append(spec.Scenarios[0].Steps, Step{Wait: &Wait{StableFor: dur("1ms"), Timeout: dur("1s"), Masks: [][]int{{0, 0, 8, 8}}}})
 			}
 			result := runFake(t, spec, options, newFake())
 			if !result.Execution || !strings.Contains(result.Error, "KGO4002") || !strings.Contains(result.Error, `measure "test.unobserved": no visible change after input`) {
@@ -504,7 +504,7 @@ func TestMeasuredReadyRejectsUnchangedSignal(t *testing.T) {
 	if err := os.WriteFile(file, []byte("idle"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	spec.App.Ready = &Signal{File: file, Value: "idle", Duration: dur("10ms"), Timeout: dur("1s")}
+	spec.App.Ready = &Signal{File: file, Value: "idle", StableFor: dur("10ms"), Timeout: dur("1s")}
 	key := "x"
 	spec.Scenarios[0].Steps = []Step{{Key: &key, Measure: "unchanged"}, {Wait: &Wait{Ready: true}}}
 	result := runFake(t, spec, options, newFake())
@@ -516,7 +516,7 @@ func TestMeasuredReadyRejectsUnchangedSignal(t *testing.T) {
 func TestMeasurementWindowSelection(t *testing.T) {
 	key := "x"
 	for _, windows := range [][2]string{{"", "subject"}, {"active", "active"}, {"active", ""}, {"", "active"}} {
-		steps := []Step{{Key: &key, Window: windows[0], Measure: "input"}, {Wait: &Wait{Stable: dur("1ms")}, Window: windows[1]}}
+		steps := []Step{{Key: &key, Window: windows[0], Measure: "input"}, {Wait: &Wait{StableFor: dur("1ms")}, Window: windows[1]}}
 		err := validateMeasurementWaits(steps, settlingOf(Stability{}))
 		wantError := (windows[0] == "active") != (windows[1] == "active")
 		if (err != nil) != wantError {

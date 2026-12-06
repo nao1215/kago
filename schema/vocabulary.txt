@@ -16,9 +16,8 @@ copy_files | App | work_files | required:  | choice:  | Work destinations mapped
 files | App | work_files | required:  | choice:  | Work destinations mapped to text contents.
 file | Signal | string | required: Signal | choice:  | Signal filename, relative to the application working directory.
 value | Signal | string | required: Signal | choice:  | Expected signal content after trimming whitespace.
-duration | Signal | duration | required:  | choice:  | Minimum continuous signal hold interval.
 timeout | App, Signal, Stability, Wait | duration | required:  | choice:  | Maximum time allowed for the condition or each driver operation; does not limit the application lifetime.
-quiet | Stability | duration | required:  | choice:  | Minimum interval without visible changes.
+stable_for | Signal, Stability, Wait | duration | required:  | choice: Wait | How long the observed state must hold without interruption: the signal's value, or the unmasked pixels.
 after_input | Stability, Step | boolean | required:  | choice:  | Whether input is followed by automatic settling.
 masks | Shot, Stability, Wait | rectangles | required:  | choice:  | Client rectangles excluded from visual changes.
 channel | Threshold | channel | required:  | choice:  | Largest permitted RGB channel delta, 0 through 255.
@@ -27,8 +26,8 @@ steps | Repeat, Scenario | Step[] | required: Scenario, Repeat | choice:  | Orde
 window | Step | window | required:  | choice:  | Step-local subject or active client for input, waits and capture; omission selects the launch subject, replaced only after destruction. Active waits up to app.timeout for the window manager to report an active application client other than the subject; it is not resized, and its shots have its own size, flattened onto opaque black like every capture. A destroyed explicit target returns to the subject.
 measure | Step | metric_name | required:  | choice:  | Scenario-local metric label without the scenario prefix; completion uses the following condition wait or automatic settling.
 repeat | Step | Repeat | required:  | choice: Step | Repeated action sequence.
-expect | Scenario | Expect | required:  | choice:  | Machine-independent assertions.
-rss_growth | Expect | RSSGrowth | required: Expect | choice:  | Relative resident memory growth between repeated samples.
+assert | Scenario | Assert | required:  | choice:  | Machine-independent assertions checked after the steps.
+rss_growth | Assert | RSSGrowth | required: Assert | choice:  | Relative resident memory growth between repeated samples.
 after | RSSGrowth | metric_name | required: RSSGrowth | choice:  | Repeated measurement whose first and last RSS samples are compared.
 at_most | RSSGrowth | ratio | required: RSSGrowth | choice:  | Maximum last-to-first resident memory ratio.
 key | Step | string | required:  | choice: Step | Named key or chord to send.
@@ -40,11 +39,10 @@ count | Repeat | iterations | required: Repeat | choice:  | Number of times the 
 move | Step | point | required:  | choice: Step | Client position to move the pointer to.
 drag | Step | drag | required:  | choice: Step | Client start and end coordinates [x1,y1,x2,y2].
 wheel | Step | wheel | required:  | choice: Step | Client coordinates and signed wheel notches [x,y,notches].
-modifiers | Step | string[] | required:  | choice:  | Keys held during the input action.
+mods | Step | string[] | required:  | choice:  | Modifier keys held during the input action.
 wait | Step | Wait | required:  | choice: Step | One waiting condition.
 allow_blank | Shot | boolean | required:  | choice:  | Explicitly permit a uniform checkpoint or an entirely transparent approved image; ignores masks when checking for blank frames.
 shot | Step | Shot | required:  | choice: Step | Approved image comparison or update.
-for | Wait | duration | required:  | choice: Wait | Explicit wait duration.
-stable | Wait | duration | required:  | choice: Wait | Required visual quiet interval.
+delay | Wait | duration | required:  | choice: Wait | Fixed wait, for when no observable condition exists.
 ready | Wait | true | required:  | choice: Wait | Wait for the configured application signal.
 screen | Wait | identifier | required:  | choice: Wait | Approved image name to wait for.

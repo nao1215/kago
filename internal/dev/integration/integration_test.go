@@ -159,7 +159,7 @@ func TestHeadlessAnimationAfterInput(t *testing.T) {
 	dir := t.TempDir()
 	retainFailure(t, dir)
 	path := filepath.Join(dir, "animation.kago.yaml")
-	source := "version: \"1\"\napp:\n  command: " + app + "\n  size: [320, 240]\nsettling: {quiet: 60ms, timeout: 15s}\nscenarios:\n  - name: animation\n    steps:\n      - key: a\n      - shot: finished\n"
+	source := "version: \"1\"\napp:\n  command: " + app + "\n  size: [320, 240]\nsettling: {stable_for: 60ms, timeout: 15s}\nscenarios:\n  - name: animation\n    steps:\n      - key: a\n      - shot: finished\n"
 	// #nosec G304 G703 -- The fixture is inside the test-owned directory.
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
@@ -213,7 +213,7 @@ func TestHeadlessCancellation(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "cancel.kago.yaml")
-	source := "version: \"1\"\napp:\n  command: " + app + "\n  size: [320, 240]\nscenarios:\n  - name: cancel\n    steps:\n      - wait: {for: 60s}\n"
+	source := "version: \"1\"\napp:\n  command: " + app + "\n  size: [320, 240]\nscenarios:\n  - name: cancel\n    steps:\n      - wait: {delay: 60s}\n"
 	// #nosec G304 G703 -- This fixture path is inside the test-owned temporary directory.
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
@@ -446,14 +446,14 @@ func TestHeadlessMeasuredAnimation(t *testing.T) {
 	}
 	for _, wait := range []string{
 		"{ready: true}",
-		"{stable: 350ms, timeout: 2s, masks: [[290, 210, 30, 30]]}",
+		"{stable_for: 350ms, timeout: 2s, masks: [[290, 210, 30, 30]]}",
 		"{screen: target, timeout: 2s, masks: [[290, 210, 30, 30]]}",
 	} {
 		t.Run(wait, func(t *testing.T) {
 			dir := t.TempDir()
 			retainFailure(t, dir)
 			path := filepath.Join(dir, "animation.kago.yaml")
-			source := "version: '1'\napp:\n  command: " + app + "\n  size: [320, 240]\n  env: {KAGO_READY: '{{work}}/ready'}\n  signal: {file: '{{work}}/ready', value: idle, duration: 450ms, timeout: 2s}\nsettling: {quiet: 400ms, timeout: 15s}\nscenarios:\n  - name: animation\n    steps:\n      - key: d\n      - shot: target\n      - key: r\n      - key: g\n        measure: redraw\n      - wait: " + wait + "\n      - shot: {name: final, masks: [[290, 210, 30, 30]]}\n"
+			source := "version: '1'\napp:\n  command: " + app + "\n  size: [320, 240]\n  env: {KAGO_READY: '{{work}}/ready'}\n  signal: {file: '{{work}}/ready', value: idle, stable_for: 450ms, timeout: 2s}\nsettling: {stable_for: 400ms, timeout: 15s}\nscenarios:\n  - name: animation\n    steps:\n      - key: d\n      - shot: target\n      - key: r\n      - key: g\n        measure: redraw\n      - wait: " + wait + "\n      - shot: {name: final, masks: [[290, 210, 30, 30]]}\n"
 			// #nosec G703 -- The fixture is written inside this test's temporary directory.
 			if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 				t.Fatal(err)
@@ -495,12 +495,12 @@ func TestHeadlessNoVisibleChangeMeasurement(t *testing.T) {
 	}
 	for _, steps := range []string{
 		"      - key: x\n      - key: x\n        measure: unchanged\n",
-		"      - key: x\n        measure: unchanged\n      - wait: {stable: 100ms, timeout: 1s, masks: [[0, 0, 320, 240]]}\n",
+		"      - key: x\n        measure: unchanged\n      - wait: {stable_for: 100ms, timeout: 1s, masks: [[0, 0, 320, 240]]}\n",
 	} {
 		dir := t.TempDir()
 		retainFailure(t, dir)
 		path := filepath.Join(dir, "unchanged.kago.yaml")
-		source := "version: '1'\napp: {command: " + app + ", size: [320, 240]}\nsettling: {quiet: 100ms, timeout: 15s}\nscenarios:\n  - name: no-change\n    steps:\n" + steps
+		source := "version: '1'\napp: {command: " + app + ", size: [320, 240]}\nsettling: {stable_for: 100ms, timeout: 15s}\nscenarios:\n  - name: no-change\n    steps:\n" + steps
 		// #nosec G703 -- The fixture is written inside this test's temporary directory.
 		if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 			t.Fatal(err)
@@ -539,7 +539,7 @@ func TestHeadlessWindowLifecycle(t *testing.T) {
 			dir := t.TempDir()
 			retainFailure(t, dir)
 			path := filepath.Join(dir, "lifecycle.kago.yaml")
-			source := fmt.Sprintf("version: '1'\napp:\n  command: %s\n  size: [320, 240]\n  env: {%s: '1'}\nsettling: {quiet: 600ms, timeout: 15s}\nscenarios:\n  - name: lifecycle\n    steps:\n      - shot: startup\n      - key: x\n      - shot: received\n      - key: F6\n      - shot: dialog\n        window: active\n      - key: Escape\n        window: active\n      - shot: closed\n      - key: F7\n      - shot: second\n", app, mode)
+			source := fmt.Sprintf("version: '1'\napp:\n  command: %s\n  size: [320, 240]\n  env: {%s: '1'}\nsettling: {stable_for: 600ms, timeout: 15s}\nscenarios:\n  - name: lifecycle\n    steps:\n      - shot: startup\n      - key: x\n      - shot: received\n      - key: F6\n      - shot: dialog\n        window: active\n      - key: Escape\n        window: active\n      - shot: closed\n      - key: F7\n      - shot: second\n", app, mode)
 			// #nosec G703 -- The YAML path is inside the test-owned temporary directory.
 			if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 				t.Fatal(err)
@@ -597,7 +597,7 @@ func TestHeadlessUnicodeDelivery(t *testing.T) {
 		kanji.WriteRune(r)
 	}
 	want := "日本語é" + kanji.String() + "日本語é"
-	source := fmt.Sprintf("version: '1'\napp:\n  command: %s\n  size: [320, 240]\n  env: {KAGO_TYPED: %q}\nsettling: {quiet: 500ms, timeout: 20s}\nscenarios:\n  - name: unicode\n    steps:\n      - type: '%s'\n      - shot: delivered\n", app, typed, want)
+	source := fmt.Sprintf("version: '1'\napp:\n  command: %s\n  size: [320, 240]\n  env: {KAGO_TYPED: %q}\nsettling: {stable_for: 500ms, timeout: 20s}\nscenarios:\n  - name: unicode\n    steps:\n      - type: '%s'\n      - shot: delivered\n", app, typed, want)
 	// #nosec G703 -- The YAML path is inside the test-owned temporary directory.
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
@@ -624,7 +624,7 @@ func TestHeadlessUnicodeKeymapBeforeKeys(t *testing.T) {
 	retainFailure(t, dir)
 	path := filepath.Join(dir, "premap.kago.yaml")
 	events := filepath.Join(dir, "events")
-	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], env: {KAGO_EVENT_LOG: %q}}\nsettling: {quiet: 300ms, timeout: 15s}\nscenarios: [{name: premap, steps: [{type: '日本語é'}]}]\n", app, events)
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], env: {KAGO_EVENT_LOG: %q}}\nsettling: {stable_for: 300ms, timeout: 15s}\nscenarios: [{name: premap, steps: [{type: '日本語é'}]}]\n", app, events)
 	// #nosec G703 -- The YAML path is inside the test-owned temporary directory.
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
@@ -659,7 +659,7 @@ func TestHeadlessDoubleClickGap(t *testing.T) {
 	retainFailure(t, dir)
 	path := filepath.Join(dir, "double.kago.yaml")
 	events := filepath.Join(dir, "events")
-	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], env: {KAGO_EVENT_LOG: %q}}\nsettling: {quiet: 300ms, timeout: 15s}\nscenarios: [{name: double, steps: [{click: [100, 100], times: 2}]}]\n", app, events)
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], env: {KAGO_EVENT_LOG: %q}}\nsettling: {stable_for: 300ms, timeout: 15s}\nscenarios: [{name: double, steps: [{click: [100, 100], times: 2}]}]\n", app, events)
 	// #nosec G703 -- The YAML path is inside the test-owned temporary directory.
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
@@ -700,7 +700,7 @@ func TestHeadlessSubjectWindow(t *testing.T) {
 	path := filepath.Join(dir, "subject.kago.yaml")
 	source := fmt.Sprintf(`version: '1'
 app: {command: %q, size: [320, 240]}
-settling: {quiet: 600ms, timeout: 15s}
+settling: {stable_for: 600ms, timeout: 15s}
 scenarios:
   - name: subject
     steps:
@@ -787,7 +787,7 @@ func TestHeadlessSelectedWindowBounds(t *testing.T) {
 	dir := t.TempDir()
 	retainFailure(t, dir)
 	path := filepath.Join(dir, "bounds.kago.yaml")
-	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240]}\nsettling: {quiet: 600ms, timeout: 15s}\nscenarios:\n  - name: bounds\n    steps:\n      - key: F7\n      - click: [300, 200]\n        window: active\n", app)
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240]}\nsettling: {stable_for: 600ms, timeout: 15s}\nscenarios:\n  - name: bounds\n    steps:\n      - key: F7\n      - click: [300, 200]\n        window: active\n", app)
 	// #nosec G703 -- The spec is written inside the test-owned temporary directory.
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
@@ -818,7 +818,7 @@ func TestHeadlessARGBAndBlankCapture(t *testing.T) {
 		if blank {
 			env += ", KAGO_BLANK: '1'"
 		}
-		source := fmt.Sprintf("version: '1'\napp:\n  command: %q\n  size: [320, 240]\n  timeout: 45s\n  env: {%s}\n  signal: {file: '{{work}}/ready', value: idle, duration: 40ms, timeout: 10s}\nsettling: {timeout: 3s}\nscenarios:\n  - name: argb\n    steps:\n      - shot: initial\n      - key: x\n      - shot: changed\n", app, env)
+		source := fmt.Sprintf("version: '1'\napp:\n  command: %q\n  size: [320, 240]\n  timeout: 45s\n  env: {%s}\n  signal: {file: '{{work}}/ready', value: idle, stable_for: 40ms, timeout: 10s}\nsettling: {timeout: 3s}\nscenarios:\n  - name: argb\n    steps:\n      - shot: initial\n      - key: x\n      - shot: changed\n", app, env)
 		// #nosec G703 -- The fixture is written inside the test-owned temporary directory.
 		if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 			t.Fatal(err)
@@ -976,14 +976,14 @@ func TestHeadlessTransientDialog(t *testing.T) {
 	path := filepath.Join(dir, "transient.kago.yaml")
 	source := fmt.Sprintf(`version: '1'
 app: {command: %q, size: [320, 240], timeout: 20s}
-settling: {quiet: 400ms, timeout: 15s}
+settling: {stable_for: 400ms, timeout: 15s}
 scenarios:
   - name: transient
     steps:
       # Select the dialog without settling first: window: active must wait for activation.
       - key: F6
         after_input: false
-      - wait: {stable: 300ms, timeout: 10s}
+      - wait: {stable_for: 300ms, timeout: 10s}
         window: active
       - shot: dialog
         window: active
@@ -1070,7 +1070,7 @@ func TestHeadlessSelfResize(t *testing.T) {
 	dir := t.TempDir()
 	retainFailure(t, dir)
 	path := filepath.Join(dir, "resize.kago.yaml")
-	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240]}\nsettling: {quiet: 300ms, timeout: 15s}\nscenarios: [{name: resize, steps: [{key: F9}, {shot: resized}]}]\n", app)
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240]}\nsettling: {stable_for: 300ms, timeout: 15s}\nscenarios: [{name: resize, steps: [{key: F9}, {shot: resized}]}]\n", app)
 	// #nosec G703 -- The fixture is written inside the test-owned directory.
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
@@ -1105,7 +1105,7 @@ func TestHeadlessFullSizeSecondWindow(t *testing.T) {
 	dir := t.TempDir()
 	retainFailure(t, dir)
 	path := filepath.Join(dir, "full.kago.yaml")
-	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], env: {KAGO_SECONDARY_FULL: '1'}}\nsettling: {quiet: 400ms, timeout: 15s}\nscenarios: [{name: full, steps: [{key: F7}, {shot: second, window: active}]}]\n", app)
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], env: {KAGO_SECONDARY_FULL: '1'}}\nsettling: {stable_for: 400ms, timeout: 15s}\nscenarios: [{name: full, steps: [{key: F7}, {shot: second, window: active}]}]\n", app)
 	// #nosec G703 -- The fixture is written inside the test-owned directory.
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
@@ -1138,7 +1138,7 @@ func TestHeadlessActiveWithoutSecondClient(t *testing.T) {
 	dir := t.TempDir()
 	retainFailure(t, dir)
 	path := filepath.Join(dir, "alone.kago.yaml")
-	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], timeout: 2s}\nsettling: {quiet: 300ms, timeout: 15s}\nscenarios: [{name: alone, steps: [{key: x}, {shot: missing, window: active}]}]\n", app)
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], timeout: 2s}\nsettling: {stable_for: 300ms, timeout: 15s}\nscenarios: [{name: alone, steps: [{key: x}, {shot: missing, window: active}]}]\n", app)
 	// #nosec G703 -- The fixture is written inside the test-owned directory.
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
@@ -1173,7 +1173,7 @@ func TestHeadlessUnshownClientMappedAgain(t *testing.T) {
 	dir := t.TempDir()
 	retainFailure(t, dir)
 	path := filepath.Join(dir, "unshown.kago.yaml")
-	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], timeout: 10s, env: {KAGO_SECONDARY_UNPAINTED: '1'}}\nsettling: {quiet: 300ms, timeout: 15s}\nscenarios: [{name: unshown, steps: [{key: F7, after_input: false}, {shot: main}, {shot: second, window: active}]}]\n", app)
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], timeout: 10s, env: {KAGO_SECONDARY_UNPAINTED: '1'}}\nsettling: {stable_for: 300ms, timeout: 15s}\nscenarios: [{name: unshown, steps: [{key: F7, after_input: false}, {shot: main}, {shot: second, window: active}]}]\n", app)
 	// #nosec G703 -- The fixture is written inside the test-owned directory.
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
@@ -1199,7 +1199,7 @@ func TestHeadlessOverrideRedirectNotAwaited(t *testing.T) {
 	dir := t.TempDir()
 	retainFailure(t, dir)
 	path := filepath.Join(dir, "popup.kago.yaml")
-	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240]}\nsettling: {quiet: 300ms, timeout: 15s}\nscenarios: [{name: popup, steps: [{key: p}, {shot: open}, {shot: again}]}]\n", app)
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240]}\nsettling: {stable_for: 300ms, timeout: 15s}\nscenarios: [{name: popup, steps: [{key: p}, {shot: open}, {shot: again}]}]\n", app)
 	// #nosec G703 -- The fixture is written inside the test-owned directory.
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
@@ -1234,7 +1234,7 @@ func TestHeadlessActiveShotAwaitsPaint(t *testing.T) {
 	dir := t.TempDir()
 	retainFailure(t, dir)
 	path := filepath.Join(dir, "late.kago.yaml")
-	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], env: {KAGO_SECONDARY_LATE: '1'}}\nsettling: {quiet: 300ms, timeout: 15s}\nscenarios: [{name: late, steps: [{key: F7, after_input: false}, {shot: second, window: active}]}]\n", app)
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], env: {KAGO_SECONDARY_LATE: '1'}}\nsettling: {stable_for: 300ms, timeout: 15s}\nscenarios: [{name: late, steps: [{key: F7, after_input: false}, {shot: second, window: active}]}]\n", app)
 	// #nosec G703 -- The fixture is written inside the test-owned directory.
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)

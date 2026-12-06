@@ -72,7 +72,7 @@ app:
     page.html: fixtures/page.html
   timeout: 60s
 settling:
-  quiet: 400ms
+  stable_for: 400ms
   timeout: 15s
 scenarios:
 - name: chrome-local-controls
@@ -134,7 +134,7 @@ scenarios:
     - 260
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 5s
   - shot: feature-animation
   - click:
@@ -142,7 +142,7 @@ scenarios:
     - 195
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 5s
   - shot: feature-delayed-redraw
   - click:
@@ -152,7 +152,7 @@ scenarios:
     window: active
 - name: chrome-cursor
   settling:
-    quiet: 800ms
+    stable_for: 800ms
     timeout: 5s
     masks:
     - - 24

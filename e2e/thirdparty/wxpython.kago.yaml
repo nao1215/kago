@@ -63,7 +63,7 @@ app:
       '
   timeout: 60s
 settling:
-  quiet: 400ms
+  stable_for: 400ms
   timeout: 15s
 scenarios:
 - name: wxpython-editing
@@ -121,7 +121,7 @@ scenarios:
     - 287
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 5s
   - shot: feature-animation
   - click:
@@ -129,7 +129,7 @@ scenarios:
     - 222
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 5s
   - shot: feature-delayed-redraw
   - click:
@@ -191,7 +191,7 @@ scenarios:
         '
     timeout: 60s
   settling:
-    quiet: 800ms
+    stable_for: 800ms
     timeout: 5s
     masks:
     - - 27
@@ -330,6 +330,6 @@ scenarios:
   steps:
   - shot: feature-splash
   - wait:
-      stable: 2s
+      stable_for: 2s
       timeout: 8s
   - shot: after-splash

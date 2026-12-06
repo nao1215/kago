@@ -1,0 +1,3593 @@
+{
+  "atago": "v0.32.1",
+  "keys": [
+    {
+      "key": "action",
+      "scope": "pty.session.repeat.steps.send.mouse",
+      "kind": "string",
+      "meaning": "`click` (default) sends the press and its release in one write, the way a real click arrives; `press` and `release` send one half. A wheel button has no release, so `click` on one sends a single scroll notch and `release` is rejected."
+    },
+    {
+      "key": "action",
+      "scope": "pty.session.send.mouse",
+      "kind": "string",
+      "meaning": "`click` (default) sends the press and its release in one write, the way a real click arrives; `press` and `release` send one half. A wheel button has no release, so `click` on one sends a single scroll notch and `release` is rejected."
+    },
+    {
+      "key": "actions",
+      "scope": "cdp",
+      "kind": "array",
+      "meaning": "Browser actions run in order against one session; the value captured by the last `text`/`eval`/`attribute`/`title` action feeds the `value:` assert and `store from.value`."
+    },
+    {
+      "key": "after",
+      "scope": "expectScreen.images.regions",
+      "kind": "string",
+      "meaning": ""
+    },
+    {
+      "key": "after",
+      "scope": "screenAssert.images.regions",
+      "kind": "string",
+      "meaning": ""
+    },
+    {
+      "key": "allow",
+      "scope": "root.permissions.network",
+      "kind": "array",
+      "meaning": "Hosts that scenarios may contact; egress to any other host is a policy violation (exit 6). Enforced on http, grpc, ssh, and db egress, and on a cdp step's `navigate:` URLs — a page loaded from an allowed host may still fetch subresources from anywhere, which no `navigate:` action passes through (#486)."
+    },
+    {
+      "key": "allow_remote",
+      "scope": "mockServer",
+      "kind": "boolean",
+      "meaning": "Explicitly permits non-loopback upstreams. Requires upstream; the network allowlist still applies."
+    },
+    {
+      "key": "alpha",
+      "scope": "expectScreen.images.contains",
+      "kind": "boolean",
+      "meaning": "Whether the image carries transparency (any non-opaque pixel)."
+    },
+    {
+      "key": "alpha",
+      "scope": "image",
+      "kind": "boolean",
+      "meaning": "Asserts whether the image actually carries transparency (any non-opaque pixel), scanning decoded pixels."
+    },
+    {
+      "key": "alpha",
+      "scope": "screenAssert.images.contains",
+      "kind": "boolean",
+      "meaning": "Whether the image carries transparency (any non-opaque pixel)."
+    },
+    {
+      "key": "assert",
+      "scope": "step",
+      "kind": "object",
+      "meaning": "Checks externally observable behavior of the preceding step. Exactly one target family per assert block."
+    },
+    {
+      "key": "attribute",
+      "scope": "cdp.actions",
+      "kind": "object",
+      "meaning": "Captures an element attribute value."
+    },
+    {
+      "key": "attrs",
+      "scope": "expectScreen",
+      "kind": "array",
+      "meaning": "Checks how text is DRAWN, not only what it says (#382): the error line is red, the selected row is reverse-video, `--no-color` really did leave the frame uncolored. Every entry must hold. An entry is position-free by default — it passes when at least one occurrence of its `text` has every one of its cells carrying the demanded styling — so a styling claim does not break each time the layout shifts; pin `row` when the position is the point."
+    },
+    {
+      "key": "attrs",
+      "scope": "screenAssert",
+      "kind": "array",
+      "meaning": "Checks how text is DRAWN, not only what it says (#382): the error line is red, the selected row is reverse-video, `--no-color` really did leave the frame uncolored. Every entry must hold. An entry is position-free by default — it passes when at least one occurrence of its `text` has every one of its cells carrying the demanded styling — so a styling claim does not break each time the layout shifts; pin `row` when the position is the point."
+    },
+    {
+      "key": "base64",
+      "scope": "fixture",
+      "kind": "string",
+      "meaning": "Inline binary content, base64-encoded — carries exact bytes YAML text cannot."
+    },
+    {
+      "key": "base64",
+      "scope": "run.stdin",
+      "kind": "string",
+      "meaning": "Feeds the command's stdin with exact binary bytes, base64-encoded."
+    },
+    {
+      "key": "base_url",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "Base URL every http step's `path` is appended to. An http runner's address; a grpc runner names its address `target` and an ssh runner `host`."
+    },
+    {
+      "key": "before",
+      "scope": "expectScreen.images.regions",
+      "kind": "string",
+      "meaning": ""
+    },
+    {
+      "key": "before",
+      "scope": "screenAssert.images.regions",
+      "kind": "string",
+      "meaning": ""
+    },
+    {
+      "key": "bg",
+      "scope": "expectScreen.attrs",
+      "kind": "string",
+      "meaning": "Background color, same vocabulary as `fg`."
+    },
+    {
+      "key": "bg",
+      "scope": "screenAssert.attrs",
+      "kind": "string",
+      "meaning": "Background color, same vocabulary as `fg`."
+    },
+    {
+      "key": "blink",
+      "scope": "expectScreen.attrs",
+      "kind": "boolean",
+      "meaning": "Whether the text blinks."
+    },
+    {
+      "key": "blink",
+      "scope": "screenAssert.attrs",
+      "kind": "boolean",
+      "meaning": "Whether the text blinks."
+    },
+    {
+      "key": "body",
+      "scope": "assert",
+      "kind": "object",
+      "meaning": "Matches the HTTP response body of the preceding http step with the stream matchers."
+    },
+    {
+      "key": "body",
+      "scope": "http",
+      "kind": "string",
+      "meaning": "Raw string payload sent verbatim (default Content-Type text/plain). The payload fields (json/body/body_file/form+files) are mutually exclusive."
+    },
+    {
+      "key": "body",
+      "scope": "mockAssert",
+      "kind": "object",
+      "meaning": "Matches the body of the LAST matching recorded request with the stream matchers."
+    },
+    {
+      "key": "body",
+      "scope": "mockAssert.where",
+      "kind": "object",
+      "meaning": "Keeps requests whose body matches the stream matchers. `snapshot` is not allowed here."
+    },
+    {
+      "key": "body",
+      "scope": "mockRoute",
+      "kind": "string",
+      "meaning": "Inline text response body. Takes ${name} expansion when the scenario starts, like `json`."
+    },
+    {
+      "key": "body",
+      "scope": "store.from",
+      "kind": "object",
+      "meaning": "Extracts from the preceding http step's response body via a `json` path or regex."
+    },
+    {
+      "key": "body_file",
+      "scope": "http",
+      "kind": "string",
+      "meaning": "Workdir-relative file streamed as the raw request body (binary-safe) — for upload endpoints that take file content directly. Unlike a mock route's `body_file`, which reads beside the spec, this one reads the scenario workdir; copy a committed file in with `fixture: {path: x, from: x}`."
+    },
+    {
+      "key": "body_file",
+      "scope": "mockRoute",
+      "kind": "string",
+      "meaning": "Spec-relative response body file, confined to the spec directory. Served verbatim, without ${name} expansion, so it may hold binary data. Unlike an http step's `body_file`, which reads the scenario workdir, this one reads beside the spec."
+    },
+    {
+      "key": "body_to",
+      "scope": "http",
+      "kind": "string",
+      "meaning": "Write the response body to this workdir-relative file, so file/image/pdf assertions can inspect a download (the http analog of run's stdout_to)."
+    },
+    {
+      "key": "bold",
+      "scope": "expectScreen.attrs",
+      "kind": "boolean",
+      "meaning": "Whether the text is bold. `false` is a real claim (\"must NOT be bold\"), not the absence of one."
+    },
+    {
+      "key": "bold",
+      "scope": "screenAssert.attrs",
+      "kind": "boolean",
+      "meaning": "Whether the text is bold. `false` is a real claim (\"must NOT be bold\"), not the absence of one."
+    },
+    {
+      "key": "browser_args",
+      "scope": "runner",
+      "kind": "array",
+      "meaning": "Extra Chrome launch flags (bare names, no leading '--'), e.g. 'disable-gpu' or 'window-size=1280,720'."
+    },
+    {
+      "key": "button",
+      "scope": "pty.session.repeat.steps.send.mouse",
+      "kind": "string",
+      "meaning": "Which button (default `left`). A wheel button sends one scroll notch."
+    },
+    {
+      "key": "button",
+      "scope": "pty.session.send.mouse",
+      "kind": "string",
+      "meaning": "Which button (default `left`). A wheel button sends one scroll notch."
+    },
+    {
+      "key": "cdp",
+      "scope": "step",
+      "kind": "object",
+      "meaning": "Drives a headless Chrome through a `browser` runner with a declarative action list."
+    },
+    {
+      "key": "changes",
+      "scope": "assert",
+      "kind": "object",
+      "meaning": "Valid after a run/pty step: pins exactly which files that step created, modified, and deleted in the scenario workdir. Each set list is exhaustive in both directions."
+    },
+    {
+      "key": "check",
+      "scope": "cdp.actions",
+      "kind": "string",
+      "meaning": "Ticks the checkbox matched by the selector."
+    },
+    {
+      "key": "clear_env",
+      "scope": "defaults.run",
+      "kind": "boolean",
+      "meaning": "Start the child from an empty environment instead of inheriting the host environment (#16). On Windows a small system-critical set (SystemRoot, SystemDrive, TEMP, TMP, PATHEXT) is always retained."
+    },
+    {
+      "key": "clear_env",
+      "scope": "defaults.service",
+      "kind": "boolean",
+      "meaning": "Start the child from an empty environment instead of inheriting the host environment (#16). On Windows a small system-critical set (SystemRoot, SystemDrive, TEMP, TMP, PATHEXT) is always retained."
+    },
+    {
+      "key": "clear_env",
+      "scope": "pty",
+      "kind": "boolean",
+      "meaning": "Start the child from an empty environment instead of inheriting the host environment (#16). On Windows a small system-critical set (SystemRoot, SystemDrive, TEMP, TMP, PATHEXT) is always retained."
+    },
+    {
+      "key": "clear_env",
+      "scope": "run",
+      "kind": "boolean",
+      "meaning": "Start the child from an empty environment instead of inheriting the host environment (#16). On Windows a small system-critical set (SystemRoot, SystemDrive, TEMP, TMP, PATHEXT) is always retained."
+    },
+    {
+      "key": "clear_env",
+      "scope": "service",
+      "kind": "boolean",
+      "meaning": "Start the child from an empty environment instead of inheriting the host environment (#16). On Windows a small system-critical set (SystemRoot, SystemDrive, TEMP, TMP, PATHEXT) is always retained."
+    },
+    {
+      "key": "click",
+      "scope": "cdp.actions",
+      "kind": "string",
+      "meaning": "Clicks the element matched by the selector."
+    },
+    {
+      "key": "click",
+      "scope": "cdp.actions.download",
+      "kind": "string",
+      "meaning": "The element to click to start the download."
+    },
+    {
+      "key": "col",
+      "scope": "expectScreen.images.where",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "col",
+      "scope": "expectScreen.images.within",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "col",
+      "scope": "pty.session.repeat.steps.send.mouse",
+      "kind": "integer",
+      "meaning": "1-based screen column of the cell to act on."
+    },
+    {
+      "key": "col",
+      "scope": "pty.session.send.mouse",
+      "kind": "integer",
+      "meaning": "1-based screen column of the cell to act on."
+    },
+    {
+      "key": "col",
+      "scope": "screenAssert.images.where",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "col",
+      "scope": "screenAssert.images.within",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "cols",
+      "scope": "expectScreen.images.where",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "cols",
+      "scope": "expectScreen.images.within",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "cols",
+      "scope": "pty",
+      "kind": "integer",
+      "meaning": "Terminal width in columns (default 80)."
+    },
+    {
+      "key": "cols",
+      "scope": "pty.session.resize",
+      "kind": "integer",
+      "meaning": "New terminal width in columns."
+    },
+    {
+      "key": "cols",
+      "scope": "screenAssert.images.where",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "cols",
+      "scope": "screenAssert.images.within",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "command",
+      "scope": "condition",
+      "kind": "string",
+      "meaning": "True when this probe command (run through the shell) exits 0."
+    },
+    {
+      "key": "command",
+      "scope": "pty",
+      "kind": "string",
+      "meaning": "The program to run inside a real pseudo-terminal (a ConPTY on Windows). The captured transcript becomes the step's stdout."
+    },
+    {
+      "key": "command",
+      "scope": "pty.session.exec",
+      "kind": "string",
+      "meaning": "The command to run on the host."
+    },
+    {
+      "key": "command",
+      "scope": "run",
+      "kind": "string",
+      "meaning": "The program to run. Tokenized and exec'd directly unless `shell: true`."
+    },
+    {
+      "key": "command",
+      "scope": "service",
+      "kind": "string",
+      "meaning": "The program to run. Tokenized and exec'd directly unless `shell: true`."
+    },
+    {
+      "key": "compare",
+      "scope": "deterministic",
+      "kind": "array",
+      "meaning": "Which observables must match across runs (default [stdout, exit_code]). stderr is opt-in because progress output legitimately carries timings."
+    },
+    {
+      "key": "contains",
+      "scope": "dir",
+      "kind": "array",
+      "meaning": "Child paths (relative to `path`) that must exist; nested paths are allowed and confined to the directory."
+    },
+    {
+      "key": "contains",
+      "scope": "expectScreen",
+      "kind": "",
+      "meaning": "Requires every listed substring (a scalar counts as a one-element list) to be present on the rendered screen."
+    },
+    {
+      "key": "contains",
+      "scope": "expectScreen.images",
+      "kind": "array",
+      "meaning": "Images that must be among those on screen. An entry holds when at least one of them meets every constraint it sets; matching is by content, not position, because a program that loads images concurrently draws them in no fixed order."
+    },
+    {
+      "key": "contains",
+      "scope": "expectScreen.images.where",
+      "kind": "string",
+      "meaning": ""
+    },
+    {
+      "key": "contains",
+      "scope": "expectScreen.images.within",
+      "kind": "string",
+      "meaning": ""
+    },
+    {
+      "key": "contains",
+      "scope": "file",
+      "kind": "",
+      "meaning": "Requires every listed substring to be present in the file content."
+    },
+    {
+      "key": "contains",
+      "scope": "headerMatch",
+      "kind": "string",
+      "meaning": "Requires the header value to contain this substring."
+    },
+    {
+      "key": "contains",
+      "scope": "screenAssert.images",
+      "kind": "array",
+      "meaning": "Images that must be among those on screen. An entry holds when at least one of them meets every constraint it sets; matching is by content, not position, because a program that loads images concurrently draws them in no fixed order."
+    },
+    {
+      "key": "contains",
+      "scope": "screenAssert.images.where",
+      "kind": "string",
+      "meaning": ""
+    },
+    {
+      "key": "contains",
+      "scope": "screenAssert.images.within",
+      "kind": "string",
+      "meaning": ""
+    },
+    {
+      "key": "contains",
+      "scope": "storeFile",
+      "kind": "object",
+      "meaning": "Requires every listed substring to be present in the file content."
+    },
+    {
+      "key": "contains",
+      "scope": "streamMatchers",
+      "kind": "object",
+      "meaning": "Requires every listed substring (a scalar counts as a one-element list) to be present."
+    },
+    {
+      "key": "content",
+      "scope": "fixture",
+      "kind": "string",
+      "meaning": "Inline text content for the file. Exactly one source (`content`/`base64`/`from`/`symlink`) is set."
+    },
+    {
+      "key": "content_type",
+      "scope": "http.files",
+      "kind": "string",
+      "meaning": "Overrides the part's Content-Type (default: detected from content, falling back to application/octet-stream)."
+    },
+    {
+      "key": "count",
+      "scope": "dir",
+      "kind": "integer",
+      "meaning": "Asserts the exact number of direct entries (files only under `recursive: true`). Entries are counted with `count`; a `json` check measures an array with `length`."
+    },
+    {
+      "key": "count",
+      "scope": "expectScreen",
+      "kind": "",
+      "meaning": "Exact number of times the `contains` substring or `matches` regexp next to it occurs on the rendered screen (#396). Occurrences are non-overlapping."
+    },
+    {
+      "key": "count",
+      "scope": "expectScreen.images",
+      "kind": "integer",
+      "meaning": "Exact number of images on screen. Images are counted with `count`; a `json` check measures an array with `length`."
+    },
+    {
+      "key": "count",
+      "scope": "file",
+      "kind": "",
+      "meaning": "Exact number of times the `contains` substring or `matches` regexp next to it occurs in the file (#396). Occurrences are non-overlapping."
+    },
+    {
+      "key": "count",
+      "scope": "mockAssert",
+      "kind": "integer",
+      "meaning": "Asserts the exact number of matching requests (without count/min_count/max_count, at least one must exist)."
+    },
+    {
+      "key": "count",
+      "scope": "pty.session.repeat",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "count",
+      "scope": "screenAssert.images",
+      "kind": "integer",
+      "meaning": "Exact number of images on screen. Images are counted with `count`; a `json` check measures an array with `length`."
+    },
+    {
+      "key": "count",
+      "scope": "storeFile",
+      "kind": "integer",
+      "meaning": "Exact number of times the `contains` substring next to it occurs in the file (#396). Occurrences are non-overlapping."
+    },
+    {
+      "key": "count",
+      "scope": "streamMatchers",
+      "kind": "integer",
+      "meaning": "Exact number of times the `contains` substring or `matches` regexp next to it occurs (#396). Occurrences are non-overlapping. Needs exactly one countable matcher; not combinable with equals/not_equals/empty/json/yaml/snapshot."
+    },
+    {
+      "key": "created",
+      "scope": "changesAssert",
+      "kind": "object",
+      "meaning": "Exhaustive list of paths the step created: every observed creation must match an entry and vice versa. `[]` asserts \"created nothing\"."
+    },
+    {
+      "key": "cwd",
+      "scope": "defaults.run",
+      "kind": "string",
+      "meaning": "Default working directory for every run step. Precedence: step \u003e runner \u003e defaults.run."
+    },
+    {
+      "key": "cwd",
+      "scope": "defaults.service",
+      "kind": "string",
+      "meaning": "Default working directory for every service."
+    },
+    {
+      "key": "cwd",
+      "scope": "pty",
+      "kind": "string",
+      "meaning": "Working directory relative to the scenario workdir."
+    },
+    {
+      "key": "cwd",
+      "scope": "run",
+      "kind": "string",
+      "meaning": "Working directory relative to the scenario workdir (default: the workdir itself)."
+    },
+    {
+      "key": "cwd",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "Remote working directory for commands."
+    },
+    {
+      "key": "cwd",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "Unused for browser runners; accepted for uniformity."
+    },
+    {
+      "key": "cwd",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "Unused for db runners; accepted for uniformity."
+    },
+    {
+      "key": "cwd",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "Unused for grpc runners; accepted for uniformity."
+    },
+    {
+      "key": "cwd",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "Unused for http runners; accepted for uniformity."
+    },
+    {
+      "key": "cwd",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "Working directory for commands run through this runner, relative to the scenario workdir. Beaten by a step's own `cwd`, and beats `defaults.run.cwd`."
+    },
+    {
+      "key": "cwd",
+      "scope": "service",
+      "kind": "string",
+      "meaning": "Working directory relative to the scenario workdir."
+    },
+    {
+      "key": "defaults",
+      "scope": "root",
+      "kind": "object",
+      "meaning": "Spec-wide default fragments merged into every matching element at load time — authoring sugar to cut repetition. An explicitly authored value always wins; maps merge per key; a defaulted boolean cannot be turned off per element."
+    },
+    {
+      "key": "delay",
+      "scope": "defaults.service.ready",
+      "kind": "string",
+      "meaning": "See `service.ready.delay`."
+    },
+    {
+      "key": "delay",
+      "scope": "mockRoute",
+      "kind": "string",
+      "meaning": "Go duration to sleep before responding - for retry testing."
+    },
+    {
+      "key": "delay",
+      "scope": "service.ready",
+      "kind": "string",
+      "meaning": "Simply waits this Go duration — a last resort when no observable readiness signal exists."
+    },
+    {
+      "key": "deleted",
+      "scope": "changesAssert",
+      "kind": "object",
+      "meaning": "Exhaustive list of paths the step deleted. `[]` asserts \"deleted nothing\"."
+    },
+    {
+      "key": "description",
+      "scope": "root.suite",
+      "kind": "string",
+      "meaning": "Optional prose describing what the suite guarantees, rendered as Markdown under the suite heading by `atago doc`. Documentation only: it never affects execution, and `${name}` references in it are not expanded."
+    },
+    {
+      "key": "description",
+      "scope": "scenario",
+      "kind": "string",
+      "meaning": "Optional prose describing the behavior this scenario pins down and why it matters, rendered as Markdown under the scenario heading by `atago doc`. Documentation only: it never affects execution, and `${name}` references in it are not expanded."
+    },
+    {
+      "key": "deterministic",
+      "scope": "run",
+      "kind": "object",
+      "meaning": "Re-runs the command and requires the declared observables to come back byte-identical (#398) — the same-input-same-output property that catches iteration order leaking into output. Assertions, `store`, snapshots, and `changes:` all still describe the FIRST run. Only meaningful for an effectively read-only command; not combinable with retry."
+    },
+    {
+      "key": "device_scale_factor",
+      "scope": "viewport",
+      "kind": "number",
+      "meaning": ""
+    },
+    {
+      "key": "dir",
+      "scope": "assert",
+      "kind": "object",
+      "meaning": "Black-box checks over a generated directory: existence, expected/forbidden children, entry counts, glob coverage, or a whole-tree snapshot manifest."
+    },
+    {
+      "key": "dir",
+      "scope": "cdp.actions.download",
+      "kind": "string",
+      "meaning": "Workdir-relative directory to save into (default: the workdir root)."
+    },
+    {
+      "key": "direction",
+      "scope": "jsonLinesMatcher.json_lines.ordered",
+      "kind": "string",
+      "meaning": ""
+    },
+    {
+      "key": "download",
+      "scope": "cdp.actions",
+      "kind": "object",
+      "meaning": "Clicks to trigger a download and captures the file using the server-suggested filename; the captured value is the final filename."
+    },
+    {
+      "key": "driver",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "Names the database/sql driver explicitly (sqlite, postgres, or mysql), overriding scheme inference from the dsn."
+    },
+    {
+      "key": "dsn",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "Data source name, e.g. \"sqlite:${workdir}/app.db\", \"postgres://user:pass@host/db\", or \"mysql://user:pass@host:3306/db\". Pure-Go drivers are bundled."
+    },
+    {
+      "key": "duration",
+      "scope": "assert",
+      "kind": "object",
+      "meaning": "Bounds how long the preceding measurable step (run/http/query/grpc/pty) took, with Go-duration `lt`/`lte`/`gt`/`gte` bounds."
+    },
+    {
+      "key": "empty",
+      "scope": "expectScreen",
+      "kind": "",
+      "meaning": "Asserts the rendered screen is empty (`true`) or non-empty (`false`). A screen carrying only whitespace counts as empty, which is what makes the check usable at all: a terminal pads every unwritten cell with spaces, so a blank screen is never zero bytes."
+    },
+    {
+      "key": "empty",
+      "scope": "file",
+      "kind": "",
+      "meaning": "Asserts the file content is empty (`true`) or non-empty (`false`); as on a stream, whitespace-only content counts as empty. Use `size: 0` for exactly zero bytes."
+    },
+    {
+      "key": "empty",
+      "scope": "streamMatchers",
+      "kind": "boolean",
+      "meaning": "Asserts the stream is empty (`true`) or non-empty (`false`). A stream carrying only whitespace counts as empty, so a stray newline does not fail `empty: true`; `empty: false` therefore asserts the stream carried something legible, not that it carried bytes."
+    },
+    {
+      "key": "env",
+      "scope": "condition",
+      "kind": "string",
+      "meaning": "True when the named environment variable is non-empty."
+    },
+    {
+      "key": "env",
+      "scope": "defaults.run",
+      "kind": "object",
+      "meaning": "Default env map shallow-merged beneath every run step's own `env`."
+    },
+    {
+      "key": "env",
+      "scope": "defaults.scenario",
+      "kind": "object",
+      "meaning": "Env map shallow-merged beneath every scenario's own `env`."
+    },
+    {
+      "key": "env",
+      "scope": "defaults.service",
+      "kind": "object",
+      "meaning": "Default env map for every service."
+    },
+    {
+      "key": "env",
+      "scope": "pty",
+      "kind": "object",
+      "meaning": "Environment variables for the pty child. The child gets TERM=xterm-256color by default; override here if needed."
+    },
+    {
+      "key": "env",
+      "scope": "root.suite",
+      "kind": "object",
+      "meaning": "Environment exported to every scenario, setup, and teardown step (a scenario's own env wins per key)."
+    },
+    {
+      "key": "env",
+      "scope": "run",
+      "kind": "object",
+      "meaning": "Environment variables for the child process, layered over the scenario env; values get `${name}` expansion."
+    },
+    {
+      "key": "env",
+      "scope": "scenario",
+      "kind": "object",
+      "meaning": "Environment variables for every step in the scenario (a step's own `env` wins per key)."
+    },
+    {
+      "key": "env",
+      "scope": "service",
+      "kind": "object",
+      "meaning": "Environment variables, layered over the scenario env, with `${name}` expansion."
+    },
+    {
+      "key": "equals",
+      "scope": "expectScreen",
+      "kind": "",
+      "meaning": "Requires the rendered screen to equal this string exactly (CRLF and one trailing newline are normalized)."
+    },
+    {
+      "key": "equals",
+      "scope": "file",
+      "kind": "",
+      "meaning": "Deprecated in meaning: on a file, `equals` still compares the bytes exactly (no CRLF/newline normalization), and atago warns (ATG2109). From v1.0.0 it compares as `equals` on stdout does, with CRLF read as LF and one trailing newline ignored. Write `equals_bytes` to keep the byte-exact comparison."
+    },
+    {
+      "key": "equals",
+      "scope": "headerMatch",
+      "kind": "string",
+      "meaning": "Requires the header value to equal this string exactly."
+    },
+    {
+      "key": "equals",
+      "scope": "jsonAssert",
+      "kind": "",
+      "meaning": "Requires the selected value to equal this value, compared by JSON type (the string \"true\" does not equal the boolean true). Write null to assert the value is JSON null; omitting the key means no matcher was set."
+    },
+    {
+      "key": "equals",
+      "scope": "storeFile",
+      "kind": "string",
+      "meaning": "Byte-exact content match against an inline literal (no CRLF/newline normalization)."
+    },
+    {
+      "key": "equals",
+      "scope": "streamMatchers",
+      "kind": "string",
+      "meaning": "Requires the target to equal this string, with CRLF read as LF and one trailing newline ignored on both sides. Use `equals_bytes` to compare the bytes as captured. On a `file:`, `equals` still compares the bytes exactly until v1.0.0 (ATG2109)."
+    },
+    {
+      "key": "equals_bytes",
+      "scope": "file",
+      "kind": "",
+      "meaning": "Byte-exact content match against an inline literal (no CRLF/newline normalization), now and after v1.0.0."
+    },
+    {
+      "key": "equals_bytes",
+      "scope": "streamMatchers",
+      "kind": "string",
+      "meaning": "Requires the target to equal this string byte for byte: no CRLF folding, no trailing-newline allowance. `equals` is the normalized comparison."
+    },
+    {
+      "key": "equals_file",
+      "scope": "file",
+      "kind": "string",
+      "meaning": "Byte-exact content match against another workdir-confined file (round-trip/idempotence; no CRLF/newline normalization). The other file is read from the workdir; to compare with a file beside the spec, copy it in with `fixture: {path: x, from: x}`."
+    },
+    {
+      "key": "equals_file",
+      "scope": "storeFile",
+      "kind": "string",
+      "meaning": "Byte-exact content match against another workdir-confined file (round-trip/idempotence; no CRLF/newline normalization)."
+    },
+    {
+      "key": "eval",
+      "scope": "cdp.actions",
+      "kind": "string",
+      "meaning": "Evaluates a JavaScript expression and captures the result as JSON."
+    },
+    {
+      "key": "examples",
+      "scope": "generator",
+      "kind": "array",
+      "meaning": "Values always tried, ahead of everything generated (#661): the input that broke the tool once, which is never a boundary of any generator. They are used as written, so one may sit outside this generator's own range, and they count toward `runs`."
+    },
+    {
+      "key": "exec",
+      "scope": "pty.session",
+      "kind": "object|string",
+      "meaning": "Runs one command on the HOST while the program under test keeps running, so a session can test what a TUI does when the world changes underneath it — a commit made outside `lazygit`, a file another process creates, a line appended to a log a viewer is following. It blocks until the command exits, which is the point: after it, the change exists, so the `expect_screen` that follows is waiting on the program noticing rather than on a race. Runs in the scenario workdir with the same environment the pty child got, so `sandbox_home` / `clear_env` isolation still holds. A non-zero exit, a timeout, or a failure to start is an execution error — the command is scaffolding, not the subject under test. Its output never joins the transcript. Note that files it writes appear in a following `changes:` assert, so list or `ignore:` them."
+    },
+    {
+      "key": "exec_path",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "Path to a specific Chrome/Chromium binary instead of the one discovered on PATH."
+    },
+    {
+      "key": "executable",
+      "scope": "file",
+      "kind": "boolean",
+      "meaning": "Asserts whether the file has an executable bit set (POSIX). A directory fails: every directory carries the execute bit, which means \"can be entered\", not \"is a program\"."
+    },
+    {
+      "key": "executable",
+      "scope": "storeFile",
+      "kind": "boolean",
+      "meaning": "Asserts whether the file has an executable bit set (POSIX). A directory fails: every directory carries the execute bit, which means \"can be entered\", not \"is a program\"."
+    },
+    {
+      "key": "exists",
+      "scope": "dir",
+      "kind": "boolean",
+      "meaning": "Asserts the path exists and is a directory (`false` asserts it is absent)."
+    },
+    {
+      "key": "exists",
+      "scope": "file",
+      "kind": "boolean",
+      "meaning": "Asserts the file exists (`true`) or is absent (`false`). A directory at that path is not a file: it fails either way and points at the `dir:` assertion."
+    },
+    {
+      "key": "exists",
+      "scope": "jsonAssert",
+      "kind": "boolean",
+      "meaning": "false requires the path to select no value (the key is absent); true requires it to select at least one value, JSON null included."
+    },
+    {
+      "key": "exists",
+      "scope": "storeFile",
+      "kind": "boolean",
+      "meaning": "Asserts the file exists (`true`) or is absent (`false`). A directory at that path is not a file: it fails either way and points at the `dir:` assertion."
+    },
+    {
+      "key": "exit_code",
+      "scope": "assert",
+      "kind": "object",
+      "meaning": "Asserts the preceding command's exit status: a bare integer, `{not: N}`, or a documented set `{in: [0, 2]}`."
+    },
+    {
+      "key": "expect",
+      "scope": "pty.session",
+      "kind": "string",
+      "meaning": "Waits until the transcript (scanned after the previous match) matches this Go regular expression; a never-matching expect fails when the session timeout elapses."
+    },
+    {
+      "key": "expect_fail",
+      "scope": "scenario",
+      "kind": "object",
+      "meaning": "Declares that this scenario documents a KNOWN bug (#395). Failing is reported as XFAIL and does NOT fail the run, so a reproduction can live in CI and execute on every commit. Passing is XPASS, which DOES fail the run (unless `--allow-xpass`): the fix landed, and the scenario has to be promoted into the suite that guards against a regression. An execution ERROR is still an error — expect_fail says the program gives the wrong answer, not that the spec cannot run."
+    },
+    {
+      "key": "expect_screen",
+      "scope": "pty.session",
+      "kind": "",
+      "meaning": ""
+    },
+    {
+      "key": "expect_screen",
+      "scope": "pty.session.repeat.steps",
+      "kind": "",
+      "meaning": ""
+    },
+    {
+      "key": "fg",
+      "scope": "expectScreen.attrs",
+      "kind": "string",
+      "meaning": "Foreground color: an ANSI name (`red`, `bright-red`), a 256-palette index (`203`), or `default` — the terminal's own color, which is how a `--no-color` contract becomes assertable."
+    },
+    {
+      "key": "fg",
+      "scope": "screenAssert.attrs",
+      "kind": "string",
+      "meaning": "Foreground color: an ANSI name (`red`, `bright-red`), a 256-palette index (`203`), or `default` — the terminal's own color, which is how a `--no-color` contract becomes assertable."
+    },
+    {
+      "key": "field",
+      "scope": "http.files",
+      "kind": "string",
+      "meaning": "The multipart form field name the server reads the file from."
+    },
+    {
+      "key": "file",
+      "scope": "assert",
+      "kind": "object",
+      "meaning": "Checks a generated file: existence, content substrings, byte-exact equality, JSONPath checks, executability, or a snapshot."
+    },
+    {
+      "key": "file",
+      "scope": "cdp.actions.upload",
+      "kind": "string",
+      "meaning": "The workdir-relative file to attach; must exist. Workdir-relative like `http.body_file`; copy a file beside the spec in with a fixture first."
+    },
+    {
+      "key": "file",
+      "scope": "defaults.service.ready",
+      "kind": "string",
+      "meaning": "See `service.ready.file`."
+    },
+    {
+      "key": "file",
+      "scope": "fixture",
+      "kind": "string",
+      "meaning": "Deprecated: the old spelling of `path`, which it means exactly. It keeps working at least until atago v1.0.0 and warns (ATG2109); writing both is refused (ATG2103)."
+    },
+    {
+      "key": "file",
+      "scope": "jsonLinesMatcher.json_lines.set",
+      "kind": "string",
+      "meaning": "A workdir-relative file of reference values."
+    },
+    {
+      "key": "file",
+      "scope": "run.stdin",
+      "kind": "string",
+      "meaning": "Feeds the command's stdin from a workdir-relative file. `file` picks the kind of source, next to `base64`; it is a workdir path, so copy a file beside the spec in with a fixture first."
+    },
+    {
+      "key": "file",
+      "scope": "service.ready",
+      "kind": "string",
+      "meaning": "Ready when this workdir-relative file exists and is non-empty — the canonical pattern for a server publishing its listen address. `file` picks the kind of readiness check, next to `log`, `store`, and `delay`."
+    },
+    {
+      "key": "file",
+      "scope": "store.from",
+      "kind": "object",
+      "meaning": "Reads a generated file: a `json` path selects a value, or `text: true` captures the whole content."
+    },
+    {
+      "key": "files",
+      "scope": "http",
+      "kind": "array",
+      "meaning": "Files attached as multipart/form-data parts (the browser-style upload most web apps expect)."
+    },
+    {
+      "key": "fixture",
+      "scope": "step",
+      "kind": "object",
+      "meaning": "Materializes an input file in the scenario workdir before the command runs."
+    },
+    {
+      "key": "follow_redirects",
+      "scope": "http",
+      "kind": "boolean",
+      "meaning": "Follow 3xx responses (default true). Set false to assert on the redirect itself: its status code and Location header."
+    },
+    {
+      "key": "forall",
+      "scope": "scenario",
+      "kind": "object",
+      "meaning": "Makes the scenario a template over GENERATED inputs (#656): one instance per generated row, each row's values seeded as `${name}` variables. Property-based testing — \"for every input of this shape, the CLI still holds up\" — with the values derived from the spec's own seed, so they are the same on every machine and every run."
+    },
+    {
+      "key": "form",
+      "scope": "http",
+      "kind": "object",
+      "meaning": "Form fields: application/x-www-form-urlencoded alone, multipart/form-data when files is also set."
+    },
+    {
+      "key": "format",
+      "scope": "image",
+      "kind": "string",
+      "meaning": "Asserts the encoded format, detected from content: png, jpeg, gif, webp, bmp, tiff, avif, or svg."
+    },
+    {
+      "key": "from",
+      "scope": "fixture",
+      "kind": "string",
+      "meaning": "Copies an existing file (e.g. committed testdata), resolved relative to the spec file's directory. It is the source to copy, beside the spec; `path` is where it is written in the workdir. `json_lines.set.from` is different: an inline list of values."
+    },
+    {
+      "key": "from",
+      "scope": "jsonLinesMatcher.json_lines",
+      "kind": "array",
+      "meaning": "Captured JSON Lines streams, concatenated in the listed order; each final newline is a terminator."
+    },
+    {
+      "key": "from",
+      "scope": "jsonLinesMatcher.json_lines.set",
+      "kind": "string",
+      "meaning": "Inline values, unlike `fixture.from`, which names a file beside the spec."
+    },
+    {
+      "key": "from",
+      "scope": "store",
+      "kind": "object",
+      "meaning": "Where the value comes from — exactly one source."
+    },
+    {
+      "key": "geometry",
+      "scope": "expectScreen",
+      "kind": "array",
+      "meaning": "Compare actual screen cell measurements. Columns are 1-based; end_column is exclusive. Matches must cover whole graphemes and be unique unless occurrence is set."
+    },
+    {
+      "key": "geometry",
+      "scope": "screenAssert",
+      "kind": "array",
+      "meaning": "Compare actual screen cell measurements. Columns are 1-based; end_column is exclusive. Matches must cover whole graphemes and be unique unless occurrence is set."
+    },
+    {
+      "key": "glob",
+      "scope": "dir",
+      "kind": "string",
+      "meaning": "Requires at least one entry to match this shell glob (basename match for patterns without `/`)."
+    },
+    {
+      "key": "graphics",
+      "scope": "pty",
+      "kind": "string",
+      "meaning": "Makes the terminal answer like one that draws images with the kitty graphics protocol: the capability query is acknowledged, the cell-size query (CSI 16 t) reports 10x20-pixel cells, and every image the program transmits directly (t=d) is recorded for `screen.images`. Unset, neither query is answered, as on a terminal without image support, so a program that requires images can be tested both ways."
+    },
+    {
+      "key": "grpc",
+      "scope": "step",
+      "kind": "object",
+      "meaning": "Calls a unary gRPC method through a `grpc` runner via server reflection."
+    },
+    {
+      "key": "grpc_status",
+      "scope": "assert",
+      "kind": "integer",
+      "meaning": "Asserts the numeric gRPC status code of the preceding grpc step (0 = OK)."
+    },
+    {
+      "key": "gt",
+      "scope": "durationAssert",
+      "kind": "string",
+      "meaning": "Exclusive lower bound as a Go duration. Supports variable expansion, including ${seconds}s or ${duration}."
+    },
+    {
+      "key": "gt",
+      "scope": "jsonAssert",
+      "kind": "number",
+      "meaning": "Requires the selected numeric value to be greater than this bound (exclusive). A compared value is bounded with gt/gte/lt/lte, where a count is bounded with inclusive min_*/max_*; one lower and one upper bound may be combined."
+    },
+    {
+      "key": "gte",
+      "scope": "durationAssert",
+      "kind": "string",
+      "meaning": "Inclusive lower bound as a Go duration. Supports variable expansion, including ${seconds}s or ${duration}."
+    },
+    {
+      "key": "gte",
+      "scope": "jsonAssert",
+      "kind": "number",
+      "meaning": "Requires the selected numeric value to be at least this bound (inclusive). A compared value is bounded with gt/gte/lt/lte, where a count is bounded with inclusive min_*/max_*; one lower and one upper bound may be combined."
+    },
+    {
+      "key": "header",
+      "scope": "assert",
+      "kind": "object",
+      "meaning": "Matches one HTTP response header of the preceding http step by name."
+    },
+    {
+      "key": "header",
+      "scope": "grpc",
+      "kind": "object",
+      "meaning": "Request metadata headers."
+    },
+    {
+      "key": "header",
+      "scope": "http",
+      "kind": "object",
+      "meaning": "Request headers."
+    },
+    {
+      "key": "header",
+      "scope": "mockAssert",
+      "kind": "object",
+      "meaning": "Matches a header of the LAST matching recorded request."
+    },
+    {
+      "key": "header",
+      "scope": "mockAssert.where",
+      "kind": "object",
+      "meaning": "Keeps requests whose named header matches."
+    },
+    {
+      "key": "header",
+      "scope": "mockRoute",
+      "kind": "object",
+      "meaning": "Extra response headers to set. Values take ${name} expansion when the scenario starts, like `json`."
+    },
+    {
+      "key": "header",
+      "scope": "store.from",
+      "kind": "string",
+      "meaning": "Captures an HTTP response header value by name."
+    },
+    {
+      "key": "headless",
+      "scope": "runner",
+      "kind": "boolean",
+      "meaning": "Run Chrome without a visible window (default true); set false to debug headed."
+    },
+    {
+      "key": "height",
+      "scope": "expectScreen.images.contains",
+      "kind": "integer",
+      "meaning": "Exact pixel height."
+    },
+    {
+      "key": "height",
+      "scope": "image",
+      "kind": "integer",
+      "meaning": "Asserts the exact pixel height."
+    },
+    {
+      "key": "height",
+      "scope": "screenAssert.images.contains",
+      "kind": "integer",
+      "meaning": "Exact pixel height."
+    },
+    {
+      "key": "height",
+      "scope": "viewport",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "host",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "Remote host, as host or host:port (default port 22). An ssh runner's address; an http runner names its address `base_url` and a grpc runner `target`."
+    },
+    {
+      "key": "http",
+      "scope": "step",
+      "kind": "object",
+      "meaning": "Issues an HTTP request through an `http` runner — as a peer of the CLI under test."
+    },
+    {
+      "key": "ignore",
+      "scope": "changesAssert",
+      "kind": "array",
+      "meaning": "Workdir-relative doublestar globs whose matches are dropped from the observed delta before the categories are compared, for a path the program writes only sometimes (a state file, a cache in the sandboxed HOME). An ignored path neither counts as an unexpected change nor satisfies an entry, and an ignore glob that matches nothing is fine."
+    },
+    {
+      "key": "ignore",
+      "scope": "dir",
+      "kind": "array",
+      "meaning": "Glob patterns excluded from the recursive walk and the snapshot manifest (*.log, .git/**)."
+    },
+    {
+      "key": "image",
+      "scope": "assert",
+      "kind": "object",
+      "meaning": "Inspects a generated image's decoded properties (format, dimensions, alpha) and optionally compares its pixels against a baseline. Every set field must hold."
+    },
+    {
+      "key": "images",
+      "scope": "expectScreen",
+      "kind": "object",
+      "meaning": "Checks the images on screen now, drawn through the kitty graphics protocol and recorded only by a pty step with `graphics: kitty`. An image counts from when it is transmitted until a delete command takes it off by id, number, id range or all (a hidden one is back after `a=p`). Deletes by screen position, z-index or animation frame are not followed and leave the set as it is. Every set field must hold. `contains[].similar_to` works here too: the baseline resolves beside the spec first and then in the scenario workdir, as in the post-step assert, and the comparison runs whenever the terminal output changes until the wait's timeout."
+    },
+    {
+      "key": "images",
+      "scope": "screenAssert",
+      "kind": "object",
+      "meaning": "Checks the images on screen now, drawn through the kitty graphics protocol and recorded only by a pty step with `graphics: kitty`. An image counts from when it is transmitted until a delete command takes it off by id, number, id range or all (a hidden one is back after `a=p`). Deletes by screen position, z-index or animation frame are not followed and leave the set as it is. Every set field must hold."
+    },
+    {
+      "key": "in",
+      "scope": "exitCode",
+      "kind": "array",
+      "meaning": "The exit code must be one of these values (#19) — the contract shape of grep (0/1) or terraform plan -detailed-exitcode (0/2)."
+    },
+    {
+      "key": "insecure_host_key",
+      "scope": "runner",
+      "kind": "boolean",
+      "meaning": "Must be set to `true` to connect without a known_hosts file, explicitly disabling host-key verification."
+    },
+    {
+      "key": "interval",
+      "scope": "retry",
+      "kind": "string",
+      "meaning": "Wait between attempts as a Go duration (e.g. \"200ms\"). Empty means no wait."
+    },
+    {
+      "key": "issue",
+      "scope": "scenario.expect_fail",
+      "kind": "string",
+      "meaning": "Where the bug is tracked. Optional, but it is what makes an XPASS actionable — the message can name the issue to close."
+    },
+    {
+      "key": "italic",
+      "scope": "expectScreen.attrs",
+      "kind": "boolean",
+      "meaning": "Whether the text is italic."
+    },
+    {
+      "key": "italic",
+      "scope": "screenAssert.attrs",
+      "kind": "boolean",
+      "meaning": "Whether the text is italic."
+    },
+    {
+      "key": "json",
+      "scope": "expectScreen",
+      "kind": "",
+      "meaning": "Parses the rendered screen as JSON and applies one JSONPath check, or a list of checks that must all hold."
+    },
+    {
+      "key": "json",
+      "scope": "file",
+      "kind": "",
+      "meaning": "Parses the file as JSON and applies one JSONPath check, or a list of checks that must all hold."
+    },
+    {
+      "key": "json",
+      "scope": "grpc",
+      "kind": "",
+      "meaning": ""
+    },
+    {
+      "key": "json",
+      "scope": "http",
+      "kind": "",
+      "meaning": ""
+    },
+    {
+      "key": "json",
+      "scope": "mockRoute",
+      "kind": "",
+      "meaning": "Inline response document, marshaled with Content-Type: application/json. Its strings take ${name} expansion when the scenario starts, so a response can link back to the mock itself with ${\u003cname\u003e.url}."
+    },
+    {
+      "key": "json",
+      "scope": "storeFile",
+      "kind": "object",
+      "meaning": "Parses the file as JSON and applies one JSONPath check, or a list of checks that must all hold."
+    },
+    {
+      "key": "json",
+      "scope": "streamMatchers",
+      "kind": "object",
+      "meaning": "Parses the stream as JSON and applies one JSONPath check, or a list of checks that must all hold."
+    },
+    {
+      "key": "json_lines",
+      "scope": "jsonLinesMatcher",
+      "kind": "object",
+      "meaning": ""
+    },
+    {
+      "key": "json_lines",
+      "scope": "jsonLinesMatcher.json_lines.set",
+      "kind": "array",
+      "meaning": "Captured JSON Lines streams, concatenated in the listed order; each final newline is a terminator."
+    },
+    {
+      "key": "key",
+      "scope": "cdp.actions.press",
+      "kind": "string",
+      "meaning": "The key to press (e.g. \"Enter\", \"Tab\", or a printable character)."
+    },
+    {
+      "key": "key",
+      "scope": "pty.session.repeat.steps.send",
+      "kind": "string",
+      "meaning": "Named key: `enter`, `tab`, `shift-tab` (alias `backtab`), `esc`, `space`, `backspace`, `delete`, `insert`, arrows, home/end, pageup/pagedown, `f1`-`f12`, `ctrl-a`..`ctrl-z`, `alt-a`..`alt-z`, `alt-enter`, `alt-backspace`, modified arrows (`ctrl-left`, `shift-up`, …), `ctrl-space`/`ctrl-@`, `ctrl-[`, `ctrl-\\`, `ctrl-]`, `ctrl-^`, `ctrl-_`, `ctrl-hyphen`/`ctrl-minus`."
+    },
+    {
+      "key": "key",
+      "scope": "pty.session.send",
+      "kind": "string",
+      "meaning": "Named key: `enter`, `tab`, `shift-tab` (alias `backtab`), `esc`, `space`, `backspace`, `delete`, `insert`, arrows, home/end, pageup/pagedown, `f1`-`f12`, `ctrl-a`..`ctrl-z`, `alt-a`..`alt-z`, `alt-enter`, `alt-backspace`, modified arrows (`ctrl-left`, `shift-up`, …), `ctrl-space`/`ctrl-@`, `ctrl-[`, `ctrl-\\`, `ctrl-]`, `ctrl-^`, `ctrl-_`, `ctrl-hyphen`/`ctrl-minus`."
+    },
+    {
+      "key": "key_file",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "Path to a private key for key authentication."
+    },
+    {
+      "key": "known_hosts",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "known_hosts file verifying the host key (recommended)."
+    },
+    {
+      "key": "left",
+      "scope": "expectScreen.geometry",
+      "kind": "",
+      "meaning": ""
+    },
+    {
+      "key": "left",
+      "scope": "expectScreen.geometry",
+      "kind": "object",
+      "meaning": ""
+    },
+    {
+      "key": "left",
+      "scope": "screenAssert.geometry",
+      "kind": "",
+      "meaning": ""
+    },
+    {
+      "key": "left",
+      "scope": "screenAssert.geometry",
+      "kind": "object",
+      "meaning": ""
+    },
+    {
+      "key": "length",
+      "scope": "jsonAssert",
+      "kind": "integer",
+      "meaning": "Asserts the selected array or string has exactly this length. A `json` check uses `length`; `dir` entries and screen images are counted with `count`."
+    },
+    {
+      "key": "line",
+      "scope": "expectScreen",
+      "kind": "",
+      "meaning": "1-based line selector: applies the matcher to that single rendered row instead of the whole screen."
+    },
+    {
+      "key": "line",
+      "scope": "file",
+      "kind": "",
+      "meaning": "1-based line selector: applies the content matchers to that single line of the file instead of the whole file. Not itself a matcher; does not compose with json/yaml/snapshot/json_lines/equals_file."
+    },
+    {
+      "key": "line",
+      "scope": "streamMatchers",
+      "kind": "integer",
+      "meaning": "1-based line selector: applies the matcher to that single line instead of the whole stream. Not itself a matcher; does not compose with json/snapshot."
+    },
+    {
+      "key": "log",
+      "scope": "defaults.service.ready",
+      "kind": "string",
+      "meaning": "See `service.ready.log`."
+    },
+    {
+      "key": "log",
+      "scope": "service.ready",
+      "kind": "string",
+      "meaning": "Ready when the service's combined stdout/stderr matches this regular expression."
+    },
+    {
+      "key": "lt",
+      "scope": "durationAssert",
+      "kind": "string",
+      "meaning": "Exclusive upper bound as a Go duration (e.g. \"2s\"). Supports variable expansion, including ${seconds}s or ${duration}."
+    },
+    {
+      "key": "lt",
+      "scope": "jsonAssert",
+      "kind": "number",
+      "meaning": "Requires the selected numeric value to be less than this bound (exclusive). A compared value is bounded with gt/gte/lt/lte, where a count is bounded with inclusive min_*/max_*; one lower and one upper bound may be combined."
+    },
+    {
+      "key": "lte",
+      "scope": "durationAssert",
+      "kind": "string",
+      "meaning": "Inclusive upper bound as a Go duration. Supports variable expansion, including ${seconds}s or ${duration}."
+    },
+    {
+      "key": "lte",
+      "scope": "jsonAssert",
+      "kind": "number",
+      "meaning": "Requires the selected numeric value to be at most this bound (inclusive). A compared value is bounded with gt/gte/lt/lte, where a count is bounded with inclusive min_*/max_*; one lower and one upper bound may be combined."
+    },
+    {
+      "key": "matches",
+      "scope": "expectScreen",
+      "kind": "",
+      "meaning": "Requires the rendered screen to match this Go (RE2) regular expression."
+    },
+    {
+      "key": "matches",
+      "scope": "expectScreen.geometry.left",
+      "kind": "string",
+      "meaning": ""
+    },
+    {
+      "key": "matches",
+      "scope": "expectScreen.geometry.right",
+      "kind": "string",
+      "meaning": ""
+    },
+    {
+      "key": "matches",
+      "scope": "file",
+      "kind": "",
+      "meaning": "Requires the file content (as written) to match this Go (RE2) regular expression. Combines with contains/not_contains/not_matches."
+    },
+    {
+      "key": "matches",
+      "scope": "headerMatch",
+      "kind": "string",
+      "meaning": "Regexp the header value must match - the natural shape for auth headers (^Bearer )."
+    },
+    {
+      "key": "matches",
+      "scope": "jsonAssert",
+      "kind": "string",
+      "meaning": "Requires the selected value (as a string) to match this Go regular expression."
+    },
+    {
+      "key": "matches",
+      "scope": "screenAssert.geometry.left",
+      "kind": "string",
+      "meaning": ""
+    },
+    {
+      "key": "matches",
+      "scope": "screenAssert.geometry.right",
+      "kind": "string",
+      "meaning": ""
+    },
+    {
+      "key": "matches",
+      "scope": "streamMatchers",
+      "kind": "string",
+      "meaning": "Requires the stream to match this Go (RE2) regular expression."
+    },
+    {
+      "key": "matrix",
+      "scope": "scenario",
+      "kind": "array",
+      "meaning": "Makes the scenario a template: one concrete instance per row, with each row's key/value pairs seeded as `${name}` variables."
+    },
+    {
+      "key": "max",
+      "scope": "generator",
+      "kind": "integer",
+      "meaning": "Upper bound: the largest value for `int`, the longest length for a string kind."
+    },
+    {
+      "key": "max_count",
+      "scope": "dir",
+      "kind": "integer",
+      "meaning": "Upper bound on the number of entries."
+    },
+    {
+      "key": "max_count",
+      "scope": "expectScreen",
+      "kind": "",
+      "meaning": "Upper bound on how many times the `contains` substring or `matches` regexp occurs on the rendered screen (#396)."
+    },
+    {
+      "key": "max_count",
+      "scope": "expectScreen.images",
+      "kind": "integer",
+      "meaning": "Maximum number of images on screen, inclusive. `max_count: 0` asserts that no image is drawn. Not combinable with count."
+    },
+    {
+      "key": "max_count",
+      "scope": "expectScreen.images.regions",
+      "kind": "integer",
+      "meaning": "Most pictures each block may hold, inclusive, so a block that draws its picture twice fails."
+    },
+    {
+      "key": "max_count",
+      "scope": "file",
+      "kind": "",
+      "meaning": "Upper bound on how many times the `contains` substring or `matches` regexp occurs in the file (#396)."
+    },
+    {
+      "key": "max_count",
+      "scope": "mockAssert",
+      "kind": "integer",
+      "meaning": "Upper bound on the number of matching requests. Not combinable with count."
+    },
+    {
+      "key": "max_count",
+      "scope": "pty.session.repeat",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "max_count",
+      "scope": "screenAssert.images",
+      "kind": "integer",
+      "meaning": "Maximum number of images on screen, inclusive. `max_count: 0` asserts that no image is drawn. Not combinable with count."
+    },
+    {
+      "key": "max_count",
+      "scope": "screenAssert.images.regions",
+      "kind": "integer",
+      "meaning": "Most pictures each block may hold, inclusive, so a block that draws its picture twice fails."
+    },
+    {
+      "key": "max_count",
+      "scope": "storeFile",
+      "kind": "integer",
+      "meaning": "Upper bound on how many times the `contains` substring occurs in the file (#396)."
+    },
+    {
+      "key": "max_count",
+      "scope": "streamMatchers",
+      "kind": "integer",
+      "meaning": "Upper bound on how many times the `contains` substring or `matches` regexp occurs (#396). `max_count: 0` reads as \"never\"."
+    },
+    {
+      "key": "max_diff",
+      "scope": "expectScreen.images.contains",
+      "kind": "number",
+      "meaning": "Maximum pixel difference allowed by similar_to."
+    },
+    {
+      "key": "max_diff",
+      "scope": "image",
+      "kind": "number",
+      "meaning": "Maximum allowed normalized mean per-pixel difference (0..1) for `similar_to`. Defaults to 0 (exact); lossy formats need a small tolerance like 0.02."
+    },
+    {
+      "key": "max_diff",
+      "scope": "screenAssert.images.contains",
+      "kind": "number",
+      "meaning": "Largest normalized mean per-pixel difference for `similar_to` (default 0, an exact match)."
+    },
+    {
+      "key": "max_fps",
+      "scope": "expectScreen.images",
+      "kind": "number",
+      "meaning": "Highest rate of distinct frames over `window`, in frames per second: at most floor(max_fps × window) frames."
+    },
+    {
+      "key": "max_fps",
+      "scope": "screenAssert.images",
+      "kind": "number",
+      "meaning": "Highest rate of distinct frames over `window`, in frames per second: at most floor(max_fps × window) frames."
+    },
+    {
+      "key": "max_frames",
+      "scope": "expectScreen.images",
+      "kind": "integer",
+      "meaning": "Most distinct frames that may arrive in `window`, inclusive. `max_frames: 0` asserts that the image holds still."
+    },
+    {
+      "key": "max_frames",
+      "scope": "screenAssert.images",
+      "kind": "integer",
+      "meaning": "Most distinct frames that may arrive in `window`, inclusive. `max_frames: 0` asserts that the image holds still."
+    },
+    {
+      "key": "max_height",
+      "scope": "expectScreen.images.contains",
+      "kind": "integer",
+      "meaning": "Upper bound on the pixel height."
+    },
+    {
+      "key": "max_height",
+      "scope": "image",
+      "kind": "integer",
+      "meaning": "Upper bound on the pixel height."
+    },
+    {
+      "key": "max_height",
+      "scope": "screenAssert.images.contains",
+      "kind": "integer",
+      "meaning": "Upper bound on the pixel height."
+    },
+    {
+      "key": "max_log_bytes",
+      "scope": "service",
+      "kind": "integer",
+      "meaning": "Maximum bytes of combined stdout/stderr atago retains for this service. The oldest bytes are dropped first and the retained log starts with a truncation notice, so readiness excerpts and preserved log artifacts (which only ever need the tail) stay bounded. Omit for the 8 MiB default."
+    },
+    {
+      "key": "max_pages",
+      "scope": "pdf",
+      "kind": "integer",
+      "meaning": "Upper bound on the page count."
+    },
+    {
+      "key": "max_rss",
+      "scope": "pty",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "max_rss",
+      "scope": "run",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "max_size",
+      "scope": "file",
+      "kind": "integer",
+      "meaning": "Upper bound on the file length in bytes (#397) — the regression shape of a compression or bundling bug, where output size is the product."
+    },
+    {
+      "key": "max_size",
+      "scope": "storeFile",
+      "kind": "integer",
+      "meaning": "Upper bound on the file length in bytes (#397) — the regression shape of a compression or bundling bug, where output size is the product."
+    },
+    {
+      "key": "max_width",
+      "scope": "expectScreen.images.contains",
+      "kind": "integer",
+      "meaning": "Upper bound on the pixel width."
+    },
+    {
+      "key": "max_width",
+      "scope": "image",
+      "kind": "integer",
+      "meaning": "Upper bound on the pixel width."
+    },
+    {
+      "key": "max_width",
+      "scope": "screenAssert.images.contains",
+      "kind": "integer",
+      "meaning": "Upper bound on the pixel width."
+    },
+    {
+      "key": "measure",
+      "scope": "expectScreen.geometry.left",
+      "kind": "string",
+      "meaning": ""
+    },
+    {
+      "key": "measure",
+      "scope": "expectScreen.geometry.right",
+      "kind": "string",
+      "meaning": ""
+    },
+    {
+      "key": "measure",
+      "scope": "screenAssert.geometry.left",
+      "kind": "string",
+      "meaning": ""
+    },
+    {
+      "key": "measure",
+      "scope": "screenAssert.geometry.right",
+      "kind": "string",
+      "meaning": ""
+    },
+    {
+      "key": "message",
+      "scope": "assert",
+      "kind": "object",
+      "meaning": "Matches the preceding grpc step's response message (as JSON) with the stream matchers."
+    },
+    {
+      "key": "message",
+      "scope": "store.from",
+      "kind": "object",
+      "meaning": "Extracts from the preceding grpc step's response message via a `json` path."
+    },
+    {
+      "key": "metadata",
+      "scope": "pdf",
+      "kind": "object",
+      "meaning": "Maps an Info-dictionary field (title, author, subject, keywords, creator, producer; case-insensitive) to a substring its value must contain. The field is read whether the producer leaves the Info dictionary in the clear or packs it into a compressed object stream (PDF 1.5+)."
+    },
+    {
+      "key": "method",
+      "scope": "grpc",
+      "kind": "string",
+      "meaning": "The unary method to call as \"package.Service/Method\"; the schema is resolved via server reflection (no compiled stubs)."
+    },
+    {
+      "key": "method",
+      "scope": "http",
+      "kind": "string",
+      "meaning": "The HTTP method (GET, POST, ...)."
+    },
+    {
+      "key": "method",
+      "scope": "mockAssert",
+      "kind": "string",
+      "meaning": "Filters recorded requests by method (case-insensitive)."
+    },
+    {
+      "key": "method",
+      "scope": "mockRoute",
+      "kind": "string",
+      "meaning": "HTTP method to match (case-insensitive)."
+    },
+    {
+      "key": "min",
+      "scope": "generator",
+      "kind": "integer",
+      "meaning": "Lower bound: the smallest value for `int`, the shortest length for a string kind."
+    },
+    {
+      "key": "min_count",
+      "scope": "dir",
+      "kind": "integer",
+      "meaning": "Lower bound on the number of entries."
+    },
+    {
+      "key": "min_count",
+      "scope": "expectScreen",
+      "kind": "",
+      "meaning": "Lower bound on how many times the `contains` substring or `matches` regexp occurs on the rendered screen (#396)."
+    },
+    {
+      "key": "min_count",
+      "scope": "expectScreen.images",
+      "kind": "integer",
+      "meaning": "Minimum number of images on screen, inclusive."
+    },
+    {
+      "key": "min_count",
+      "scope": "expectScreen.images.regions",
+      "kind": "integer",
+      "meaning": "Fewest pictures each block must hold, inclusive."
+    },
+    {
+      "key": "min_count",
+      "scope": "file",
+      "kind": "",
+      "meaning": "Lower bound on how many times the `contains` substring or `matches` regexp occurs in the file (#396)."
+    },
+    {
+      "key": "min_count",
+      "scope": "mockAssert",
+      "kind": "integer",
+      "meaning": "Lower bound on the number of matching requests. Not combinable with count."
+    },
+    {
+      "key": "min_count",
+      "scope": "screenAssert.images",
+      "kind": "integer",
+      "meaning": "Minimum number of images on screen, inclusive."
+    },
+    {
+      "key": "min_count",
+      "scope": "screenAssert.images.regions",
+      "kind": "integer",
+      "meaning": "Fewest pictures each block must hold, inclusive."
+    },
+    {
+      "key": "min_count",
+      "scope": "storeFile",
+      "kind": "integer",
+      "meaning": "Lower bound on how many times the `contains` substring occurs in the file (#396)."
+    },
+    {
+      "key": "min_count",
+      "scope": "streamMatchers",
+      "kind": "integer",
+      "meaning": "Lower bound on how many times the `contains` substring or `matches` regexp occurs (#396)."
+    },
+    {
+      "key": "min_fps",
+      "scope": "expectScreen.images",
+      "kind": "number",
+      "meaning": "Lowest rate of distinct frames over `window`, in frames per second."
+    },
+    {
+      "key": "min_fps",
+      "scope": "screenAssert.images",
+      "kind": "number",
+      "meaning": "Lowest rate of distinct frames over `window`, in frames per second."
+    },
+    {
+      "key": "min_frames",
+      "scope": "expectScreen.images",
+      "kind": "integer",
+      "meaning": "Fewest distinct frames that must arrive in `window`, inclusive."
+    },
+    {
+      "key": "min_frames",
+      "scope": "screenAssert.images",
+      "kind": "integer",
+      "meaning": "Fewest distinct frames that must arrive in `window`, inclusive."
+    },
+    {
+      "key": "min_height",
+      "scope": "expectScreen.images.contains",
+      "kind": "integer",
+      "meaning": "Lower bound on the pixel height."
+    },
+    {
+      "key": "min_height",
+      "scope": "image",
+      "kind": "integer",
+      "meaning": "Lower bound on the pixel height."
+    },
+    {
+      "key": "min_height",
+      "scope": "screenAssert.images.contains",
+      "kind": "integer",
+      "meaning": "Lower bound on the pixel height."
+    },
+    {
+      "key": "min_pages",
+      "scope": "pdf",
+      "kind": "integer",
+      "meaning": "Lower bound on the page count."
+    },
+    {
+      "key": "min_size",
+      "scope": "file",
+      "kind": "integer",
+      "meaning": "Lower bound on the file length in bytes (#397). `min_size: 1` is the portable spelling of \"non-empty\"."
+    },
+    {
+      "key": "min_size",
+      "scope": "storeFile",
+      "kind": "integer",
+      "meaning": "Lower bound on the file length in bytes (#397). `min_size: 1` is the portable spelling of \"non-empty\"."
+    },
+    {
+      "key": "min_width",
+      "scope": "expectScreen.images.contains",
+      "kind": "integer",
+      "meaning": "Lower bound on the pixel width."
+    },
+    {
+      "key": "min_width",
+      "scope": "image",
+      "kind": "integer",
+      "meaning": "Lower bound on the pixel width."
+    },
+    {
+      "key": "min_width",
+      "scope": "screenAssert.images.contains",
+      "kind": "integer",
+      "meaning": "Lower bound on the pixel width."
+    },
+    {
+      "key": "mobile",
+      "scope": "viewport",
+      "kind": "boolean",
+      "meaning": ""
+    },
+    {
+      "key": "mock",
+      "scope": "assert",
+      "kind": "object",
+      "meaning": "Asserts what the CLI under test actually sent to a declared mock server: request count, and header/body matchers on the last matching recorded request."
+    },
+    {
+      "key": "mock_server",
+      "scope": "step",
+      "kind": "object",
+      "meaning": "Starts a suite-wide stub HTTP server at this point in the sequence (#24). Valid only inside suite.setup."
+    },
+    {
+      "key": "mock_servers",
+      "scope": "scenario",
+      "kind": "array",
+      "meaning": "Declarative stub HTTP servers (#24): canned routes on an ephemeral loopback port, every request recorded for the mock: assertion target; `${\u003cname\u003e.url}` / `${\u003cname\u003e.port}` are seeded before steps run."
+    },
+    {
+      "key": "mode",
+      "scope": "file",
+      "kind": "string",
+      "meaning": "Asserts the file's permission bits exactly, as an octal mode (\"0644\", or four digits with setuid/setgid/sticky). POSIX only: Windows keeps no permission bits, so the check fails there; skip the step on Windows. Combines with the content matchers, like `executable`, which stays the portable way to ask whether a file runs."
+    },
+    {
+      "key": "mode",
+      "scope": "fixture",
+      "kind": "string",
+      "meaning": "Octal file mode (e.g. \"0755\") applied after writing."
+    },
+    {
+      "key": "modified",
+      "scope": "changesAssert",
+      "kind": "object",
+      "meaning": "Exhaustive list of paths the step modified (content-based, not mtime; for a symlink, a change of target). `[]` asserts \"modified nothing\"."
+    },
+    {
+      "key": "mods",
+      "scope": "pty.session.repeat.steps.send.mouse",
+      "kind": "array",
+      "meaning": "Modifier keys held during the event."
+    },
+    {
+      "key": "mods",
+      "scope": "pty.session.send.mouse",
+      "kind": "array",
+      "meaning": "Modifier keys held during the event."
+    },
+    {
+      "key": "mouse",
+      "scope": "pty.session.repeat.steps.send",
+      "kind": "object",
+      "meaning": "Sends a mouse event as an xterm SGR (1006) report, for TUIs that accept clicks and scrolling. The step fails if the program has not enabled mouse tracking (`ESC [?1000h`, `ESC [?1002h`, or `ESC [?1003h`) together with SGR encoding (`ESC [?1006h`), because the bytes would otherwise mean nothing to it. Mutually exclusive with `key`, `paste`, and `times`."
+    },
+    {
+      "key": "mouse",
+      "scope": "pty.session.send",
+      "kind": "object",
+      "meaning": "Sends a mouse event as an xterm SGR (1006) report, for TUIs that accept clicks and scrolling. The step fails if the program has not enabled mouse tracking (`ESC [?1000h`, `ESC [?1002h`, or `ESC [?1003h`) together with SGR encoding (`ESC [?1006h`), because the bytes would otherwise mean nothing to it. Mutually exclusive with `key`, `paste`, and `times`."
+    },
+    {
+      "key": "mtime",
+      "scope": "fixture",
+      "kind": "string",
+      "meaning": "RFC3339 modification time applied after writing — pins timestamps for freshness/change-detection tests."
+    },
+    {
+      "key": "name",
+      "scope": "cdp.actions.attribute",
+      "kind": "string",
+      "meaning": "The attribute name to capture."
+    },
+    {
+      "key": "name",
+      "scope": "headerMatch",
+      "kind": "string",
+      "meaning": "The header name to check (case-insensitive)."
+    },
+    {
+      "key": "name",
+      "scope": "mockAssert",
+      "kind": "string",
+      "meaning": "References a declared mock server by name."
+    },
+    {
+      "key": "name",
+      "scope": "mockServer",
+      "kind": "string",
+      "meaning": "Identifies the server: seeds `${\u003cname\u003e.url}` / `${\u003cname\u003e.port}` and is referenced by `mock:` asserts. Unique per scenario."
+    },
+    {
+      "key": "name",
+      "scope": "root.suite",
+      "kind": "string",
+      "meaning": "The suite name shown in reports and generated docs."
+    },
+    {
+      "key": "name",
+      "scope": "scenario",
+      "kind": "string",
+      "meaning": "The scenario name shown in reports; with `matrix:`, `${var}` placeholders make each instance's name unique."
+    },
+    {
+      "key": "name",
+      "scope": "service",
+      "kind": "string",
+      "meaning": "Identifies the service in diagnostics and `signal:` steps; unique per scenario."
+    },
+    {
+      "key": "name",
+      "scope": "store",
+      "kind": "string",
+      "meaning": "The variable name; later steps reference the captured value as `${name}`."
+    },
+    {
+      "key": "navigate",
+      "scope": "cdp.actions",
+      "kind": "string",
+      "meaning": "Loads a URL."
+    },
+    {
+      "key": "network",
+      "scope": "root.permissions",
+      "kind": "object",
+      "meaning": "Network egress policy for the spec."
+    },
+    {
+      "key": "not",
+      "scope": "exitCode",
+      "kind": "integer",
+      "meaning": "Asserts the exit code is anything but this value."
+    },
+    {
+      "key": "not_contains",
+      "scope": "dir",
+      "kind": "array",
+      "meaning": "Child paths (relative to `path`) that must NOT exist."
+    },
+    {
+      "key": "not_contains",
+      "scope": "expectScreen",
+      "kind": "",
+      "meaning": "Requires every listed substring to be absent from the rendered screen."
+    },
+    {
+      "key": "not_contains",
+      "scope": "file",
+      "kind": "",
+      "meaning": "Requires every listed substring to be absent from the file content."
+    },
+    {
+      "key": "not_contains",
+      "scope": "storeFile",
+      "kind": "object",
+      "meaning": "Requires every listed substring to be absent from the file content."
+    },
+    {
+      "key": "not_contains",
+      "scope": "streamMatchers",
+      "kind": "object",
+      "meaning": "Requires every listed substring to be absent."
+    },
+    {
+      "key": "not_equals",
+      "scope": "expectScreen",
+      "kind": "",
+      "meaning": "Requires the rendered screen NOT to equal this string."
+    },
+    {
+      "key": "not_equals",
+      "scope": "file",
+      "kind": "",
+      "meaning": "Deprecated in meaning: on a file, `not_equals` still compares the bytes exactly, and atago warns (ATG2109). From v1.0.0 it compares as `not_equals` on stdout does, with CRLF read as LF and one trailing newline ignored, so content that differs only in line endings counts as equal and the check fails where it passed before. Write `not_equals_bytes` to keep the byte comparison."
+    },
+    {
+      "key": "not_equals",
+      "scope": "streamMatchers",
+      "kind": "string",
+      "meaning": "Requires the target to differ from this string, with CRLF read as LF and one trailing newline ignored on both sides. Use `not_equals_bytes` to compare the bytes as captured. On a `file:`, `not_equals` still compares the bytes exactly until v1.0.0 (ATG2109)."
+    },
+    {
+      "key": "not_equals_bytes",
+      "scope": "file",
+      "kind": "",
+      "meaning": "Requires the file to differ from this literal in at least one byte (no CRLF/newline normalization), now and after v1.0.0."
+    },
+    {
+      "key": "not_equals_bytes",
+      "scope": "streamMatchers",
+      "kind": "string",
+      "meaning": "Requires the target to differ from this string in at least one byte: no CRLF folding, no trailing-newline allowance. `not_equals` is the normalized comparison."
+    },
+    {
+      "key": "not_matches",
+      "scope": "expectScreen",
+      "kind": "",
+      "meaning": "Requires the rendered screen NOT to match this Go (RE2) regular expression."
+    },
+    {
+      "key": "not_matches",
+      "scope": "file",
+      "kind": "",
+      "meaning": "Requires the file content (as written) NOT to match this Go (RE2) regular expression."
+    },
+    {
+      "key": "not_matches",
+      "scope": "streamMatchers",
+      "kind": "string",
+      "meaning": "Requires the stream NOT to match this Go (RE2) regular expression."
+    },
+    {
+      "key": "occurrence",
+      "scope": "expectScreen.geometry.left",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "occurrence",
+      "scope": "expectScreen.geometry.right",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "occurrence",
+      "scope": "screenAssert.geometry.left",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "occurrence",
+      "scope": "screenAssert.geometry.right",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "one_of",
+      "scope": "generator",
+      "kind": "array",
+      "meaning": "The fixed set of values to pick from — a flag's accepted values, a set of formats. Rows are deduplicated, so a list of three choices expands to three instances however large `runs` is."
+    },
+    {
+      "key": "only",
+      "scope": "defaults.scenario",
+      "kind": "object",
+      "meaning": "Default selection gate: a scenario without its own `only:` runs only when this holds. Declaring a probe-first suite's gate once — `only: {command: mytool --version}` — is what keeps some scenarios in the file from being left ungated, which is how a suite ends up erroring on a machine without the tool instead of skipping. A scenario that states its own `only:` uses that one instead; the two are not combined."
+    },
+    {
+      "key": "only",
+      "scope": "scenario",
+      "kind": "object",
+      "meaning": "Runs the scenario only when the condition holds."
+    },
+    {
+      "key": "op",
+      "scope": "expectScreen.geometry",
+      "kind": "string",
+      "meaning": ""
+    },
+    {
+      "key": "op",
+      "scope": "screenAssert.geometry",
+      "kind": "string",
+      "meaning": ""
+    },
+    {
+      "key": "ordered",
+      "scope": "jsonLinesMatcher.json_lines",
+      "kind": "object",
+      "meaning": ""
+    },
+    {
+      "key": "os",
+      "scope": "condition",
+      "kind": "string",
+      "meaning": "Matches the host operating system as runtime.GOOS names it. Each BSD is named on its own: freebsd, openbsd and netbsd are separate hosts, not one family."
+    },
+    {
+      "key": "pages",
+      "scope": "pdf",
+      "kind": "integer",
+      "meaning": "Asserts the exact page count."
+    },
+    {
+      "key": "pass_env",
+      "scope": "defaults.run",
+      "kind": "array",
+      "meaning": "Host variables copied into the cleared environment (#16). Requires clear_env: true; unset host variables are skipped."
+    },
+    {
+      "key": "pass_env",
+      "scope": "defaults.service",
+      "kind": "array",
+      "meaning": "Host variables copied into the cleared environment (#16). Requires clear_env: true; unset host variables are skipped."
+    },
+    {
+      "key": "pass_env",
+      "scope": "pty",
+      "kind": "array",
+      "meaning": "Host variables copied into the cleared environment (#16). Requires clear_env: true; unset host variables are skipped."
+    },
+    {
+      "key": "pass_env",
+      "scope": "run",
+      "kind": "array",
+      "meaning": "Host variables copied into the cleared environment (#16). Requires clear_env: true; unset host variables are skipped."
+    },
+    {
+      "key": "pass_env",
+      "scope": "service",
+      "kind": "array",
+      "meaning": "Host variables copied into the cleared environment (#16). Requires clear_env: true; unset host variables are skipped."
+    },
+    {
+      "key": "password",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "Password authentication (prefer key_file, and keep the value in an env var)."
+    },
+    {
+      "key": "paste",
+      "scope": "pty.session.repeat.steps.send",
+      "kind": "string",
+      "meaning": "Delivers the text as a BRACKETED PASTE, wrapped in the markers a terminal puts around pasted input, so a REPL or editor takes its paste path instead of its typing path. The step fails if the program has not enabled bracketed paste (`ESC [?2004h`), because the markers would otherwise arrive as ordinary characters. Mutually exclusive with `key`."
+    },
+    {
+      "key": "paste",
+      "scope": "pty.session.send",
+      "kind": "string",
+      "meaning": "Delivers the text as a BRACKETED PASTE, wrapped in the markers a terminal puts around pasted input, so a REPL or editor takes its paste path instead of its typing path. The step fails if the program has not enabled bracketed paste (`ESC [?2004h`), because the markers would otherwise arrive as ordinary characters. Mutually exclusive with `key`."
+    },
+    {
+      "key": "path",
+      "scope": "cdp.actions.screenshot",
+      "kind": "string",
+      "meaning": "The workdir-relative PNG path to write."
+    },
+    {
+      "key": "path",
+      "scope": "dir",
+      "kind": "string",
+      "meaning": "The directory under test, resolved against the scenario workdir when relative."
+    },
+    {
+      "key": "path",
+      "scope": "file",
+      "kind": "string",
+      "meaning": "The file under test, resolved against the scenario workdir when relative (confined to it)."
+    },
+    {
+      "key": "path",
+      "scope": "fixture",
+      "kind": "string",
+      "meaning": "The workdir-relative path to create, as `path` names a file on the file, dir, and image assertions."
+    },
+    {
+      "key": "path",
+      "scope": "http",
+      "kind": "string",
+      "meaning": "Request path appended to the runner's base_url; `${name}` expansion applies."
+    },
+    {
+      "key": "path",
+      "scope": "http.files",
+      "kind": "string",
+      "meaning": "The workdir-relative file whose content becomes the part body."
+    },
+    {
+      "key": "path",
+      "scope": "image",
+      "kind": "string",
+      "meaning": "The image file under test, resolved against the scenario workdir when relative."
+    },
+    {
+      "key": "path",
+      "scope": "jsonAssert",
+      "kind": "string",
+      "meaning": "JSONPath selecting the value under test (e.g. \"$.items[0].name\")."
+    },
+    {
+      "key": "path",
+      "scope": "jsonLinesMatcher.json_lines",
+      "kind": "string",
+      "meaning": ""
+    },
+    {
+      "key": "path",
+      "scope": "jsonLinesMatcher.json_lines.ordered",
+      "kind": "string",
+      "meaning": "Optional sort key JSONPath, defaulting to the outer identity path."
+    },
+    {
+      "key": "path",
+      "scope": "jsonLinesMatcher.json_lines.set",
+      "kind": "string",
+      "meaning": "Reference JSON Lines path, defaulting to the outer path; requires json_lines."
+    },
+    {
+      "key": "path",
+      "scope": "mockAssert",
+      "kind": "string",
+      "meaning": "Filters recorded requests by exact path."
+    },
+    {
+      "key": "path",
+      "scope": "mockRoute",
+      "kind": "string",
+      "meaning": "Exact request path to match (query string excluded)."
+    },
+    {
+      "key": "path",
+      "scope": "pdf",
+      "kind": "string",
+      "meaning": "The PDF under test, resolved against the scenario workdir when relative."
+    },
+    {
+      "key": "path",
+      "scope": "storeFile",
+      "kind": "string",
+      "meaning": "The file under test, resolved against the scenario workdir when relative (confined to it)."
+    },
+    {
+      "key": "pattern",
+      "scope": "root.scrub",
+      "kind": "string",
+      "meaning": "A Go (RE2) regular expression; every match is replaced. Required."
+    },
+    {
+      "key": "pdf",
+      "scope": "assert",
+      "kind": "object",
+      "meaning": "Checks a generated PDF: page count, Info-dictionary metadata, and extracted text. Every set field must hold."
+    },
+    {
+      "key": "permissions",
+      "scope": "root",
+      "kind": "object",
+      "meaning": "The spec's security policy."
+    },
+    {
+      "key": "permutation_of",
+      "scope": "expectScreen",
+      "kind": "",
+      "meaning": "Waits until the rendered screen has the SAME LINES as this reference, in any order (#658)."
+    },
+    {
+      "key": "permutation_of",
+      "scope": "file",
+      "kind": "",
+      "meaning": "Requires the file to have the SAME LINES as this reference, in any order, compared as a multiset exactly as on a stream (#658)."
+    },
+    {
+      "key": "permutation_of",
+      "scope": "screenAssert",
+      "kind": "",
+      "meaning": "Requires the rendered screen to have the SAME LINES as this reference, in any order (#658), compared as a multiset."
+    },
+    {
+      "key": "permutation_of",
+      "scope": "streamMatchers",
+      "kind": "string",
+      "meaning": "Requires the stream to have the SAME LINES as this reference, in any order (#658) — the relation to state when the content is the contract and the order is not. Lines are compared as a multiset, so a line printed twice needs two in the reference. The reference is usually a `${name}` a store captured from an earlier run."
+    },
+    {
+      "key": "placeholder",
+      "scope": "root.scrub",
+      "kind": "string",
+      "meaning": "Literal replacement text (no $1 expansion), e.g. \"`\u003cID\u003e`\". Defaults to empty, which deletes matches."
+    },
+    {
+      "key": "port",
+      "scope": "defaults.service.ready",
+      "kind": "string",
+      "meaning": "See `service.ready.port`."
+    },
+    {
+      "key": "port",
+      "scope": "service.ready",
+      "kind": "string",
+      "meaning": "Ready when this TCP address (host:port) accepts a connection."
+    },
+    {
+      "key": "press",
+      "scope": "cdp.actions",
+      "kind": "object",
+      "meaning": "Presses a single key on an element."
+    },
+    {
+      "key": "pty",
+      "scope": "step",
+      "kind": "object",
+      "meaning": "Runs a command inside a real pseudo-terminal and drives it with a declarative expect/send session — for prompts, REPLs, and TUIs. Works on Linux, macOS, and Windows (ConPTY)."
+    },
+    {
+      "key": "query",
+      "scope": "mockAssert",
+      "kind": "object",
+      "meaning": "Matches one query-string parameter of the LAST matching recorded request, by name, with the same equals/contains/matches as `header`. Routes match on the path alone, so this is where the parameters the client sent (a search term, a page cursor) are checked. A missing parameter reads as the empty string."
+    },
+    {
+      "key": "query",
+      "scope": "mockAssert.where",
+      "kind": "object",
+      "meaning": "Keeps requests whose named query-string parameter matches. A missing parameter reads as the empty string."
+    },
+    {
+      "key": "query",
+      "scope": "step",
+      "kind": "object",
+      "meaning": "Runs a SQL statement through a `db` runner; SELECT rows feed the `rows:` assert."
+    },
+    {
+      "key": "ready",
+      "scope": "defaults.service",
+      "kind": "object",
+      "meaning": "Default readiness probe for every service (a service's own `ready` wins)."
+    },
+    {
+      "key": "ready",
+      "scope": "service",
+      "kind": "object",
+      "meaning": "How to wait until the service accepts work before steps run. When omitted, steps start as soon as the process is spawned."
+    },
+    {
+      "key": "reason",
+      "scope": "scenario.expect_fail",
+      "kind": "string",
+      "meaning": "What is broken, in the author's words. Required: an expected failure with no stated reason is indistinguishable from a test somebody gave up on."
+    },
+    {
+      "key": "record",
+      "scope": "expectScreen",
+      "kind": "string",
+      "meaning": ""
+    },
+    {
+      "key": "recursive",
+      "scope": "dir",
+      "kind": "boolean",
+      "meaning": "Apply contains/not_contains/count/glob to the whole tree (#25): counts see files only; glob matches relative paths, or basenames for patterns without /."
+    },
+    {
+      "key": "regions",
+      "scope": "expectScreen.images",
+      "kind": "array",
+      "meaning": "Every row matching after starts a block ending before the next after or before row. Both boundary rows are excluded; no starts or a missing last boundary fails."
+    },
+    {
+      "key": "regions",
+      "scope": "screenAssert.images",
+      "kind": "array",
+      "meaning": "Every row matching after starts a block ending before the next after or before row. Both boundary rows are excluded; no starts or a missing last boundary fails."
+    },
+    {
+      "key": "relation",
+      "scope": "jsonLinesMatcher.json_lines.set",
+      "kind": "string",
+      "meaning": ""
+    },
+    {
+      "key": "repeat",
+      "scope": "pty.session",
+      "kind": "object",
+      "meaning": ""
+    },
+    {
+      "key": "resize",
+      "scope": "pty.session",
+      "kind": "object",
+      "meaning": "Changes the terminal size mid-session, delivered the way a real terminal delivers it (`SIGWINCH` on POSIX, a ConPTY notification on Windows), so a TUI's relayout is testable instead of being fixed at the size the step started with. The rendered screen follows: every later `expect_screen`, the final `screen:` assert, and its snapshot see each part of the transcript drawn at the size it was produced under. Settle the screen with an `expect` or `expect_screen` before and after a resize — output already in flight when it lands is attributed to the old size, exactly as on a real terminal."
+    },
+    {
+      "key": "retry",
+      "scope": "http",
+      "kind": "object",
+      "meaning": "Re-issues the request until the `until` assertion passes — declarative polling for eventually-consistent endpoints."
+    },
+    {
+      "key": "retry",
+      "scope": "run",
+      "kind": "object",
+      "meaning": "Re-runs the command until the `until` assertion passes — declarative polling for async behavior. The last attempt's result is what later steps observe."
+    },
+    {
+      "key": "reverse",
+      "scope": "expectScreen.attrs",
+      "kind": "boolean",
+      "meaning": "Whether the text is reverse-video, which is how most TUIs draw the selected row."
+    },
+    {
+      "key": "reverse",
+      "scope": "screenAssert.attrs",
+      "kind": "boolean",
+      "meaning": "Whether the text is reverse-video, which is how most TUIs draw the selected row."
+    },
+    {
+      "key": "right",
+      "scope": "expectScreen.geometry",
+      "kind": "",
+      "meaning": ""
+    },
+    {
+      "key": "right",
+      "scope": "expectScreen.geometry",
+      "kind": "object",
+      "meaning": ""
+    },
+    {
+      "key": "right",
+      "scope": "screenAssert.geometry",
+      "kind": "",
+      "meaning": ""
+    },
+    {
+      "key": "right",
+      "scope": "screenAssert.geometry",
+      "kind": "object",
+      "meaning": ""
+    },
+    {
+      "key": "routes",
+      "scope": "mockServer",
+      "kind": "array",
+      "meaning": "Canned responses, matched top-down on exact method+path (query string excluded; deliberately no patterns). An unmatched request answers 404 and is still recorded."
+    },
+    {
+      "key": "row",
+      "scope": "expectScreen.attrs",
+      "kind": "integer",
+      "meaning": "Restricts the search to this 1-based screen row, addressed the same way `line` addresses the text matchers."
+    },
+    {
+      "key": "row",
+      "scope": "expectScreen.geometry.left",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "row",
+      "scope": "expectScreen.geometry.right",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "row",
+      "scope": "expectScreen.images.where",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "row",
+      "scope": "expectScreen.images.within",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "row",
+      "scope": "pty.session.repeat.steps.send.mouse",
+      "kind": "integer",
+      "meaning": "1-based screen row of the cell to act on."
+    },
+    {
+      "key": "row",
+      "scope": "pty.session.send.mouse",
+      "kind": "integer",
+      "meaning": "1-based screen row of the cell to act on."
+    },
+    {
+      "key": "row",
+      "scope": "screenAssert.attrs",
+      "kind": "integer",
+      "meaning": "Restricts the search to this 1-based screen row, addressed the same way `line` addresses the text matchers."
+    },
+    {
+      "key": "row",
+      "scope": "screenAssert.geometry.left",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "row",
+      "scope": "screenAssert.geometry.right",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "row",
+      "scope": "screenAssert.images.where",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "row",
+      "scope": "screenAssert.images.within",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "rows",
+      "scope": "assert",
+      "kind": "object",
+      "meaning": "Matches the preceding query step's result rows, captured as a JSON array, with the stream matchers (`json` path/length, `contains`, ...). Here `rows` is a query result; on a `pty` step it is the terminal height."
+    },
+    {
+      "key": "rows",
+      "scope": "expectScreen.images.where",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "rows",
+      "scope": "expectScreen.images.within",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "rows",
+      "scope": "pty",
+      "kind": "integer",
+      "meaning": "Terminal height in rows (default 24). Also sizes the `screen:` assertion's emulator. Here `rows` is the terminal height; under `assert` it is a query result."
+    },
+    {
+      "key": "rows",
+      "scope": "pty.session.resize",
+      "kind": "integer",
+      "meaning": "New terminal height in rows."
+    },
+    {
+      "key": "rows",
+      "scope": "screenAssert.images.where",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "rows",
+      "scope": "screenAssert.images.within",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "rows",
+      "scope": "store.from",
+      "kind": "object",
+      "meaning": "Extracts from the preceding query step's result rows (a JSON array) via a `json` path."
+    },
+    {
+      "key": "run",
+      "scope": "defaults",
+      "kind": "object",
+      "meaning": "Layered beneath every `run` step. `command` and `retry` are per-step and rejected here. The environment-shaping subset (`env`, `clear_env`, `pass_env`, `sandbox_home`) also layers onto `pty` steps, which share the same environment surface (#77); the run-only fields (`runner`, `shell`, `cwd`, `timeout`, `stdin`, redirects) stay per-step and never reach pty steps."
+    },
+    {
+      "key": "run",
+      "scope": "step",
+      "kind": "object",
+      "meaning": "Executes a command and captures its exit code, stdout, and stderr."
+    },
+    {
+      "key": "runner",
+      "scope": "cdp",
+      "kind": "string",
+      "meaning": "Names the `browser` runner to drive."
+    },
+    {
+      "key": "runner",
+      "scope": "defaults.run",
+      "kind": "string",
+      "meaning": "Default runner name for every run step."
+    },
+    {
+      "key": "runner",
+      "scope": "grpc",
+      "kind": "string",
+      "meaning": "Names the `grpc` runner declaring the target server."
+    },
+    {
+      "key": "runner",
+      "scope": "http",
+      "kind": "string",
+      "meaning": "Names the `http` runner declaring the base_url. With exactly one http runner declared it may be omitted."
+    },
+    {
+      "key": "runner",
+      "scope": "query",
+      "kind": "string",
+      "meaning": "Names the `db` runner declaring the dsn."
+    },
+    {
+      "key": "runner",
+      "scope": "run",
+      "kind": "string",
+      "meaning": "Names a declared runner to execute through (e.g. an `ssh` runner runs the command remotely). Default: local execution."
+    },
+    {
+      "key": "runners",
+      "scope": "root",
+      "kind": "object",
+      "meaning": "Named runner configurations. `cmd` is the implicit default for run steps; `http` supplies a base_url for http steps; `db` a dsn for query steps; `ssh`, `grpc`, and `browser` configure their step types."
+    },
+    {
+      "key": "runs",
+      "scope": "deterministic",
+      "kind": "integer",
+      "meaning": "How many times the command executes in total (default 2). Capped, because a large number is a benchmark rather than a test."
+    },
+    {
+      "key": "runs",
+      "scope": "forall",
+      "kind": "integer",
+      "meaning": "How many instances to generate (default 10). An upper bound rather than a promise: duplicate rows are dropped, so a generator over three choices expands to three instances."
+    },
+    {
+      "key": "sandbox_home",
+      "scope": "defaults.run",
+      "kind": "boolean",
+      "meaning": "Point the child's home and per-OS config/cache/data/state dirs at ${workdir}/.atago-home so a CLI touching ~/.config, ~/.cache, or %APPDATA% runs hermetically (#71). Precedence: step env \u003e sandbox \u003e pass_env \u003e host; composes with clear_env."
+    },
+    {
+      "key": "sandbox_home",
+      "scope": "pty",
+      "kind": "boolean",
+      "meaning": "Point the pty child's home and per-OS config/cache/data/state dirs at ${workdir}/.atago-home so a CLI touching ~/.config, ~/.cache, or %APPDATA% runs hermetically (#71)."
+    },
+    {
+      "key": "sandbox_home",
+      "scope": "run",
+      "kind": "boolean",
+      "meaning": "Point the child's home and per-OS config/cache/data/state dirs at ${workdir}/.atago-home so a CLI touching ~/.config, ~/.cache, or %APPDATA% runs hermetically (#71). Precedence: step env \u003e sandbox \u003e pass_env \u003e host; composes with clear_env."
+    },
+    {
+      "key": "scenario",
+      "scope": "defaults",
+      "kind": "object",
+      "meaning": "Scenario-level defaults: the env every scenario shares, and the gate every scenario is selected by."
+    },
+    {
+      "key": "scenarios",
+      "scope": "root",
+      "kind": "array",
+      "meaning": "The named behaviors under test. Each scenario runs in its own isolated temporary workdir."
+    },
+    {
+      "key": "screen",
+      "scope": "assert",
+      "kind": "object",
+      "meaning": "The rendered terminal screen of the preceding pty step (#27), asserted as plain text and — with `attrs` — as colors and styling (#382)."
+    },
+    {
+      "key": "screenshot",
+      "scope": "cdp.actions",
+      "kind": "object",
+      "meaning": "Writes a PNG of the page (or one element) into the workdir for file/image assertions."
+    },
+    {
+      "key": "scrub",
+      "scope": "root",
+      "kind": "array",
+      "meaning": "Declarative output-normalization rules (#137): each replaces every regex match in captured output with a literal placeholder before a snapshot is compared or written. Where `secrets` masks known values, `scrub` normalizes volatile patterns the built-in normalizers do not cover (auto-increment IDs, request identifiers, custom timestamps). Rules apply in order, after secret masking and before the built-in ANSI/UUID/timestamp/port/path normalization."
+    },
+    {
+      "key": "secrets",
+      "scope": "root",
+      "kind": "array",
+      "meaning": "Environment variable names whose VALUES are masked as `***` in output, reports, and snapshots."
+    },
+    {
+      "key": "seed",
+      "scope": "forall",
+      "kind": "integer",
+      "meaning": "Picks the stream (default 0). Generation is deterministic, so the same spec produces the same inputs on every machine; changing the seed is how a spec asks for different ones."
+    },
+    {
+      "key": "select",
+      "scope": "cdp.actions",
+      "kind": "object",
+      "meaning": "Chooses an `\u003coption\u003e` in a `\u003cselect\u003e`."
+    },
+    {
+      "key": "selector",
+      "scope": "cdp.actions.attribute",
+      "kind": "string",
+      "meaning": "The element to read."
+    },
+    {
+      "key": "selector",
+      "scope": "cdp.actions.press",
+      "kind": "string",
+      "meaning": "The element to receive the key press."
+    },
+    {
+      "key": "selector",
+      "scope": "cdp.actions.screenshot",
+      "kind": "string",
+      "meaning": "Limits the screenshot to this element (default: the whole page)."
+    },
+    {
+      "key": "selector",
+      "scope": "cdp.actions.select",
+      "kind": "string",
+      "meaning": "The `\u003cselect\u003e` element."
+    },
+    {
+      "key": "selector",
+      "scope": "cdp.actions.send_keys",
+      "kind": "string",
+      "meaning": "The element to type into."
+    },
+    {
+      "key": "selector",
+      "scope": "cdp.actions.upload",
+      "kind": "string",
+      "meaning": "The `\u003cinput type=file\u003e` element."
+    },
+    {
+      "key": "send",
+      "scope": "pty.session",
+      "kind": "object|string",
+      "meaning": "Writes to the terminal: a string verbatim (\"\" sends EOF/^D; `${name}` expansion applies), `{key: \u003cname\u003e}` for a named key — `enter`, `tab`, `shift-tab`, `esc`, arrows, `insert`, `f1`-`f12`, `ctrl-a`..`ctrl-z`, `alt-a`..`alt-z`, modified arrows such as `ctrl-left` and `shift-up`, `ctrl-space`/`ctrl-@`, `ctrl-[`, `ctrl-\\`, `ctrl-]`, `ctrl-^`, `ctrl-_`, `ctrl-hyphen`/`ctrl-minus` — or `{paste: \u003ctext\u003e}` to deliver the text as a bracketed paste."
+    },
+    {
+      "key": "send",
+      "scope": "pty.session.repeat.steps",
+      "kind": "object|string",
+      "meaning": "Writes to the terminal: a string verbatim (\"\" sends EOF/^D; `${name}` expansion applies), `{key: \u003cname\u003e}` for a named key — `enter`, `tab`, `shift-tab`, `esc`, arrows, `insert`, `f1`-`f12`, `ctrl-a`..`ctrl-z`, `alt-a`..`alt-z`, modified arrows such as `ctrl-left` and `shift-up`, `ctrl-space`/`ctrl-@`, `ctrl-[`, `ctrl-\\`, `ctrl-]`, `ctrl-^`, `ctrl-_`, `ctrl-hyphen`/`ctrl-minus` — or `{paste: \u003ctext\u003e}` to deliver the text as a bracketed paste."
+    },
+    {
+      "key": "send_keys",
+      "scope": "cdp.actions",
+      "kind": "object",
+      "meaning": "Types text into an element."
+    },
+    {
+      "key": "service",
+      "scope": "defaults",
+      "kind": "object",
+      "meaning": "Layered beneath every service. `name` and `command` identify a service and are rejected here; a whole `ready` probe is copied in when a service declares none."
+    },
+    {
+      "key": "service",
+      "scope": "signal",
+      "kind": "string",
+      "meaning": "A service declared in the scenario's services: list or started by a suite.setup service: step."
+    },
+    {
+      "key": "service",
+      "scope": "step",
+      "kind": "object",
+      "meaning": "Starts a suite-wide background process at this point in the sequence. Valid only inside suite.setup; the loader rejects it anywhere else."
+    },
+    {
+      "key": "services",
+      "scope": "scenario",
+      "kind": "array",
+      "meaning": "Background processes started before the steps and terminated (with their process group) when the scenario ends — peers the CLI under test talks to."
+    },
+    {
+      "key": "session",
+      "scope": "pty",
+      "kind": "array",
+      "meaning": "Ordered expect/send script. Each entry waits for the transcript to match (`expect`) or types into the terminal (`send`). Deliberately no branching."
+    },
+    {
+      "key": "set",
+      "scope": "jsonLinesMatcher.json_lines",
+      "kind": "object",
+      "meaning": ""
+    },
+    {
+      "key": "setup",
+      "scope": "root.suite",
+      "kind": "array",
+      "meaning": "Steps run ONCE before any scenario, in order, inside the ${suitedir} scratch dir. Allowed kinds: fixture, run, store, assert, and service (a suite-wide background process started at that point in the sequence). A failing setup step errors every scenario."
+    },
+    {
+      "key": "shell",
+      "scope": "defaults.run",
+      "kind": "boolean",
+      "meaning": "Default `shell` for every run step (an authored `shell: false` on a step cannot override a defaulted `true`)."
+    },
+    {
+      "key": "shell",
+      "scope": "defaults.service",
+      "kind": "boolean",
+      "meaning": "Default `shell` for every service."
+    },
+    {
+      "key": "shell",
+      "scope": "pty",
+      "kind": "boolean",
+      "meaning": "Runs the command through the shell, like `run.shell`."
+    },
+    {
+      "key": "shell",
+      "scope": "pty.session.exec",
+      "kind": "boolean",
+      "meaning": "Runs the command through the shell, like `run.shell`."
+    },
+    {
+      "key": "shell",
+      "scope": "run",
+      "kind": "boolean",
+      "meaning": "Runs the command through the shell (/bin/sh on POSIX, cmd.exe on Windows) — for pipes, redirects, and builtins."
+    },
+    {
+      "key": "shell",
+      "scope": "service",
+      "kind": "boolean",
+      "meaning": "Runs the command through the POSIX shell (pipes, redirects, `${}`)."
+    },
+    {
+      "key": "signal",
+      "scope": "signal",
+      "kind": "string",
+      "meaning": "TERM, INT, HUP, USR1, USR2, or KILL (optional SIG prefix accepted)."
+    },
+    {
+      "key": "signal",
+      "scope": "step",
+      "kind": "object",
+      "meaning": "Sends a named POSIX signal to a managed service — the race-free alternative to `kill` hacks for graceful-shutdown tests. POSIX-only."
+    },
+    {
+      "key": "similar_to",
+      "scope": "expectScreen.images.contains",
+      "kind": "string",
+      "meaning": "Compare decoded pixels with a baseline beside the spec, falling back to the scenario workdir."
+    },
+    {
+      "key": "similar_to",
+      "scope": "image",
+      "kind": "string",
+      "meaning": "Baseline image to compare decoded pixels against. A relative path resolves against the spec file's directory (a committed golden), falling back to the scenario workdir when no such file is there — which is how two images the run itself produced, such as the two ends of an encoder round trip, are compared. Both images must share dimensions."
+    },
+    {
+      "key": "similar_to",
+      "scope": "screenAssert.images.contains",
+      "kind": "string",
+      "meaning": "Baseline image the drawn pixels are compared with, resolved like `image.similar_to`: next to the spec, then in the workdir. Same dimensions required."
+    },
+    {
+      "key": "size",
+      "scope": "file",
+      "kind": "integer",
+      "meaning": "Exact file length in bytes (#397). Composes with the content matchers and may also stand alone: `size: 0` asserts a failed run left an empty file rather than a half-written one. Bytes are counted as written (no CRLF or trailing-newline normalization)."
+    },
+    {
+      "key": "size",
+      "scope": "storeFile",
+      "kind": "integer",
+      "meaning": "Exact file length in bytes (#397). Composes with the content matchers and may also stand alone: `size: 0` asserts a failed run left an empty file rather than a half-written one. Bytes are counted as written (no CRLF or trailing-newline normalization)."
+    },
+    {
+      "key": "skip",
+      "scope": "defaults.scenario",
+      "kind": "object",
+      "meaning": "Default exclusion gate: a scenario without its own `skip:` is skipped when this holds. A scenario that states its own `skip:` uses that one instead; the two are not combined."
+    },
+    {
+      "key": "skip",
+      "scope": "scenario",
+      "kind": "object",
+      "meaning": "Skips the scenario when the condition holds (os match, env var set, or probe command succeeding)."
+    },
+    {
+      "key": "snapshot",
+      "scope": "dir",
+      "kind": "string",
+      "meaning": "Golden tree manifest (#25): sorted relative paths, one line per entry (dir/file sha256/link). Composes only with ignore; refresh with --update-snapshots."
+    },
+    {
+      "key": "snapshot",
+      "scope": "file",
+      "kind": "string",
+      "meaning": "Compares the file content against a committed golden file, with the standard snapshot normalization."
+    },
+    {
+      "key": "snapshot",
+      "scope": "screenAssert",
+      "kind": "string",
+      "meaning": "Compares the stream against a committed golden file (spec-relative path). Volatile details (ANSI, temp paths, UUIDs, timestamps, ports, CRLF) are normalized; refresh with `atago snapshot update`."
+    },
+    {
+      "key": "snapshot",
+      "scope": "storeFile",
+      "kind": "string",
+      "meaning": "Compares the file content against a committed golden file, with the standard snapshot normalization."
+    },
+    {
+      "key": "snapshot",
+      "scope": "stream",
+      "kind": "string",
+      "meaning": "Compares the stream against a committed golden file (spec-relative path). Volatile details (ANSI, temp paths, UUIDs, timestamps, ports, CRLF) are normalized; refresh with `atago snapshot update`."
+    },
+    {
+      "key": "sql",
+      "scope": "query",
+      "kind": "string",
+      "meaning": "The SQL statement. SELECT rows are captured as JSON for `rows:` asserts and `store from.rows`; other statements record their affected-row count."
+    },
+    {
+      "key": "stable_for",
+      "scope": "expectScreen",
+      "kind": "string",
+      "meaning": "Optional Go duration the rendered screen must keep matching continuously before the wait passes."
+    },
+    {
+      "key": "status",
+      "scope": "assert",
+      "kind": "integer",
+      "meaning": "Asserts the HTTP response status code of the preceding http step."
+    },
+    {
+      "key": "status",
+      "scope": "mockRoute",
+      "kind": "integer",
+      "meaning": "Response status code (default 200)."
+    },
+    {
+      "key": "stderr",
+      "scope": "assert",
+      "kind": "object",
+      "meaning": "Matches the preceding step's captured standard error with exactly one stream matcher."
+    },
+    {
+      "key": "stderr_to",
+      "scope": "run",
+      "kind": "string",
+      "meaning": "Write the command's captured stderr to this workdir-relative file (create/truncate), without needing shell redirection."
+    },
+    {
+      "key": "stdin",
+      "scope": "run",
+      "kind": "object|string",
+      "meaning": "Standard input for the command (#18): a plain string (inline text), {file: path} (workdir-relative, path-confined), or {base64: data} for binary bytes."
+    },
+    {
+      "key": "stdout",
+      "scope": "assert",
+      "kind": "object",
+      "meaning": "Matches the preceding step's captured standard output with exactly one stream matcher."
+    },
+    {
+      "key": "stdout",
+      "scope": "store.from",
+      "kind": "object",
+      "meaning": "Extracts from the preceding step's stdout via a `json` path or `matches` regex, or captures the whole stream with `trim`."
+    },
+    {
+      "key": "stdout_to",
+      "scope": "run",
+      "kind": "string",
+      "meaning": "Write the command's captured stdout to this workdir-relative file (create/truncate), without needing shell redirection."
+    },
+    {
+      "key": "steps",
+      "scope": "pty.session.repeat",
+      "kind": "array",
+      "meaning": ""
+    },
+    {
+      "key": "steps",
+      "scope": "scenario",
+      "kind": "array",
+      "meaning": "The ordered actions: fixtures, commands, requests, assertions, captures."
+    },
+    {
+      "key": "store",
+      "scope": "defaults.service.ready",
+      "kind": "string",
+      "meaning": "See `service.ready.store`."
+    },
+    {
+      "key": "store",
+      "scope": "service.ready",
+      "kind": "string",
+      "meaning": "Used with `file`: captures the ready file's trimmed content into `${\u003cname\u003e}` so steps can reference a dynamic address or port."
+    },
+    {
+      "key": "store",
+      "scope": "step",
+      "kind": "object",
+      "meaning": "Captures a value into the variable store; later steps reference it as `${name}`."
+    },
+    {
+      "key": "subset_of",
+      "scope": "expectScreen",
+      "kind": "",
+      "meaning": "Waits until every LINE of the rendered screen appears in this reference (#658)."
+    },
+    {
+      "key": "subset_of",
+      "scope": "file",
+      "kind": "",
+      "meaning": "Requires every LINE of the file to appear in this reference, compared as a multiset exactly as on a stream (#658)."
+    },
+    {
+      "key": "subset_of",
+      "scope": "screenAssert",
+      "kind": "",
+      "meaning": "Requires every LINE of the rendered screen to appear in this reference (#658), compared as a multiset."
+    },
+    {
+      "key": "subset_of",
+      "scope": "streamMatchers",
+      "kind": "string",
+      "meaning": "Requires every LINE of the stream to appear in this reference (#658) — the relation a filtering flag satisfies against the unfiltered run. Lines are compared as a multiset, so output that duplicated a line the reference has once is not a subset. The reference may have lines the stream does not."
+    },
+    {
+      "key": "suite",
+      "scope": "root",
+      "kind": "object",
+      "meaning": "Groups the file's scenarios under a name, with optional suite-wide env, default step timeout, and one-time setup/teardown steps."
+    },
+    {
+      "key": "symlink",
+      "scope": "fixture",
+      "kind": "string",
+      "meaning": "Makes `path` a symbolic link to this target instead of a regular file. The target is written verbatim."
+    },
+    {
+      "key": "tags",
+      "scope": "scenario",
+      "kind": "array",
+      "meaning": "Labels for run-time selection with `--tag` / `--skip-tag`."
+    },
+    {
+      "key": "target",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "host:port of the gRPC server; the schema is resolved via server reflection. A grpc runner's address; an http runner names its address `base_url` and an ssh runner `host`."
+    },
+    {
+      "key": "teardown",
+      "scope": "root.suite",
+      "kind": "array",
+      "meaning": "Steps that always run after the last scenario, while suite services are still up (services stop last, LIFO). Failures are reported but never change the suite verdict."
+    },
+    {
+      "key": "teardown",
+      "scope": "scenario",
+      "kind": "array",
+      "meaning": "Steps that always run after steps — pass, fail, error, or interrupt — sharing the scenario's variable store. For external side effects the isolated workdir cannot undo. A teardown failure is reported but does not change the scenario's verdict."
+    },
+    {
+      "key": "text",
+      "scope": "cdp.actions",
+      "kind": "string",
+      "meaning": "Captures the text of the element matched by the selector."
+    },
+    {
+      "key": "text",
+      "scope": "expectScreen.attrs",
+      "kind": "string",
+      "meaning": "The literal substring whose cells are checked."
+    },
+    {
+      "key": "text",
+      "scope": "file",
+      "kind": "boolean",
+      "meaning": "Store-only (#158): capture the whole file content verbatim instead of extracting a value via a json path."
+    },
+    {
+      "key": "text",
+      "scope": "pdf",
+      "kind": "object",
+      "meaning": "Applies the stream matchers to the text extracted from the PDF's content streams. `text` is the extracted PDF text here; on a cdp action it captures an element's text, and on a store file it captures the whole file."
+    },
+    {
+      "key": "text",
+      "scope": "screenAssert.attrs",
+      "kind": "string",
+      "meaning": "The literal substring whose cells are checked."
+    },
+    {
+      "key": "text",
+      "scope": "storeFile",
+      "kind": "boolean",
+      "meaning": "Store-only (#158): capture the whole file content verbatim instead of extracting a value via a json path."
+    },
+    {
+      "key": "timeout",
+      "scope": "defaults.run",
+      "kind": "string",
+      "meaning": "Default timeout for every run step (a step's own timeout wins)."
+    },
+    {
+      "key": "timeout",
+      "scope": "defaults.service.ready",
+      "kind": "string",
+      "meaning": "See `service.ready.timeout`."
+    },
+    {
+      "key": "timeout",
+      "scope": "expectScreen",
+      "kind": "string",
+      "meaning": "Optional Go duration bounding only this wait; the enclosing pty timeout still caps the whole session."
+    },
+    {
+      "key": "timeout",
+      "scope": "pty",
+      "kind": "string",
+      "meaning": "Go duration bounding the WHOLE session (default 30s)."
+    },
+    {
+      "key": "timeout",
+      "scope": "pty.session.exec",
+      "kind": "string",
+      "meaning": "Go duration bounding this command (default `10s`). The remaining session budget bounds it too, whichever is shorter."
+    },
+    {
+      "key": "timeout",
+      "scope": "root.suite",
+      "kind": "string",
+      "meaning": "Suite-level default step timeout (#17): every run/http/query/grpc step without a more specific timeout (step \u003e runner \u003e defaults.run \u003e suite) is bounded by this Go duration. \"0\" disables. When no level configures one, a built-in 60s default applies."
+    },
+    {
+      "key": "timeout",
+      "scope": "run",
+      "kind": "string",
+      "meaning": "Bounds this command as a Go duration. Precedence: step \u003e runner \u003e defaults.run \u003e suite \u003e built-in 60s."
+    },
+    {
+      "key": "timeout",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "Call timeout as a Go duration."
+    },
+    {
+      "key": "timeout",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "Command timeout as a Go duration."
+    },
+    {
+      "key": "timeout",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "Default timeout for steps using this runner, as a Go duration."
+    },
+    {
+      "key": "timeout",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "Request timeout as a Go duration."
+    },
+    {
+      "key": "timeout",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "Session timeout as a Go duration."
+    },
+    {
+      "key": "timeout",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "Statement timeout as a Go duration."
+    },
+    {
+      "key": "timeout",
+      "scope": "service.ready",
+      "kind": "string",
+      "meaning": "Bounds the readiness wait as a Go duration (default \"5s\")."
+    },
+    {
+      "key": "timeout",
+      "scope": "signal.wait",
+      "kind": "string",
+      "meaning": "Go duration bounding the wait (default 5s)."
+    },
+    {
+      "key": "times",
+      "scope": "pty.session.repeat.steps.send",
+      "kind": "integer",
+      "meaning": "Presses the key this many times, as one terminal write — `{key: left, times: 16}` instead of sixteen identical session entries. Requires `key`; omit it (or `1`) for a single press. A pty `repeat` counts its iterations with `count` instead."
+    },
+    {
+      "key": "times",
+      "scope": "pty.session.send",
+      "kind": "integer",
+      "meaning": "Presses the key this many times, as one terminal write — `{key: left, times: 16}` instead of sixteen identical session entries. Requires `key`; omit it (or `1`) for a single press. A pty `repeat` counts its iterations with `count` instead."
+    },
+    {
+      "key": "times",
+      "scope": "retry",
+      "kind": "integer",
+      "meaning": "Maximum number of attempts (\u003e= 1). Retries and `send` count repetitions with `times`; a pty `repeat` uses `count` or `max_count`."
+    },
+    {
+      "key": "title",
+      "scope": "cdp.actions",
+      "kind": "boolean",
+      "meaning": "Captures the page title."
+    },
+    {
+      "key": "tls",
+      "scope": "runner",
+      "kind": "boolean",
+      "meaning": "Connect with TLS (default plaintext)."
+    },
+    {
+      "key": "trim",
+      "scope": "screenAssert",
+      "kind": "boolean",
+      "meaning": "Store-only (#158): capture the whole stream. trim: true strips surrounding whitespace; trim: false keeps bytes verbatim."
+    },
+    {
+      "key": "trim",
+      "scope": "stream",
+      "kind": "boolean",
+      "meaning": "Store-only (#158): capture the whole stream. trim: true strips surrounding whitespace; trim: false keeps bytes verbatim."
+    },
+    {
+      "key": "type",
+      "scope": "generator",
+      "kind": "string",
+      "meaning": "The generator kind: an integer, a boolean, or a string of digits/letters/alphanumerics/printable ASCII/non-ASCII letters."
+    },
+    {
+      "key": "type",
+      "scope": "jsonLinesMatcher.json_lines.ordered",
+      "kind": "string",
+      "meaning": ""
+    },
+    {
+      "key": "type",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "Selects the `browser` runner: headless Chrome driven by cdp steps."
+    },
+    {
+      "key": "type",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "Selects the `cmd` runner: local command execution (the implicit default for run steps)."
+    },
+    {
+      "key": "type",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "Selects the `db` runner: SQL from query steps."
+    },
+    {
+      "key": "type",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "Selects the `grpc` runner: unary gRPC calls from grpc steps."
+    },
+    {
+      "key": "type",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "Selects the `http` runner: HTTP requests from http steps."
+    },
+    {
+      "key": "type",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "Selects the `ssh` runner: running commands on a remote host."
+    },
+    {
+      "key": "uncheck",
+      "scope": "cdp.actions",
+      "kind": "string",
+      "meaning": "Unticks the checkbox matched by the selector."
+    },
+    {
+      "key": "underline",
+      "scope": "expectScreen.attrs",
+      "kind": "boolean",
+      "meaning": "Whether the text is underlined."
+    },
+    {
+      "key": "underline",
+      "scope": "screenAssert.attrs",
+      "kind": "boolean",
+      "meaning": "Whether the text is underlined."
+    },
+    {
+      "key": "unique",
+      "scope": "jsonLinesMatcher.json_lines",
+      "kind": "boolean",
+      "meaning": ""
+    },
+    {
+      "key": "until",
+      "scope": "pty.session.repeat",
+      "kind": "object",
+      "meaning": ""
+    },
+    {
+      "key": "until",
+      "scope": "retry",
+      "kind": "object",
+      "meaning": "A single assertion polled after each attempt; the loop stops as soon as it passes. If it never passes, the step fails."
+    },
+    {
+      "key": "upload",
+      "scope": "cdp.actions",
+      "kind": "object",
+      "meaning": "Sets a file on an `\u003cinput type=file\u003e` — no scripted file dialogs."
+    },
+    {
+      "key": "upstream",
+      "scope": "mockServer",
+      "kind": "string",
+      "meaning": "HTTP or HTTPS origin to forward to, expanded after service readiness. No path, query, fragment, or credentials. Mutually exclusive with routes; loopback only unless allow_remote is true."
+    },
+    {
+      "key": "user",
+      "scope": "runner",
+      "kind": "string",
+      "meaning": "Login user."
+    },
+    {
+      "key": "value",
+      "scope": "assert",
+      "kind": "object",
+      "meaning": "Matches the value captured by the last browser `text`/`eval`/`attribute`/`title` action with the stream matchers."
+    },
+    {
+      "key": "value",
+      "scope": "cdp.actions.select",
+      "kind": "string",
+      "meaning": "The option value to choose."
+    },
+    {
+      "key": "value",
+      "scope": "cdp.actions.send_keys",
+      "kind": "string",
+      "meaning": "The text to type."
+    },
+    {
+      "key": "value",
+      "scope": "expectScreen.geometry.left",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "value",
+      "scope": "expectScreen.geometry.right",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "value",
+      "scope": "screenAssert.geometry.left",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "value",
+      "scope": "screenAssert.geometry.right",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "value",
+      "scope": "store.from",
+      "kind": "object",
+      "meaning": "Extracts from the last browser-captured value via a `json` path or regex."
+    },
+    {
+      "key": "values",
+      "scope": "jsonLinesMatcher.json_lines.set",
+      "kind": "array",
+      "meaning": ""
+    },
+    {
+      "key": "vars",
+      "scope": "forall",
+      "kind": "object",
+      "meaning": "Each variable name and the generator that produces its values; the values are seeded as `${name}` for that instance."
+    },
+    {
+      "key": "version",
+      "scope": "root",
+      "kind": "string",
+      "meaning": "Spec format version. Write \"1\" (quoted); a bare 1 is accepted for convenience — the loader coerces it to \"1\"."
+    },
+    {
+      "key": "viewport",
+      "scope": "cdp.actions",
+      "kind": "object",
+      "meaning": ""
+    },
+    {
+      "key": "viewport",
+      "scope": "runner",
+      "kind": "object",
+      "meaning": ""
+    },
+    {
+      "key": "visible",
+      "scope": "expectScreen.images",
+      "kind": "boolean",
+      "meaning": "Use current placements for count, contains, where and within. Defaults to the v0.28 transmitted-image record; regions always uses current placements."
+    },
+    {
+      "key": "visible",
+      "scope": "screenAssert.images",
+      "kind": "boolean",
+      "meaning": "Use current placements for count, contains, where and within. Defaults to the v0.28 transmitted-image record; regions always uses current placements."
+    },
+    {
+      "key": "wait",
+      "scope": "signal",
+      "kind": "object",
+      "meaning": "Block until the signaled process exits; a still-running process fails the step."
+    },
+    {
+      "key": "wait_hidden",
+      "scope": "cdp.actions",
+      "kind": "string",
+      "meaning": "Waits until the CSS selector is hidden or absent."
+    },
+    {
+      "key": "wait_visible",
+      "scope": "cdp.actions",
+      "kind": "string",
+      "meaning": "Waits until the CSS selector is visible."
+    },
+    {
+      "key": "where",
+      "scope": "expectScreen.images",
+      "kind": "object",
+      "meaning": ""
+    },
+    {
+      "key": "where",
+      "scope": "mockAssert",
+      "kind": "object",
+      "meaning": "Narrows the matching requests to those that satisfy every matcher set here, so count/min_count/max_count and the LAST-request matchers see only them. Use it when the client sends other requests to the same route (a prefetch, a poll, a read-ahead)."
+    },
+    {
+      "key": "where",
+      "scope": "screenAssert.images",
+      "kind": "object",
+      "meaning": ""
+    },
+    {
+      "key": "width",
+      "scope": "expectScreen.images.contains",
+      "kind": "integer",
+      "meaning": "Exact pixel width."
+    },
+    {
+      "key": "width",
+      "scope": "image",
+      "kind": "integer",
+      "meaning": "Asserts the exact pixel width."
+    },
+    {
+      "key": "width",
+      "scope": "screenAssert.images.contains",
+      "kind": "integer",
+      "meaning": "Exact pixel width."
+    },
+    {
+      "key": "width",
+      "scope": "viewport",
+      "kind": "integer",
+      "meaning": ""
+    },
+    {
+      "key": "window",
+      "scope": "expectScreen.images",
+      "kind": "string",
+      "meaning": "How long to observe new distinct frames for min_frames, max_frames, min_fps, and max_fps."
+    },
+    {
+      "key": "window",
+      "scope": "screenAssert.images",
+      "kind": "string",
+      "meaning": "How long to observe new distinct frames for min_frames, max_frames, min_fps, and max_fps."
+    },
+    {
+      "key": "within",
+      "scope": "expectScreen.images",
+      "kind": "object",
+      "meaning": ""
+    },
+    {
+      "key": "within",
+      "scope": "screenAssert.images",
+      "kind": "object",
+      "meaning": ""
+    },
+    {
+      "key": "yaml",
+      "scope": "expectScreen",
+      "kind": "",
+      "meaning": "Parses the rendered screen as YAML and applies one JSONPath check, or a list of checks that must all hold."
+    },
+    {
+      "key": "yaml",
+      "scope": "file",
+      "kind": "",
+      "meaning": "Parses the file as YAML and applies one JSONPath check, or a list of checks that must all hold."
+    },
+    {
+      "key": "yaml",
+      "scope": "streamMatchers",
+      "kind": "object",
+      "meaning": "Parses the stream as YAML and applies one JSONPath check, or a list of checks that must all hold."
+    }
+  ]
+}

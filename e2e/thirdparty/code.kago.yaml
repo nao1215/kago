@@ -234,7 +234,7 @@ app:
       Light Modern","window.restoreWindows":"none","editor.cursorBlinking":"solid","editor.fontFamily":"monospace","telemetry.telemetryLevel":"off","update.mode":"none","security.workspace.trust.enabled":false,"workbench.enableExperiments":false,"chat.disableAIFeatures":true,"breadcrumbs.enabled":false,"editor.occurrencesHighlight":"off","editor.selectionHighlight":false,"workbench.tips.enabled":false}'
   timeout: 60s
 settling:
-  quiet: 400ms
+  stable_for: 400ms
   timeout: 15s
 scenarios:
 - name: code-document
@@ -242,7 +242,7 @@ scenarios:
   # VS Code keeps loading in bursts after its first quiet frame; on CI the
   # first click and Ctrl+A arrived before the editor took focus.
   - wait:
-      stable: 2s
+      stable_for: 2s
       timeout: 30s
   - click:
     - 160
@@ -306,7 +306,7 @@ scenarios:
   - key: ctrl+shift+n
   # The new window keeps loading in bursts after its first painted frame.
   - wait:
-      stable: 2s
+      stable_for: 2s
       timeout: 30s
     window: active
   - shot: feature-second-window
@@ -315,26 +315,26 @@ scenarios:
   steps:
   # VS Code keeps loading in bursts after its first quiet frame.
   - wait:
-      stable: 2s
+      stable_for: 2s
       timeout: 30s
   - key: ctrl+b
     after_input: false
   - wait:
-      stable: 1s
+      stable_for: 1s
       timeout: 15s
   - shot: feature-animation
 - name: code-delayed-redraw
   steps:
   # VS Code keeps loading in bursts after its first quiet frame.
   - wait:
-      stable: 2s
+      stable_for: 2s
       timeout: 30s
   # The Explorer view fills in after the shortcut; the Search view would focus
   # an input whose caret blinks regardless of editor.cursorBlinking.
   - key: ctrl+shift+e
     after_input: false
   - wait:
-      stable: 1s
+      stable_for: 1s
       timeout: 15s
   - shot: feature-delayed-redraw
 - name: code-cursor
@@ -561,7 +561,7 @@ scenarios:
         Light Modern","window.restoreWindows":"none","editor.cursorBlinking":"blink","editor.fontFamily":"monospace","telemetry.telemetryLevel":"off","update.mode":"none","security.workspace.trust.enabled":false,"workbench.enableExperiments":false,"chat.disableAIFeatures":true,"breadcrumbs.enabled":false,"editor.occurrencesHighlight":"off","editor.selectionHighlight":false,"workbench.tips.enabled":false}'
     timeout: 60s
   settling:
-    quiet: 800ms
+    stable_for: 800ms
     timeout: 5s
     masks:
     - - 137
@@ -572,7 +572,7 @@ scenarios:
   steps:
   # VS Code keeps loading in bursts after its first quiet frame.
   - wait:
-      stable: 2s
+      stable_for: 2s
       timeout: 30s
       masks:
       - - 137

@@ -12,7 +12,7 @@ app:
   signal:
     file: '{{work}}/ready'
     value: idle
-    duration: 40ms
+    stable_for: 40ms
     timeout: 3s
 scenarios:
 - name: input
@@ -53,7 +53,7 @@ scenarios:
     - 80
     - 80
     - -2
-    modifiers:
+    mods:
     - ctrl
   - shot: wheel-up
   - wheel:
@@ -67,7 +67,7 @@ scenarios:
   - shot: delayed
   - key: a
   - wait:
-      stable: 70ms
+      stable_for: 70ms
       timeout: 2s
   - wait:
       ready: true
@@ -106,5 +106,5 @@ scenarios:
   - key: p
   - wait: {screen: initial, timeout: 1s}
 settling:
-  quiet: 60ms
+  stable_for: 60ms
   timeout: 15s

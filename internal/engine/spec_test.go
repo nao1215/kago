@@ -71,7 +71,7 @@ func FuzzParse(f *testing.F) {
 }
 
 func TestWaitChoiceLocation(t *testing.T) {
-	source := strings.Replace(minimalSpec, "shot: initial", "wait: {for: 1s, stable: 1s}", 1)
+	source := strings.Replace(minimalSpec, "shot: initial", "wait: {delay: 1s, stable_for: 1s}", 1)
 	_, err := Parse("choice.kago.yaml", []byte(source))
 	if err == nil || !strings.Contains(err.Error(), "choice.kago.yaml:6:") {
 		t.Fatalf("missing wait source line: %v", err)

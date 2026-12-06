@@ -83,7 +83,7 @@
       ],
       "type": "object"
     },
-    "Expect": {
+    "Assert": {
       "additionalProperties": false,
       "properties": {
         "rss_growth": {
@@ -147,9 +147,9 @@
           "$ref": "#/$defs/App",
           "description": "Application launch configuration."
         },
-        "expect": {
-          "$ref": "#/$defs/Expect",
-          "description": "Machine-independent assertions."
+        "assert": {
+          "$ref": "#/$defs/Assert",
+          "description": "Machine-independent assertions checked after the steps."
         },
         "name": {
           "description": "Filesystem-safe identifier that labels the object.",
@@ -239,17 +239,17 @@
     "Signal": {
       "additionalProperties": false,
       "properties": {
-        "duration": {
+        "file": {
+          "description": "Signal filename, relative to the application working directory.",
+          "type": "string"
+        },
+        "stable_for": {
           "default": "100ms",
-          "description": "Minimum continuous signal hold interval.",
+          "description": "How long the observed state must hold without interruption: the signal's value, or the unmasked pixels.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
           "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
-          "type": "string"
-        },
-        "file": {
-          "description": "Signal filename, relative to the application working directory.",
           "type": "string"
         },
         "timeout": {
@@ -348,9 +348,9 @@
           },
           "type": "array"
         },
-        "quiet": {
+        "stable_for": {
           "default": "100ms",
-          "description": "Minimum interval without visible changes.",
+          "description": "How long the observed state must hold without interruption: the signal's value, or the unmasked pixels.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -487,8 +487,8 @@
           "pattern": "^[a-z0-9][a-z0-9_.-]*$",
           "type": "string"
         },
-        "modifiers": {
-          "description": "Keys held during the input action.",
+        "mods": {
+          "description": "Modifier keys held during the input action.",
           "items": {
             "type": "string"
           },
@@ -608,12 +608,12 @@
       "oneOf": [
         {
           "required": [
-            "for"
+            "stable_for"
           ]
         },
         {
           "required": [
-            "stable"
+            "delay"
           ]
         },
         {
@@ -628,8 +628,8 @@
         }
       ],
       "properties": {
-        "for": {
-          "description": "Explicit wait duration.",
+        "delay": {
+          "description": "Fixed wait, for when no observable condition exists.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -675,8 +675,8 @@
           "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
           "type": "string"
         },
-        "stable": {
-          "description": "Required visual quiet interval.",
+        "stable_for": {
+          "description": "How long the observed state must hold without interruption: the signal's value, or the unmasked pixels.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },

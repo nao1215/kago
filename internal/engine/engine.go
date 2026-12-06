@@ -292,7 +292,7 @@ func firstShot(steps []Step) *Shot {
 	return nil
 }
 func (s Step) input() driver.Input {
-	in := driver.Input{Modifiers: s.Modifiers, Button: s.Button, Count: s.Times}
+	in := driver.Input{Modifiers: s.Mods, Button: s.Button, Count: s.Times}
 	if s.Key != nil {
 		in.Kind = "key"
 		in.Text = *s.Key
@@ -638,7 +638,7 @@ func (e *execution) readiness() readiness {
 
 func (e *execution) wait(ctx context.Context, w Wait, t *Trace) error {
 	switch {
-	case !w.Stable.IsZero():
+	case !w.StableFor.IsZero():
 		t.Reason = "stable"
 		return e.stable(ctx, waitSettling(w))
 	case w.Ready:
@@ -657,7 +657,7 @@ func (e *execution) wait(ctx context.Context, w Wait, t *Trace) error {
 			ctx, cancel = context.WithTimeout(ctx, w.Timeout.value)
 			defer cancel()
 		}
-		return waitDuration(ctx, w.For.value)
+		return waitDuration(ctx, w.Delay.value)
 	}
 }
 

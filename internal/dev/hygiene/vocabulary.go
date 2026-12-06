@@ -21,7 +21,7 @@ import (
 	"github.com/nao1215/kago/internal/engine"
 )
 
-var synonyms = [][]string{{"timeout", "deadline", "limit"}, {"wait", "delay", "pause", "sleep"}, {"mask", "masks", "ignore", "exclude"}, {"threshold", "tolerance"}, {"path", "file"}, {"size", "dimensions"}, {"name", "id"}, {"equals", "is", "match"}}
+var synonyms = [][]string{{"timeout", "deadline", "limit"}, {"wait", "pause", "sleep"}, {"mask", "masks", "ignore", "exclude"}, {"threshold", "tolerance"}, {"path", "file"}, {"size", "dimensions"}, {"name", "id"}, {"equals", "is", "match"}}
 
 // CheckVocabulary rejects duplicate spellings, conflicting scope contracts and kinds outside the kind table.
 func CheckVocabulary(words []engine.Word, kinds []engine.Kind) map[string][]string {
@@ -401,10 +401,10 @@ func bindingSpec(scope, key, value string) (string, func(*engine.Spec) reflect.V
 		app = app.set(key, value)
 		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.App).Elem() }
 	case "Signal":
-		app = app.set("signal", pairs{{"file", "ready"}, {"value", "idle"}, {"timeout", "1h"}, {"duration", "1ns"}}.set(key, value).String())
+		app = app.set("signal", pairs{{"file", "ready"}, {"value", "idle"}, {"timeout", "1h"}, {"stable_for", "1ns"}}.set(key, value).String())
 		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(s.App.Ready).Elem() }
 	case "Stability":
-		top = top.set("settling", pairs{{"timeout", "1h"}, {"quiet", "1ns"}}.set(key, value).String())
+		top = top.set("settling", pairs{{"timeout", "1h"}, {"stable_for", "1ns"}}.set(key, value).String())
 		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.Stable).Elem() }
 	case "Threshold":
 		top = top.set("threshold", pairs{}.set(key, value).String())
@@ -419,7 +419,7 @@ func bindingSpec(scope, key, value string) (string, func(*engine.Spec) reflect.V
 		stepValue = pairs{{"repeat", pairs{{"count", "1"}, {"steps", "[{key: x}]"}}.set(key, value).String()}}.String()
 		locate = func(s *engine.Spec) reflect.Value { return first(s).FieldByName("Repeat").Elem() }
 	case "Wait":
-		stepValue = pairs{{"wait", pairs{{"stable", "1ns"}, {"timeout", "1h"}}.set(key, value).String()}}.String()
+		stepValue = pairs{{"wait", pairs{{"stable_for", "1ns"}, {"timeout", "1h"}}.set(key, value).String()}}.String()
 		locate = func(s *engine.Spec) reflect.Value { return first(s).FieldByName("Wait").Elem() }
 	case "Shot":
 		stepValue = pairs{{"shot", pairs{{"name", "initial"}}.set(key, value).String()}}.String()

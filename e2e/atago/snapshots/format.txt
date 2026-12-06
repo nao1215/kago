@@ -15,4 +15,4 @@ scenarios:
     times: 2
   - wait:
       timeout: "1s"
-      stable: "20ms"
+      stable_for: "20ms"

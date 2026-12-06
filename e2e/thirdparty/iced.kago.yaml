@@ -62,7 +62,7 @@ app:
       '
   timeout: 60s
 settling:
-  quiet: 400ms
+  stable_for: 400ms
   timeout: 15s
 scenarios:
 - name: iced-controls
@@ -109,7 +109,7 @@ scenarios:
     - 145
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 5s
   - shot: feature-delayed-redraw
 - name: iced-child-process
@@ -172,7 +172,7 @@ scenarios:
   - shot: feature-child-process
 - name: iced-cursor
   settling:
-    quiet: 800ms
+    stable_for: 800ms
     timeout: 5s
     masks:
     - - 32

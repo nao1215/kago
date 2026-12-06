@@ -72,8 +72,8 @@ type Signal struct {
 	File string
 	// Value is compared after trimming surrounding whitespace.
 	Value string
-	// Duration is the uninterrupted hold time.
-	Duration Duration
+	// StableFor is how long the value must hold without interruption.
+	StableFor Duration
 	// Timeout bounds the wait.
 	Timeout Duration
 }
@@ -82,8 +82,8 @@ type Signal struct {
 type Stability struct {
 	// Masks ignores changes within client rectangles during stabilization.
 	Masks [][]int
-	// Quiet is the minimum interval without unmasked pixel changes.
-	Quiet Duration
+	// StableFor is the minimum interval without unmasked pixel changes.
+	StableFor Duration
 	// Timeout bounds an unstable application.
 	Timeout Duration
 	// AfterInput disables automatic waiting only when explicitly false.
@@ -106,8 +106,8 @@ type Repeat struct {
 	Steps []Step `json:"steps"`
 }
 
-// Expect contains machine-independent scenario assertions.
-type Expect struct {
+// Assert contains machine-independent scenario assertions.
+type Assert struct {
 	// RSSGrowth compares the first and last samples of one repeated measurement.
 	RSSGrowth *RSSGrowth
 }
@@ -124,8 +124,8 @@ type RSSGrowth struct {
 type Scenario struct {
 	// Stable replaces suite settling when this scenario needs a different visual condition.
 	Stable *Stability
-	// Expect holds relative assertions evaluated after the steps.
-	Expect *Expect
+	// Assert holds relative assertions evaluated after the steps.
+	Assert *Assert
 	// Name is a unique filesystem-safe identifier within the suite.
 	Name string
 	// App replaces the suite launch configuration when present.
@@ -161,8 +161,8 @@ type Step struct {
 	Drag []int `json:"drag,omitempty"`
 	// Wheel sends notches at a client point.
 	Wheel []int `json:"wheel,omitempty"`
-	// Modifiers holds keys during pointer input.
-	Modifiers []string `json:"modifiers,omitempty"`
+	// Mods holds modifier keys during the input action.
+	Mods []string `json:"mods,omitempty"`
 	// Wait selects one waiting contract.
 	Wait *Wait `json:"wait,omitempty"`
 	// Shot compares or approves a frame.
@@ -183,10 +183,10 @@ type Shot struct {
 
 // Wait selects one condition and optional bounds.
 type Wait struct {
-	// For holds for an explicit positive duration.
-	For Duration `json:"for,omitzero"`
-	// Stable requests an interval without unmasked changes.
-	Stable Duration `json:"stable,omitzero"`
+	// Delay holds for an explicit positive duration.
+	Delay Duration `json:"delay,omitzero"`
+	// StableFor requests an interval without unmasked changes.
+	StableFor Duration `json:"stable_for,omitzero"`
 	// Ready waits for the application's configured signal.
 	Ready bool `json:"ready,omitempty"`
 	// Screen selects an approved checkpoint to wait for.
@@ -277,7 +277,7 @@ func validateApp(a App) error {
 	}
 	if a.Ready != nil {
 		if r := readinessOf(*a.Ready); r.stableFor > r.timeout {
-			return fmt.Errorf("ready duration exceeds timeout")
+			return fmt.Errorf("signal stable_for exceeds timeout")
 		}
 	}
 	return nil
@@ -285,7 +285,7 @@ func validateApp(a App) error {
 
 func validateStability(s Stability) error {
 	if r := settlingOf(s); r.stableFor > r.timeout {
-		return fmt.Errorf("quiet exceeds timeout")
+		return fmt.Errorf("stable_for exceeds timeout")
 	}
 	return nil
 }
@@ -298,8 +298,8 @@ func validateStep(s Step, app App) error {
 	if s.Measure != "" && input.Kind == "" {
 		return fmt.Errorf("measure requires input")
 	}
-	if (len(s.Modifiers) > 0 || s.AfterInput != nil) && input.Kind == "" {
-		return fmt.Errorf("modifiers and after_input require input")
+	if (len(s.Mods) > 0 || s.AfterInput != nil) && input.Kind == "" {
+		return fmt.Errorf("mods and after_input require input")
 	}
 	if input.Kind != "" && input.Kind != "key" && input.Kind != "type" {
 		if err := validatePoints(input.Points, app); err != nil {
@@ -350,12 +350,12 @@ func validateWait(w Wait, app App) error {
 	if w.Ready && app.Ready == nil {
 		return fmt.Errorf("wait.ready requires app.signal")
 	}
-	if len(w.Masks) > 0 && w.Stable.IsZero() && w.Screen == "" {
-		return fmt.Errorf("masks require stable or screen")
+	if len(w.Masks) > 0 && w.StableFor.IsZero() && w.Screen == "" {
+		return fmt.Errorf("masks require stable_for or screen")
 	}
-	if !w.Stable.IsZero() {
+	if !w.StableFor.IsZero() {
 		if r := waitSettling(w); r.stableFor > r.timeout {
-			return fmt.Errorf("quiet exceeds timeout")
+			return fmt.Errorf("stable_for exceeds timeout")
 		}
 	}
 	return nil
@@ -437,7 +437,7 @@ func validateScenarioSteps(s Scenario, app App, settling settling) error {
 	if _, err := MetricNames(s); err != nil {
 		return err
 	}
-	if s.Expect != nil && (s.Expect.RSSGrowth == nil || measures[s.Expect.RSSGrowth.After] < 2) {
+	if s.Assert != nil && (s.Assert.RSSGrowth == nil || measures[s.Assert.RSSGrowth.After] < 2) {
 		return fmt.Errorf("rss_growth requires an after measurement repeated at least twice")
 	}
 	return nil
@@ -492,7 +492,7 @@ func expandedSteps(steps []Step) []Step {
 func followingWait(steps []Step, index int) *Wait {
 	if index+1 < len(steps) {
 		w := steps[index+1].Wait
-		if w != nil && w.For.IsZero() {
+		if w != nil && w.Delay.IsZero() {
 			return w
 		}
 	}
@@ -525,8 +525,8 @@ const (
 // defaults lists the schema default of each omitted key by scope.
 var defaults = map[string]map[string]any{
 	"App":       {"timeout": defaultTimeout},
-	"Signal":    {"duration": defaultStableFor, "timeout": defaultSignalTimeout},
-	"Stability": {"quiet": defaultStableFor, "timeout": defaultSettleTimeout, "after_input": true},
+	"Signal":    {"stable_for": defaultStableFor, "timeout": defaultSignalTimeout},
+	"Stability": {"stable_for": defaultStableFor, "timeout": defaultSettleTimeout, "after_input": true},
 	"Threshold": {"channel": defaultChannel, "percent": defaultPercent},
 	"Step":      {"button": "left", "times": 1},
 	"Shot":      {"allow_blank": false},
@@ -574,7 +574,7 @@ type settling struct {
 }
 
 func settlingOf(s Stability) settling {
-	return settling{stableFor: s.Quiet.Or(defaultStableFor), timeout: s.Timeout.Or(defaultSettleTimeout), masks: s.Masks, afterInput: s.AfterInput == nil || *s.AfterInput}
+	return settling{stableFor: s.StableFor.Or(defaultStableFor), timeout: s.Timeout.Or(defaultSettleTimeout), masks: s.Masks, afterInput: s.AfterInput == nil || *s.AfterInput}
 }
 
 // after reports whether the step's input is followed by automatic settling.
@@ -587,7 +587,7 @@ func (s settling) after(step Step) bool {
 
 // waitSettling is the visual condition of a stable wait.
 func waitSettling(w Wait) settling {
-	return settling{stableFor: w.Stable.Or(defaultStableFor), timeout: w.Timeout.Or(defaultSettleTimeout), masks: w.Masks}
+	return settling{stableFor: w.StableFor.Or(defaultStableFor), timeout: w.Timeout.Or(defaultSettleTimeout), masks: w.Masks}
 }
 
 // readiness is an application signal with every default applied.
@@ -597,7 +597,7 @@ type readiness struct {
 }
 
 func readinessOf(s Signal) readiness {
-	return readiness{file: s.File, value: s.Value, stableFor: s.Duration.Or(defaultStableFor), timeout: s.Timeout.Or(defaultSignalTimeout)}
+	return readiness{file: s.File, value: s.Value, stableFor: s.StableFor.Or(defaultStableFor), timeout: s.Timeout.Or(defaultSignalTimeout)}
 }
 
 // resolved is one scenario's effective launch, settling and readiness.

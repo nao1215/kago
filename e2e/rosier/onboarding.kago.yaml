@@ -31,10 +31,10 @@ app:
   signal:
     file: '{{work}}/busy'
     value: idle
-    duration: 500ms
+    stable_for: 500ms
     timeout: 60s
 settling:
-  quiet: 350ms
+  stable_for: 350ms
   timeout: 60s
 scenarios:
 - name: onboarding
@@ -50,6 +50,6 @@ scenarios:
     - 12
     after_input: false
   - wait:
-      stable: 500ms
+      stable_for: 500ms
       timeout: 60s
   - shot: first-screen

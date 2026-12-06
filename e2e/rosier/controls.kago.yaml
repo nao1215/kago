@@ -47,12 +47,12 @@ app:
   signal:
     file: '{{work}}/busy'
     value: idle
-    duration: 500ms
+    stable_for: 500ms
     timeout: 60s
   copy_files:
     data/rosier.db: /tmp/kago-rosier/rosier.db
 settling:
-  quiet: 350ms
+  stable_for: 350ms
   timeout: 60s
   masks:
   - - 0
@@ -74,12 +74,12 @@ scenarios:
   - wait:
       ready: true
   - wait:
-      for: 1000ms
+      delay: 1000ms
   - move:
     - 640
     - 400
   - wait:
-      for: 400ms
+      delay: 400ms
   - click:
     - 500
     - 759
@@ -90,7 +90,7 @@ scenarios:
     - 891
     - 759
   - wait:
-      for: 400ms
+      delay: 400ms
   - click:
     - 844
     - 759
@@ -100,14 +100,14 @@ scenarios:
     - 1015
     - 759
   - wait:
-      for: 400ms
+      delay: 400ms
   - shot: bar
   - click:
     - 281
     - 759
     after_input: false
   - wait:
-      for: 600ms
+      delay: 600ms
   - click:
     - 281
     - 759
@@ -127,7 +127,7 @@ scenarios:
     - 640
     - 400
   - wait:
-      for: 600ms
+      delay: 600ms
   - shot: keys
   - wheel:
     - 500
@@ -151,9 +151,9 @@ scenarios:
   - key: a
   - key: F11
   - wait:
-      for: 600ms
+      delay: 600ms
   - key: F11
   - wait:
-      for: 600ms
+      delay: 600ms
   - wait:
       ready: true
