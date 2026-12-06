@@ -5,7 +5,7 @@
 # Failures are kago's to fix here; nothing is reported upstream.
 # Host approval and five checks are required; no sandbox GUI result is claimed.
 # Mask justification: the cursor scenario masks only a 3x24 insertion-caret rectangle. Verify its location in the first host trace; no text area is masked.
-# Known limitation: demo launchers can expose several same-PID top-level windows; kago currently chooses one and has no window selector. Demo names/coordinates need host validation. The animation probe uses GtkStack transitions; the delayed-redraw probe uses GtkSearchEntry debounce and its result label.
+# gtk3-demo --run maps the demo window and the main "Application Class" window; app.window_title selects the demo window. The animation probe uses GtkStack transitions; the delayed-redraw probe uses GtkSearchEntry debounce and its result label.
 # Host verification pending: the launch subject stays pinned; dialog input selects window: active explicitly.
 # Mask justification: the empty insertion caret is located from run1 full-resolution frames; the surrounding text remains compared.
 version: '1'
@@ -13,6 +13,8 @@ suite:
   name: gtk3-demo third-party contracts
 app:
   command: gtk3-demo
+  # gtk3-demo --run also maps its main window; select the demo window by title.
+  window_title: '^Entry Buffer$'
   args:
   - --run=entry_buffer
   cwd: .
@@ -109,6 +111,8 @@ scenarios:
 - name: gtk3-demo-cursor
   app:
     command: gtk3-demo
+    # gtk3-demo --run also maps its main window; select the demo window by title.
+    window_title: '^Entry Buffer$'
     args:
     - --run=entry_buffer
     cwd: .
@@ -181,6 +185,8 @@ scenarios:
 - name: gtk3-demo-child-process
   app:
     command: /usr/bin/python3
+    # gtk3-demo --run also maps its main window; select the demo window by title.
+    window_title: '^Entry Buffer$'
     args:
     - fixtures/launch.py
     - --child
@@ -240,6 +246,8 @@ scenarios:
 - name: gtk3-demo-splash
   app:
     command: /usr/bin/python3
+    # gtk3-demo --run also maps its main window; select the demo window by title.
+    window_title: '^(Startup splash|Entry Buffer)$'
     args:
     - fixtures/launch.py
     - --child
@@ -364,6 +372,8 @@ scenarios:
 - name: gtk3-demo-dialog
   app:
     command: gtk3-demo
+    # gtk3-demo --run also maps its main window; select the demo window by title.
+    window_title: '^Dialogs and Message Boxes$'
     args:
     - --run=dialog
     cwd: .
@@ -487,6 +497,8 @@ scenarios:
 - name: gtk3-demo-animation
   app:
     command: gtk3-demo
+    # gtk3-demo --run also maps its main window; select the demo window by title.
+    window_title: '^Stack$'
     args:
     - --run=stack
     cwd: .
@@ -549,6 +561,8 @@ scenarios:
 - name: gtk3-demo-delayed-redraw
   app:
     command: gtk3-demo
+    # gtk3-demo --run also maps its main window; select the demo window by title.
+    window_title: '^Delayed Search Entry$'
     args:
     - --run=search_entry2
     cwd: .
