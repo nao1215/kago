@@ -1,0 +1,38 @@
+# Development rules
+
+kago runs GUI regression tests from plain YAML. It starts an application, sends keyboard and pointer input to its window, takes screenshots at checkpoints, compares them with approved ones, and records latency and memory. It is the GUI sibling of [atago](https://github.com/nao1215/atago) and follows atago's spec style, report style and snapshot approval.
+
+## Architecture
+
+- One shared engine, one driver per target. The engine owns the spec, steps, waiting, comparison, approval, reports and measurement. A driver owns launching, finding the window, fixing its size, injecting input, capturing frames, change notifications and recording.
+- Dependencies point downward: `cmd` -> `internal/cli` -> `internal/engine` -> `internal/driver` (interface) <- `internal/driver/<target>`. The engine never imports a concrete driver; only the CLI wires them. `.go-arch-lint.yml` holds the levels; restructure code instead of adding exceptions.
+- Platform code lives in build-tagged files of its driver package. cgo is allowed only in the darwin driver.
+- Coordinates in specs are logical pixels relative to the window's client area. Drivers convert DPI.
+- No fixed sleeps in the engine. Wait on change notifications (stable), an approved image (until), or an application signal (ready). `time.Sleep` outside a driver's polling fallback is a lint failure.
+- Keep application packages under `internal/`. Only executable entry points live outside it.
+
+## Quality gates
+
+`make lint` must pass before you report work as done. It runs:
+
+- golangci-lint (including `unused`, `dupl`, `depguard`) and `golangci-lint fmt --diff`
+- a deadcode gate: functions no program reaches, tests not counted, fail unless listed with a reason in `.deadcode-allow`
+- go-arch-lint for the levels above
+- cognitive complexity and function length of new and changed code
+- hygiene decision tests in `internal/dev/hygiene`: each repository rule is a Go test plus a guard test proving the rule rejects a violating fixture. `go tool kagodev lint` prints each failing rule with its id, reason and fix.
+- actionlint and zizmor when workflows exist
+
+When you move or replace behavior, delete the superseded code, duplicate logic and unused helpers in the same change. Do not leave compatibility wrappers.
+
+## Files and tests
+
+- Extend the file that owns the behavior instead of adding small files. Name tests after their implementation (`compare.go` -> `compare_test.go`); no `_more_test.go`, `_extra_test.go` or numbered variants.
+- Test observable contracts: boundaries, failed I/O, state transitions, deterministic inputs. Use `pgregory.net/rapid` for property tests of pure code (comparison, masks, spec parsing) and `go test -fuzz` targets for spec and image parsing.
+- Tests that need a display run under the headless compositor the Linux driver starts. Never report skipped, placeholder or cross-compiled tests as verified.
+
+## Documents
+
+- Do not create or edit README.md, website/, CHANGELOG.md or user-facing guides. The maintainer writes them.
+- Code comments and godoc are English, short, and say what the code guarantees. No filler words (robust, seamless, comprehensive, leverage, powerful, simply, just), no emoji.
+- Do not commit. Report the changes grouped by theme with a proposed Conventional Commits subject for each, the commands you ran and their results, limitations, and remaining work.
+- Do not use `pkill` or `pgrep -f`; stop only the processes you started.

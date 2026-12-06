@@ -1,0 +1,11 @@
+# Implementation plan and working notes (kept local, not published)
+/plan/
+
+# Build and test output
+/kago
+/dist/
+/bin/
+/.cache/
+*.out
+cover.html
+/testdata/output/
