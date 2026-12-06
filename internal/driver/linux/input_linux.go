@@ -176,12 +176,19 @@ func (s *session) move(ctx context.Context, x, y int) error {
 	}
 	return awaitPointer(ctx, translated.DstX, translated.DstY, func() (*xproto.QueryPointerReply, error) { return xproto.QueryPointer(s.conn, s.root).Reply() })
 }
-func (s *session) button(ctx context.Context, button byte, down bool) error {
+
+// clickGap is the XTEST delay, in milliseconds, before each repeated press of
+// a multi-click. Chromium counted presses delivered without a gap as separate
+// single clicks, so a double-click only placed the caret; the gap stays far
+// inside every toolkit's double-click interval.
+const clickGap = 30
+
+func (s *session) button(ctx context.Context, button byte, down bool, delay uint32) error {
 	kind := byte(xproto.ButtonRelease)
 	if down {
 		kind = xproto.ButtonPress
 	}
-	if err := xtest.FakeInputChecked(s.conn, kind, button, 0, s.root, 0, 0, 0).Check(); err != nil {
+	if err := xtest.FakeInputChecked(s.conn, kind, button, delay, s.root, 0, 0, 0).Check(); err != nil {
 		return err
 	}
 	// Scroll buttons can be synthesized as an atomic press/release pair.
@@ -205,10 +212,10 @@ func (s *session) pointer(ctx context.Context, in driver.Input) (err error) {
 		if len(p) != 4 {
 			return fmt.Errorf("drag needs four coordinates")
 		}
-		if err := s.button(ctx, 1, true); err != nil {
+		if err := s.button(ctx, 1, true, 0); err != nil {
 			return err
 		}
-		defer func() { err = errors.Join(err, s.button(ctx, 1, false)) }()
+		defer func() { err = errors.Join(err, s.button(ctx, 1, false, 0)) }()
 		for i := 1; i <= 5; i++ {
 			if err := s.move(ctx, p[0]+(p[2]-p[0])*i/5, p[1]+(p[3]-p[1])*i/5); err != nil {
 				return err
@@ -244,14 +251,18 @@ func (s *session) clicks(ctx context.Context, in driver.Input) error {
 			button = 4
 		}
 	}
-	for range count {
+	for i := range count {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := s.button(ctx, button, true); err != nil {
+		var delay uint32
+		if i > 0 && button <= 3 {
+			delay = clickGap
+		}
+		if err := s.button(ctx, button, true, delay); err != nil {
 			return err
 		}
-		if err := s.button(ctx, button, false); err != nil {
+		if err := s.button(ctx, button, false, 0); err != nil {
 			return err
 		}
 	}

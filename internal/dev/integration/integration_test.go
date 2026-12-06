@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -643,6 +644,49 @@ func TestHeadlessUnicodeKeymapBeforeKeys(t *testing.T) {
 	}
 	if slices.Contains(log[first:], "mapping") {
 		t.Fatalf("keymap changed between the key presses of one type step: %v", log)
+	}
+}
+
+// TestHeadlessDoubleClickGap checks that the presses of a double-click reach
+// the client apart in server time but inside a double-click interval:
+// Chromium counted presses without a gap as two single clicks.
+func TestHeadlessDoubleClickGap(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "double.kago.yaml")
+	events := filepath.Join(dir, "events")
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], env: {KAGO_EVENT_LOG: %q}}\nsettling: {quiet: 300ms, timeout: 15s}\nscenarios: [{name: double, steps: [{click: [100, 100], count: 2}]}]\n", app, events)
+	// #nosec G703 -- The YAML path is inside the test-owned temporary directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, filepath.Join(dir, "trace")); code != 0 {
+		t.Fatalf("double-click exit %d", code)
+	}
+	// #nosec G304 -- The path is the test-owned application's event log.
+	data, err := os.ReadFile(events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var presses []int
+	for _, line := range strings.Fields(string(data)) {
+		if time, ok := strings.CutPrefix(line, "press@"); ok {
+			n, err := strconv.Atoi(time)
+			if err != nil {
+				t.Fatal(err)
+			}
+			presses = append(presses, n)
+		}
+	}
+	if len(presses) != 2 {
+		t.Fatalf("want two presses: %q", data)
+	}
+	if gap := presses[1] - presses[0]; gap < 20 || gap > 200 {
+		t.Fatalf("presses %d ms apart, want 20 to 200", gap)
 	}
 }
 

@@ -314,6 +314,9 @@ func (a *application) event(event xgb.Event) error {
 	case xproto.ClientMessageEvent:
 		return a.answerPing(e)
 	case xproto.ButtonPressEvent:
+		if err := logEvent(fmt.Sprintf("press@%d", e.Time)); err != nil {
+			return err
+		}
 		if err := a.pointerReceipt("press", e.EventX, e.EventY); err != nil {
 			return err
 		}
@@ -712,7 +715,8 @@ func (a *application) pointerReceipt(kind string, x, y int16) error {
 }
 
 // logEvent appends kind to the KAGO_EVENT_LOG file, recording the order in
-// which keymap changes and key presses reach the client.
+// which keymap changes, key presses and button presses (with their server
+// time) reach the client.
 func logEvent(kind string) error {
 	path := os.Getenv("KAGO_EVENT_LOG")
 	if path == "" {
