@@ -52,6 +52,8 @@ app:
 
       gtk-cursor-blink=false
 
+      gtk-overlay-scrolling=false
+
       '
     config/gtk-4.0/settings.ini: '[Settings]
 
@@ -60,6 +62,8 @@ app:
       gtk-application-prefer-dark-theme=false
 
       gtk-cursor-blink=false
+
+      gtk-overlay-scrolling=false
 
       '
     home/document.txt: 'Line 00: deterministic editor input
@@ -230,9 +234,15 @@ settling:
 scenarios:
 - name: gnome-text-editor-document
   steps:
+  # GTK 4 renders with software GL on CI; the first frame after this click
+  # came later than the 400 ms quiet interval although GTK had handled it.
   - click:
     - 160
     - 150
+    after_input: false
+  - wait:
+      stable_for: 1s
+      timeout: 15s
   - shot: entry-focus
   - key: ctrl-a
   - shot: selected-initial
