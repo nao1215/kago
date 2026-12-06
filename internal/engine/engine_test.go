@@ -3,15 +3,18 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
 )
 
@@ -263,10 +266,10 @@ func TestDebugStepFrames(t *testing.T) {
 
 type selectingDriver struct {
 	*fakeDriver
-	selected []string
+	selected []driver.Window
 }
 
-func (f *selectingDriver) SelectWindow(_ context.Context, target string) error {
+func (f *selectingDriver) SelectWindow(_ context.Context, target driver.Window) error {
 	f.selected = append(f.selected, target)
 	pixel := color.RGBA{R: 20, A: 255}
 	if target == "active" {
@@ -285,7 +288,7 @@ func TestStepWindowSelectionDoesNotLeak(t *testing.T) {
 	if result.Error != "" {
 		t.Fatal(result.Error)
 	}
-	if strings.Join(device.selected, ",") != ",active,," {
+	if !slices.Equal(device.selected, []driver.Window{"", driver.Active, "", ""}) {
 		t.Fatal("window selection persisted", device.selected)
 	}
 	base := filepath.Join(filepath.Dir(spec.Path), "__screens__", "test-8x8", spec.Scenarios[0].Name)
@@ -474,5 +477,34 @@ func TestShotRejectsResizedSubject(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(spec.Path), "__screens__", "test-8x8", "test", "initial.png")); !os.IsNotExist(err) {
 		t.Fatal("resized subject approved", err)
+	}
+}
+
+func TestExecutionErrorSize(t *testing.T) {
+	minimum := fmt.Errorf("window discovery: %w", &driver.SizeError{Requested: [2]int{320, 240}, Observed: [2]int{320, 240}, Minimum: [2]int{400, 300}, Hint: "WM_NORMAL_HINTS"})
+	unsettled := &driver.SizeError{Requested: [2]int{320, 240}, Observed: [2]int{640, 200}, Err: context.DeadlineExceeded}
+	for err, wants := range map[error][]string{
+		minimum:   {"KGO4005: window discovery: requested 320x240, observed client 320x240; WM_NORMAL_HINTS minimum 400x300; raise app.size to at least [400, 300] (kago explain KGO4005)"},
+		unsettled: {"KGO4005: window size did not settle: got 640x200, want 320x240", "raise app.size to at least [640, 240] or check application sizing constraints"},
+	} {
+		got := executionError(err)
+		if code, _ := diag.Of(got); code != diag.WindowSize {
+			t.Fatalf("%v classified as %v", err, code)
+		}
+		for _, want := range wants {
+			if !strings.Contains(got.Error(), want) {
+				t.Fatalf("missing %q in %q", want, got)
+			}
+		}
+	}
+	if !errors.Is(executionError(unsettled), context.DeadlineExceeded) {
+		t.Fatal("lost the deadline")
+	}
+	coded := diag.BlankCapture.Errorf("blank")
+	if got := executionError(coded); got != coded {
+		t.Fatal("recoded a diagnostic", got)
+	}
+	if code, _ := diag.Of(executionError(errors.New("x"))); code != diag.Execution {
+		t.Fatal("plain error not an execution diagnostic")
 	}
 }

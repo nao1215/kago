@@ -4,6 +4,7 @@ package hygiene
 import (
 	"fmt"
 	"go/ast"
+	"go/build/constraint"
 	"go/parser"
 	"go/token"
 	"io/fs"
@@ -22,7 +23,9 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
-	{"K023", "atago-alignment", "A key kago shares with atago keeps atago's kind and meaning unless an exception says why", "Rename the key to atago's word, or record the atago counterpart or exception in atago.go", "TestAtagoAlignment/TestAtagoAlignmentGuard/TestAtagoSnapshot"},
+	{"K025", "platform-wiring", "Only Linux builds import the Linux driver, so kago still builds for other systems", "Import internal/driver/linux from a _linux.go file or a file whose build constraint requires linux", "TestPlatformWiring/TestPlatformWiringGuard"},
+	{"K024", "size-limits", "The client and frame size limits are named once in the driver contract", "Use driver.MaxSide, driver.MaxPixels or driver.CheckSize", "TestSizeLimits/TestSizeLimitsGuard"},
+	{"K023", "atago-alignment", "A key kago shares with atago keeps atago's kind and meaning unless an exception says why", "Rename the key to atago's word, or record the atago counterpart or exception in atago.go", "TestAtagoAlignment/TestAtagoAlignmentGuard/TestAtagoKeysGuard/TestAtagoSnapshot"},
 	{"K022", "decision-tests", "Every decision names test functions that exist", "Correct the Tests list of the decision", "TestDecisionTests/TestDecisionTestsGuard"},
 	{"K021", "report-keys", "Serialized steps use the spec's own keys", "Make the JSON tag of a bound field equal its vocabulary key", "TestReportKeys/TestReportKeysGuard"},
 	{"K020", "value-rules", "A single field's value rule lives in its kind, so every scope applies it", "Move the range or enum check into the kind table", "TestValueRules/TestValueRulesGuard"},
@@ -38,9 +41,8 @@ var Decisions = []Decision{
 	{"K010", "vocabulary-meaning", "Reused keys retain their value contract", "Use one type and meaning in every scope", "TestVocabularyMeaning/TestVocabularyMeaningGuard"},
 	{"K011", "vocabulary-coverage", "Every key has an example and an E2E fixture", "Exercise the key in both spec collections", "TestVocabularyCoverage/TestVocabularyCoverageGuard"},
 	{"K012", "vocabulary-golden", "Vocabulary changes must be reviewable", "Regenerate and review schema/vocabulary.txt", "TestVocabularyGolden/TestVocabularyGoldenGuard"},
-	{"K001", "dependencies", "Dependencies point toward contracts", "Move wiring to internal/cli", "TestDependencies/TestDependenciesGuard/TestArchitectureContract"},
-	{"K002", "sleep", "Engine waits must observe events", "Use notifications or a driver polling fallback", "TestSleep/TestSleepGuard"},
-	{"K003", "exec", "One owner reaps launched processes", "Use internal/process", "TestExec/TestExecGuard"},
+	{"K001", "dependencies", "Application code is parseable and lives under internal; package edges are checked only by go-arch-lint and external bans only by depguard", "Fix the syntax or move the package under internal; change edges in .go-arch-lint.yml and bans in .golangci.yml", "TestDependencies/TestDependenciesGuard/TestArchitectureContract/TestDepguardContract"},
+	{"K002", "sleep", "Engine waits must observe events, and the Linux driver polls in one place", "Use notifications, or poll in internal/driver/linux/poll_linux.go", "TestSleep/TestSleepGuard"},
 	{"K004", "cgo", "Only the Darwin adapter needs cgo", "Move cgo into a Darwin driver file", "TestCGO/TestCGOGuard"},
 	{"K005", "comments", "Comments use direct English", "Remove filler, stock phrases, non-English text and emoji", "TestComments/TestCommentsGuard"},
 	{"K006", "test-names", "Tests belong to their implementation", "Extend the matching implementation test file", "TestNames/TestNamesGuard"},
@@ -60,12 +62,14 @@ func Check(root, path string, data []byte) map[string][]string {
 		return findings
 	}
 	checkImports(path, f, add)
+	checkPlatformWiring(path, f, add)
 	checkComments(f, add)
 	checkDiagnostics(path, f, add)
 	checkDefaults(path, f, add)
 	checkOutputs(path, f, add)
 	checkExplainHints(path, f, add)
 	checkValueRules(path, f, add)
+	checkSizeLimits(path, f, add)
 	if strings.HasSuffix(path, "_test.go") {
 		impl := strings.TrimSuffix(path, "_test.go") + ".go"
 		if _, err := os.Stat(filepath.Join(root, impl)); err != nil || badTest.MatchString(path) {
@@ -86,27 +90,11 @@ func checkImports(path string, f *ast.File, add func(string, string)) {
 			alias = imp.Name.Name
 		}
 		aliases[alias] = name
-		if name == "os/exec" && !strings.HasPrefix(path, "internal/process/") {
-			add("K003", "os/exec outside process owner")
-		}
 		if name == "C" && (!strings.HasPrefix(path, "internal/driver/darwin/") || !strings.HasSuffix(path, "_darwin.go")) {
 			add("K004", "cgo outside Darwin driver")
 		}
-		if strings.HasPrefix(name, "github.com/nao1215/kago/") && !allowed(path, strings.TrimPrefix(name, "github.com/nao1215/kago/")) {
-			add("K001", "forbidden dependency "+name)
-		}
 	}
-	ast.Inspect(f, func(n ast.Node) bool {
-		s, ok := n.(*ast.SelectorExpr)
-		if !ok || s.Sel.Name != "Sleep" {
-			return true
-		}
-		ident, ok := s.X.(*ast.Ident)
-		if ok && aliases[ident.Name] == "time" && path != "internal/driver/linux/poll_linux.go" {
-			add("K002", "time.Sleep outside polling fallback")
-		}
-		return true
-	})
+	checkWaits(path, aliases, f, add)
 	if aliases["."] == "time" {
 		add("K002", "dot-imported time hides waits")
 	}
@@ -115,32 +103,34 @@ func checkImports(path string, f *ast.File, add func(string, string)) {
 	}
 }
 
-func allowed(path, dep string) bool {
-	if strings.HasPrefix(path, "internal/dev/") || strings.HasPrefix(path, "cmd/internal/kagodev/") {
-		return true
+// pollFile holds the Linux driver's only polling loop.
+const pollFile = "internal/driver/linux/poll_linux.go"
+
+// driverTimers start a hand-written polling loop in the Linux driver.
+var driverTimers = map[string]bool{"NewTicker": true, "Tick": true, "NewTimer": true, "After": true, "AfterFunc": true}
+
+// checkWaits rejects time.Sleep outside pollFile, and timers in the Linux driver outside pollFile.
+func checkWaits(path string, aliases map[string]string, f *ast.File, add func(string, string)) {
+	if path == pollFile {
+		return
 	}
-	owner := ""
-	for _, p := range []string{"cmd/kago", "internal/cli", "internal/engine", "internal/driver/linux", "internal/driver", "internal/process", "internal/diag"} {
-		if strings.HasPrefix(path, p+"/") {
-			owner = p
-			break
-		}
-	}
-	edges := map[string][]string{
-		"cmd/kago":              {"internal/cli"},
-		"internal/cli":          {"internal/engine", "internal/driver", "internal/driver/linux", "internal/diag"},
-		"internal/engine":       {"internal/driver", "internal/diag"},
-		"internal/driver/linux": {"internal/driver", "internal/process", "internal/diag"},
-	}
-	if dep == owner {
-		return true
-	}
-	for _, p := range edges[owner] {
-		if dep == p {
+	driver := strings.HasPrefix(path, "internal/driver/linux/") && !strings.HasSuffix(path, "_test.go")
+	ast.Inspect(f, func(n ast.Node) bool {
+		s, ok := n.(*ast.SelectorExpr)
+		if !ok {
 			return true
 		}
-	}
-	return false
+		if ident, ok := s.X.(*ast.Ident); !ok || aliases[ident.Name] != "time" {
+			return true
+		}
+		switch {
+		case s.Sel.Name == "Sleep":
+			add("K002", "time.Sleep outside polling fallback")
+		case driver && driverTimers[s.Sel.Name]:
+			add("K002", "time."+s.Sel.Name+" outside poll; use poll in "+pollFile)
+		}
+		return true
+	})
 }
 
 func checkComments(f *ast.File, add func(string, string)) {
@@ -463,4 +453,53 @@ func CheckDecisionTests(decisions []Decision, tests fs.FS) []string {
 		}
 	}
 	return issues
+}
+
+// sizeLimits are the values of driver.MaxSide and driver.MaxPixels.
+var sizeLimits = map[string]bool{"8192": true, "32000000": true}
+
+// checkSizeLimits rejects the size limits written as literals outside the driver contract.
+func checkSizeLimits(path string, f *ast.File, add func(string, string)) {
+	if strings.HasSuffix(path, "_test.go") || path == "internal/driver/driver.go" || strings.HasPrefix(path, "internal/dev/") {
+		return
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.INT && sizeLimits[strings.ReplaceAll(lit.Value, "_", "")] {
+			add("K024", "size limit literal "+lit.Value)
+		}
+		return true
+	})
+}
+
+// linuxDriver is the import path only Linux builds may use.
+const linuxDriver = "github.com/nao1215/kago/internal/driver/linux"
+
+// checkPlatformWiring rejects an import of the Linux driver from a file that also builds on other systems.
+func checkPlatformWiring(path string, f *ast.File, add func(string, string)) {
+	if strings.HasSuffix(path, "_linux.go") || strings.HasSuffix(path, "_linux_test.go") {
+		return
+	}
+	for _, imp := range f.Imports {
+		if name, _ := strconv.Unquote(imp.Path.Value); name != linuxDriver {
+			continue
+		}
+		if !linuxOnly(f) {
+			add("K025", "imports the Linux driver without a linux build constraint")
+		}
+	}
+}
+
+// linuxOnly reports whether the file's build constraint fails whenever linux is not set.
+func linuxOnly(f *ast.File) bool {
+	for _, group := range f.Comments {
+		if group.Pos() > f.Package {
+			break
+		}
+		for _, c := range group.List {
+			if expr, err := constraint.Parse(c.Text); err == nil {
+				return !expr.Eval(func(tag string) bool { return tag != "linux" })
+			}
+		}
+	}
+	return false
 }

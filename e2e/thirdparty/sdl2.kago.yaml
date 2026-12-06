@@ -67,7 +67,7 @@ scenarios:
   steps:
   - type: Kago
   - shot: typed-ascii
-  - key: ctrl+b
+  - key: ctrl-b
   - shot: shortcut
   - click:
     - 120

@@ -22,25 +22,27 @@ func (s *session) Capture(ctx context.Context) (*image.RGBA, error) {
 	defer func() { s.captureCount.Add(1); s.captureNanos.Add(time.Since(start).Nanoseconds()) }()
 	ctx, cancel := context.WithTimeout(ctx, driver.OperationTimeout(ctx))
 	defer cancel()
-	ticker := time.NewTicker(10 * time.Millisecond)
-	defer ticker.Stop()
-	for {
+	var frame *image.RGBA
+	err := poll(ctx, windowPoll, func() (bool, error) {
 		if err := s.refreshTarget(ctx); err != nil {
-			return nil, err
+			return false, err
 		}
-		frame, err := s.captureClients()
+		var err error
+		frame, err = s.captureClients()
 		if err == nil {
 			s.capturedWindow = s.window
 		}
-		if err == nil || !vanishedWindow(err) {
-			return frame, err
+		if err != nil && vanishedWindow(err) {
+			return false, nil
 		}
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("application client changed during frame capture: %w", ctx.Err())
-		case <-ticker.C:
-		}
+		return true, err
+	}, func(err error) error {
+		return fmt.Errorf("application client changed during frame capture: %w", err)
+	})
+	if err != nil {
+		return nil, err
 	}
+	return frame, nil
 }
 func (s *session) captureClients() (*image.RGBA, error) {
 	frame, err := s.captureDrawable(s.window)
@@ -88,7 +90,7 @@ func (s *session) captureDrawable(window xproto.Window) (*image.RGBA, error) {
 		return nil, err
 	}
 	width, height := int(geometry.Width), int(geometry.Height)
-	if width < 1 || height < 1 || width > 8192 || height > 8192 || width*height > 32_000_000 {
+	if driver.CheckSize(width, height) != nil {
 		return nil, fmt.Errorf("unsupported drawable size %dx%d", width, height)
 	}
 	// #nosec G115 -- Client dimensions are bounded above.

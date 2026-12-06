@@ -137,7 +137,7 @@ type Scenario struct {
 // Step holds exactly one action plus optional input modifiers.
 type Step struct {
 	// Window selects subject or active for this step; omission always returns to the subject.
-	Window string `json:"window,omitempty"`
+	Window driver.Window `json:"window,omitempty"`
 	// Measure names input completion latency and resident-memory samples.
 	Measure string `json:"measure,omitempty"`
 	// Repeat executes a nested sequence a bounded number of times.
@@ -152,7 +152,7 @@ type Step struct {
 	// Click presses the primary button at a client point.
 	Click []int `json:"click,omitempty"`
 	// Button selects left, right or middle for click.
-	Button string `json:"button,omitempty"`
+	Button driver.Button `json:"button,omitempty"`
 	// Times presses the button once or twice in one click sequence; 2 is a double click.
 	Times int `json:"times,omitempty"`
 	// Move moves the isolated pointer.
@@ -200,8 +200,6 @@ type Wait struct {
 var safeName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
 
 const (
-	// maxSide is the largest client width or height in logical pixels.
-	maxSide = 8192
 	// maxNotches bounds one wheel action.
 	maxNotches = 1000
 	// maxRepeat bounds one repeat's executions.
@@ -301,7 +299,7 @@ func validateStep(s Step, app App) error {
 	if (len(s.Mods) > 0 || s.AfterInput != nil) && input.Kind == "" {
 		return fmt.Errorf("mods and after_input require input")
 	}
-	if input.Kind != "" && input.Kind != "key" && input.Kind != "type" {
+	if input.Kind.Pointer() {
 		if err := validatePoints(input.Points, app); err != nil {
 			return err
 		}
@@ -379,8 +377,8 @@ func checkWorkFiles(v reflect.Value) error {
 
 func checkSize(v reflect.Value) error {
 	size := v.Interface().([]int)
-	if len(size) != 2 || size[0] < 1 || size[1] < 1 || size[0] > maxSide || size[1] > maxSide || size[0]*size[1] > maxFramePixels {
-		return fmt.Errorf("app.size requires dimensions in 1..8192 and at most 32000000 pixels")
+	if len(size) != 2 || driver.CheckSize(size[0], size[1]) != nil {
+		return fmt.Errorf("app.size requires dimensions in 1..%d and at most %d pixels", driver.MaxSide, driver.MaxPixels)
 	}
 	return nil
 }
@@ -434,7 +432,7 @@ func validateScenarioSteps(s Scenario, app App, settling settling) error {
 	if err := validateMeasurementWaits(s.Steps, settling); err != nil {
 		return err
 	}
-	if _, err := MetricNames(s); err != nil {
+	if _, err := metricNames(s); err != nil {
 		return err
 	}
 	if s.Assert != nil && (s.Assert.RSSGrowth == nil || measures[s.Assert.RSSGrowth.After] < 2) {
@@ -502,7 +500,7 @@ func followingWait(steps []Step, index int) *Wait {
 func validateMeasurementWaits(steps []Step, settling settling) error {
 	steps = expandedSteps(steps)
 	for i, step := range steps {
-		if step.Measure != "" && followingWait(steps, i) != nil && (step.Window == "active") != (steps[i+1].Window == "active") {
+		if step.Measure != "" && followingWait(steps, i) != nil && (step.Window == driver.Active) != (steps[i+1].Window == driver.Active) {
 			return fmt.Errorf("measured input and its completion wait must select the same window")
 		}
 		if step.Measure != "" && followingWait(steps, i) == nil && !settling.after(step) {
@@ -637,4 +635,29 @@ func (s *Spec) resolve(scenario Scenario) resolved {
 		r.signal = &signal
 	}
 	return r
+}
+
+// CheckRun rejects scenario names and metric names that repeat across the specs of one run.
+func CheckRun(specs []*Spec) error {
+	names := map[string]bool{}
+	metrics := map[string]bool{}
+	for _, spec := range specs {
+		for _, s := range spec.Scenarios {
+			if names[s.Name] {
+				return diag.Spec.Errorf("%s:1: scenario names must be unique across this run: %s", spec.Path, s.Name)
+			}
+			names[s.Name] = true
+			identifiers, err := metricNames(s)
+			if err != nil {
+				return diag.Spec.Errorf("%s:1: %w", spec.Path, err)
+			}
+			for _, name := range identifiers {
+				if metrics[name] {
+					return diag.Spec.Errorf("%s:1: duplicate metric name %q", spec.Path, name)
+				}
+				metrics[name] = true
+			}
+		}
+	}
+	return nil
 }

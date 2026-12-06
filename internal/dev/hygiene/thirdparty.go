@@ -7,6 +7,7 @@ import (
 	"unicode"
 
 	"github.com/goccy/go-yaml"
+	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/engine"
 )
 
@@ -241,15 +242,17 @@ func inputCoverage(step engine.Step, found map[string]bool) {
 			}
 		}
 	}
-	if step.Key != nil && strings.Contains(*step.Key, "+") {
-		found["shortcut"] = true
+	if step.Key != nil {
+		if keys, err := driver.ParseChord(*step.Key); err == nil && len(keys) > 1 {
+			found["shortcut"] = true
+		}
 	}
 	if step.Click != nil {
 		found["click"] = true
 		if step.Times == 2 {
 			found["double-click"] = true
 		}
-		if step.Button == "right" {
+		if step.Button == driver.Right {
 			found["context-menu"] = true
 		}
 	}

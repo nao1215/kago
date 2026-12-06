@@ -57,10 +57,10 @@ scenarios:
     - 12
   - wait:
       ready: true
-  - key: Right
-  - key: Right
-  - key: Right
-  - key: Return
+  - key: right
+  - key: right
+  - key: right
+  - key: enter
   - wait:
       ready: true
   - move:
@@ -137,12 +137,12 @@ scenarios:
         - 1280
         - 680
   - shot: recentred
-  - key: Escape
+  - key: esc
   - wait:
       ready: true
-  - key: End
-  - key: Left
-  - key: Return
+  - key: end
+  - key: left
+  - key: enter
   - wait:
       ready: true
   - key: i
@@ -156,7 +156,7 @@ scenarios:
         - 1280
         - 680
   - shot: last-of-folder
-  - key: Right
+  - key: right
   - wait:
       ready: true
   - shot: next-folder

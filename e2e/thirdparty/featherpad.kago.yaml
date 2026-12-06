@@ -240,7 +240,7 @@ scenarios:
     - 160
     - 150
   - shot: entry-focus
-  - key: ctrl+a
+  - key: ctrl-a
   - shot: selected-initial
   - type: Kago regression
   - shot: typed-ascii
@@ -248,7 +248,7 @@ scenarios:
   - shot: typed-japanese
   - type: ' café'
   - shot: typed-accented
-  - key: ctrl+a
+  - key: ctrl-a
   - shot: shortcut-selection
   - click:
     - 195
@@ -260,7 +260,7 @@ scenarios:
     - 150
     button: right
   - shot: context-menu
-  - key: Escape
+  - key: esc
   - shot: context-dismissed
   - drag:
     - 160
@@ -273,20 +273,20 @@ scenarios:
     - 300
     - -4
   - shot: wheel-scrolled
-  - key: ctrl+s
+  - key: ctrl-s
   - shot: saved
-  - key: F10
+  - key: f10
   - shot: feature-menu
-  - key: Escape
+  - key: esc
   - shot: menu-dismissed
   # Preferences, not the Open dialog: the Open dialog shows the per-run work
   # path and the file's modification time.
-  - key: ctrl+shift+p
+  - key: ctrl-shift-p
   - shot: feature-dialog-open
-  - key: Escape
+  - key: esc
     window: active
   - shot: feature-dialog-closed
   # Ctrl+N opens a tab in the same window, not a second top-level, so the
   # subject is captured; Ctrl+T (Detach Tab) maps no window in --standalone.
-  - key: ctrl+n
+  - key: ctrl-n
   - shot: new-tab

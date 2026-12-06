@@ -107,3 +107,16 @@ func TestExplainCaptureAndDependencies(t *testing.T) {
 		}
 	}
 }
+
+func TestUnsupportedPlatform(t *testing.T) {
+	if err := unsupported("linux"); err != nil {
+		t.Fatal(err)
+	}
+	for _, goos := range []string{"darwin", "windows"} {
+		var out bytes.Buffer
+		code := emit(&out, unsupported(goos))
+		if code != 3 || out.String() != "KGO3003: kago run supports only Linux so far; "+goos+" is not supported yet\n" {
+			t.Fatalf("%s: exit %d: %q", goos, code, out.String())
+		}
+	}
+}

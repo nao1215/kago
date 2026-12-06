@@ -6,6 +6,8 @@ allow:
   ignoreNotFoundComponents: true
 exclude: [plan, bin]
 excludeFiles: ['^.*_test\.go$']
+# The only list of package edges. Each component may import exactly the
+# components named here; external imports are banned in .golangci.yml (depguard).
 components:
   diag: {in: internal/diag/**}
   cmd: {in: cmd/kago/**}
@@ -15,11 +17,14 @@ components:
   driver: {in: internal/driver}
   linux: {in: internal/driver/linux/**}
   process: {in: internal/process/**}
-  dev: {in: internal/dev/**}
+  hygiene: {in: internal/dev/hygiene/**}
+  testapp: {in: internal/dev/testapp/**}
+  integration: {in: internal/dev/integration/**}
 deps:
   cmd: {mayDependOn: [cli]}
-  devcmd: {mayDependOn: [dev, process, engine]}
+  devcmd: {mayDependOn: [hygiene, process, engine]}
   cli: {mayDependOn: [engine, driver, linux, diag]}
   engine: {mayDependOn: [driver, diag]}
   linux: {mayDependOn: [driver, process, diag]}
-  dev: {mayDependOn: [dev, process, driver, linux, engine, cli, diag]}
+  hygiene: {mayDependOn: [engine, driver, diag, cli]}
+  testapp: {mayDependOn: [process]}

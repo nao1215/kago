@@ -72,7 +72,7 @@ scenarios:
     - 100
     - 60
   - shot: entry-focus
-  - key: ctrl+a
+  - key: ctrl-a
   - shot: selected-initial
   - type: Kago regression
   - shot: typed-ascii
@@ -80,7 +80,7 @@ scenarios:
   - shot: typed-japanese
   - type: ' café'
   - shot: typed-accented
-  - key: ctrl+a
+  - key: ctrl-a
   - shot: shortcut-selection
   - click:
     - 135
@@ -92,7 +92,7 @@ scenarios:
     - 60
     button: right
   - shot: context-menu
-  - key: Escape
+  - key: esc
   - shot: context-dismissed
   - drag:
     - 100
@@ -113,7 +113,7 @@ scenarios:
       stable_for: 600ms
       timeout: 8s
   - shot: feature-menu
-  - key: Escape
+  - key: esc
   - shot: menu-closed
   - click:
     - 220
@@ -124,7 +124,7 @@ scenarios:
       timeout: 8s
   - shot: feature-dialog-open
   # The dialog is an egui::Modal drawn inside the subject, not a top-level.
-  - key: Escape
+  - key: esc
   - shot: feature-dialog-closed
   - click:
     - 390
@@ -194,7 +194,7 @@ scenarios:
   - shot: feature-child-process
 - name: egui-second-window
   steps:
-  - key: F9
+  - key: f9
   - shot: feature-second-window
     window: active
 - name: egui-splash

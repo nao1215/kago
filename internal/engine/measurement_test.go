@@ -130,7 +130,7 @@ func TestMeasurementVocabulary(t *testing.T) {
 		if err != nil || !reflect.DeepEqual(spec, again) {
 			t.Fatal(err, string(data))
 		}
-		names, err := MetricNames(again.Scenarios[0])
+		names, err := metricNames(again.Scenarios[0])
 		if err != nil || names[1] != "mixed.case-1.op" {
 			t.Fatal(names, err)
 		}
@@ -515,7 +515,7 @@ func TestMeasuredReadyRejectsUnchangedSignal(t *testing.T) {
 
 func TestMeasurementWindowSelection(t *testing.T) {
 	key := "x"
-	for _, windows := range [][2]string{{"", "subject"}, {"active", "active"}, {"active", ""}, {"", "active"}} {
+	for _, windows := range [][2]driver.Window{{"", "subject"}, {"active", "active"}, {"active", ""}, {"", "active"}} {
 		steps := []Step{{Key: &key, Window: windows[0], Measure: "input"}, {Wait: &Wait{StableFor: dur("1ms")}, Window: windows[1]}}
 		err := validateMeasurementWaits(steps, settlingOf(Stability{}))
 		wantError := (windows[0] == "active") != (windows[1] == "active")

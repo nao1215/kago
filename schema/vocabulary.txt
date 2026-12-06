@@ -30,7 +30,7 @@ assert | Scenario | Assert | required:  | choice:  | Machine-independent asserti
 rss_growth | Assert | RSSGrowth | required: Assert | choice:  | Relative resident memory growth between repeated samples.
 after | RSSGrowth | metric_name | required: RSSGrowth | choice:  | Repeated measurement whose first and last RSS samples are compared.
 at_most | RSSGrowth | ratio | required: RSSGrowth | choice:  | Maximum last-to-first resident memory ratio.
-key | Step | string | required:  | choice: Step | Named key or chord to send.
+key | Step | chord | required:  | choice: Step | Named key or chord to send, keys joined with '-' as in atago (ctrl-a, ctrl-shift-n, f10).
 type | Step | string | required:  | choice: Step | Literal text to type.
 click | Step | point | required:  | choice: Step | Client position to click.
 button | Step | button | required:  | choice:  | Click button: left, right or middle.

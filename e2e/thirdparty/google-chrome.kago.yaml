@@ -81,7 +81,7 @@ scenarios:
     - 50
     - 35
   - shot: entry-focus
-  - key: ctrl+a
+  - key: ctrl-a
   - shot: selected-initial
   - type: Kago regression
   - shot: typed-ascii
@@ -89,7 +89,7 @@ scenarios:
   - shot: typed-japanese
   - type: ' café'
   - shot: typed-accented
-  - key: ctrl+a
+  - key: ctrl-a
   - shot: shortcut-selection
   - click:
     - 85
@@ -101,7 +101,7 @@ scenarios:
     - 35
     button: right
   - shot: context-menu
-  - key: Escape
+  - key: esc
   - shot: context-dismissed
   - drag:
     - 50
@@ -127,7 +127,7 @@ scenarios:
     - 65
   - shot: feature-dialog-open
   # The dialog is the page's <dialog> element, drawn inside the subject.
-  - key: Escape
+  - key: esc
   - shot: feature-dialog-closed
   - click:
     - 850
@@ -160,7 +160,7 @@ scenarios:
       - 3
       - 25
   steps:
-  - key: F8
+  - key: f8
   - shot:
       name: feature-blinking-cursor
       masks:

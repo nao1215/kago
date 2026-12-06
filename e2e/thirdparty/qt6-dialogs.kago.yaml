@@ -69,7 +69,7 @@ settling:
 scenarios:
 - name: qt6-input-dialog
   steps:
-  - key: alt+t
+  - key: alt-t
   - shot: feature-dialog-open
     window: active
   - window: active
@@ -78,7 +78,7 @@ scenarios:
     - 48
   - shot: entry-focus
     window: active
-  - key: ctrl+a
+  - key: ctrl-a
     window: active
   - shot: selected-initial
     window: active
@@ -94,7 +94,7 @@ scenarios:
     window: active
   - shot: typed-accented
     window: active
-  - key: ctrl+a
+  - key: ctrl-a
     window: active
   - shot: shortcut-selection
     window: active
@@ -112,7 +112,7 @@ scenarios:
     button: right
   - shot: context-menu
     window: active
-  - key: Escape
+  - key: esc
     window: active
   - shot: context-dismissed
     window: active
@@ -131,6 +131,6 @@ scenarios:
     - -4
   - shot: wheel-scrolled
     window: active
-  - key: Escape
+  - key: esc
     window: active
   - shot: feature-dialog-closed

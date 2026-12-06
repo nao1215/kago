@@ -10,9 +10,9 @@ import (
 	"image/png"
 	"io"
 	"os"
-)
 
-const maxFramePixels = 32_000_000
+	"github.com/nao1215/kago/internal/driver"
+)
 
 // Comparison records the changed share of unmasked pixels.
 type Comparison struct {
@@ -133,7 +133,7 @@ func DecodePNG(r io.ReadSeeker) (*image.RGBA, error) {
 	if err != nil {
 		return nil, err
 	}
-	if config.Width < 1 || config.Height < 1 || config.Width > 8192 || config.Height > 8192 || int64(config.Width)*int64(config.Height) > maxFramePixels {
+	if driver.CheckSize(config.Width, config.Height) != nil {
 		return nil, fmt.Errorf("PNG dimensions exceed frame limit")
 	}
 	if _, err := r.Seek(0, io.SeekStart); err != nil {

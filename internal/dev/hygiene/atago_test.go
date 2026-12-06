@@ -1,9 +1,11 @@
 package hygiene
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
+	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/engine"
 )
 
@@ -22,6 +24,25 @@ func TestAtagoSnapshot(t *testing.T) {
 func TestAtagoAlignment(t *testing.T) {
 	if issues := scanAtago(repository(t)); len(issues) > 0 {
 		t.Fatal(strings.Join(issues, "\n"))
+	}
+}
+
+func TestAtagoKeysGuard(t *testing.T) {
+	atago := AtagoVocabulary{Atago: "v0.0.0", Keys: []AtagoKey{{Key: "key", Scope: atagoCounterparts["key"], Meaning: "Named key: `enter`, `ctrl-a`, `ctrl-\\\\`."}}}
+	plus := func(text string) ([]string, error) {
+		if strings.Contains(text, "-") {
+			return nil, fmt.Errorf("unknown key %q", text)
+		}
+		return strings.Split(text, "+"), nil
+	}
+	if issues := strings.Join(CheckAtagoKeys(atago, plus), "\n"); !strings.Contains(issues, `"ctrl-a"`) || strings.Contains(issues, `"enter"`) {
+		t.Fatalf("'+'-joined chords not reported: %q", issues)
+	}
+	if issues := CheckAtagoKeys(atago, driver.ParseChord); len(issues) > 0 {
+		t.Fatal("atago chords rejected", issues)
+	}
+	if issues := CheckAtagoKeys(AtagoVocabulary{Atago: "v0.0.0"}, driver.ParseChord); len(issues) != 1 {
+		t.Fatal("missing atago key documentation accepted", issues)
 	}
 }
 

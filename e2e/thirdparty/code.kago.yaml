@@ -248,7 +248,7 @@ scenarios:
     - 160
     - 150
   - shot: entry-focus
-  - key: ctrl+a
+  - key: ctrl-a
   - shot: selected-initial
   - type: Kago regression
   - shot: typed-ascii
@@ -256,7 +256,7 @@ scenarios:
   - shot: typed-japanese
   - type: ' café'
   - shot: typed-accented
-  - key: ctrl+a
+  - key: ctrl-a
   - shot: shortcut-selection
   # The double-click lands on "regression" on line 1; below the last line it
   # selects the last word.
@@ -270,7 +270,7 @@ scenarios:
     - 150
     button: right
   - shot: context-menu
-  - key: Escape
+  - key: esc
   - shot: context-dismissed
   - drag:
     - 160
@@ -283,13 +283,13 @@ scenarios:
     - 300
     - -4
   - shot: wheel-scrolled
-  - key: ctrl+s
+  - key: ctrl-s
   - shot: saved
-  - key: alt+f
+  - key: alt-f
   - shot: feature-menu
-  - key: Escape
+  - key: esc
   - shot: menu-dismissed
-  - key: ctrl+o
+  - key: ctrl-o
   # The chooser maps after the editor settles; selecting the active client
   # waits for it.
   - shot:
@@ -300,10 +300,10 @@ scenarios:
         - 74
         - 30
     window: active
-  - key: Escape
+  - key: esc
     window: active
   - shot: feature-dialog-closed
-  - key: ctrl+shift+n
+  - key: ctrl-shift-n
   # The new window keeps loading in bursts after its first painted frame.
   - wait:
       stable_for: 2s
@@ -317,7 +317,7 @@ scenarios:
   - wait:
       stable_for: 2s
       timeout: 30s
-  - key: ctrl+b
+  - key: ctrl-b
     after_input: false
   - wait:
       stable_for: 1s
@@ -331,7 +331,7 @@ scenarios:
       timeout: 30s
   # The Explorer view fills in after the shortcut; the Search view would focus
   # an input whose caret blinks regardless of editor.cursorBlinking.
-  - key: ctrl+shift+e
+  - key: ctrl-shift-e
     after_input: false
   - wait:
       stable_for: 1s
@@ -579,7 +579,7 @@ scenarios:
         - 75
         - 4
         - 25
-  - key: ctrl+home
+  - key: ctrl-home
   - shot:
       name: feature-blinking-cursor
       masks:

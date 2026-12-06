@@ -45,6 +45,30 @@ jobs:
           pipx install zizmor==1.33.1
       - run: make lint BASE=origin/main
 
+  cross-build:
+    name: cross-build (darwin and windows)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-kago
+      # kago has only a Linux driver; these builds keep the other systems
+      # compiling so kago run can report KGO3003 there.
+      - name: darwin
+        env:
+          GOOS: darwin
+        run: |
+          go build -o /dev/null ./cmd/kago
+          go vet ./...
+      - name: windows
+        env:
+          GOOS: windows
+        run: |
+          go build -o /dev/null ./cmd/kago
+          go vet ./...
+
   e2e:
     name: make e2e (headless labwc and Xwayland)
     runs-on: ubuntu-latest

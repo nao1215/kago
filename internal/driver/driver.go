@@ -3,9 +3,166 @@ package driver
 
 import (
 	"context"
+	"fmt"
 	"image"
+	"strings"
 	"time"
+	"unicode/utf8"
 )
+
+const (
+	// MaxSide is the largest client width or height in logical pixels.
+	MaxSide = 8192
+	// MaxPixels bounds the client area, and so every captured or approved frame.
+	MaxPixels = 32_000_000
+)
+
+// CheckSize accepts dimensions in 1..MaxSide whose area is at most MaxPixels.
+func CheckSize(width, height int) error {
+	if width < 1 || height < 1 || width > MaxSide || height > MaxSide || int64(width)*int64(height) > MaxPixels {
+		return fmt.Errorf("dimensions must be in 1..%d and at most %d pixels, got %dx%d", MaxSide, MaxPixels, width, height)
+	}
+	return nil
+}
+
+// SizeError reports a client that did not take the requested size. The engine
+// turns it into the user-facing diagnostic.
+type SizeError struct {
+	// Requested is the size the driver asked for.
+	Requested [2]int
+	// Observed is the client size when the driver gave up.
+	Observed [2]int
+	// Minimum is the smallest size the client accepts, when Hint names where it came from.
+	Minimum [2]int
+	// Hint names the client property that published Minimum; empty when the client published none.
+	Hint string
+	// Err is why the driver stopped waiting, such as its operation deadline.
+	Err error
+}
+
+// Error states the requested, observed and minimum sizes.
+func (e *SizeError) Error() string {
+	if e.Hint != "" {
+		return fmt.Sprintf("requested %dx%d, observed client %dx%d; %s minimum %dx%d", e.Requested[0], e.Requested[1], e.Observed[0], e.Observed[1], e.Hint, e.Minimum[0], e.Minimum[1])
+	}
+	return fmt.Sprintf("window size did not settle: got %dx%d, want %dx%d: %v", e.Observed[0], e.Observed[1], e.Requested[0], e.Requested[1], e.Err)
+}
+
+// Unwrap returns why waiting stopped.
+func (e *SizeError) Unwrap() error { return e.Err }
+
+// Fits returns the smallest size covering the request and the published minimum,
+// or the observed size when the client published no minimum.
+func (e *SizeError) Fits() [2]int {
+	other := e.Observed
+	if e.Hint != "" {
+		other = e.Minimum
+	}
+	return [2]int{max(e.Requested[0], other[0]), max(e.Requested[1], other[1])}
+}
+
+// NamedKeys lists the key names a chord accepts besides single characters,
+// matched without regard to case. They are atago's send key names, the
+// modifiers, and names for characters that are awkward in YAML or chords.
+var NamedKeys = []string{
+	"ctrl", "alt", "shift", "super",
+	"enter", "tab", "esc", "space", "backspace", "delete", "insert",
+	"up", "down", "left", "right", "home", "end", "pageup", "pagedown",
+	"f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12",
+	"minus", "hyphen", "plus", "comma", "period", "question", "less", "greater", "bracketleft", "bracketright",
+}
+
+// chordAliases expands atago's single-name chords.
+var chordAliases = map[string][]string{"backtab": {"shift", "tab"}}
+
+// ParseChord splits a key value into the keys pressed in order and released
+// in reverse. Keys join with '-' as in atago's send key: ctrl-a, ctrl-shift-n,
+// shift-tab. A lone "-" is the minus key; inside a chord write minus or hyphen.
+// Each key is a named key or one character.
+func ParseChord(text string) ([]string, error) {
+	if text == "-" {
+		return []string{"minus"}, nil
+	}
+	if keys, ok := chordAliases[strings.ToLower(text)]; ok {
+		return append([]string(nil), keys...), nil
+	}
+	parts := strings.Split(text, "-")
+	for i, part := range parts {
+		switch {
+		case part == "":
+			return nil, fmt.Errorf("key %q has an empty key; join keys with '-' as in ctrl-a, and write minus for the - key", text)
+		case utf8.RuneCountInString(part) == 1:
+		case namedKey(part):
+			parts[i] = strings.ToLower(part)
+		case strings.Contains(part, "+"):
+			return nil, fmt.Errorf("key %q joins keys with '+'; join them with '-' as atago does, e.g. ctrl-a", text)
+		default:
+			return nil, fmt.Errorf("key %q has unknown key %q; use a single character or one of %s", text, part, strings.Join(NamedKeys, ", "))
+		}
+	}
+	return parts, nil
+}
+
+func namedKey(name string) bool {
+	for _, key := range NamedKeys {
+		if strings.EqualFold(key, name) {
+			return true
+		}
+	}
+	return false
+}
+
+// InputKind names one input operation.
+type InputKind string
+
+// Input operations the engine sends.
+const (
+	// Key sends a key chord.
+	Key InputKind = "key"
+	// Type types literal text.
+	Type InputKind = "type"
+	// Click presses and releases a pointer button at a point.
+	Click InputKind = "click"
+	// Move moves the pointer to a point.
+	Move InputKind = "move"
+	// Drag holds the primary button from one point to another.
+	Drag InputKind = "drag"
+	// Wheel scrolls signed notches at a point.
+	Wheel InputKind = "wheel"
+)
+
+// Pointer reports whether the operation carries client coordinates.
+func (k InputKind) Pointer() bool { return k != "" && k != Key && k != Type }
+
+// Button names a pointer button for clicks.
+type Button string
+
+// Pointer buttons a click can press; empty means Left.
+const (
+	// Left is the primary button.
+	Left Button = "left"
+	// Right is the secondary button.
+	Right Button = "right"
+	// Middle is the middle button.
+	Middle Button = "middle"
+)
+
+// Buttons lists the accepted button names.
+var Buttons = []Button{Left, Right, Middle}
+
+// Window selects the client a step addresses.
+type Window string
+
+// Window selections; empty means Subject.
+const (
+	// Subject is the scenario's pinned application client.
+	Subject Window = "subject"
+	// Active is the active application client other than the subject.
+	Active Window = "active"
+)
+
+// Windows lists the accepted window selections.
+var Windows = []Window{Subject, Active}
 
 // App describes a launch after scenario variable expansion.
 type App struct {
@@ -24,11 +181,11 @@ type App struct {
 // Input describes an action in logical client coordinates.
 type Input struct {
 	// Button selects the pointer button for clicks.
-	Button string
+	Button Button
 	// Count selects one or two clicks; zero defaults to one.
 	Count int
 	// Kind names the input operation.
-	Kind string
+	Kind InputKind
 	// Text holds a key chord or literal text.
 	Text string
 	// Points holds coordinates and wheel counts.
@@ -67,7 +224,7 @@ type Inspector interface {
 // WindowSelector supports explicit step-local client selection without changing the scenario subject.
 type WindowSelector interface {
 	// SelectWindow selects subject (also the empty default) or the currently active application client.
-	SelectWindow(context.Context, string) error
+	SelectWindow(context.Context, Window) error
 }
 
 // DefaultOperationTimeout bounds each driver operation when no timeout was configured.

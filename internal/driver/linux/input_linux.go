@@ -7,15 +7,19 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
-	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
-	"github.com/jezek/xgb/xtest"
 	"github.com/nao1215/kago/internal/driver"
 )
 
-var keyNames = map[string]uint32{"ctrl": 0xffe3, "control": 0xffe3, "shift": 0xffe1, "alt": 0xffe9, "super": 0xffeb, "escape": 0xff1b, "return": 0xff0d, "enter": 0xff0d, "tab": 0xff09, "backspace": 0xff08, "delete": 0xffff, "home": 0xff50, "end": 0xff57, "left": 0xff51, "up": 0xff52, "right": 0xff53, "down": 0xff54, "pageup": 0xff55, "pagedown": 0xff56, "space": 32, "question": 63, "period": 46, "comma": 44, "greater": 62, "less": 60, "bracketright": 93, "bracketleft": 91, "next": 0xff56, "prior": 0xff55, "plus": 43, "minus": 45}
+// keySymbols maps every driver.NamedKeys name to its X11 keysym.
+var keySymbols = map[string]uint32{
+	"ctrl": 0xffe3, "alt": 0xffe9, "shift": 0xffe1, "super": 0xffeb,
+	"enter": 0xff0d, "tab": 0xff09, "esc": 0xff1b, "space": ' ', "backspace": 0xff08, "delete": 0xffff, "insert": 0xff63,
+	"up": 0xff52, "down": 0xff54, "left": 0xff51, "right": 0xff53, "home": 0xff50, "end": 0xff57, "pageup": 0xff55, "pagedown": 0xff56,
+	"f1": 0xffbe, "f2": 0xffbf, "f3": 0xffc0, "f4": 0xffc1, "f5": 0xffc2, "f6": 0xffc3, "f7": 0xffc4, "f8": 0xffc5, "f9": 0xffc6, "f10": 0xffc7, "f11": 0xffc8, "f12": 0xffc9,
+	"minus": '-', "hyphen": '-', "plus": '+', "comma": ',', "period": '.', "question": '?', "less": '<', "greater": '>', "bracketleft": '[', "bracketright": ']',
+}
 
 // Input injects events into the private display.
 func (s *session) Input(ctx context.Context, in driver.Input) (err error) {
@@ -24,7 +28,7 @@ func (s *session) Input(ctx context.Context, in driver.Input) (err error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := s.prepareInput(ctx, in.Kind == "key" || in.Kind == "type"); err != nil {
+	if err := s.prepareInput(ctx, in.Kind == driver.Key || in.Kind == driver.Type); err != nil {
 		return err
 	}
 	var held []string
@@ -40,9 +44,9 @@ func (s *session) Input(ctx context.Context, in driver.Input) (err error) {
 		held = append(held, mod)
 	}
 	switch in.Kind {
-	case "key":
+	case driver.Key:
 		return s.chord(in.Text)
-	case "type":
+	case driver.Type:
 		if err := s.premap(in.Text); err != nil {
 			return err
 		}
@@ -60,7 +64,7 @@ func (s *session) Input(ctx context.Context, in driver.Input) (err error) {
 	}
 }
 func symbol(name string) (uint32, error) {
-	if sym, ok := keyNames[strings.ToLower(name)]; ok {
+	if sym, ok := keySymbols[strings.ToLower(name)]; ok {
 		return sym, nil
 	}
 	if len([]rune(name)) == 1 {
@@ -76,20 +80,13 @@ func symbol(name string) (uint32, error) {
 		}
 		return uint32(r) | 0x01000000, nil
 	}
-	for i := 1; i <= 12; i++ {
-		if strings.EqualFold(name, fmt.Sprintf("F%d", i)) {
-			return uint32(0xffbd + i), nil
-		}
-	}
 	return 0, fmt.Errorf("unknown key %q", name)
 }
 func (s *session) mapping(sym uint32) (xproto.Keycode, bool, error) {
 	setup := xproto.Setup(s.conn)
-	// #nosec G115 -- Values come from the X11 keycode range or validated client coordinates.
-	count := byte(int(setup.MaxKeycode) - int(setup.MinKeycode) + 1)
 	generation := s.keymapEpoch.Load()
 	if s.keymap == nil || s.keymapGeneration != generation {
-		mapping, err := xproto.GetKeyboardMapping(s.conn, setup.MinKeycode, count).Reply()
+		mapping, err := s.keyboardMapping()
 		if err != nil {
 			return 0, false, err
 		}
@@ -119,13 +116,21 @@ func (s *session) key(name string, down bool) error {
 	if down {
 		kind = xproto.KeyPress
 	}
-	return xtest.FakeInputChecked(s.conn, kind, byte(code), 0, s.root, 0, 0, 0).Check()
+	return s.fake(kind, byte(code), 0)
 }
-func (s *session) chord(text string) (err error) {
-	parts := strings.Split(text, "+")
-	if text == "+" {
-		parts = []string{"plus"}
+
+// chord presses the keys of a driver.ParseChord value.
+func (s *session) chord(text string) error {
+	keys, err := driver.ParseChord(text)
+	if err != nil {
+		return err
 	}
+	return s.press(keys)
+}
+
+// press holds keys down in order, adding shift for a key on the shifted
+// level, and releases them in reverse.
+func (s *session) press(keys []string) (err error) {
 	var pressed []string
 	defer func() {
 		for i := len(pressed) - 1; i >= 0; i-- {
@@ -134,7 +139,7 @@ func (s *session) chord(text string) (err error) {
 			}
 		}
 	}()
-	for _, name := range parts {
+	for _, name := range keys {
 		sym, err := symbol(name)
 		if err != nil {
 			return err
@@ -188,7 +193,7 @@ func (s *session) button(ctx context.Context, button byte, down bool, delay uint
 	if down {
 		kind = xproto.ButtonPress
 	}
-	if err := xtest.FakeInputChecked(s.conn, kind, button, delay, s.root, 0, 0, 0).Check(); err != nil {
+	if err := s.fake(kind, button, delay); err != nil {
 		return err
 	}
 	// Scroll buttons can be synthesized as an atomic press/release pair.
@@ -206,9 +211,9 @@ func (s *session) pointer(ctx context.Context, in driver.Input) (err error) {
 		return err
 	}
 	switch in.Kind {
-	case "move":
+	case driver.Move:
 		return nil
-	case "drag":
+	case driver.Drag:
 		if len(p) != 4 {
 			return fmt.Errorf("drag needs four coordinates")
 		}
@@ -222,7 +227,7 @@ func (s *session) pointer(ctx context.Context, in driver.Input) (err error) {
 			}
 		}
 		return nil
-	case "click", "wheel":
+	case driver.Click, driver.Wheel:
 		return s.clicks(ctx, in)
 	default:
 		return fmt.Errorf("unknown input %q", in.Kind)
@@ -231,16 +236,16 @@ func (s *session) pointer(ctx context.Context, in driver.Input) (err error) {
 func (s *session) clicks(ctx context.Context, in driver.Input) error {
 	button, count := byte(1), 1
 	switch in.Button {
-	case "right":
+	case driver.Right:
 		button = 3
-	case "middle":
+	case driver.Middle:
 		button = 2
 	}
 	if in.Count > 0 {
 		count = in.Count
 	}
 	switch in.Kind {
-	case "wheel":
+	case driver.Wheel:
 		if len(in.Points) != 3 {
 			return fmt.Errorf("wheel needs three values")
 		}
@@ -305,16 +310,16 @@ func (s *session) typeRune(ctx context.Context, r rune) error {
 	code, ok := s.unicode.lookup(sym)
 	if !ok {
 		if _, _, err := s.mapping(sym); err == nil {
-			return s.chord(string(r))
+			return s.press([]string{string(r)})
 		}
 		if code, err = s.unicodeKey(ctx, sym); err != nil {
 			return err
 		}
 	}
-	if err := xtest.FakeInputChecked(s.conn, xproto.KeyPress, byte(code), 0, s.root, 0, 0, 0).Check(); err != nil {
+	if err := s.fake(xproto.KeyPress, byte(code), 0); err != nil {
 		return err
 	}
-	return xtest.FakeInputChecked(s.conn, xproto.KeyRelease, byte(code), 0, s.root, 0, 0, 0).Check()
+	return s.fake(xproto.KeyRelease, byte(code), 0)
 }
 
 // keyPool tracks spare keycodes remapped to characters the keymap lacks. A
@@ -449,10 +454,18 @@ func (s *session) assignKey(mapping *xproto.GetKeyboardMappingReply, sym uint32,
 	return nil
 }
 
+// keyboardMapping reads the keysyms of every keycode from the server.
+func (s *session) keyboardMapping() (*xproto.GetKeyboardMappingReply, error) {
+	setup := xproto.Setup(s.conn)
+	// #nosec G115 -- MinKeycode is at least 8, so the count of keycodes fits a byte.
+	count := byte(int(setup.MaxKeycode) - int(setup.MinKeycode) + 1)
+	return xproto.GetKeyboardMapping(s.conn, setup.MinKeycode, count).Reply()
+}
+
 // retainUnicode reads the server keymap and drops spare-keycode assignments it no longer holds.
 func (s *session) retainUnicode() (*xproto.GetKeyboardMappingReply, error) {
 	setup := xproto.Setup(s.conn)
-	mapping, err := xproto.GetKeyboardMapping(s.conn, setup.MinKeycode, byte(setup.MaxKeycode-setup.MinKeycode+1)).Reply()
+	mapping, err := s.keyboardMapping()
 	if err != nil {
 		return nil, err
 	}
@@ -481,13 +494,13 @@ func (s *session) reuseKey(ctx context.Context, sym uint32) (xproto.Keycode, err
 // ping sends _NET_WM_PING to the selected client and waits for its reply. A
 // client answers after reading every event queued before the ping.
 func (s *session) ping(ctx context.Context) error {
-	protocols, err := xproto.GetProperty(s.conn, false, s.window, s.wmProtocols, xproto.AtomAtom, 0, 64).Reply()
+	protocols, err := s.property(s.window, "WM_PROTOCOLS", xproto.AtomAtom, 64)
 	if err != nil {
 		return err
 	}
 	supported := false
-	for offset := 0; offset+4 <= len(protocols.Value); offset += 4 {
-		supported = supported || xproto.Atom(xgb.Get32(protocols.Value[offset:])) == s.netWmPing
+	for _, protocol := range card32s(protocols.Value) {
+		supported = supported || xproto.Atom(protocol) == s.netWmPing
 	}
 	if !supported {
 		return fmt.Errorf("it does not support _NET_WM_PING")
@@ -529,40 +542,22 @@ func unusedKey(mapping *xproto.GetKeyboardMappingReply, first xproto.Keycode) (x
 }
 
 func awaitPointer(ctx context.Context, x, y int16, query func() (*xproto.QueryPointerReply, error)) error {
-	ticker := time.NewTicker(2 * time.Millisecond)
-	defer ticker.Stop()
-	for {
-		pointer, err := query()
-		if err != nil {
-			return err
-		}
-		if pointer.SameScreen && pointer.RootX == x && pointer.RootY == y {
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("pointer did not reach (%d,%d), remained at (%d,%d): %w", x, y, pointer.RootX, pointer.RootY, ctx.Err())
-		case <-ticker.C:
-		}
-	}
+	var pointer *xproto.QueryPointerReply
+	return poll(ctx, inputPoll, func() (bool, error) {
+		var err error
+		pointer, err = query()
+		return err == nil && pointer.SameScreen && pointer.RootX == x && pointer.RootY == y, err
+	}, func(err error) error {
+		return fmt.Errorf("pointer did not reach (%d,%d), remained at (%d,%d): %w", x, y, pointer.RootX, pointer.RootY, err)
+	})
 }
 
 func awaitButton(ctx context.Context, button byte, down bool, query func() (*xproto.QueryPointerReply, error)) error {
 	mask := uint16(1) << (button + 7)
-	ticker := time.NewTicker(2 * time.Millisecond)
-	defer ticker.Stop()
-	for {
+	return poll(ctx, inputPoll, func() (bool, error) {
 		pointer, err := query()
-		if err != nil {
-			return err
-		}
-		if (pointer.Mask&mask != 0) == down {
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("button %d down=%t was not acknowledged: %w", button, down, ctx.Err())
-		case <-ticker.C:
-		}
-	}
+		return err == nil && (pointer.Mask&mask != 0) == down, err
+	}, func(err error) error {
+		return fmt.Errorf("button %d down=%t was not acknowledged: %w", button, down, err)
+	})
 }

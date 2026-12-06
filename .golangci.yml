@@ -8,12 +8,8 @@ linters:
   enable: [unused, dupl, depguard, revive, errcheck, gosec, govet, ineffassign, staticcheck]
   settings:
     depguard:
+      # The only list of banned imports; package edges live in .go-arch-lint.yml.
       rules:
-        engine:
-          files: ["**/internal/engine/*.go"]
-          deny:
-            - pkg: github.com/nao1215/kago/internal/driver/linux
-              desc: The CLI wires concrete drivers.
         launch:
           files: ["$all", "!**/internal/process/*.go"]
           deny:

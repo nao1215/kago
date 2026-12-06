@@ -53,9 +53,9 @@ scenarios:
   - wait:
       ready: true
   - shot: grid
-  - key: Right
-  - key: Right
-  - key: Down
+  - key: right
+  - key: right
+  - key: down
   - wait:
       ready: true
   - shot: selection-moved
@@ -93,9 +93,9 @@ scenarios:
     - ctrl
   - wait:
       ready: true
-  - key: ctrl+b
+  - key: ctrl-b
   - shot: sidebar-hidden
-  - key: ctrl+b
+  - key: ctrl-b
   - click:
     - 188
     - 70
@@ -142,9 +142,9 @@ scenarios:
     - 105
   - wait:
       ready: true
-  - key: ctrl+4
-  - key: Right
-  - key: ctrl+5
+  - key: ctrl-4
+  - key: right
+  - key: ctrl-5
   - wait:
       ready: true
   - shot: stars

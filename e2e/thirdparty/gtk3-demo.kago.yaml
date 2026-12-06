@@ -75,7 +75,7 @@ scenarios:
     - 220
     - 110
   - shot: entry-focus
-  - key: ctrl+a
+  - key: ctrl-a
   - shot: selected-initial
   - type: Kago regression
   - shot: typed-ascii
@@ -83,7 +83,7 @@ scenarios:
   - shot: typed-japanese
   - type: ' café'
   - shot: typed-accented
-  - key: ctrl+a
+  - key: ctrl-a
   - shot: shortcut-selection
   - click:
     - 255
@@ -95,7 +95,7 @@ scenarios:
     - 110
     button: right
   - shot: context-menu
-  - key: Escape
+  - key: esc
   - shot: context-dismissed
   - drag:
     - 220
@@ -363,7 +363,7 @@ scenarios:
         '
     timeout: 60s
   steps:
-  - key: F10
+  - key: f10
     after_input: false
   - wait:
       stable_for: 600ms
@@ -425,13 +425,13 @@ scenarios:
         '
     timeout: 60s
   steps:
-  - key: alt+m
+  - key: alt-m
     after_input: false
   - wait:
       stable_for: 600ms
       timeout: 8s
   - shot: feature-dialog-open
-  - key: Escape
+  - key: esc
     window: active
   - shot: feature-dialog-closed
 - name: gtk3-demo-second-window
@@ -487,7 +487,7 @@ scenarios:
         '
     timeout: 60s
   steps:
-  - key: ctrl+n
+  - key: ctrl-n
     after_input: false
   - wait:
       stable_for: 600ms

@@ -57,10 +57,10 @@ scenarios:
     - 12
   - wait:
       ready: true
-  - key: Right
-  - key: Right
-  - key: Right
-  - key: Return
+  - key: right
+  - key: right
+  - key: right
+  - key: enter
   - wait:
       ready: true
   - move:
