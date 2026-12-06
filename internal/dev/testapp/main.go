@@ -238,7 +238,10 @@ func (a *application) key(code xproto.Keycode) error {
 		return nil
 	}
 	switch mapping.Keysyms[0] {
-	case 'd':
+	case 'd', 'g':
+		if mapping.Keysyms[0] == 'g' {
+			a.markerAnimation = true
+		}
 		if err := a.signal("busy"); err != nil {
 			return err
 		}

@@ -1,0 +1,87 @@
+//go:build linux
+
+package linux
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+func procFixture(t *testing.T, root string, pid, parent int, pages uint64) {
+	t.Helper()
+	dir := filepath.Join(root, strconv.Itoa(pid))
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	fields := make([]string, 22)
+	for i := range fields {
+		fields[i] = "0"
+	}
+	fields[0] = "S"
+	fields[1] = strconv.Itoa(parent)
+	fields[19] = "123"
+	fields[21] = strconv.FormatUint(pages, 10)
+	data := fmt.Sprintf("%d (name with ) parentheses) %s\n", pid, strings.Join(fields, " "))
+	if err := os.WriteFile(filepath.Join(dir, "stat"), []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+func TestResidentTree(t *testing.T) {
+	root := t.TempDir()
+	procFixture(t, root, 10, 1, 2)
+	procFixture(t, root, 11, 10, 3)
+	procFixture(t, root, 12, 11, 5)
+	procFixture(t, root, 20, 1, 90)
+	rss, err := residentTree(context.Background(), root, 10, 4096)
+	if err != nil || rss != 40960 {
+		t.Fatal(rss, err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := residentTree(ctx, root, 10, 4096); err == nil {
+		t.Fatal("cancellation ignored")
+	}
+	if _, err := residentTree(context.Background(), root, 99, 4096); err == nil {
+		t.Fatal("missing root accepted")
+	}
+	if _, err := residentTree(context.Background(), root, 10, ^uint64(0)); err == nil {
+		t.Fatal("overflow accepted")
+	}
+	if err := os.Remove(filepath.Join(root, "12", "stat")); err != nil {
+		t.Fatal(err)
+	}
+	rss, err = residentTree(context.Background(), root, 10, 4096)
+	if err != nil || rss != 20480 {
+		t.Fatal("vanished child", rss, err)
+	}
+}
+func TestResidentStatErrors(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "stat")
+	for _, text := range []string{"", "1 missing fields", "1 (short) S 0"} {
+		if err := os.WriteFile(path, []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := readResident(path); err == nil {
+			t.Fatal("bad stat accepted", text)
+		}
+	}
+	if _, err := readResident(filepath.Join(t.TempDir(), "absent")); err == nil {
+		t.Fatal("missing stat accepted")
+	}
+	if _, err := (&session{}).Memory(context.Background()); err == nil {
+		t.Fatal("unlaunched sample accepted")
+	}
+}
+
+func TestResidentCurrentProcess(t *testing.T) {
+	// #nosec G115 -- The operating system page size is positive and fits uint64.
+	rss, err := residentTree(context.Background(), "/proc", os.Getpid(), uint64(os.Getpagesize()))
+	if err != nil || rss == 0 {
+		t.Fatal("live proc RSS", rss, err)
+	}
+}

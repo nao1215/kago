@@ -20,6 +20,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K014", "measure-names", "Metric labels are local to a scenario", "Remove the scenario prefix from measure labels", "TestVocabularyMeasureNames/TestVocabularyMeasureNamesGuard"},
 	{"K013", "format-round-trip", "Canonical formatting preserves the spec and reaches a fixed point", "Preserve every value and emit deterministic YAML", "TestFormatProperties/TestFormatPropertiesGuard"},
 	{"K008", "diagnostics", "User errors carry registered repair guidance", "Report a registered diagnostic matching the exit code", "TestDiagnostics/TestDiagnosticsGuard/TestSpecDiagnostics/TestSpecDiagnosticsGuard"},
 	{"K009", "vocabulary-names", "Each concept has one spelling", "Remove duplicate or synonymous keys", "TestVocabularyNames/TestVocabularyNamesGuard"},

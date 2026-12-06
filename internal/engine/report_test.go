@@ -1,10 +1,13 @@
 package engine
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestReportEscapesContent(t *testing.T) {
@@ -23,5 +26,50 @@ func TestReportEscapesContent(t *testing.T) {
 	}
 	if err := WriteReport(filepath.Join(dir, "report.html", "child"), nil); err == nil {
 		t.Fatal("write failure hidden")
+	}
+}
+
+func TestReportMeasurements(t *testing.T) {
+	dir := t.TempDir()
+	rss := uint64(8192)
+	result := Result{Name: "case", RSSEnd: &rss, Steps: []Trace{{Measurement: &Measurement{Name: "case.op", Duration: 25 * time.Millisecond, RSS: 4096}}}}
+	if err := WriteReport(dir, []Result{result}); err != nil {
+		t.Fatal(err)
+	}
+	// #nosec G304 -- The report is inside the test-owned directory.
+	page, err := os.ReadFile(filepath.Join(dir, "report.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"case.op", "25ms", "4096 bytes", "8192 bytes"} {
+		if !strings.Contains(string(page), want) {
+			t.Fatal("measurement absent", want)
+		}
+	}
+}
+
+func TestReportPreservesIndividualSamples(t *testing.T) {
+	dir := t.TempDir()
+	result := Result{Name: "case", Error: "later failure"}
+	for i, elapsed := range []time.Duration{26 * time.Millisecond, 520 * time.Millisecond, 27 * time.Millisecond} {
+		result.Steps = append(result.Steps, Trace{Measurement: &Measurement{Name: "case.filter", Sample: i + 1, Duration: elapsed, RSS: 4096}})
+	}
+	if err := WriteReport(dir, []Result{result}); err != nil {
+		t.Fatal(err)
+	}
+	// #nosec G304 -- The report is inside the test-owned directory.
+	data, err := os.ReadFile(filepath.Join(dir, "report.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded []Result
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(decoded, []Result{result}) {
+		t.Fatal("report aggregated or lost individual samples", string(data))
+	}
+	if metrics := measurements(decoded); metrics[0].Value != float64(27*time.Millisecond) {
+		t.Fatal("metrics median changed", metrics)
 	}
 }

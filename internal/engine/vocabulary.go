@@ -31,7 +31,7 @@ var vocabulary = []Word{
 	{"version", map[string]string{"Spec": "Version"}, "version", "Schema version, currently 1.", []string{"Spec"}, false},
 	{"suite", map[string]string{"Spec": "Suite"}, "Suite", "Suite report label.", nil, false},
 	{"app", map[string]string{"Spec": "App", "Scenario": "App"}, "App", "Application launch configuration.", nil, false},
-	{"settling", map[string]string{"Spec": "Stable"}, "Stability", "Automatic visual settling after launch and input.", nil, false},
+	{"settling", map[string]string{"Spec": "Stable", "Scenario": "Stable"}, "Stability", "Automatic visual settling after launch and input.", nil, false},
 	{"threshold", map[string]string{"Spec": "Compare", "Shot": "Threshold"}, "Threshold", "Allowed channel delta and changed-pixel percentage.", nil, false},
 	{"scenarios", map[string]string{"Spec": "Scenarios"}, "Scenario[]", "Isolated scenarios to execute.", []string{"Spec"}, false},
 	{"name", map[string]string{"Suite": "Name", "Scenario": "Name", "Shot": "Name"}, "string", "Identifier used to label the object.", []string{"Scenario", "Shot", "Suite"}, false},
@@ -52,12 +52,18 @@ var vocabulary = []Word{
 	{"masks", map[string]string{"Stability": "Masks", "Wait": "Masks", "Shot": "Masks"}, "rectangles", "Client rectangles excluded from visual changes.", nil, false},
 	{"channel", map[string]string{"Threshold": "Channel"}, "channel", "Largest permitted RGB channel delta, 0 through 255.", nil, false},
 	{"percent", map[string]string{"Threshold": "Percent"}, "percentage", "Largest permitted changed-pixel percentage, 0 through 100.", nil, false},
-	{"steps", map[string]string{"Scenario": "Steps"}, "Step[]", "Ordered scenario actions.", []string{"Scenario"}, false},
+	{"steps", map[string]string{"Scenario": "Steps", "Repeat": "Steps"}, "Step[]", "Ordered scenario actions.", []string{"Scenario", "Repeat"}, false},
+	{"measure", map[string]string{"Step": "Measure"}, "metric_name", "Scenario-local metric label without the scenario prefix; completion uses the following condition wait or automatic settling.", nil, false},
+	{"repeat", map[string]string{"Step": "Repeat"}, "Repeat", "Repeated action sequence.", nil, true},
+	{"expect", map[string]string{"Scenario": "Expect"}, "Expect", "Machine-independent assertions.", nil, false},
+	{"rss_growth", map[string]string{"Expect": "RSSGrowth"}, "RSSGrowth", "Relative resident memory growth between repeated samples.", []string{"Expect"}, false},
+	{"after", map[string]string{"RSSGrowth": "After"}, "metric_name", "Repeated measurement whose first and last RSS samples are compared.", []string{"RSSGrowth"}, false},
+	{"at_most", map[string]string{"RSSGrowth": "AtMost"}, "number", "Maximum last-to-first resident memory ratio.", []string{"RSSGrowth"}, false},
 	{"key", map[string]string{"Step": "Key"}, "string", "Named key or chord to send.", nil, true},
 	{"type", map[string]string{"Step": "Type"}, "string", "Literal text to type.", nil, true},
 	{"click", map[string]string{"Step": "Click"}, "point", "Client position to click.", nil, true},
 	{"button", map[string]string{"Step": "Button"}, "button", "Click button: left, right or middle.", nil, false},
-	{"count", map[string]string{"Step": "Count"}, "count", "Number of clicks, 1 or 2.", nil, false},
+	{"count", map[string]string{"Step": "Count", "Repeat": "Count"}, "count", "Number of executions.", []string{"Repeat"}, false},
 	{"move", map[string]string{"Step": "Move"}, "point", "Client position to move the pointer to.", nil, true},
 	{"drag", map[string]string{"Step": "Drag"}, "drag", "Client start and end coordinates [x1,y1,x2,y2].", nil, true},
 	{"wheel", map[string]string{"Step": "Wheel"}, "wheel", "Client coordinates and signed wheel notches [x,y,notches].", nil, true},
@@ -252,6 +258,14 @@ func checkWord(w Word, value reflect.Value) error {
 		value = value.Elem()
 	}
 	switch w.Kind {
+	case "metric_name":
+		if !metricName.MatchString(value.String()) {
+			return fmt.Errorf("expected lowercase metric name")
+		}
+	case "count":
+		if value.Int() < 1 {
+			return fmt.Errorf("count must be positive")
+		}
 	case "version":
 		if value.String() != "1" {
 			return fmt.Errorf("must be '1'")
@@ -285,10 +299,6 @@ func checkWord(w Word, value reflect.Value) error {
 	case "button":
 		if value.String() != "left" && value.String() != "right" && value.String() != "middle" {
 			return fmt.Errorf("expected left, right or middle")
-		}
-	case "count":
-		if value.Int() != 1 && value.Int() != 2 {
-			return fmt.Errorf("expected 1 or 2")
 		}
 	}
 	return nil
@@ -391,6 +401,10 @@ func schemaKind(kind string) map[string]any {
 		return map[string]any{"type": "array", "items": schemaKind(strings.TrimSuffix(kind, "[]"))}
 	}
 	switch kind {
+	case "metric_name":
+		return map[string]any{"type": "string", "pattern": metricName.String()}
+	case "count":
+		return map[string]any{"type": "integer", "minimum": 1}
 	case "version":
 		return map[string]any{"const": "1"}
 	case "channel":
@@ -408,8 +422,6 @@ func schemaKind(kind string) map[string]any {
 		return map[string]any{"const": true}
 	case "button":
 		return map[string]any{"enum": []string{"left", "right", "middle"}}
-	case "count":
-		return map[string]any{"enum": []int{1, 2}}
 	case "point", "drag", "wheel", "rectangle":
 		n := map[string]int{"point": 2, "drag": 4, "wheel": 3, "rectangle": 4}[kind]
 		return map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "minItems": n, "maxItems": n}

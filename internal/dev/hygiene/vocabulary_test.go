@@ -212,3 +212,21 @@ func TestFormatPropertiesGuard(t *testing.T) {
 		t.Fatalf("unstable formatter accepted: %v", err)
 	}
 }
+
+func TestVocabularyMeasureNames(t *testing.T) {
+	source := strings.Replace(formatFixture, "shot: initial", "key: x\n        measure: redraw", 1)
+	if _, err := engine.Parse("valid.kago.yaml", []byte(source)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestVocabularyMeasureNamesGuard(t *testing.T) {
+	for _, name := range []string{"test", "test.redraw", "test-redraw"} {
+		source := strings.Replace(formatFixture, "shot: initial", "key: x\n        measure: "+name, 1)
+		source = strings.Replace(source, "name: test", "name: Test", 1)
+		_, err := engine.Parse("prefix.kago.yaml", []byte(source))
+		if err == nil || !strings.Contains(err.Error(), "must not start with its scenario name") {
+			t.Fatal("scenario prefix accepted", name, err)
+		}
+	}
+}

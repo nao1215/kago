@@ -1,7 +1,7 @@
 version | Spec | version | required: Spec | choice: false | Schema version, currently 1.
 suite | Spec | Suite | required:  | choice: false | Suite report label.
 app | Scenario, Spec | App | required:  | choice: false | Application launch configuration.
-settling | Spec | Stability | required:  | choice: false | Automatic visual settling after launch and input.
+settling | Scenario, Spec | Stability | required:  | choice: false | Automatic visual settling after launch and input.
 threshold | Shot, Spec | Threshold | required:  | choice: false | Allowed channel delta and changed-pixel percentage.
 scenarios | Spec | Scenario[] | required: Spec | choice: false | Isolated scenarios to execute.
 name | Scenario, Shot, Suite | string | required: Scenario, Shot, Suite | choice: false | Identifier used to label the object.
@@ -22,12 +22,18 @@ after_input | Stability, Step | boolean | required:  | choice: false | Whether i
 masks | Shot, Stability, Wait | rectangles | required:  | choice: false | Client rectangles excluded from visual changes.
 channel | Threshold | channel | required:  | choice: false | Largest permitted RGB channel delta, 0 through 255.
 percent | Threshold | percentage | required:  | choice: false | Largest permitted changed-pixel percentage, 0 through 100.
-steps | Scenario | Step[] | required: Scenario | choice: false | Ordered scenario actions.
+steps | Repeat, Scenario | Step[] | required: Scenario, Repeat | choice: false | Ordered scenario actions.
+measure | Step | metric_name | required:  | choice: false | Scenario-local metric label without the scenario prefix; completion uses the following condition wait or automatic settling.
+repeat | Step | Repeat | required:  | choice: true | Repeated action sequence.
+expect | Scenario | Expect | required:  | choice: false | Machine-independent assertions.
+rss_growth | Expect | RSSGrowth | required: Expect | choice: false | Relative resident memory growth between repeated samples.
+after | RSSGrowth | metric_name | required: RSSGrowth | choice: false | Repeated measurement whose first and last RSS samples are compared.
+at_most | RSSGrowth | number | required: RSSGrowth | choice: false | Maximum last-to-first resident memory ratio.
 key | Step | string | required:  | choice: true | Named key or chord to send.
 type | Step | string | required:  | choice: true | Literal text to type.
 click | Step | point | required:  | choice: true | Client position to click.
 button | Step | button | required:  | choice: false | Click button: left, right or middle.
-count | Step | count | required:  | choice: false | Number of clicks, 1 or 2.
+count | Repeat, Step | count | required: Repeat | choice: false | Number of executions.
 move | Step | point | required:  | choice: true | Client position to move the pointer to.
 drag | Step | drag | required:  | choice: true | Client start and end coordinates [x1,y1,x2,y2].
 wheel | Step | wheel | required:  | choice: true | Client coordinates and signed wheel notches [x,y,notches].

@@ -92,8 +92,34 @@ type Threshold struct {
 	Percent *float64 `json:"percent,omitempty"`
 }
 
+// Repeat executes its steps Count times.
+type Repeat struct {
+	// Count is the number of executions, from one through 1000.
+	Count int `json:"count"`
+	// Steps contains the actions in each iteration.
+	Steps []Step `json:"steps"`
+}
+
+// Expect contains machine-independent scenario assertions.
+type Expect struct {
+	// RSSGrowth compares the first and last samples of one repeated measurement.
+	RSSGrowth *RSSGrowth `json:"rss_growth,omitempty"`
+}
+
+// RSSGrowth bounds relative resident memory growth.
+type RSSGrowth struct {
+	// After identifies a repeated measurement.
+	After string `json:"after"`
+	// AtMost is the maximum last-to-first RSS ratio.
+	AtMost float64 `json:"at_most"`
+}
+
 // Scenario runs its steps in a fresh work directory and display.
 type Scenario struct {
+	// Stable replaces suite settling when this scenario needs a different visual condition.
+	Stable *Stability `json:"settling,omitempty"`
+	// Expect holds relative assertions evaluated after the steps.
+	Expect *Expect `json:"expect,omitempty"`
 	// Name is a unique filesystem-safe identifier within the suite.
 	Name string `json:"name,omitempty"`
 	// App replaces the suite launch configuration when present.
@@ -104,6 +130,10 @@ type Scenario struct {
 
 // Step holds exactly one action plus optional input modifiers.
 type Step struct {
+	// Measure names input completion latency and resident-memory samples.
+	Measure string `json:"measure,omitempty"`
+	// Repeat executes a nested sequence a bounded number of times.
+	Repeat *Repeat `json:"repeat,omitempty"`
 	// AfterInput overrides automatic stabilization for this input action.
 	AfterInput *bool `json:"after_input,omitempty"`
 
@@ -218,17 +248,15 @@ func (s *Spec) validate() error {
 		if len(scenario.Steps) == 0 {
 			return fmt.Errorf("%s: empty steps", scenario.Name)
 		}
-		shots := map[string]bool{}
-		for i, step := range scenario.Steps {
-			if err := validateStep(step, app); err != nil {
-				return fmt.Errorf("%s step %d: %w", scenario.Name, i+1, err)
-			}
-			if step.Shot != nil {
-				if shots[step.Shot.Name] {
-					return fmt.Errorf("duplicate shot %s", step.Shot.Name)
-				}
-				shots[step.Shot.Name] = true
-			}
+		settling := s.Stable
+		if scenario.Stable != nil {
+			settling = *scenario.Stable
+		}
+		if err := validateStability(settling); err != nil {
+			return err
+		}
+		if err := validateScenarioSteps(scenario, app, settling); err != nil {
+			return fmt.Errorf("%s: %w", scenario.Name, err)
 		}
 	}
 	return nil
@@ -331,6 +359,9 @@ func validateStep(s Step, app App) error {
 		return err
 	}
 	input := s.input()
+	if s.Measure != "" && input.Kind == "" {
+		return fmt.Errorf("measure requires input")
+	}
 	if (len(s.Modifiers) > 0 || s.AfterInput != nil) && input.Kind == "" {
 		return fmt.Errorf("modifiers and after_input require input")
 	}

@@ -17,6 +17,7 @@ settling:
 threshold: {channel: 40, percent: 0.05}
 scenarios:
   - name: vocabulary
+    expect: {rss_growth: {after: repeated, at_most: 1.5}}
     steps:
       - key: x
       - type: text
@@ -33,3 +34,9 @@ scenarios:
       - wait: {ready: true, timeout: 3s}
       - shot: {name: state, masks: [[290, 210, 30, 30]], threshold: {channel: 0, percent: 0}}
       - wait: {screen: state, timeout: 1s, masks: [[290, 210, 30, 30]]}
+      - repeat:
+          count: 3
+          steps:
+            - key: r
+            - key: x
+              measure: repeated

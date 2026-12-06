@@ -50,6 +50,8 @@ type Driver interface {
 	Capture(context.Context) (*image.RGBA, error)
 	// Changes signals that pixels may have changed; closure means the driver stopped.
 	Changes() <-chan struct{}
+	// Memory returns resident bytes for the launched process tree, excluding the compositor.
+	Memory(context.Context) (uint64, error)
 	// Close stops and reaps resources owned by this driver.
 	Close() error
 }

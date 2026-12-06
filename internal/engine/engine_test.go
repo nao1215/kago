@@ -39,6 +39,7 @@ func (f *fakeDriver) Input(_ context.Context, in driver.Input) error {
 }
 func (f *fakeDriver) Capture(context.Context) (*image.RGBA, error) { return f.frame, f.captureErr }
 func (f *fakeDriver) Changes() <-chan struct{}                     { return f.changes }
+func (f *fakeDriver) Memory(context.Context) (uint64, error)       { return 4096, nil }
 func (f *fakeDriver) Close() error                                 { f.closed = true; return nil }
 func newFake() *fakeDriver {
 	return &fakeDriver{frame: solid(8, 8, color.RGBA{A: 255}), changes: make(chan struct{}, 1)}

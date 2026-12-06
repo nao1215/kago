@@ -91,3 +91,16 @@ scenarios:
       - assert:
           exit_code: 4
           stdout: {contains: [KGO4002, missing.txt]}
+  - name: explain help
+    steps:
+      - run: {command: '${specdir}/../../bin/kago explain --help'}
+      - assert:
+          exit_code: 0
+          stdout: {snapshot: snapshots/help.txt}
+          stderr: {equals: ''}
+  - name: KGO3002 no usable spec input
+    steps:
+      - run: {command: '${specdir}/../../bin/kago run .'}
+      - assert:
+          exit_code: 3
+          stderr: {snapshot: snapshots/selection.txt}

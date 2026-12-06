@@ -16,6 +16,7 @@ import (
 	"github.com/nao1215/kago/internal/cli"
 	"github.com/nao1215/kago/internal/engine"
 	"github.com/nao1215/kago/internal/process"
+	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 func invoke(t *testing.T, path, artifacts string, extra ...string) int {
@@ -305,7 +306,7 @@ func retainFailure(t *testing.T, dir string) {
 			t.Error(err)
 			return
 		}
-		target, err := os.MkdirTemp(destination, t.Name()+"-")
+		target, err := os.MkdirTemp(destination, strings.ReplaceAll(t.Name(), "/", "_")+"-")
 		if err != nil {
 			t.Error(err)
 			return
@@ -334,5 +335,189 @@ func verifyPopup(t *testing.T, path string) {
 	}
 	if frame.RGBAAt(10, 100) != (color.RGBA{R: 0x18, G: 0x30, B: 0x46, A: 255}) {
 		t.Fatal("popup changed the surrounding client")
+	}
+}
+
+func TestHeadlessMeasurements(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path, err := fixture(dir, app, "measurement")
+	if err != nil {
+		t.Fatal(err)
+	}
+	artifacts := filepath.Join(dir, "trace")
+	metrics := filepath.Join(dir, "metrics.json")
+	for _, extra := range [][]string{{"--update-snapshots"}, {}} {
+		args := append([]string{"--metrics-out", metrics, "--parallel", "8"}, extra...)
+		if code := invoke(t, path, artifacts, args...); code != 0 {
+			t.Fatalf("measured run exit %d", code)
+		}
+		validateMetricsFile(t, metrics)
+	}
+	// #nosec G304 -- The report and fixture are inside the test-owned directory.
+	data, err := os.ReadFile(filepath.Join(artifacts, "report.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var results []engine.Result
+	if err := json.Unmarshal(data, &results); err != nil {
+		t.Fatal(err)
+	}
+	samples := 0
+	for _, step := range results[0].Steps {
+		if m := step.Measurement; m != nil {
+			samples++
+			if m.Duration < 200*time.Millisecond || m.Duration > 350*time.Millisecond {
+				t.Fatalf("250ms redraw measured as %s", m.Duration)
+			}
+			if step.WaitDuration-m.Duration < 350*time.Millisecond {
+				t.Fatal("quiet period missing from wait")
+			}
+			if m.RSS == 0 {
+				t.Fatal("empty resident sample")
+			}
+		}
+	}
+	if samples != 3 {
+		t.Fatal("missing repeated samples", samples)
+	}
+	// #nosec G304 G703 -- The fixture is inside the test-owned directory.
+	source, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source = bytes.Replace(source, []byte("      - shot: final"), []byte("      - key: r\n      - shot: final"), 1)
+	// #nosec G703 -- The fixture is inside the test-owned directory.
+	if err := os.WriteFile(path, source, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, artifacts, "--metrics-out", metrics); code != 1 {
+		t.Fatalf("shot failure exit %d", code)
+	}
+	validateMetricsFile(t, metrics)
+}
+
+func validateMetricsFile(t *testing.T, path string) {
+	t.Helper()
+	schema, err := jsonschema.NewCompiler().Compile("../../engine/testdata/himorime-metrics.schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// #nosec G304 -- The metrics file belongs to the test.
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document any
+	if err := json.Unmarshal(data, &document); err != nil {
+		t.Fatal(err)
+	}
+	if err := schema.Validate(document); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, item := range document.(map[string]any)["metrics"].([]any) {
+		name := item.(map[string]any)["name"].(string)
+		if seen[name] {
+			t.Fatal("duplicate metric", name)
+		}
+		seen[name] = true
+	}
+	if len(seen) != 3 || !seen["measurement.delayed"] || !seen["measurement.delayed.rss"] || !seen["measurement.rss_end"] {
+		t.Fatal("metric namespace changed", seen)
+	}
+}
+
+func TestHeadlessMeasuredAnimation(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	for _, wait := range []string{
+		"{ready: true}",
+		"{stable: 350ms, timeout: 2s, masks: [[290, 210, 30, 30]]}",
+		"{screen: target, timeout: 2s, masks: [[290, 210, 30, 30]]}",
+	} {
+		t.Run(wait, func(t *testing.T) {
+			dir := t.TempDir()
+			retainFailure(t, dir)
+			path := filepath.Join(dir, "animation.kago.yaml")
+			source := "version: '1'\napp:\n  command: " + app + "\n  size: [320, 240]\n  env: {KAGO_READY: '{{work}}/ready'}\n  signal: {file: '{{work}}/ready', value: idle, duration: 450ms, timeout: 2s}\nsettling: {quiet: 400ms, timeout: 2s}\nscenarios:\n  - name: animation\n    steps:\n      - key: d\n      - shot: target\n      - key: r\n      - key: g\n        measure: redraw\n      - wait: " + wait + "\n      - shot: {name: final, masks: [[290, 210, 30, 30]]}\n"
+			// #nosec G703 -- The fixture is written inside this test's temporary directory.
+			if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+				t.Fatal(err)
+			}
+			artifacts := filepath.Join(dir, "trace")
+			for _, extra := range [][]string{{"--update-snapshots"}, {}} {
+				if code := invoke(t, path, artifacts, extra...); code != 0 {
+					t.Fatalf("measured animation exit %d", code)
+				}
+			}
+			// #nosec G304 -- The report is generated inside this test's directory.
+			data, err := os.ReadFile(filepath.Join(artifacts, "report.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var results []engine.Result
+			if err := json.Unmarshal(data, &results); err != nil {
+				t.Fatal(err)
+			}
+			steps := results[0].Steps
+			m := steps[3].Measurement
+			if len(steps) != 6 || m == nil || m.RSS == 0 || m.Duration < 200*time.Millisecond || m.Duration > 350*time.Millisecond {
+				t.Fatalf("animation completion measurement: %+v", m)
+			}
+			if wait == "{ready: true}" && steps[4].WaitDuration+steps[3].InputDuration-m.Duration < 450*time.Millisecond {
+				t.Fatal("ready hold was added to measured latency or not confirmed")
+			}
+			if steps[3].WaitDuration != 0 || steps[4].WaitDuration == 0 {
+				t.Fatal("completion wait was duplicated or omitted")
+			}
+		})
+	}
+}
+
+func TestHeadlessNoVisibleChangeMeasurement(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	for _, steps := range []string{
+		"      - key: x\n      - key: x\n        measure: unchanged\n",
+		"      - key: x\n        measure: unchanged\n      - wait: {stable: 100ms, timeout: 1s, masks: [[0, 0, 320, 240]]}\n",
+	} {
+		dir := t.TempDir()
+		retainFailure(t, dir)
+		path := filepath.Join(dir, "unchanged.kago.yaml")
+		source := "version: '1'\napp: {command: " + app + ", size: [320, 240]}\nsettling: {quiet: 100ms, timeout: 1s}\nscenarios:\n  - name: no-change\n    steps:\n" + steps
+		// #nosec G703 -- The fixture is written inside this test's temporary directory.
+		if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+		artifacts := filepath.Join(dir, "trace")
+		if code := invoke(t, path, artifacts, "--metrics-out", filepath.Join(dir, "metrics.json")); code != 4 {
+			t.Fatalf("unchanged measurement exit %d", code)
+		}
+		// #nosec G304 -- The report is generated inside this test's directory.
+		data, err := os.ReadFile(filepath.Join(artifacts, "report.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var results []engine.Result
+		if err := json.Unmarshal(data, &results); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(results[0].Error, `KGO4002: measure "no-change.unchanged": no visible change after input`) {
+			t.Fatal(results[0].Error)
+		}
+		for _, step := range results[0].Steps {
+			if step.Measurement != nil {
+				t.Fatal("unchanged pixels exported a sample")
+			}
+		}
 	}
 }

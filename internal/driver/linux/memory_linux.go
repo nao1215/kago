@@ -1,0 +1,120 @@
+//go:build linux
+
+package linux
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+)
+
+type residentProcess struct {
+	parent  int
+	pages   uint64
+	started string
+}
+
+// Memory sums RSS over a /proc process-tree snapshot, counting shared pages per process, not PSS.
+func (s *session) Memory(ctx context.Context) (uint64, error) {
+	if s.app == nil {
+		return 0, fmt.Errorf("application not launched")
+	}
+	select {
+	case <-s.app.Done():
+		return 0, fmt.Errorf("application exited before RSS sample")
+	default:
+	}
+	// #nosec G115 -- The operating system page size is positive and fits uint64.
+	return residentTree(ctx, "/proc", s.app.PID(), uint64(os.Getpagesize()))
+}
+
+func residentTree(ctx context.Context, root string, pid int, pageSize uint64) (uint64, error) {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return 0, err
+	}
+	processes := map[int]residentProcess{}
+	for _, entry := range entries {
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
+		id, err := strconv.Atoi(entry.Name())
+		if err != nil || !entry.IsDir() {
+			continue
+		}
+		p, err := readResident(filepath.Join(root, entry.Name(), "stat"))
+		if os.IsNotExist(err) || errors.Is(err, syscall.ESRCH) {
+			continue
+		}
+		if err != nil {
+			return 0, err
+		}
+		processes[id] = p
+	}
+	original, ok := processes[pid]
+	if !ok {
+		return 0, fmt.Errorf("process %d disappeared before RSS sample", pid)
+	}
+	children := map[int][]int{}
+	for id, p := range processes {
+		children[p.parent] = append(children[p.parent], id)
+	}
+	queue := []int{pid}
+	seen := map[int]bool{}
+	var pages uint64
+	for len(queue) > 0 {
+		id := queue[0]
+		queue = queue[1:]
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		n := processes[id].pages
+		if ^uint64(0)-pages < n {
+			return 0, fmt.Errorf("RSS sum overflow")
+		}
+		pages += n
+		queue = append(queue, children[id]...)
+	}
+	current, err := readResident(filepath.Join(root, strconv.Itoa(pid), "stat"))
+	if err != nil {
+		return 0, err
+	}
+	if current.started != original.started {
+		return 0, fmt.Errorf("process identity changed during RSS sample")
+	}
+	if pageSize == 0 || pages > ^uint64(0)/pageSize {
+		return 0, fmt.Errorf("RSS byte count overflow")
+	}
+	return pages * pageSize, nil
+}
+
+func readResident(path string) (residentProcess, error) {
+	// #nosec G304 -- The path selects a numeric process directory in the supplied proc filesystem.
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return residentProcess{}, err
+	}
+	end := strings.LastIndexByte(string(data), ')')
+	if end < 0 {
+		return residentProcess{}, fmt.Errorf("malformed process stat %s", path)
+	}
+	fields := strings.Fields(string(data[end+1:]))
+	if len(fields) < 22 {
+		return residentProcess{}, fmt.Errorf("short process stat %s", path)
+	}
+	parent, err := strconv.Atoi(fields[1])
+	if err != nil {
+		return residentProcess{}, err
+	}
+	pages, err := strconv.ParseUint(fields[21], 10, 64)
+	if err != nil {
+		return residentProcess{}, err
+	}
+	return residentProcess{parent: parent, pages: pages, started: fields[19]}, nil
+}

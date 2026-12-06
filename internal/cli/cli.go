@@ -28,6 +28,7 @@ Commands:
   version                    Print version
   help                       Show help
 Run options: --parallel N --update-snapshots --keep-shots --debug-steps --artifacts-dir DIR
+             --metrics-out FILE (himorime-metrics/1; forces serial execution)
 Exit codes: 0 passed, 1 assertion failure, 2 spec error, 3 configuration error,
             4 execution error, 5 internal error.
 `
@@ -73,6 +74,7 @@ func run(ctx context.Context, args []string, out, stderr io.Writer) int {
 	update := flags.Bool("update-snapshots", false, "approve captured checkpoints")
 	debug := flags.Bool("debug-steps", false, "retain full before/after frames and driver routing state")
 	keep := flags.Bool("keep-shots", false, "keep passing captured PNGs")
+	metrics := flags.String("metrics-out", "", "write himorime metrics and force serial execution")
 	artifacts := flags.String("artifacts-dir", ".kago", "trace report directory")
 	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
@@ -96,9 +98,17 @@ func run(ctx context.Context, args []string, out, stderr io.Writer) int {
 	if err != nil {
 		return emit(stderr, diag.Invocation.Errorf("%w", err))
 	}
+	if *metrics != "" {
+		*parallel = 1
+	}
 	results := execute(ctx, jobs, *parallel, engine.Options{Platform: "linux-x11", Update: *update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir})
 	if err := engine.WriteReport(dir, results); err != nil {
 		return emit(stderr, diag.Output.Errorf("%w", err))
+	}
+	if *metrics != "" {
+		if err := engine.WriteMetrics(*metrics, results); err != nil {
+			return emit(stderr, diag.Output.Errorf("metrics: %w", err))
+		}
 	}
 	code := 0
 	for _, r := range results {
@@ -144,6 +154,7 @@ func loadJobs(paths []string) ([]job, error) {
 	}
 	var jobs []job
 	names := map[string]bool{}
+	metrics := map[string]bool{}
 	for _, path := range files {
 		spec, err := engine.Load(path)
 		if err != nil {
@@ -154,6 +165,16 @@ func loadJobs(paths []string) ([]job, error) {
 				return nil, diag.Spec.Errorf("%s:1: scenario names must be unique across this run: %s", path, s.Name)
 			}
 			names[s.Name] = true
+			identifiers, err := engine.MetricNames(s)
+			if err != nil {
+				return nil, diag.Spec.Errorf("%s:1: %w", path, err)
+			}
+			for _, name := range identifiers {
+				if metrics[name] {
+					return nil, diag.Spec.Errorf("%s:1: duplicate metric name %q", path, name)
+				}
+				metrics[name] = true
+			}
 			jobs = append(jobs, job{spec, s})
 		}
 	}
@@ -200,6 +221,10 @@ func emit(w io.Writer, err error) int {
 	return code.ExitCode()
 }
 func explain(args []string, out, stderr io.Writer) int {
+	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
+		_, _ = io.WriteString(out, help)
+		return 0
+	}
 	if len(args) == 0 {
 		for _, entry := range diag.All() {
 			_, _ = fmt.Fprintf(out, "%s %s\n", entry.Code, entry.Summary)

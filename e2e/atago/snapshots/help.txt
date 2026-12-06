@@ -8,5 +8,6 @@ Commands:
   version                    Print version
   help                       Show help
 Run options: --parallel N --update-snapshots --keep-shots --debug-steps --artifacts-dir DIR
+             --metrics-out FILE (himorime-metrics/1; forces serial execution)
 Exit codes: 0 passed, 1 assertion failure, 2 spec error, 3 configuration error,
             4 execution error, 5 internal error.

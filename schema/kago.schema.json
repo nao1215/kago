@@ -59,6 +59,60 @@
       ],
       "type": "object"
     },
+    "Expect": {
+      "additionalProperties": false,
+      "properties": {
+        "rss_growth": {
+          "$ref": "#/$defs/RSSGrowth",
+          "description": "Relative resident memory growth between repeated samples."
+        }
+      },
+      "required": [
+        "rss_growth"
+      ],
+      "type": "object"
+    },
+    "RSSGrowth": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "description": "Repeated measurement whose first and last RSS samples are compared.",
+          "pattern": "^[a-z0-9][a-z0-9_.-]*$",
+          "type": "string"
+        },
+        "at_most": {
+          "description": "Maximum last-to-first resident memory ratio.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "after",
+        "at_most"
+      ],
+      "type": "object"
+    },
+    "Repeat": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "description": "Number of executions.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "steps": {
+          "description": "Ordered scenario actions.",
+          "items": {
+            "$ref": "#/$defs/Step"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "steps",
+        "count"
+      ],
+      "type": "object"
+    },
     "Scenario": {
       "additionalProperties": false,
       "properties": {
@@ -66,9 +120,17 @@
           "$ref": "#/$defs/App",
           "description": "Application launch configuration."
         },
+        "expect": {
+          "$ref": "#/$defs/Expect",
+          "description": "Machine-independent assertions."
+        },
         "name": {
           "description": "Identifier used to label the object.",
           "type": "string"
+        },
+        "settling": {
+          "$ref": "#/$defs/Stability",
+          "description": "Automatic visual settling after launch and input."
         },
         "steps": {
           "description": "Ordered scenario actions.",
@@ -222,6 +284,11 @@
       "oneOf": [
         {
           "required": [
+            "repeat"
+          ]
+        },
+        {
+          "required": [
             "key"
           ]
         },
@@ -284,11 +351,9 @@
           "type": "array"
         },
         "count": {
-          "description": "Number of clicks, 1 or 2.",
-          "enum": [
-            1,
-            2
-          ]
+          "description": "Number of executions.",
+          "minimum": 1,
+          "type": "integer"
         },
         "drag": {
           "description": "Client start and end coordinates [x1,y1,x2,y2].",
@@ -301,6 +366,11 @@
         },
         "key": {
           "description": "Named key or chord to send.",
+          "type": "string"
+        },
+        "measure": {
+          "description": "Scenario-local metric label without the scenario prefix; completion uses the following condition wait or automatic settling.",
+          "pattern": "^[a-z0-9][a-z0-9_.-]*$",
           "type": "string"
         },
         "modifiers": {
@@ -318,6 +388,10 @@
           "maxItems": 2,
           "minItems": 2,
           "type": "array"
+        },
+        "repeat": {
+          "$ref": "#/$defs/Repeat",
+          "description": "Repeated action sequence."
         },
         "shot": {
           "$ref": "#/$defs/Shot",

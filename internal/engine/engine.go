@@ -32,6 +32,8 @@ type Options struct {
 
 // Result records one scenario's execution and classification.
 type Result struct {
+	// RSSEnd records process-tree resident bytes before cleanup.
+	RSSEnd *uint64 `json:"rss_end_bytes,omitempty"`
 	// Name identifies the scenario.
 	Name string `json:"name"`
 	// Spec identifies its source.
@@ -48,6 +50,8 @@ type Result struct {
 
 // Trace captures input, waiting and visual evidence for one step.
 type Trace struct {
+	// Measurement records a successful measured input before trace rendering.
+	Measurement *Measurement `json:"measurement,omitempty"`
 	// InputDuration measures driver input delivery separately from waiting.
 	InputDuration time.Duration `json:"input_duration_ns,omitempty"`
 	// WaitDuration measures the wait after an input operation.
@@ -88,6 +92,7 @@ type assertion struct{ message string }
 func (a assertion) Error() string { return a.message }
 
 type execution struct {
+	samples   map[string]int
 	spec      *Spec
 	scenario  Scenario
 	app       App
@@ -134,18 +139,56 @@ func Run(ctx context.Context, spec *Spec, scenario Scenario, factory driver.Fact
 		setFailure(&result, err)
 		return result
 	}
-	for i, step := range scenario.Steps {
-		trace, err := e.step(ctx, i, step)
-		result.Steps = append(result.Steps, trace)
+	defer func() {
+		rss, err := device.Memory(ctx)
 		if err != nil {
-			setFailure(&result, err)
-			return result
+			if result.Error == "" {
+				setFailure(&result, err)
+			}
+		} else {
+			result.RSSEnd = &rss
 		}
+	}()
+	if err := e.steps(ctx, scenario.Steps, &result); err != nil {
+		setFailure(&result, err)
+		return result
 	}
+	if err := checkGrowth(scenario, result.Steps); err != nil {
+		setFailure(&result, err)
+		return result
+	}
+
 	if err := e.extraBaselines(); err != nil {
 		setFailure(&result, err)
 	}
 	return result
+}
+
+func (e *execution) steps(ctx context.Context, steps []Step, result *Result) error {
+	steps = expandedSteps(steps)
+	for i := 0; i < len(steps); i++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		var completion *Trace
+		if steps[i].Measure != "" && followingWait(steps, i) != nil {
+			completion = &Trace{Step: steps[i+1]}
+		}
+		trace, err := e.step(ctx, len(result.Steps), steps[i], completion)
+		if completion != nil && completion.Reason != "" {
+			trace.Duration -= completion.Duration
+			trace.WaitDuration = 0
+			completion.Before, completion.After = trace.Before, trace.After
+			result.Steps = append(result.Steps, trace, *completion)
+			i++
+		} else {
+			result.Steps = append(result.Steps, trace)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (e *execution) expand(s string) string { return strings.ReplaceAll(s, "{{work}}", e.work) }
@@ -194,11 +237,11 @@ func (e *execution) launch(ctx context.Context) error {
 	}
 	if e.app.Ready != nil {
 		signal := e.signal(*e.app.Ready)
-		if err := waitReady(ctx, signal); err != nil {
+		if _, err := waitReady(ctx, signal); err != nil {
 			return err
 		}
 	}
-	return e.stable(ctx, e.spec.Stable)
+	return e.stable(ctx, e.stability())
 }
 func (s Step) input() driver.Input {
 	in := driver.Input{Modifiers: s.Modifiers, Button: s.Button, Count: s.Count}
@@ -226,7 +269,7 @@ func (e *execution) stable(ctx context.Context, s Stability) error {
 	timeout, _ := duration(s.Timeout, 10*time.Second)
 	return WaitStable(ctx, e.device.Changes(), e.device.Capture, s.Masks, quiet, timeout)
 }
-func (e *execution) step(ctx context.Context, index int, s Step) (trace Trace, err error) {
+func (e *execution) step(ctx context.Context, index int, s Step, completion *Trace) (trace Trace, err error) {
 	start := time.Now()
 	trace.Step = s
 	defer func() {
@@ -237,12 +280,15 @@ func (e *execution) step(ctx context.Context, index int, s Step) (trace Trace, e
 				err = diag.Ensure(err, diag.Execution)
 			}
 			trace.Error = err.Error()
+			if completion != nil && completion.Reason != "" {
+				completion.Error = trace.Error
+			}
 		}
 	}()
 	if err := e.traceFrame(ctx, index, "before", &trace); err != nil {
 		return trace, err
 	}
-	err = e.action(ctx, s, &trace)
+	err = e.action(ctx, s, &trace, completion)
 	if captureErr := e.traceFrame(ctx, index, "after", &trace); captureErr != nil {
 		return trace, fmt.Errorf("trace capture: %w (step error: %v)", captureErr, err)
 	}
@@ -296,7 +342,10 @@ func (e *execution) traceFrame(ctx context.Context, index int, phase string, t *
 	return nil
 }
 
-func (e *execution) action(ctx context.Context, s Step, t *Trace) error {
+func (e *execution) action(ctx context.Context, s Step, t *Trace, completion *Trace) error {
+	if s.Measure != "" {
+		return e.measuredInput(ctx, s, t, completion)
+	}
 	in := s.input()
 	in.Text = e.expand(in.Text)
 	if in.Kind != "" {
@@ -306,14 +355,14 @@ func (e *execution) action(ctx context.Context, s Step, t *Trace) error {
 		if err := inputErr; err != nil {
 			return err
 		}
-		after := e.spec.Stable.AfterInput
+		after := e.stability().AfterInput
 		if s.AfterInput != nil {
 			after = s.AfterInput
 		}
 		if after == nil || *after {
 			t.Reason = "stable after input"
 			waitStart := time.Now()
-			err := e.stable(ctx, e.spec.Stable)
+			err := e.stable(ctx, e.stability())
 			t.WaitDuration = time.Since(waitStart)
 			return err
 		}
@@ -330,7 +379,7 @@ func (e *execution) action(ctx context.Context, s Step, t *Trace) error {
 	}
 	return fmt.Errorf("missing action")
 }
-func (e *execution) until(ctx context.Context, u Wait) error {
+func (e *execution) until(ctx context.Context, u Wait, before *image.RGBA) error {
 	e.seen[u.Screen] = true
 	old, err := loadPNG(filepath.Join(e.baselines, u.Screen+".png"))
 	if err != nil {
@@ -340,6 +389,15 @@ func (e *execution) until(ctx context.Context, u Wait) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	channel, percent := thresholds(e.spec.Compare, Threshold{})
+	if before != nil {
+		comparison, err := Compare(old, before, u.Masks, channel, percent)
+		if err != nil {
+			return err
+		}
+		if comparison.Match {
+			return fmt.Errorf("no visible change after input: approved screen already matched before input")
+		}
+	}
 	for {
 		cur, err := e.device.Capture(ctx)
 		if err != nil {
@@ -481,10 +539,11 @@ func (e *execution) wait(ctx context.Context, w Wait, t *Trace) error {
 		if w.Timeout != "" {
 			signal.Timeout = w.Timeout
 		}
-		return waitReady(ctx, signal)
+		_, err := waitReady(ctx, signal)
+		return err
 	case w.Screen != "":
 		t.Reason = "approved image"
-		return e.until(ctx, w)
+		return e.until(ctx, w, nil)
 	default:
 		t.Reason = "explicit wait"
 		d, _ := duration(w.For, time.Second)
@@ -505,4 +564,11 @@ func setFailure(result *Result, err error) {
 		err = diag.Ensure(err, diag.Execution)
 	}
 	result.Error = err.Error()
+}
+
+func (e *execution) stability() Stability {
+	if e.scenario.Stable != nil {
+		return *e.scenario.Stable
+	}
+	return e.spec.Stable
 }

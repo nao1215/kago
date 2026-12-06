@@ -19,7 +19,8 @@ func TestReadyTransitions(t *testing.T) {
 	defer cancel()
 	result := make(chan error, 1)
 	go func() {
-		result <- waitReady(ctx, Signal{File: path, Value: "idle", Duration: "30ms", Timeout: "500ms"})
+		_, err := waitReady(ctx, Signal{File: path, Value: "idle", Duration: "30ms", Timeout: "500ms"})
+		result <- err
 	}()
 	if err := os.WriteFile(path, []byte("busy"), 0600); err != nil {
 		t.Fatal(err)
@@ -38,7 +39,7 @@ func TestReadyTransitions(t *testing.T) {
 	if time.Since(start) < 60*time.Millisecond {
 		t.Fatal("ready hold duration not honored")
 	}
-	if err := waitReady(ctx, Signal{File: path, Value: "busy", Timeout: "40ms", Duration: "10ms"}); err == nil {
+	if _, err := waitReady(ctx, Signal{File: path, Value: "busy", Timeout: "40ms", Duration: "10ms"}); err == nil {
 		t.Fatal("wrong file content accepted")
 	}
 }
@@ -60,7 +61,7 @@ func TestReadyCreatesParentAndRenamesFile(t *testing.T) {
 		writes <- os.Rename(path+".tmp", path)
 	})
 	defer timer.Stop()
-	if err := waitReady(ctx, Signal{File: path, Value: "idle", Duration: "20ms", Timeout: "500ms"}); err != nil {
+	if _, err := waitReady(ctx, Signal{File: path, Value: "idle", Duration: "20ms", Timeout: "500ms"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-writes; err != nil {
@@ -218,8 +219,45 @@ func TestReadyTimeoutReportsObservedValue(t *testing.T) {
 	if err := os.WriteFile(path, []byte("busy: thumbnails"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	err := waitReady(context.Background(), Signal{File: path, Value: "idle", Duration: "1ms", Timeout: "10ms"})
+	_, err := waitReady(context.Background(), Signal{File: path, Value: "idle", Duration: "1ms", Timeout: "10ms"})
 	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "busy: thumbnails") {
 		t.Fatalf("missing timeout evidence: %v", err)
+	}
+}
+
+func TestReadyEndpointUsesSuccessfulHoldStart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "signal")
+	if err := os.WriteFile(path, []byte("busy"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	written := make(chan time.Time, 1)
+	failures := make(chan error, 3)
+	for _, change := range []struct {
+		after time.Duration
+		value string
+	}{{30 * time.Millisecond, "idle"}, {60 * time.Millisecond, "busy"}, {90 * time.Millisecond, "idle"}} {
+		timer := time.AfterFunc(change.after, func() {
+			if change.after == 90*time.Millisecond {
+				written <- time.Now()
+			}
+			failures <- os.WriteFile(path, []byte(change.value), 0600)
+		})
+		defer timer.Stop()
+	}
+	endpoint, err := waitReady(context.Background(), Signal{File: path, Value: "idle", Duration: "200ms", Timeout: "1s"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lastWrite := <-written
+	if endpoint.Before(lastWrite) || endpoint.Sub(lastWrite) > 100*time.Millisecond {
+		t.Fatal("endpoint is not the successful hold's first observation", endpoint.Sub(lastWrite))
+	}
+	if time.Since(endpoint) < 200*time.Millisecond {
+		t.Fatal("hold was not confirmed")
+	}
+	for range 3 {
+		if err := <-failures; err != nil {
+			t.Fatal(err)
+		}
 	}
 }

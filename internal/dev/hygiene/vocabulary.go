@@ -26,7 +26,7 @@ var synonyms = [][]string{{"timeout", "deadline", "limit"}, {"wait", "delay", "p
 func CheckVocabulary(words []engine.Word) map[string][]string {
 	findings := map[string][]string{}
 	seen := map[string]bool{}
-	types := map[string]reflect.Type{"Spec": reflect.TypeFor[engine.Spec](), "App": reflect.TypeFor[engine.App](), "Suite": reflect.TypeFor[engine.Suite](), "Signal": reflect.TypeFor[engine.Signal](), "Stability": reflect.TypeFor[engine.Stability](), "Threshold": reflect.TypeFor[engine.Threshold](), "Scenario": reflect.TypeFor[engine.Scenario](), "Step": reflect.TypeFor[engine.Step](), "Wait": reflect.TypeFor[engine.Wait](), "Shot": reflect.TypeFor[engine.Shot]()}
+	types := map[string]reflect.Type{"Repeat": reflect.TypeFor[engine.Repeat](), "Expect": reflect.TypeFor[engine.Expect](), "RSSGrowth": reflect.TypeFor[engine.RSSGrowth](), "Spec": reflect.TypeFor[engine.Spec](), "App": reflect.TypeFor[engine.App](), "Suite": reflect.TypeFor[engine.Suite](), "Signal": reflect.TypeFor[engine.Signal](), "Stability": reflect.TypeFor[engine.Stability](), "Threshold": reflect.TypeFor[engine.Threshold](), "Scenario": reflect.TypeFor[engine.Scenario](), "Step": reflect.TypeFor[engine.Step](), "Wait": reflect.TypeFor[engine.Wait](), "Shot": reflect.TypeFor[engine.Shot]()}
 	normalize := func(key string) string {
 		return strings.ToLower(strings.NewReplacer("_", "", "-", "", " ", "").Replace(key))
 	}
@@ -185,7 +185,7 @@ func typeMatches(kind string, typ reflect.Type) bool {
 		return typ.Kind() == reflect.Slice && typeMatches(strings.TrimSuffix(kind, "[]"), typ.Elem())
 	}
 	switch kind {
-	case "string", "duration", "version", "button":
+	case "metric_name", "string", "duration", "version", "button":
 		return typ.Kind() == reflect.String
 	case "boolean", "true":
 		return typ.Kind() == reflect.Bool
