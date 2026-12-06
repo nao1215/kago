@@ -13,10 +13,10 @@ kago runs on Linux only. Applications are driven through X11, so an application 
 
 ## Install
 
-kago needs Go, labwc and Xwayland. On Ubuntu:
+kago needs Go, labwc, Xwayland and wlr-randr. On Ubuntu:
 
 ```shell
-sudo apt install labwc xwayland
+sudo apt install labwc xwayland wlr-randr
 ```
 
 ```shell

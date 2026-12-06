@@ -81,6 +81,10 @@ func deadcode(ctx context.Context) error {
 		if line == "" {
 			continue
 		}
+		// go tool may print module download progress before the report.
+		if strings.HasPrefix(line, "go: downloading ") {
+			continue
+		}
 		_, name, ok := strings.Cut(line, "unreachable func: ")
 		if !ok || !allow[name] {
 			failures = append(failures, line)
