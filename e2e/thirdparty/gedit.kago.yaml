@@ -4,7 +4,7 @@
 # Covers: gedit-document
 # Failures are kago's to fix here; nothing is reported upstream.
 # Host approval and five checks are required; no sandbox GUI result is claimed.
-# Host verification pending: the launch subject stays pinned; dialog input selects window: active explicitly.
+# The launch subject stays pinned; dialog input selects window: active explicitly. The document lives in HOME, so gedit shows it as ~/document.txt rather than the per-run work path.
 version: '1'
 suite:
   name: gedit third-party contracts
@@ -13,7 +13,7 @@ app:
   args:
   - --standalone
   - --new-window
-  - '{{work}}/document.txt'
+  - '{{work}}/home/document.txt'
   cwd: .
   size:
   - 1024
@@ -61,7 +61,7 @@ app:
       gtk-cursor-blink=false
 
       '
-    document.txt: 'Line 00: deterministic editor input
+    home/document.txt: 'Line 00: deterministic editor input
 
       Line 01: deterministic editor input
 
