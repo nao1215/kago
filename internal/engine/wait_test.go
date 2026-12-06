@@ -232,17 +232,22 @@ func TestReadyEndpointUsesSuccessfulHoldStart(t *testing.T) {
 	}
 	// One goroutine writes the values in order. Separate timers could fire out
 	// of order on a loaded machine and leave "busy" as the final value.
-	written := make(chan time.Time, 1)
+	// The last write is bracketed by the times taken before and after it:
+	// under -race on CI the writer was descheduled for 66 ms after its write,
+	// so a time taken after the write alone is no lower bound.
+	written := make(chan [2]time.Time, 1)
 	failures := make(chan error, 1)
 	go func() {
+		var started time.Time
 		for _, value := range []string{"idle", "busy", "idle"} {
 			<-time.After(30 * time.Millisecond)
+			started = time.Now()
 			if err := os.WriteFile(path, []byte(value), 0600); err != nil {
 				failures <- err
 				return
 			}
 		}
-		written <- time.Now()
+		written <- [2]time.Time{started, time.Now()}
 		failures <- nil
 	}()
 	endpoint, err := waitReady(context.Background(), readinessOf(Signal{File: path, Value: "idle", StableFor: dur("200ms"), Timeout: dur("1s")}))
@@ -250,8 +255,9 @@ func TestReadyEndpointUsesSuccessfulHoldStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	lastWrite := <-written
-	if endpoint.Before(lastWrite.Add(-50*time.Millisecond)) || endpoint.Sub(lastWrite) > 100*time.Millisecond {
-		t.Fatal("endpoint is not the successful hold's first observation", endpoint.Sub(lastWrite))
+	// An endpoint taken when the 200 ms hold was confirmed lies past this bound.
+	if endpoint.Before(lastWrite[0]) || endpoint.Sub(lastWrite[1]) > 150*time.Millisecond {
+		t.Fatal("endpoint is not the successful hold's first observation", endpoint.Sub(lastWrite[0]), endpoint.Sub(lastWrite[1]))
 	}
 	if time.Since(endpoint) < 200*time.Millisecond {
 		t.Fatal("hold was not confirmed")
