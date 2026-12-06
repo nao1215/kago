@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -303,7 +304,12 @@ func (a *application) event(event xgb.Event) error {
 		a.width = e.Width
 		a.height = e.Height
 		return a.draw()
+	case xproto.MappingNotifyEvent:
+		return logEvent("mapping")
 	case xproto.KeyPressEvent:
+		if err := logEvent("key"); err != nil {
+			return err
+		}
 		return a.key(e.Detail, e.Event)
 	case xproto.ClientMessageEvent:
 		return a.answerPing(e)
@@ -703,4 +709,20 @@ func (a *application) pointerReceipt(kind string, x, y int16) error {
 		return err
 	}
 	return closeErr
+}
+
+// logEvent appends kind to the KAGO_EVENT_LOG file, recording the order in
+// which keymap changes and key presses reach the client.
+func logEvent(kind string) error {
+	path := os.Getenv("KAGO_EVENT_LOG")
+	if path == "" {
+		return nil
+	}
+	// #nosec G302 G304 G703 -- KAGO_EVENT_LOG explicitly selects this test process's log file.
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(f, kind)
+	return errors.Join(err, f.Close())
 }

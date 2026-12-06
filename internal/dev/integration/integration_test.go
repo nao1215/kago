@@ -12,6 +12,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -607,6 +608,41 @@ func TestHeadlessUnicodeDelivery(t *testing.T) {
 	data, err := os.ReadFile(typed)
 	if err != nil || string(data) != want {
 		t.Fatalf("decoded input %q: %v", data, err)
+	}
+}
+
+// TestHeadlessUnicodeKeymapBeforeKeys checks that a type step makes every
+// keymap change it needs before its first key event: Tk dropped the second of
+// three remapped characters when a keymap change arrived between their keys.
+func TestHeadlessUnicodeKeymapBeforeKeys(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "premap.kago.yaml")
+	events := filepath.Join(dir, "events")
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], env: {KAGO_EVENT_LOG: %q}}\nsettling: {quiet: 300ms, timeout: 15s}\nscenarios: [{name: premap, steps: [{type: '日本語é'}]}]\n", app, events)
+	// #nosec G703 -- The YAML path is inside the test-owned temporary directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, filepath.Join(dir, "trace")); code != 0 {
+		t.Fatalf("premap exit %d", code)
+	}
+	// #nosec G304 -- The path is the test-owned application's event log.
+	data, err := os.ReadFile(events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := strings.Fields(string(data))
+	first := slices.Index(log, "key")
+	if first < 0 || strings.Count(string(data), "key") != 4 {
+		t.Fatalf("want four key presses: %v", log)
+	}
+	if slices.Contains(log[first:], "mapping") {
+		t.Fatalf("keymap changed between the key presses of one type step: %v", log)
 	}
 }
 

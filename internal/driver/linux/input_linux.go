@@ -43,6 +43,9 @@ func (s *session) Input(ctx context.Context, in driver.Input) (err error) {
 	case "key":
 		return s.chord(in.Text)
 	case "type":
+		if err := s.premap(in.Text); err != nil {
+			return err
+		}
 		for _, r := range in.Text {
 			if err := ctx.Err(); err != nil {
 				return err
@@ -380,16 +383,55 @@ func (s *session) unicodeKey(ctx context.Context, sym uint32) (xproto.Keycode, e
 			return 0, err
 		}
 	}
+	return code, s.assignKey(mapping, sym, code)
+}
+
+// premap gives every character of text that the keymap lacks a spare keycode
+// before the first key event, as long as unused keycodes last. A client can
+// drop a key whose event arrives while it handles the keymap change made for
+// it (Tk lost the second of three remapped characters), so a typed string
+// changes the keymap between its key events only when it has more distinct
+// missing characters than spare keycodes.
+func (s *session) premap(text string) error {
+	for _, r := range text {
+		sym, err := symbol(string(r))
+		if err != nil {
+			return err
+		}
+		if _, ok := s.unicode.codes[sym]; ok {
+			continue
+		}
+		if _, _, err := s.mapping(sym); err == nil {
+			continue
+		}
+		mapping, err := s.retainUnicode()
+		if err != nil {
+			return err
+		}
+		code, err := unusedKey(mapping, xproto.Setup(s.conn).MinKeycode)
+		if err != nil {
+			// No unused keycode: the remaining characters are remapped while typing.
+			return nil
+		}
+		if err := s.assignKey(mapping, sym, code); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// assignKey maps every column of code to sym and records it in the pool.
+func (s *session) assignKey(mapping *xproto.GetKeyboardMappingReply, sym uint32, code xproto.Keycode) error {
 	replacement := make([]xproto.Keysym, mapping.KeysymsPerKeycode)
 	for i := range replacement {
 		replacement[i] = xproto.Keysym(sym)
 	}
 	if err := xproto.ChangeKeyboardMappingChecked(s.conn, 1, code, mapping.KeysymsPerKeycode, replacement).Check(); err != nil {
-		return 0, err
+		return err
 	}
 	s.unicode.assign(sym, code)
 	s.keymap = nil
-	return code, nil
+	return nil
 }
 
 // retainUnicode reads the server keymap and drops spare-keycode assignments it no longer holds.
