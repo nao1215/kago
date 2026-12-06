@@ -343,21 +343,40 @@ func (s *session) remap(window xproto.Window) error {
 	return nil
 }
 
-// describeClients lists the mapped application clients with their titles for diagnostics.
+// mapStates names the X11 map states for diagnostics.
+var mapStates = map[byte]string{xproto.MapStateUnmapped: "unmapped", xproto.MapStateUnviewable: "unviewable", xproto.MapStateViewable: "viewable"}
+
+// describeClients lists, for diagnostics, every top-level window the
+// application created with its id, kind, title, map state and _NET_WM_PID,
+// marks the ones that can become the subject, and adds the clients the
+// compositor lists as mapped.
 func (s *session) describeClients() string {
-	clients, err := s.clientWindows(s.root, 0)
+	tree, err := xproto.QueryTree(s.conn, s.root).Reply()
 	if err != nil {
 		return "unavailable: " + err.Error()
 	}
-	parts := make([]string, 0, len(clients))
-	for _, client := range clients {
+	var parts []string
+	for _, window := range tree.Children {
+		attrs, err := xproto.GetWindowAttributes(s.conn, window).Reply()
+		if err != nil || s.preexisting[window] || attrs.Class != xproto.WindowClassInputOutput {
+			continue
+		}
 		kind := "normal"
-		if client.override {
+		if attrs.OverrideRedirect {
 			kind = "override-redirect"
 		}
-		parts = append(parts, fmt.Sprintf("%d %s %q", client.id, kind, s.windowTitle(client.id)))
+		title := s.windowTitle(window)
+		part := fmt.Sprintf("%d %s %q map=%s pid=%d", window, kind, title, mapStates[attrs.MapState], s.propertyWindow(window, "_NET_WM_PID"))
+		if attrs.MapState == xproto.MapStateViewable && !attrs.OverrideRedirect && (s.titlePattern == nil || s.titlePattern.MatchString(title)) {
+			part += " candidate"
+		}
+		parts = append(parts, part)
 	}
-	return "[" + strings.Join(parts, ", ") + "]"
+	listed := "unavailable"
+	if property, err := s.property(s.root, "_NET_CLIENT_LIST", xproto.AtomWindow, 1024); err == nil {
+		listed = fmt.Sprint(card32s(property.Value))
+	}
+	return fmt.Sprintf("[%s] _NET_CLIENT_LIST=%s", strings.Join(parts, ", "), listed)
 }
 
 // activeClient returns the active normal application client when it is not the subject.

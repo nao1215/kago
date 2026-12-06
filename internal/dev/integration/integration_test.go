@@ -1193,6 +1193,40 @@ func TestHeadlessActiveWithoutSecondClient(t *testing.T) {
 	}
 }
 
+// TestHeadlessDiscoveryTimeoutDiagnostic checks that a launch whose subject
+// never appears names every window the application created, so a timeout seen
+// once on a loaded machine can be diagnosed from its report.
+func TestHeadlessDiscoveryTimeoutDiagnostic(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "missing.kago.yaml")
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, window_title: '^nothing$', size: [320, 240], timeout: 2s}\nscenarios: [{name: missing, steps: [{shot: none}]}]\n", app)
+	// #nosec G703 -- The fixture is written inside the test-owned directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 4 {
+		t.Fatalf("missing subject exit %d", code)
+	}
+	// #nosec G304 -- The report was generated in the test-owned directory.
+	report, err := os.ReadFile(filepath.Join(dir, "trace", "report.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"window discovery", `window_title=\"^nothing$\"`, `normal \"kago main\" map=viewable pid=`, "_NET_CLIENT_LIST=["} {
+		if !bytes.Contains(report, []byte(want)) {
+			t.Fatalf("missing %q: %s", want, report)
+		}
+	}
+	if bytes.Contains(report, []byte("candidate")) {
+		t.Fatalf("a window that does not match window_title is listed as a candidate: %s", report)
+	}
+}
+
 // TestHeadlessUnshownClientMappedAgain checks that a step waits for the
 // compositor to show every viewable client and maps one again that it never
 // showed: labwc maps an Xwayland client only on a commit after pairing its
