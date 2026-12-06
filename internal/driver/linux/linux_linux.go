@@ -36,11 +36,16 @@ type session struct {
 	appLog           *process.Log
 	preexisting      map[xproto.Window]bool
 	configured       map[xproto.Window]bool
-	unicodeKeys      map[uint32]xproto.Keycode
+	unicode          keyPool
+	wmProtocols      xproto.Atom
+	netWmPing        xproto.Atom
+	pingSerial       uint32
+	pongs            chan uint32
 	watched          map[xproto.Window]bool
 	damageEvents     atomic.Uint64
 	keymapEpoch      atomic.Uint64
 	keymapGeneration uint64
+	unicodeEpoch     uint64
 	keymap           *xproto.GetKeyboardMappingReply
 	icd              string
 	runtime          string
@@ -54,7 +59,7 @@ type session struct {
 	titlePattern     *regexp.Regexp
 	explicitWindow   bool
 	capturedWindow   xproto.Window
-	capturedTitle    string
+	atoms            map[string]xproto.Atom
 	changes          chan struct{}
 	eventsDone       chan struct{}
 	log              *process.Log
@@ -79,7 +84,7 @@ func New(ctx context.Context, width, height int) (driver.Driver, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &session{icd: paths[0], watched: map[xproto.Window]bool{}, runtime: dir, width: width, height: height, changes: make(chan struct{}, 1), log: process.NewLog(), appLog: process.NewLog()}
+	s := &session{icd: paths[0], atoms: map[string]xproto.Atom{}, watched: map[xproto.Window]bool{}, runtime: dir, width: width, height: height, changes: make(chan struct{}, 1), pongs: make(chan uint32, 4), log: process.NewLog(), appLog: process.NewLog()}
 	if err := s.start(ctx); err != nil {
 		_ = s.Close()
 		return nil, err
@@ -149,6 +154,13 @@ func (s *session) start(ctx context.Context) error {
 	if err := xproto.ChangeWindowAttributesChecked(s.conn, s.root, xproto.CwEventMask, []uint32{xproto.EventMaskSubstructureNotify | xproto.EventMaskPropertyChange}).Check(); err != nil {
 		return err
 	}
+	// The event goroutine reads these atoms; intern them before it starts.
+	if s.wmProtocols, err = s.atom("WM_PROTOCOLS"); err != nil {
+		return err
+	}
+	if s.netWmPing, err = s.atom("_NET_WM_PING"); err != nil {
+		return err
+	}
 	s.eventsDone = make(chan struct{})
 	go s.events()
 	return nil
@@ -166,12 +178,18 @@ func environment(base []string, overrides map[string]string) []string {
 	}
 	return out
 }
+
+// atom interns name once per display; atoms never change for a server's lifetime.
 func (s *session) atom(name string) (xproto.Atom, error) {
+	if atom, ok := s.atoms[name]; ok {
+		return atom, nil
+	}
 	// #nosec G115 -- Atom names are fixed constants and process IDs are positive OS identifiers.
 	r, err := xproto.InternAtom(s.conn, false, uint16(len(name)), name).Reply()
 	if err != nil {
 		return 0, err
 	}
+	s.atoms[name] = r.Atom
 	return r.Atom, nil
 }
 func (s *session) decorate() error {
@@ -214,6 +232,10 @@ func (s *session) events() {
 		if _, ok := event.(xproto.MappingNotifyEvent); ok {
 			s.keymapEpoch.Add(1)
 		}
+		if message, ok := event.(xproto.ClientMessageEvent); ok {
+			s.pong(message)
+			continue
+		}
 		switch event.(type) {
 		case damage.NotifyEvent:
 			s.damageEvents.Add(1)
@@ -225,6 +247,17 @@ func (s *session) events() {
 		case s.changes <- struct{}{}:
 		default:
 		}
+	}
+}
+
+// pong forwards a client's _NET_WM_PING reply to a waiting ping.
+func (s *session) pong(message xproto.ClientMessageEvent) {
+	if message.Type != s.wmProtocols || message.Format != 32 || xproto.Atom(message.Data.Data32[0]) != s.netWmPing {
+		return
+	}
+	select {
+	case s.pongs <- message.Data.Data32[1]:
+	default:
 	}
 }
 
@@ -312,9 +345,8 @@ func (s *session) clientWindows(parent xproto.Window, depth int) ([]clientWindow
 		if s.preexisting[window] {
 			continue
 		}
-		pid := s.propertyWindow(window, "_NET_WM_PID")
-		state := s.propertyWindow(window, "WM_STATE")
-		if parent == s.root || state != 0 || pid != 0 {
+		// Evaluated lazily: top-level windows need no property round trips.
+		if parent == s.root || s.propertyWindow(window, "WM_STATE") != 0 || s.propertyWindow(window, "_NET_WM_PID") != 0 {
 			clients = append(clients, clientWindow{id: window, override: attrs.OverrideRedirect})
 			continue
 		}
@@ -363,6 +395,9 @@ func (s *session) refreshTarget(ctx context.Context) error {
 		mapped, err := s.refreshIdentity()
 		if err != nil {
 			return err
+		}
+		if !mapped && s.applicationGone() {
+			return fmt.Errorf("application exited without a mapped client window: %v", s.app.Wait())
 		}
 		if mapped {
 			if err := s.configureTarget(ctx); err == nil {
@@ -416,6 +451,21 @@ func (s *session) refreshIdentity() (bool, error) {
 	return mapped, err
 }
 
+// applicationGone reports that the launched process and every process left in
+// its process group have exited. A launcher that exits after starting the real
+// client in its own group is not gone.
+func (s *session) applicationGone() bool {
+	if s.app == nil {
+		return false
+	}
+	select {
+	case <-s.app.Done():
+	default:
+		return false
+	}
+	return syscall.Kill(-s.app.PID(), 0) == syscall.ESRCH
+}
+
 // SelectWindow freezes the subject or active application client for one engine step.
 func (s *session) SelectWindow(ctx context.Context, target string) error {
 	s.explicitWindow = false
@@ -427,18 +477,46 @@ func (s *session) SelectWindow(ctx context.Context, target string) error {
 	if target != "active" {
 		return fmt.Errorf("unknown window selection %q", target)
 	}
-	clients, err := s.clientWindows(s.root, 0)
-	if err != nil {
+	if err := s.refreshTarget(ctx); err != nil {
 		return err
 	}
-	active := s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW")
-	for _, client := range clients {
-		if client.id == active && !client.override {
+	// The window manager activates a newly mapped client asynchronously, so poll
+	// until it reports an application client other than the subject.
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		active, err := s.activeClient()
+		if err != nil {
+			return err
+		}
+		if active != 0 {
 			s.window, s.explicitWindow = active, true
 			return s.refreshTarget(ctx)
 		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("window: active found no active application client other than the subject (_NET_ACTIVE_WINDOW=%d): %w", s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW"), ctx.Err())
+		case <-ticker.C:
+		}
 	}
-	return fmt.Errorf("no active application client for window: active")
+}
+
+// activeClient returns the active normal application client when it is not the subject.
+func (s *session) activeClient() (xproto.Window, error) {
+	active := s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW")
+	if active == 0 || active == s.subject {
+		return 0, nil
+	}
+	clients, err := s.clientWindows(s.root, 0)
+	if err != nil {
+		return 0, err
+	}
+	for _, client := range clients {
+		if client.id == active && !client.override {
+			return active, nil
+		}
+	}
+	return 0, nil
 }
 
 func (s *session) configureTarget(ctx context.Context) error {
@@ -628,45 +706,55 @@ func ownedProcess() process.Options {
 }
 
 // Inspect reports client geometry, pointer routing, focus and damage count.
+// It only queries the display: it never waits for, selects or resizes a client,
+// and a vanished window is reported rather than awaited.
 func (s *session) Inspect(ctx context.Context) (map[string]any, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	if err := s.refreshTarget(ctx); err != nil {
-		return nil, err
-	}
-	pointer, err := xproto.QueryPointer(s.conn, s.window).Reply()
-	if err != nil {
 		return nil, err
 	}
 	focus, err := xproto.GetInputFocus(s.conn).Reply()
 	if err != nil {
 		return nil, err
 	}
-	origin, err := xproto.TranslateCoordinates(s.conn, s.window, s.root, 0, 0).Reply()
-	if err != nil {
-		return nil, err
+	state := map[string]any{"application_log": s.appLog.String(), "capture_rule": "pinned subject with overlapping clients; explicit selection is step-local", "subject_window": uint32(s.subject), "captured_window": uint32(s.capturedWindow), "captured_window_title": s.windowTitle(s.capturedWindow), "runtime_directory": s.runtime, "window": uint32(s.window), "root": uint32(s.root), "size": []int{s.width, s.height}, "input_focus": uint32(focus.Focus), "active_window": uint32(s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW")), "damage_events": s.damageEvents.Load(), "capture_count": s.captureCount.Load(), "capture_duration_ns": s.captureNanos.Load()}
+	exists, _, err := s.windowState(s.window)
+	if err != nil || !exists {
+		state["window_exists"] = false
+		return state, err
 	}
-	active, err := s.atom("_NET_ACTIVE_WINDOW")
-	if err != nil {
-		return nil, err
-	}
-	property, err := xproto.GetProperty(s.conn, false, s.root, active, xproto.AtomWindow, 0, 1).Reply()
-	if err != nil {
-		return nil, err
-	}
-	var activeWindow uint32
-	if len(property.Value) == 4 {
-		activeWindow = xgb.Get32(property.Value)
-	}
+	state["window_exists"] = true
+	state["window_title"] = s.windowTitle(s.window)
 	geometry, err := xproto.GetGeometry(s.conn, xproto.Drawable(s.window)).Reply()
 	if err != nil {
-		return nil, err
+		return state, ignoreVanished(err)
 	}
-	return map[string]any{"application_log": s.appLog.String(), "capture_rule": "pinned subject with overlapping clients; explicit selection is step-local", "subject_window": uint32(s.subject), "client_size": []uint16{geometry.Width, geometry.Height}, "window_title": s.windowTitle(s.window), "captured_window": uint32(s.capturedWindow), "captured_window_title": s.capturedTitle, "runtime_directory": s.runtime, "window": uint32(s.window), "root": uint32(s.root), "origin": []int16{origin.DstX, origin.DstY}, "size": []int{s.width, s.height}, "pointer_root": []int16{pointer.RootX, pointer.RootY}, "pointer_client": []int16{pointer.WinX, pointer.WinY}, "input_focus": uint32(focus.Focus), "active_window": activeWindow, "damage_events": s.damageEvents.Load(), "capture_count": s.captureCount.Load(), "capture_duration_ns": s.captureNanos.Load()}, nil
+	state["client_size"] = []uint16{geometry.Width, geometry.Height}
+	origin, err := xproto.TranslateCoordinates(s.conn, s.window, s.root, 0, 0).Reply()
+	if err != nil {
+		return state, ignoreVanished(err)
+	}
+	state["origin"] = []int16{origin.DstX, origin.DstY}
+	pointer, err := xproto.QueryPointer(s.conn, s.window).Reply()
+	if err != nil {
+		return state, ignoreVanished(err)
+	}
+	state["pointer_root"] = []int16{pointer.RootX, pointer.RootY}
+	state["pointer_client"] = []int16{pointer.WinX, pointer.WinY}
+	return state, nil
+}
+
+// ignoreVanished drops errors caused by a window destroyed between two requests.
+func ignoreVanished(err error) error {
+	if vanishedWindow(err) {
+		return nil
+	}
+	return err
 }
 
 func (s *session) windowTitle(window xproto.Window) string {
+	if window == 0 {
+		return ""
+	}
 	for _, name := range []string{"_NET_WM_NAME", "WM_NAME"} {
 		atom, err := s.atom(name)
 		if err != nil {
@@ -717,37 +805,24 @@ func socketDirectory(parents []string) (string, error) {
 
 func init() { xgb.Logger.SetOutput(io.Discard) }
 
+// activate prepares the selected client for input. Keyboard input needs the
+// client active and focused; pointer input needs it on top of the stack. A
+// transient of the client (its dialog) counts as the client: kago never takes
+// focus or stacking from the application's own dialog.
 func (s *session) activate(ctx context.Context, keyboard bool) error {
 	if !keyboard {
 		return s.raise(ctx)
 	}
-	focus, err := xproto.GetInputFocus(s.conn).Reply()
-	if err != nil {
-		return err
-	}
-	if s.focusAnchor(focus.Focus) == s.window && s.focusAnchor(s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW")) == s.window {
-		return nil
-	}
-	atom, err := s.atom("_NET_ACTIVE_WINDOW")
-	if err != nil {
-		return err
-	}
 	return awaitFocus(ctx, s.window, s.requestActivation, func() (xproto.Window, xproto.Window, error) {
-		active, err := xproto.GetProperty(s.conn, false, s.root, atom, xproto.AtomWindow, 0, 1).Reply()
-		if err != nil {
-			return 0, 0, err
-		}
 		focus, err := xproto.GetInputFocus(s.conn).Reply()
 		if err != nil {
 			return 0, 0, err
 		}
-		var window xproto.Window
-		if len(active.Value) == 4 {
-			window = xproto.Window(xgb.Get32(active.Value))
-		}
-		return s.focusAnchor(window), s.focusAnchor(focus.Focus), nil
+		return s.inputOwner(s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW")), s.inputOwner(focus.Focus), nil
 	})
 }
+
+// focusAnchor returns the top-level client containing window.
 func (s *session) focusAnchor(window xproto.Window) xproto.Window {
 	for range 32 {
 		if window == s.window || window == 0 || window == s.root {
@@ -765,35 +840,60 @@ func (s *session) focusAnchor(window xproto.Window) xproto.Window {
 	return 0
 }
 
+// inputOwner returns s.window for s.window, its descendants and its transients,
+// directly or through a WM_TRANSIENT_FOR chain; otherwise the top-level client.
+func (s *session) inputOwner(window xproto.Window) xproto.Window {
+	anchor := s.focusAnchor(window)
+	for current, depth := anchor, 0; current != 0 && current != s.root && depth < 8; depth++ {
+		if current == s.window {
+			return s.window
+		}
+		current = s.propertyWindow(current, "WM_TRANSIENT_FOR")
+	}
+	return anchor
+}
+
 // requestInterval spaces repeated window manager requests. The window manager can
-// drop an activation or restack request for a client it has not finished mapping,
-// which lags the X11 map on a busy machine, so one request is not enough.
+// drop an activation request for a client it has not finished mapping, which lags
+// the X11 map on a busy machine, so one request is not enough.
 const requestInterval = 100 * time.Millisecond
 
-func awaitFocus(ctx context.Context, window xproto.Window, request func() error, query func() (xproto.Window, xproto.Window, error)) error {
+// repeatRequest polls done and, while it is false, sends request at most once per
+// requestInterval. A satisfied condition sends nothing.
+func repeatRequest(ctx context.Context, request func() error, done func() (bool, error)) error {
 	ticker := time.NewTicker(2 * time.Millisecond)
 	defer ticker.Stop()
 	var sent time.Time
 	for {
+		ok, err := done()
+		if err != nil || ok {
+			return err
+		}
 		if time.Since(sent) >= requestInterval {
 			if err := request(); err != nil {
 				return err
 			}
 			sent = time.Now()
 		}
-		active, focus, err := query()
-		if err != nil {
-			return err
-		}
-		if active == window && focus == window {
-			return nil
-		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("window %d not active and focused (active=%d focus=%d): %w", window, active, focus, ctx.Err())
+			return ctx.Err()
 		case <-ticker.C:
 		}
 	}
+}
+
+func awaitFocus(ctx context.Context, window xproto.Window, request func() error, query func() (xproto.Window, xproto.Window, error)) error {
+	var active, focus xproto.Window
+	err := repeatRequest(ctx, request, func() (bool, error) {
+		var err error
+		active, focus, err = query()
+		return active == window && focus == window, err
+	})
+	if err != nil && ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+		return fmt.Errorf("window %d not active and focused (active=%d focus=%d): %w", window, active, focus, err)
+	}
+	return err
 }
 
 var displays struct {
@@ -880,37 +980,27 @@ func (s *session) requestActivation() error {
 	return xproto.SendEventChecked(s.conn, false, s.root, xproto.EventMaskSubstructureRedirect|xproto.EventMaskSubstructureNotify, string(event.Bytes())).Check()
 }
 
-// raise brings the selected client to the top of the stack for pointer input.
-// The window manager receives a client's ConfigureWindow stacking as a request
-// and labwc ignores its stack mode, so raising goes through activation.
+// raise brings the selected client, or a transient above it, to the top of the
+// stack for pointer input. The window manager receives a client's ConfigureWindow
+// stacking as a request and labwc ignores its stack mode, so raising goes through
+// activation.
 func (s *session) raise(ctx context.Context) error {
-	ticker := time.NewTicker(2 * time.Millisecond)
-	defer ticker.Stop()
-	var sent time.Time
-	for {
-		if time.Since(sent) >= requestInterval {
-			if err := s.requestActivation(); err != nil {
-				return err
-			}
-			sent = time.Now()
-		}
+	var top xproto.Window
+	err := repeatRequest(ctx, s.requestActivation, func() (bool, error) {
 		clients, err := s.clientWindows(s.root, 0)
 		if err != nil {
-			return err
+			return false, err
 		}
-		var top xproto.Window
+		top = 0
 		for _, client := range clients {
 			if !client.override {
 				top = client.id
 			}
 		}
-		if top == s.window {
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("window %d was not raised (top=%d): %w", s.window, top, ctx.Err())
-		case <-ticker.C:
-		}
+		return s.inputOwner(top) == s.window, nil
+	})
+	if err != nil && ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+		return fmt.Errorf("window %d was not raised (top=%d): %w", s.window, top, err)
 	}
+	return err
 }

@@ -28,10 +28,9 @@ func (s *session) Capture(ctx context.Context) (*image.RGBA, error) {
 		if err := s.refreshTarget(ctx); err != nil {
 			return nil, err
 		}
-		title := s.windowTitle(s.window)
 		frame, err := s.captureClients()
 		if err == nil {
-			s.capturedWindow, s.capturedTitle = s.window, title
+			s.capturedWindow = s.window
 		}
 		if err == nil || !vanishedWindow(err) {
 			return frame, err

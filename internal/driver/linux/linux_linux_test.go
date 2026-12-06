@@ -142,6 +142,15 @@ func TestAwaitFocusRepeatsRequest(t *testing.T) {
 	}
 }
 
+// A satisfied condition must not send a request: activating the parent of an
+// open dialog would take focus away from the dialog.
+func TestRepeatRequestSkipsSatisfiedCondition(t *testing.T) {
+	requests := 0
+	if err := repeatRequest(context.Background(), func() error { requests++; return nil }, func() (bool, error) { return true, nil }); err != nil || requests != 0 {
+		t.Fatal(requests, err)
+	}
+}
+
 func TestDamageLayout(t *testing.T) {
 	first := &xproto.QueryExtensionReply{Present: true, FirstEvent: 90, FirstError: 150, MajorOpcode: 140}
 	if err := compatibleDamage(nil, first); err != nil {

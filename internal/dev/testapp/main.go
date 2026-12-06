@@ -25,6 +25,7 @@ type application struct {
 	startupTicks              int
 	minimumTicks              int
 	decoyOpened               bool
+	protocols, ping           xproto.Atom
 	c                         *xgb.Conn
 	window                    xproto.Window
 	gc                        xproto.Gcontext
@@ -57,6 +58,14 @@ func run() error {
 		}
 		_, err = process.Start(context.Background(), executable, nil, os.Environ(), "", io.Discard)
 		return err
+	}
+	if code := os.Getenv("KAGO_EXIT"); code != "" {
+		// Exit before mapping a window, like an application started with bad arguments.
+		status, err := strconv.Atoi(code)
+		if err != nil {
+			return err
+		}
+		os.Exit(status)
 	}
 	c, err := xgb.NewConn()
 	if err != nil {
@@ -289,6 +298,8 @@ func (a *application) event(event xgb.Event) error {
 		return a.draw()
 	case xproto.KeyPressEvent:
 		return a.key(e.Detail, e.Event)
+	case xproto.ClientMessageEvent:
+		return a.answerPing(e)
 	case xproto.ButtonPressEvent:
 		if err := a.pointerReceipt("press", e.EventX, e.EventY); err != nil {
 			return err
@@ -384,6 +395,9 @@ func (a *application) key(code xproto.Keycode, target xproto.Window) error {
 		a.state = 1
 	case 'p':
 		return a.togglePopup()
+	case 'q':
+		// Exit mid-scenario, like a crash; the window vanishes without a replacement.
+		os.Exit(0)
 	case 'm':
 		a.marker = !a.marker
 	case 'r':
@@ -476,6 +490,9 @@ func (a *application) identify(window xproto.Window) error {
 	name := "kago secondary"
 	if window == a.window {
 		name = "kago main"
+		if err := a.supportPing(window); err != nil {
+			return err
+		}
 	}
 	// #nosec G115 -- These test window titles contain fewer than 32 bytes.
 	if err := xproto.ChangePropertyChecked(a.c, xproto.PropModeReplace, window, xproto.AtomWmName, xproto.AtomString, 8, uint32(len(name)), []byte(name)).Check(); err != nil {
@@ -503,6 +520,32 @@ func (a *application) identify(window xproto.Window) error {
 	}
 
 	return nil
+}
+
+// supportPing advertises _NET_WM_PING; kago pings before reusing a remapped keycode.
+func (a *application) supportPing(window xproto.Window) error {
+	protocols, err := xproto.InternAtom(a.c, false, 12, "WM_PROTOCOLS").Reply()
+	if err != nil {
+		return err
+	}
+	ping, err := xproto.InternAtom(a.c, false, 12, "_NET_WM_PING").Reply()
+	if err != nil {
+		return err
+	}
+	a.protocols, a.ping = protocols.Atom, ping.Atom
+	data := make([]byte, 4)
+	xgb.Put32(data, uint32(ping.Atom))
+	return xproto.ChangePropertyChecked(a.c, xproto.PropModeReplace, window, protocols.Atom, xproto.AtomAtom, 32, 1, data).Check()
+}
+
+// answerPing returns a _NET_WM_PING to the root window after every earlier event was handled.
+func (a *application) answerPing(e xproto.ClientMessageEvent) error {
+	if e.Type != a.protocols || e.Format != 32 || xproto.Atom(e.Data.Data32[0]) != a.ping {
+		return nil
+	}
+	root := xproto.Setup(a.c).DefaultScreen(a.c).Root
+	e.Window = root
+	return xproto.SendEventChecked(a.c, false, root, xproto.EventMaskSubstructureNotify|xproto.EventMaskSubstructureRedirect, string(e.Bytes())).Check()
 }
 
 func (a *application) togglePopup() error {
