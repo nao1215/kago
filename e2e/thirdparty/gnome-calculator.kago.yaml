@@ -76,5 +76,8 @@ scenarios:
     - 846
     - 35
   - shot: feature-menu
+  - move:
+    - 500
+    - 200
   - key: esc
   - shot: menu-dismissed
