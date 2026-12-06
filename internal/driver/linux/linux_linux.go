@@ -518,7 +518,7 @@ func (s *session) SelectWindow(ctx context.Context, target string) error {
 // compositor before kago maps it again, and how long kago then waits for it.
 const remapAfter = time.Second
 
-// awaitShown waits until the compositor has mapped every viewable client, which
+// awaitShown waits until the compositor has mapped every viewable managed client, which
 // wlroots lists in _NET_CLIENT_LIST. Xwayland can commit a client's first
 // frame before the compositor has paired its wl_surface with the X11 window
 // (seen under load: the WL_SURFACE_SERIAL message is handled after the
@@ -559,8 +559,11 @@ func (s *session) awaitShown(ctx context.Context) error {
 	}
 }
 
-// unshownClients returns the viewable clients missing from _NET_CLIENT_LIST,
-// leaving out clients kago already gave up on.
+// unshownClients returns the viewable managed clients missing from
+// _NET_CLIENT_LIST, leaving out clients kago already gave up on.
+// Override-redirect windows such as menus are left out: the window manager does
+// not manage them, wlroots did not list a Tk popup menu, and remapping one
+// broke the menu's input grab.
 func (s *session) unshownClients() ([]xproto.Window, error) {
 	clients, err := s.clientWindows(s.root, 0)
 	if err != nil || len(clients) == 0 {
@@ -580,7 +583,7 @@ func (s *session) unshownClients() ([]xproto.Window, error) {
 	}
 	var hidden []xproto.Window
 	for _, client := range clients {
-		if !shown[client.id] && !s.abandoned[client.id] {
+		if !client.override && !shown[client.id] && !s.abandoned[client.id] {
 			hidden = append(hidden, client.id)
 		}
 	}

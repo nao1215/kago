@@ -1187,6 +1187,42 @@ func TestHeadlessUnshownClientMappedAgain(t *testing.T) {
 	verifyPixel(t, filepath.Join(base, "second.png"), green)
 }
 
+// TestHeadlessOverrideRedirectNotAwaited checks that an override-redirect popup
+// does not hold a step until kago gives up on it: the window manager does not
+// manage such windows, and a Tk popup menu that wlroots never listed lost its
+// input grab when kago mapped it again.
+func TestHeadlessOverrideRedirectNotAwaited(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "popup.kago.yaml")
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240]}\nsettling: {quiet: 300ms, timeout: 15s}\nscenarios: [{name: popup, steps: [{key: p}, {shot: open}, {shot: again}]}]\n", app)
+	// #nosec G703 -- The fixture is written inside the test-owned directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+		t.Fatalf("popup exit %d", code)
+	}
+	// #nosec G304 -- The report was written inside the test-owned artifact directory.
+	data, err := os.ReadFile(filepath.Join(dir, "trace", "report.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var results []engine.Result
+	if err := json.Unmarshal(data, &results); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range results[0].Steps[1:] {
+		if step.Duration >= time.Second {
+			t.Fatalf("shot %s took %s with the popup open", step.Step.Shot.Name, step.Duration)
+		}
+	}
+}
+
 // TestHeadlessActiveShotAwaitsPaint checks that a shot of a client selected
 // with window: active waits for its first non-uniform frame instead of
 // capturing the background it maps with (VS Code's file chooser on CI).
