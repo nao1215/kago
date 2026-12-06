@@ -243,22 +243,23 @@ func (e *execution) launch(ctx context.Context) error {
 			return err
 		}
 	}
-	if err := e.awaitPaint(ctx, e.stability()); err != nil {
-		return err
+	// A first checkpoint that declares a blank start screen accepts a blank frame as settled.
+	if first := firstShot(e.scenario.Steps); first == nil || !first.AllowBlank {
+		if err := e.awaitPaint(ctx, e.stability()); err != nil {
+			return err
+		}
 	}
 	return e.stable(ctx, e.stability())
 }
 
-// awaitPaint waits, up to the settling timeout, until the window shows a frame
-// that is neither uniform nor entirely transparent. An unpainted window produces
-// no damage, so the quiet interval alone would accept it as settled; GTK's GL
-// renderer can take over a second for its first frame with a cold shader cache.
-// A window that stays blank is left to the shot blank guard and allow_blank.
+// awaitPaint waits, up to the settling timeout, until the selected window shows
+// a frame that is neither uniform nor entirely transparent. An unpainted window
+// produces no damage, so the quiet interval alone would accept it as settled;
+// GTK's GL renderer can take over a second for its first frame with a cold
+// shader cache, and a newly activated dialog can show only its background
+// before its widgets. A window that stays blank is left to the shot blank guard
+// and allow_blank.
 func (e *execution) awaitPaint(ctx context.Context, s Stability) error {
-	if first := firstShot(e.scenario.Steps); first != nil && first.AllowBlank {
-		// The first checkpoint declares a blank start screen, so a blank frame is settled.
-		return nil
-	}
 	timeout, _ := duration(s.Timeout, 10*time.Second)
 	wait, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -361,6 +362,11 @@ func (e *execution) step(ctx context.Context, index int, s Step, completion *Tra
 		}
 	} else if s.Window == "active" {
 		return trace, fmt.Errorf("driver does not support window: active")
+	}
+	if s.Window == "active" && s.Shot != nil && !s.Shot.AllowBlank {
+		if err := e.awaitPaint(ctx, e.stability()); err != nil {
+			return trace, err
+		}
 	}
 	if err := e.traceFrame(ctx, index, "before", &trace); err != nil {
 		return trace, err

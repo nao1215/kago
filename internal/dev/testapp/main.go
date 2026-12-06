@@ -25,6 +25,7 @@ type application struct {
 	startupTicks              int
 	minimumTicks              int
 	decoyOpened               bool
+	secondaryTicks            int
 	protocols, ping           xproto.Atom
 	c                         *xgb.Conn
 	window                    xproto.Window
@@ -275,6 +276,12 @@ func (a *application) event(event xgb.Event) error {
 	switch e := event.(type) {
 	case xproto.ExposeEvent:
 		if e.Window == a.secondary {
+			if os.Getenv("KAGO_SECONDARY_LATE") == "1" {
+				// The second client shows only its background colour first and
+				// draws its content later, like a toolkit dialog building its widgets.
+				a.secondaryTicks = 20
+				return nil
+			}
 			return a.drawSecondary()
 		}
 		if e.Window != a.window {
@@ -409,6 +416,14 @@ func (a *application) key(code xproto.Keycode, target xproto.Window) error {
 }
 
 func (a *application) tick() error {
+	if a.secondaryTicks > 0 {
+		a.secondaryTicks--
+		if a.secondaryTicks == 0 && a.secondary != 0 {
+			if err := a.drawSecondary(); err != nil {
+				return err
+			}
+		}
+	}
 	if a.frameTicks > 0 {
 		a.frameTicks--
 		if a.frameTicks == 0 {

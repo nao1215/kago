@@ -1077,3 +1077,37 @@ func TestHeadlessActiveWithoutSecondClient(t *testing.T) {
 		}
 	}
 }
+
+// TestHeadlessActiveShotAwaitsPaint checks that a shot of a client selected
+// with window: active waits for its first non-uniform frame instead of
+// capturing the background it maps with (VS Code's file chooser on CI).
+func TestHeadlessActiveShotAwaitsPaint(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "late.kago.yaml")
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], env: {KAGO_SECONDARY_LATE: '1'}}\nsettling: {quiet: 300ms, timeout: 15s}\nscenarios: [{name: late, steps: [{key: F7, after_input: false}, {shot: second, window: active}]}]\n", app)
+	// #nosec G703 -- The fixture is written inside the test-owned directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+		t.Fatalf("late-painted second window exit %d", code)
+	}
+	// #nosec G304 -- The image was approved inside the test-owned directory.
+	f, err := os.Open(filepath.Join(dir, "__screens__", "linux-x11-320x240", "late", "second.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	img, err := engine.DecodePNG(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := img.RGBAAt(20, 15), (color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 255}); got != want {
+		t.Fatalf("second window mark = %v want %v", got, want)
+	}
+}
