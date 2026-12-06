@@ -19,7 +19,7 @@ name: rosier screens
 
 on:
   push:
-    branches: [main]
+    branches: [main, ci/gui-suites] # TEMPORARY: registers the workflow for workflow_dispatch
   pull_request:
     branches: [main]
   schedule:
