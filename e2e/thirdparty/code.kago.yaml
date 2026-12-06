@@ -258,9 +258,11 @@ scenarios:
   - shot: typed-accented
   - key: ctrl+a
   - shot: shortcut-selection
+  # The double-click lands on "regression" on line 1; below the last line it
+  # selected the last word or nothing, depending on timing.
   - click:
-    - 195
-    - 150
+    - 220
+    - 87
     count: 2
   - shot: double-click-selection
   - click:
@@ -311,6 +313,10 @@ scenarios:
     window: active
 - name: code-animation
   steps:
+  # VS Code keeps loading in bursts after its first quiet frame.
+  - wait:
+      stable: 2s
+      timeout: 30s
   - key: ctrl+b
     after_input: false
   - wait:
@@ -319,7 +325,13 @@ scenarios:
   - shot: feature-animation
 - name: code-delayed-redraw
   steps:
-  - key: ctrl+shift+f
+  # VS Code keeps loading in bursts after its first quiet frame.
+  - wait:
+      stable: 2s
+      timeout: 30s
+  # The Explorer view fills in after the shortcut; the Search view would focus
+  # an input whose caret blinks regardless of editor.cursorBlinking.
+  - key: ctrl+shift+e
     after_input: false
   - wait:
       stable: 1s
@@ -556,9 +568,17 @@ scenarios:
       - 75
       - 4
       - 25
-  # Ctrl+Home puts the caret at line 1, column 1 whether or not the editor
-  # has finished loading when the input arrives.
+  # Ctrl+Home puts the caret at line 1, column 1.
   steps:
+  # VS Code keeps loading in bursts after its first quiet frame.
+  - wait:
+      stable: 2s
+      timeout: 30s
+      masks:
+      - - 137
+        - 75
+        - 4
+        - 25
   - key: ctrl+home
   - shot:
       name: feature-blinking-cursor
