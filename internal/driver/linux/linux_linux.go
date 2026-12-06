@@ -37,6 +37,7 @@ type session struct {
 	preexisting      map[xproto.Window]bool
 	configured       map[xproto.Window]bool
 	remapped         map[xproto.Window]bool
+	abandoned        map[xproto.Window]bool
 	unicode          keyPool
 	wmProtocols      xproto.Atom
 	netWmPing        xproto.Atom
@@ -292,6 +293,7 @@ func (s *session) Launch(ctx context.Context, app driver.App) error {
 	}
 	s.configured = map[xproto.Window]bool{}
 	s.remapped = map[xproto.Window]bool{}
+	s.abandoned = map[xproto.Window]bool{}
 	child, err := process.Start(ctx, app.Command, app.Args, env, app.Dir, s.appLog, ownedProcess())
 	if err != nil {
 		return err
@@ -479,6 +481,9 @@ func (s *session) SelectWindow(ctx context.Context, target string) error {
 	s.explicitWindow = false
 	ctx, cancel := context.WithTimeout(ctx, driver.OperationTimeout(ctx))
 	defer cancel()
+	if err := s.awaitShown(ctx); err != nil {
+		return err
+	}
 	if target == "" || target == "subject" {
 		return s.refreshTarget(ctx)
 	}
@@ -492,7 +497,6 @@ func (s *session) SelectWindow(ctx context.Context, target string) error {
 	// until it reports an application client other than the subject.
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
-	stuck := time.Now().Add(remapAfter)
 	for {
 		active, err := s.activeClient()
 		if err != nil {
@@ -502,11 +506,6 @@ func (s *session) SelectWindow(ctx context.Context, target string) error {
 			s.window, s.explicitWindow = active, true
 			return s.refreshTarget(ctx)
 		}
-		if time.Now().After(stuck) {
-			if err := s.remapUnactivated(); err != nil {
-				return err
-			}
-		}
 		select {
 		case <-ctx.Done():
 			return fmt.Errorf("window: active found no active application client other than the subject (_NET_ACTIVE_WINDOW=%d, subject=%d, clients=%s): %w", s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW"), s.subject, s.describeClients(), ctx.Err())
@@ -515,20 +514,82 @@ func (s *session) SelectWindow(ctx context.Context, target string) error {
 	}
 }
 
-// remapAfter is how long a mapped client may stay unactivated before kago
-// maps it again, once.
+// remapAfter is how long a viewable client may stay unmapped by the
+// compositor before kago maps it again, and how long kago then waits for it.
 const remapAfter = time.Second
 
+// awaitShown waits until the compositor has mapped every viewable client, which
+// wlroots lists in _NET_CLIENT_LIST. Xwayland can commit a client's first
+// frame before the compositor has paired its wl_surface with the X11 window
+// (seen under load: the WL_SURFACE_SERIAL message is handled after the
+// commit). wlroots 0.19 maps a paired surface only on a later commit, and
+// Xwayland sends none while it waits for a frame callback an unmapped surface
+// never gets, so the client stays viewable on the X side but is never shown,
+// raised or activated. A client still unlisted after remapAfter is unmapped
+// and mapped again once, which gives it a new wl_surface and a new pairing; a
+// client the compositor does not list after that is left as it is.
+func (s *session) awaitShown(ctx context.Context) error {
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	start := time.Now()
+	for {
+		hidden, err := s.unshownClients()
+		if err != nil || len(hidden) == 0 {
+			return err
+		}
+		elapsed := time.Since(start)
+		if elapsed >= 2*remapAfter {
+			for _, window := range hidden {
+				s.abandoned[window] = true
+			}
+			return nil
+		}
+		if elapsed >= remapAfter {
+			for _, window := range hidden {
+				if err := s.remap(window); err != nil {
+					return err
+				}
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+		}
+	}
+}
+
+// unshownClients returns the viewable clients missing from _NET_CLIENT_LIST,
+// leaving out clients kago already gave up on.
+func (s *session) unshownClients() ([]xproto.Window, error) {
+	clients, err := s.clientWindows(s.root, 0)
+	if err != nil || len(clients) == 0 {
+		return nil, err
+	}
+	atom, err := s.atom("_NET_CLIENT_LIST")
+	if err != nil {
+		return nil, err
+	}
+	property, err := xproto.GetProperty(s.conn, false, s.root, atom, xproto.AtomWindow, 0, 1024).Reply()
+	if err != nil {
+		return nil, err
+	}
+	shown := map[xproto.Window]bool{}
+	for offset := 0; offset+4 <= len(property.Value); offset += 4 {
+		shown[xproto.Window(xgb.Get32(property.Value[offset:]))] = true
+	}
+	var hidden []xproto.Window
+	for _, client := range clients {
+		if !shown[client.id] && !s.abandoned[client.id] {
+			hidden = append(hidden, client.id)
+		}
+	}
+	return hidden, nil
+}
+
 // remap unmaps window and asks for it to be mapped again, once per window.
-// Xwayland can commit a client's first frame before the compositor has paired
-// the wl_surface with the X11 window (seen under load: the WL_SURFACE_SERIAL
-// message is handled after the commit). wlroots 0.19 maps a paired surface
-// only on a later commit, and Xwayland sends none while it waits for a frame
-// callback that an unmapped surface never receives, so labwc never maps,
-// raises or activates the client although X reports it viewable. Mapping the
-// window again gives it a new wl_surface and a new pairing.
 func (s *session) remap(window xproto.Window) error {
-	if window == 0 || s.remapped[window] {
+	if s.remapped[window] {
 		return nil
 	}
 	s.remapped[window] = true
@@ -542,38 +603,6 @@ func (s *session) remap(window xproto.Window) error {
 		return err
 	}
 	return nil
-}
-
-// remapUnactivated remaps, once each, the mapped normal clients other than the
-// subject while window: active finds none of them activated.
-func (s *session) remapUnactivated() error {
-	clients, err := s.clientWindows(s.root, 0)
-	if err != nil {
-		return err
-	}
-	for _, client := range clients {
-		if client.override || client.id == s.subject {
-			continue
-		}
-		if err := s.remap(client.id); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// stuckActivation returns an activation request that, once the window has
-// stayed unactivated for remapAfter, maps it again before asking.
-func (s *session) stuckActivation() func() error {
-	start := time.Now()
-	return func() error {
-		if time.Since(start) >= remapAfter {
-			if err := s.remap(s.window); err != nil {
-				return err
-			}
-		}
-		return s.requestActivation()
-	}
 }
 
 // describeClients lists the mapped application clients with their titles for diagnostics.
@@ -896,7 +925,7 @@ func (s *session) activate(ctx context.Context, keyboard bool) error {
 	if !keyboard {
 		return s.raise(ctx)
 	}
-	return awaitFocus(ctx, s.window, s.stuckActivation(), func() (xproto.Window, xproto.Window, error) {
+	return awaitFocus(ctx, s.window, s.requestActivation, func() (xproto.Window, xproto.Window, error) {
 		focus, err := xproto.GetInputFocus(s.conn).Reply()
 		if err != nil {
 			return 0, 0, err
@@ -1069,7 +1098,7 @@ func (s *session) requestActivation() error {
 // activation.
 func (s *session) raise(ctx context.Context) error {
 	var top xproto.Window
-	err := repeatRequest(ctx, s.stuckActivation(), func() (bool, error) {
+	err := repeatRequest(ctx, s.requestActivation, func() (bool, error) {
 		clients, err := s.clientWindows(s.root, 0)
 		if err != nil {
 			return false, err

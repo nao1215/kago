@@ -1158,28 +1158,33 @@ func TestHeadlessActiveWithoutSecondClient(t *testing.T) {
 	}
 }
 
-// TestHeadlessActiveRemapsUnmappedClient checks that window: active gets a
-// client activated that is viewable on the X side but that the compositor
-// never mapped: labwc maps and activates an Xwayland client only on a commit
-// after pairing its surface, and on CI a dialog's only commit came before the
-// pairing. The test client commits nothing until it is exposed again.
-func TestHeadlessActiveRemapsUnmappedClient(t *testing.T) {
+// TestHeadlessUnshownClientMappedAgain checks that a step waits for the
+// compositor to show every viewable client and maps one again that it never
+// showed: labwc maps an Xwayland client only on a commit after pairing its
+// surface, and on CI a dialog and a second window had their only commit
+// before the pairing, so window: active found nothing and a subject shot
+// missed the window. The test client commits nothing until it is exposed
+// again.
+func TestHeadlessUnshownClientMappedAgain(t *testing.T) {
 	app := os.Getenv("KAGO_TESTAPP")
 	if app == "" {
 		t.Fatal("KAGO_TESTAPP must identify the built test application")
 	}
 	dir := t.TempDir()
 	retainFailure(t, dir)
-	path := filepath.Join(dir, "unpainted.kago.yaml")
-	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], timeout: 10s, env: {KAGO_SECONDARY_UNPAINTED: '1'}}\nsettling: {quiet: 300ms, timeout: 15s}\nscenarios: [{name: unpainted, steps: [{key: F7, after_input: false}, {shot: second, window: active}]}]\n", app)
+	path := filepath.Join(dir, "unshown.kago.yaml")
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], timeout: 10s, env: {KAGO_SECONDARY_UNPAINTED: '1'}}\nsettling: {quiet: 300ms, timeout: 15s}\nscenarios: [{name: unshown, steps: [{key: F7, after_input: false}, {shot: main}, {shot: second, window: active}]}]\n", app)
 	// #nosec G703 -- The fixture is written inside the test-owned directory.
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
-		t.Fatalf("unpainted second window exit %d", code)
+		t.Fatalf("unshown second window exit %d", code)
 	}
-	verifyPixel(t, filepath.Join(dir, "__screens__", "linux-x11-320x240", "unpainted", "second.png"), color.RGBA{R: 0x27, G: 0xae, B: 0x60, A: 255})
+	green := color.RGBA{R: 0x27, G: 0xae, B: 0x60, A: 255}
+	base := filepath.Join(dir, "__screens__", "linux-x11-320x240", "unshown")
+	verifyPixel(t, filepath.Join(base, "main.png"), green)
+	verifyPixel(t, filepath.Join(base, "second.png"), green)
 }
 
 // TestHeadlessActiveShotAwaitsPaint checks that a shot of a client selected

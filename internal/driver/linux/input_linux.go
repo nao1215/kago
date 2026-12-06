@@ -272,6 +272,10 @@ func (s *session) clicks(ctx context.Context, in driver.Input) error {
 // prepareInput runs within the deadline Input sets.
 func (s *session) prepareInput(ctx context.Context, keyboard bool) error {
 	for {
+		// A replacement subject can appear after the step selected its window.
+		if err := s.awaitShown(ctx); err != nil {
+			return err
+		}
 		if err := s.refreshTarget(ctx); err != nil {
 			return err
 		}
