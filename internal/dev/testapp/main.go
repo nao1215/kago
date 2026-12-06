@@ -27,6 +27,7 @@ type application struct {
 	minimumTicks              int
 	decoyOpened               bool
 	secondaryTicks            int
+	secondaryExposed          bool
 	protocols, ping           xproto.Atom
 	c                         *xgb.Conn
 	window                    xproto.Window
@@ -281,6 +282,12 @@ func (a *application) event(event xgb.Event) error {
 				// The second client shows only its background colour first and
 				// draws its content later, like a toolkit dialog building its widgets.
 				a.secondaryTicks = 20
+				return nil
+			}
+			if os.Getenv("KAGO_SECONDARY_UNPAINTED") == "1" && !a.secondaryExposed {
+				// The second client ignores its first exposure and, without a
+				// background, shows nothing until it is exposed again.
+				a.secondaryExposed = true
 				return nil
 			}
 			return a.drawSecondary()
@@ -635,7 +642,11 @@ func (a *application) openSecondary(dialog bool) error {
 		// A top-level as large as the output, like a toolkit window after a splash.
 		x, y, width, height = 0, 0, a.width, a.height
 	}
-	if err := xproto.CreateWindowChecked(a.c, screen.RootDepth, window, screen.Root, x, y, width, height, 0, xproto.WindowClassInputOutput, screen.RootVisual, xproto.CwBackPixel|xproto.CwEventMask, []uint32{0x27ae60, xproto.EventMaskKeyPress | xproto.EventMaskExposure}).Check(); err != nil {
+	mask, values := uint32(xproto.CwBackPixel|xproto.CwEventMask), []uint32{0x27ae60, xproto.EventMaskKeyPress | xproto.EventMaskExposure}
+	if os.Getenv("KAGO_SECONDARY_UNPAINTED") == "1" {
+		mask, values = xproto.CwEventMask, values[1:]
+	}
+	if err := xproto.CreateWindowChecked(a.c, screen.RootDepth, window, screen.Root, x, y, width, height, 0, xproto.WindowClassInputOutput, screen.RootVisual, mask, values).Check(); err != nil {
 		return err
 	}
 	if err := a.identify(window); err != nil {
@@ -666,6 +677,18 @@ func (a *application) drawSecondary() error {
 		return err
 	}
 	defer func() { _ = xproto.FreeGCChecked(a.c, gc).Check() }()
+	if os.Getenv("KAGO_SECONDARY_UNPAINTED") == "1" {
+		// Without a background the client paints its own green.
+		if err := xproto.ChangeGCChecked(a.c, gc, xproto.GcForeground, []uint32{0x27ae60}).Check(); err != nil {
+			return err
+		}
+		if err := xproto.PolyFillRectangleChecked(a.c, xproto.Drawable(a.secondary), gc, []xproto.Rectangle{{Width: 400, Height: 300}}).Check(); err != nil {
+			return err
+		}
+		if err := xproto.ChangeGCChecked(a.c, gc, xproto.GcForeground, []uint32{0xffffff}).Check(); err != nil {
+			return err
+		}
+	}
 	return xproto.PolyFillRectangleChecked(a.c, xproto.Drawable(a.secondary), gc, []xproto.Rectangle{{X: 10, Y: 10, Width: 40, Height: 10}}).Check()
 }
 
