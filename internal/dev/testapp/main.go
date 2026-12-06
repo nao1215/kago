@@ -26,6 +26,7 @@ type application struct {
 	startupTicks              int
 	minimumTicks              int
 	wrapTicks                 int
+	gdkQueue                  bool
 	decoyOpened               bool
 	secondaryTicks            int
 	secondaryExposed          bool
@@ -99,6 +100,7 @@ func run() error {
 	if os.Getenv("KAGO_WRAP") == "1" {
 		a.wrapTicks = 10
 	}
+	a.gdkQueue = os.Getenv("KAGO_GDK_QUEUE") == "1"
 	if os.Getenv("KAGO_DECOY") == "1" {
 		if err := a.openDecoy(); err != nil {
 			return err
@@ -107,21 +109,10 @@ func run() error {
 	if err := a.create(); err != nil {
 		return err
 	}
-	events := make(chan xgb.Event)
+	events := make(chan []xgb.Event)
+	dispatched := make(chan struct{})
 	failures := make(chan error, 1)
-	go func() {
-		for {
-			event, err := c.WaitForEvent()
-			if err != nil {
-				failures <- err
-				return
-			}
-			if event == nil {
-				return
-			}
-			events <- event
-		}
-	}()
+	go a.read(events, dispatched, failures)
 	ticker := time.NewTicker(30 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -146,11 +137,54 @@ func run() error {
 			if err := a.tick(); err != nil {
 				return err
 			}
-		case event := <-events:
-			if err := a.event(event); err != nil {
-				return err
+		case batch := <-events:
+			for _, event := range batch {
+				if err := a.event(event); err != nil {
+					return err
+				}
+			}
+			if a.gdkQueue {
+				dispatched <- struct{}{}
 			}
 		}
+	}
+}
+
+// read forwards X events to the main loop. With KAGO_GDK_QUEUE it reads like
+// GDK: only once the main loop has dispatched the previous batch, it takes
+// every queued event at once and answers _NET_WM_PING while reading, before
+// the events read with the ping are dispatched.
+func (a *application) read(events chan<- []xgb.Event, dispatched <-chan struct{}, failures chan<- error) {
+	for {
+		event, err := a.c.WaitForEvent()
+		if err != nil {
+			failures <- err
+			return
+		}
+		if event == nil {
+			return
+		}
+		if !a.gdkQueue {
+			events <- []xgb.Event{event}
+			continue
+		}
+		var batch []xgb.Event
+		for event != nil {
+			if message, ok := event.(xproto.ClientMessageEvent); ok {
+				if err := a.answerPing(message); err != nil {
+					failures <- err
+					return
+				}
+			} else {
+				batch = append(batch, event)
+			}
+			if event, err = a.c.PollForEvent(); err != nil {
+				failures <- err
+				return
+			}
+		}
+		events <- batch
+		<-dispatched
 	}
 }
 func (a *application) create() error {
@@ -434,6 +468,10 @@ func (a *application) key(code xproto.Keycode, target xproto.Window) error {
 		// or compiling shaders; input sent meanwhile is read late.
 		<-time.After(1200 * time.Millisecond)
 		return nil
+	case 'y':
+		// Handle the key slowly, like a toolkit loading a module on first use.
+		<-time.After(1200 * time.Millisecond)
+		a.state = 1
 	case 'p':
 		return a.togglePopup()
 	case 'q':

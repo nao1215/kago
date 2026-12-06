@@ -509,14 +509,19 @@ func (s *session) answered(serial uint32) bool {
 // errNoPing reports a client that does not advertise _NET_WM_PING.
 var errNoPing = errors.New("it does not support _NET_WM_PING")
 
-// AwaitInputRead pings the selected client, or the subject when the selected
-// client is gone, and waits for its answer. Its toolkit answers while reading
-// its events, so the answer follows every input event delivered before the
-// ping. A client without _NET_WM_PING (Xt applications such as xeyes) returns
-// at once.
+// AwaitInputRead pings the selected client twice, or the subject when the
+// selected client is gone, and waits for each answer. A toolkit answers while
+// reading its events, so the first answer follows every input event delivered
+// before the ping. GDK answers while it reads, before it handles the events
+// read with the ping, and reads again only after handling them, so the second
+// answer follows the handling of the input. A client without _NET_WM_PING (Xt
+// applications such as xeyes) returns at once.
 func (s *session) AwaitInputRead(ctx context.Context) error {
 	for _, window := range []xproto.Window{s.window, s.subject} {
 		err := s.ping(ctx, window)
+		if err == nil {
+			err = s.ping(ctx, window)
+		}
 		if err == nil || errors.Is(err, errNoPing) {
 			return nil
 		}
