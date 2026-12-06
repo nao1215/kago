@@ -1,7 +1,7 @@
-# Mask justification: the empty caret occupies [21,75,3,19] in the supplied host entry-focus image; no typed text is masked.
+# Mask justification: swing-cursor blinks the empty entry caret on purpose (kago.cursor); it was measured at [22,75,1,17] and is masked at [21,72,4,26] for font differences; no typed text is masked.
 # Toolkit: Swing
 # Install: sudo apt install default-jdk
-# Approved-with: pending; installed/reference version JDK 25 (JAVA_HOME may select another JDK)
+# Approved-with: default-jdk 2:1.25-77
 # Covers: swing-editing, swing-cursor, swing-child-process, swing-splash
 # Failures are kago's to fix here; nothing is reported upstream.
 # Host approval and five checks are required; no sandbox GUI result is claimed.
@@ -22,6 +22,9 @@ app:
   - 1024
   - 768
   env:
+    # labwc does not reparent X11 clients; without this AWT never paints its
+    # frames and guesses decoration insets (1014x738 for a 1024x768 frame).
+    _JAVA_AWT_WM_NONREPARENTING: '1'
     HOME: '{{work}}/home'
     XDG_CONFIG_HOME: '{{work}}/config'
     XDG_DATA_HOME: '{{work}}/data'
@@ -155,6 +158,9 @@ scenarios:
     - 1024
     - 768
     env:
+      # labwc does not reparent X11 clients; without this AWT never paints its
+      # frames and guesses decoration insets (1014x738 for a 1024x768 frame).
+      _JAVA_AWT_WM_NONREPARENTING: '1'
       HOME: '{{work}}/home'
       XDG_CONFIG_HOME: '{{work}}/config'
       XDG_DATA_HOME: '{{work}}/data'
@@ -202,10 +208,10 @@ scenarios:
     quiet: 800ms
     timeout: 5s
     masks:
-    - - 50
-      - 50
-      - 3
-      - 24
+    - - 21
+      - 72
+      - 4
+      - 26
   steps:
   - click:
     - 50
@@ -213,10 +219,10 @@ scenarios:
   - shot:
       name: feature-blinking-cursor
       masks:
-      - - 50
-        - 50
-        - 3
-        - 24
+      - - 21
+        - 72
+        - 4
+        - 26
 - name: swing-child-process
   app:
     command: /usr/bin/python3
@@ -235,6 +241,9 @@ scenarios:
     - 1024
     - 768
     env:
+      # labwc does not reparent X11 clients; without this AWT never paints its
+      # frames and guesses decoration insets (1014x738 for a 1024x768 frame).
+      _JAVA_AWT_WM_NONREPARENTING: '1'
       HOME: '{{work}}/home'
       XDG_CONFIG_HOME: '{{work}}/config'
       XDG_DATA_HOME: '{{work}}/data'
@@ -300,6 +309,9 @@ scenarios:
     - 1024
     - 768
     env:
+      # labwc does not reparent X11 clients; without this AWT never paints its
+      # frames and guesses decoration insets (1014x738 for a 1024x768 frame).
+      _JAVA_AWT_WM_NONREPARENTING: '1'
       HOME: '{{work}}/home'
       XDG_CONFIG_HOME: '{{work}}/config'
       XDG_DATA_HOME: '{{work}}/data'

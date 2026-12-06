@@ -1,10 +1,12 @@
+# Mask justification: subject shots mask the status bar message area [24,712,420,26]: gedit shows "Loading file" and "Saving file" there for a few seconds, so whether a shot still has it depends on step timing.
+# Mask justification: feature-dialog-open captures the file chooser and masks only its Accessed cell for document.txt; the scenario saves the file, so it shows the run's clock time.
 # Toolkit: GTK3
 # Install: sudo apt install gedit
 # Approved-with: gedit 48.1-9build1
 # Covers: gedit-document
 # Failures are kago's to fix here; nothing is reported upstream.
 # Host approval and five checks are required; no sandbox GUI result is claimed.
-# Host verification pending: the launch subject stays pinned; dialog input selects window: active explicitly.
+# The launch subject stays pinned; dialog input selects window: active explicitly. The document lives in HOME, so gedit shows it as ~/document.txt rather than the per-run work path.
 version: '1'
 suite:
   name: gedit third-party contracts
@@ -13,7 +15,7 @@ app:
   args:
   - --standalone
   - --new-window
-  - '{{work}}/document.txt'
+  - '{{work}}/home/document.txt'
   cwd: .
   size:
   - 1024
@@ -61,7 +63,7 @@ app:
       gtk-cursor-blink=false
 
       '
-    document.txt: 'Line 00: deterministic editor input
+    home/document.txt: 'Line 00: deterministic editor input
 
       Line 01: deterministic editor input
 
@@ -232,51 +234,149 @@ scenarios:
   - click:
     - 160
     - 150
-  - shot: entry-focus
+  - shot:
+      name: entry-focus
+      masks:
+      - - 24
+        - 712
+        - 420
+        - 26
   - key: ctrl+a
-  - shot: selected-initial
+  - shot:
+      name: selected-initial
+      masks:
+      - - 24
+        - 712
+        - 420
+        - 26
   - type: Kago regression
-  - shot: typed-ascii
+  - shot:
+      name: typed-ascii
+      masks:
+      - - 24
+        - 712
+        - 420
+        - 26
   - type: ' 日本語'
-  - shot: typed-japanese
+  - shot:
+      name: typed-japanese
+      masks:
+      - - 24
+        - 712
+        - 420
+        - 26
   - type: ' café'
-  - shot: typed-accented
+  - shot:
+      name: typed-accented
+      masks:
+      - - 24
+        - 712
+        - 420
+        - 26
   - key: ctrl+a
-  - shot: shortcut-selection
+  - shot:
+      name: shortcut-selection
+      masks:
+      - - 24
+        - 712
+        - 420
+        - 26
   - click:
     - 195
     - 150
     count: 2
-  - shot: double-click-selection
+  - shot:
+      name: double-click-selection
+      masks:
+      - - 24
+        - 712
+        - 420
+        - 26
   - click:
     - 195
     - 150
     button: right
-  - shot: context-menu
+  - shot:
+      name: context-menu
+      masks:
+      - - 24
+        - 712
+        - 420
+        - 26
   - key: Escape
-  - shot: context-dismissed
+  - shot:
+      name: context-dismissed
+      masks:
+      - - 24
+        - 712
+        - 420
+        - 26
   - drag:
     - 160
     - 150
     - 310
     - 150
-  - shot: drag-selection
+  - shot:
+      name: drag-selection
+      masks:
+      - - 24
+        - 712
+        - 420
+        - 26
   - wheel:
     - 300
     - 300
     - -4
-  - shot: wheel-scrolled
+  - shot:
+      name: wheel-scrolled
+      masks:
+      - - 24
+        - 712
+        - 420
+        - 26
   - key: ctrl+s
-  - shot: saved
+  - shot:
+      name: saved
+      masks:
+      - - 24
+        - 712
+        - 420
+        - 26
   - key: F10
-  - shot: feature-menu
+  - shot:
+      name: feature-menu
+      masks:
+      - - 24
+        - 712
+        - 420
+        - 26
   - key: Escape
-  - shot: menu-dismissed
+  - shot:
+      name: menu-dismissed
+      masks:
+      - - 24
+        - 712
+        - 420
+        - 26
   - key: ctrl+o
-  - shot: feature-dialog-open
+  # Selecting the active client waits for the chooser to map.
+  - shot:
+      name: feature-dialog-open
+      masks:
+      - - 1018
+        - 24
+        - 78
+        - 30
+    window: active
   - key: Escape
     window: active
-  - shot: feature-dialog-closed
+  - shot:
+      name: feature-dialog-closed
+      masks:
+      - - 24
+        - 712
+        - 420
+        - 26
   - key: ctrl+n
   - shot: feature-second-window
     window: active

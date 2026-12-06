@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -25,6 +26,8 @@ type application struct {
 	startupTicks              int
 	minimumTicks              int
 	decoyOpened               bool
+	secondaryTicks            int
+	secondaryExposed          bool
 	protocols, ping           xproto.Atom
 	c                         *xgb.Conn
 	window                    xproto.Window
@@ -275,6 +278,18 @@ func (a *application) event(event xgb.Event) error {
 	switch e := event.(type) {
 	case xproto.ExposeEvent:
 		if e.Window == a.secondary {
+			if os.Getenv("KAGO_SECONDARY_LATE") == "1" {
+				// The second client shows only its background colour first and
+				// draws its content later, like a toolkit dialog building its widgets.
+				a.secondaryTicks = 20
+				return nil
+			}
+			if os.Getenv("KAGO_SECONDARY_UNPAINTED") == "1" && !a.secondaryExposed {
+				// The second client ignores its first exposure and, without a
+				// background, shows nothing until it is exposed again.
+				a.secondaryExposed = true
+				return nil
+			}
 			return a.drawSecondary()
 		}
 		if e.Window != a.window {
@@ -296,11 +311,19 @@ func (a *application) event(event xgb.Event) error {
 		a.width = e.Width
 		a.height = e.Height
 		return a.draw()
+	case xproto.MappingNotifyEvent:
+		return logEvent("mapping")
 	case xproto.KeyPressEvent:
+		if err := logEvent("key"); err != nil {
+			return err
+		}
 		return a.key(e.Detail, e.Event)
 	case xproto.ClientMessageEvent:
 		return a.answerPing(e)
 	case xproto.ButtonPressEvent:
+		if err := logEvent(fmt.Sprintf("press@%d", e.Time)); err != nil {
+			return err
+		}
 		if err := a.pointerReceipt("press", e.EventX, e.EventY); err != nil {
 			return err
 		}
@@ -409,6 +432,14 @@ func (a *application) key(code xproto.Keycode, target xproto.Window) error {
 }
 
 func (a *application) tick() error {
+	if a.secondaryTicks > 0 {
+		a.secondaryTicks--
+		if a.secondaryTicks == 0 && a.secondary != 0 {
+			if err := a.drawSecondary(); err != nil {
+				return err
+			}
+		}
+	}
 	if a.frameTicks > 0 {
 		a.frameTicks--
 		if a.frameTicks == 0 {
@@ -606,7 +637,16 @@ func (a *application) openSecondary(dialog bool) error {
 	if err != nil {
 		return err
 	}
-	if err := xproto.CreateWindowChecked(a.c, screen.RootDepth, window, screen.Root, 60, 60, 160, 120, 0, xproto.WindowClassInputOutput, screen.RootVisual, xproto.CwBackPixel|xproto.CwEventMask, []uint32{0x27ae60, xproto.EventMaskKeyPress | xproto.EventMaskExposure}).Check(); err != nil {
+	x, y, width, height := int16(60), int16(60), uint16(160), uint16(120)
+	if os.Getenv("KAGO_SECONDARY_FULL") == "1" {
+		// A top-level as large as the output, like a toolkit window after a splash.
+		x, y, width, height = 0, 0, a.width, a.height
+	}
+	mask, values := uint32(xproto.CwBackPixel|xproto.CwEventMask), []uint32{0x27ae60, xproto.EventMaskKeyPress | xproto.EventMaskExposure}
+	if os.Getenv("KAGO_SECONDARY_UNPAINTED") == "1" {
+		mask, values = xproto.CwEventMask, values[1:]
+	}
+	if err := xproto.CreateWindowChecked(a.c, screen.RootDepth, window, screen.Root, x, y, width, height, 0, xproto.WindowClassInputOutput, screen.RootVisual, mask, values).Check(); err != nil {
 		return err
 	}
 	if err := a.identify(window); err != nil {
@@ -637,6 +677,18 @@ func (a *application) drawSecondary() error {
 		return err
 	}
 	defer func() { _ = xproto.FreeGCChecked(a.c, gc).Check() }()
+	if os.Getenv("KAGO_SECONDARY_UNPAINTED") == "1" {
+		// Without a background the client paints its own green.
+		if err := xproto.ChangeGCChecked(a.c, gc, xproto.GcForeground, []uint32{0x27ae60}).Check(); err != nil {
+			return err
+		}
+		if err := xproto.PolyFillRectangleChecked(a.c, xproto.Drawable(a.secondary), gc, []xproto.Rectangle{{Width: 400, Height: 300}}).Check(); err != nil {
+			return err
+		}
+		if err := xproto.ChangeGCChecked(a.c, gc, xproto.GcForeground, []uint32{0xffffff}).Check(); err != nil {
+			return err
+		}
+	}
 	return xproto.PolyFillRectangleChecked(a.c, xproto.Drawable(a.secondary), gc, []xproto.Rectangle{{X: 10, Y: 10, Width: 40, Height: 10}}).Check()
 }
 
@@ -683,4 +735,21 @@ func (a *application) pointerReceipt(kind string, x, y int16) error {
 		return err
 	}
 	return closeErr
+}
+
+// logEvent appends kind to the KAGO_EVENT_LOG file, recording the order in
+// which keymap changes, key presses and button presses (with their server
+// time) reach the client.
+func logEvent(kind string) error {
+	path := os.Getenv("KAGO_EVENT_LOG")
+	if path == "" {
+		return nil
+	}
+	// #nosec G302 G304 G703 -- KAGO_EVENT_LOG explicitly selects this test process's log file.
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(f, kind)
+	return errors.Join(err, f.Close())
 }

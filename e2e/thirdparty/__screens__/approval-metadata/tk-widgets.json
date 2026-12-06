@@ -1,0 +1,11 @@
+{
+  "app": "tk-widgets",
+  "approved": true,
+  "platform": "linux",
+  "locale": "C.UTF-8",
+  "gtk_theme": "Adwaita:light",
+  "qt_style": "Fusion",
+  "package": "tk8.6-doc 8.6.17-1build1",
+  "spec_sha256": "75441b6041957657c9fc19a168681c8f134b9a841518c1011901f5b58bd4e71a",
+  "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlabwc 0.9.3-1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nxwayland 2:24.1.10-1"
+}

@@ -1,11 +1,11 @@
 # Toolkit: Qt6
-# Install: sudo apt install qt6-base-examples
+# Install: sudo apt install qt6-base-examples qt6-gtk-platformtheme
 # Approved-with: qt6-base-examples 6.10.2+dfsg-7
 # Covers: qt6-input-dialog
 # Dialog coordinates use its native client area; the run1 image showed a 200x104 dialog.
 # Failures are kago's to fix here; nothing is reported upstream.
 # Host approval and five checks are required; no sandbox GUI result is claimed.
-# Host verification pending: the launch subject stays pinned; dialog input selects window: active explicitly.
+# The launch subject stays pinned; dialog input selects window: active explicitly.
 version: '1'
 suite:
   name: qt6-dialogs third-party contracts
@@ -29,6 +29,9 @@ app:
     GDK_BACKEND: x11
     QT_QPA_PLATFORM: xcb
     QT_STYLE_OVERRIDE: Fusion
+    # The GTK3 platform theme reads gtk-cursor-blink=false from the isolated
+    # settings.ini, so the stock dialog's line edit caret does not blink.
+    QT_QPA_PLATFORMTHEME: gtk3
     QT_SCALE_FACTOR: '1'
     GDK_SCALE: '1'
     GSETTINGS_BACKEND: memory

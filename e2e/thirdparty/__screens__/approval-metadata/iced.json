@@ -6,6 +6,6 @@
   "gtk_theme": "Adwaita:light",
   "qt_style": "Fusion",
   "package": "iced 0.13.1",
-  "spec_sha256": "9db2a0e056f9f86b5fdd7141b8abea62891fc046e51985db89660e41016f2ee2",
+  "spec_sha256": "3fa4d9f3e2003028736af5c090cb9dd712b07df89d69442b7249629983f59fa1",
   "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlabwc 0.9.3-1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nxwayland 2:24.1.10-1"
 }

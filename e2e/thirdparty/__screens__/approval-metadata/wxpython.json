@@ -1,0 +1,11 @@
+{
+  "app": "wxpython",
+  "approved": true,
+  "platform": "linux",
+  "locale": "C.UTF-8",
+  "gtk_theme": "Adwaita:light",
+  "qt_style": "Fusion",
+  "package": "python3-wxgtk4.0 4.2.4+dfsg-1build1",
+  "spec_sha256": "e1363e36cf432927ec2af459179ae6e08919f850c6b40e58a952c149e3289802",
+  "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlabwc 0.9.3-1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nxwayland 2:24.1.10-1"
+}

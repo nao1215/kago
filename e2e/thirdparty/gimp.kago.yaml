@@ -1,6 +1,6 @@
 # Toolkit: GTK3
 # Install: sudo apt install gimp (installed GIMP 3 uses GTK3)
-# Approved-with: pending; installed/reference version 3.2.2
+# Approved-with: gimp 3.2.2-1ubuntu0.26.04.1
 # Covers: gimp-canvas
 # Failures are kago's to fix here; nothing is reported upstream.
 # Host approval and five checks are required; no sandbox GUI result is claimed.
@@ -16,6 +16,10 @@ app:
   - --no-fonts
   - '{{work}}/canvas.ppm'
   cwd: .
+  # GIMP maps its window before it loads the image and resizes it to 800x600
+  # when the image display opens; selecting the window by the image title
+  # sizes it after that.
+  window_title: \[canvas\]
   size:
   - 1024
   - 768
@@ -61,6 +65,10 @@ app:
       gtk-application-prefer-dark-theme=false
 
       gtk-cursor-blink=false
+
+      '
+    # A config from this release keeps the "You installed GIMP" welcome dialog closed.
+    config/GIMP/3.0/gimprc: '(config-version "3.2.2") (show-welcome-dialog no)
 
       '
     canvas.ppm: 'P3

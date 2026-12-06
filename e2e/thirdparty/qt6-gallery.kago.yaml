@@ -1,19 +1,23 @@
-# Mask justification: only the empty native caret is masked at [21,45,4,32]; gallery date, progress and visible model state are fixed before mapping.
+# Mask justification: qt6-gallery-cursor blinks the probe's empty line edit caret on purpose; it was measured at [22,52,1,18] and is masked at [21,45,4,32], the field height; gallery date, progress and visible model state are fixed before mapping.
 # Toolkit: Qt6
 # Install: sudo apt install qt6-base-examples qt6-base-dev
-# Approved-with: pending; installed/reference version 6.10.2
+# Approved-with: qt6-base-examples 6.10.2+dfsg-7
 # Covers: qt6-gallery-editing, qt6-gallery-cursor, qt6-gallery-child-process, qt6-gallery-splash, qt6-gallery-dialog, qt6-gallery-menu, qt6-gallery-second-window, qt6-gallery-animation, qt6-gallery-delayed-redraw
 # Failures are kago's to fix here; nothing is reported upstream.
 # Host approval and five checks are required; no sandbox GUI result is claimed.
-# Known limitation: the windowflags example changes an independent preview window; kago has no explicit selector for that second top-level.
+# Second window: toggling a hint makes the windowflags example re-create its Preview top-level, which the window manager activates; window: active selects it.
 # Host verification pending: the launch subject stays pinned; dialog input selects window: active explicitly.
-# Animation and delayed redraw use the local Qt native timing fixture; gallery, dialog and windowflags probes use installed examples.
+# Animation, delayed redraw, cursor, editing and the splash replacement use the local Qt probe (qt6.cpp); dialog and windowflags use installed examples.
 version: '1'
 suite:
   name: qt6-gallery third-party contracts
 app:
-  command: /usr/lib/x86_64-linux-gnu/qt6/examples/widgets/gallery/bin/gallery
-  args: []
+  # The probe builds the installed gallery with its timers stopped, a fixed
+  # date and a plain line edit; the stock gallery animates its progress bar
+  # and shows the current date.
+  command: ../../bin/thirdparty/qt6-probe
+  args:
+  - --gallery
   cwd: .
   size:
   - 1024
@@ -77,9 +81,10 @@ settling:
 scenarios:
 - name: qt6-gallery-editing
   steps:
+  # y=112 is inside the line edit under the CI and workstation fonts.
   - click:
     - 700
-    - 150
+    - 112
   - shot: entry-focus
   - key: ctrl+a
   - shot: selected-initial
@@ -93,21 +98,21 @@ scenarios:
   - shot: shortcut-selection
   - click:
     - 735
-    - 150
+    - 112
     count: 2
   - shot: double-click-selection
   - click:
     - 735
-    - 150
+    - 112
     button: right
   - shot: context-menu
   - key: Escape
   - shot: context-dismissed
   - drag:
     - 700
-    - 150
+    - 112
     - 850
-    - 150
+    - 112
   - shot: drag-selection
   - wheel:
     - 300
@@ -116,8 +121,11 @@ scenarios:
   - shot: wheel-scrolled
 - name: qt6-gallery-cursor
   app:
-    command: /usr/lib/x86_64-linux-gnu/qt6/examples/widgets/gallery/bin/gallery
-    args: []
+    # The probe's caret window blinks its empty line edit (flash time 1000 ms);
+    # the stock gallery also animates its progress bar and shows the date.
+    command: ../../bin/thirdparty/qt6-probe
+    args:
+    - --cursor
     cwd: .
     size:
     - 1024
@@ -170,21 +178,21 @@ scenarios:
     quiet: 800ms
     timeout: 5s
     masks:
-    - - 700
-      - 140
-      - 3
-      - 24
+    - - 21
+      - 45
+      - 4
+      - 32
   steps:
   - click:
-    - 700
-    - 150
+    - 300
+    - 60
   - shot:
       name: feature-blinking-cursor
       masks:
-      - - 700
-        - 140
-        - 3
-        - 24
+      - - 21
+        - 45
+        - 4
+        - 32
 - name: qt6-gallery-child-process
   app:
     command: /usr/bin/python3
@@ -192,7 +200,8 @@ scenarios:
     - fixtures/launch.py
     - --child
     - --
-    - /usr/lib/x86_64-linux-gnu/qt6/examples/widgets/gallery/bin/gallery
+    - ../../bin/thirdparty/qt6-probe
+    - --gallery
     cwd: .
     size:
     - 1024
@@ -252,7 +261,9 @@ scenarios:
     - --splash
     - Qt6
     - --
-    - /usr/lib/x86_64-linux-gnu/qt6/examples/widgets/gallery/bin/gallery
+    # The probe's gallery stops the stock gallery's progress timer, which never lets the replacement settle.
+    - ../../bin/thirdparty/qt6-probe
+    - --gallery
     cwd: .
     size:
     - 1024
@@ -377,9 +388,11 @@ scenarios:
   - shot: feature-menu
 - name: qt6-gallery-second-window
   steps:
+  # Toggling "Window title" makes the example re-create the Preview top-level;
+  # the window manager activates it on the new map.
   - click:
-    - 80
-    - 120
+    - 295
+    - 484
     after_input: false
   - wait:
       stable: 600ms
@@ -389,6 +402,8 @@ scenarios:
   app:
     command: /usr/lib/x86_64-linux-gnu/qt6/examples/widgets/widgets/windowflags/bin/windowflags
     args: []
+    # The controller and its Preview map together; pin the controller as the subject.
+    window_title: ^Window Flags$
     cwd: .
     size:
     - 1024

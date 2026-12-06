@@ -1,10 +1,10 @@
 # Toolkit: Tk
 # Install: sudo apt install tk tk8.6-doc python3-tk
-# Approved-with: pending; installed/reference version 8.6.17
+# Approved-with: tk8.6-doc 8.6.17-1build1
 # Covers: tk-widgets-editing, tk-widgets-cursor, tk-widgets-child-process, tk-widgets-splash, tk-widgets-menu, tk-widgets-dialog, tk-widgets-second-window, tk-widgets-animation, tk-widgets-delayed-redraw
 # Failures are kago's to fix here; nothing is reported upstream.
 # Host approval and five checks are required; no sandbox GUI result is claimed.
-# Mask justification: the cursor scenario masks only a 3x24 insertion-caret rectangle. Verify its location in the first host trace; no text area is masked.
+# Mask justification: tk-widgets-cursor blinks the entry caret on purpose (insertOffTime 300); it was measured at [22,51,2,19] and is masked at [21,47,4,28] for font differences; no text area is masked.
 # Host verification pending: the launch subject stays pinned; dialog input selects window: active explicitly.
 # The Tk adapter positions installed demo controls and adds a native edit popup bound to Cut/Copy/Paste; it does not replace the upstream text widgets.
 # The adapter bounds the native progress bars at 350ms; the notebook demo supplies its original 500ms redraw.
@@ -219,10 +219,10 @@ scenarios:
     quiet: 800ms
     timeout: 5s
     masks:
-    - - 23
-      - 49
-      - 3
-      - 24
+    - - 21
+      - 47
+      - 4
+      - 28
   steps:
   - click:
     - 150
@@ -230,10 +230,10 @@ scenarios:
   - shot:
       name: feature-blinking-cursor
       masks:
-      - - 23
-        - 49
-        - 3
-        - 24
+      - - 21
+        - 47
+        - 4
+        - 28
 - name: tk-widgets-child-process
   app:
     command: /usr/bin/python3

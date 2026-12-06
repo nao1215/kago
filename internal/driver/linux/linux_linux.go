@@ -36,6 +36,8 @@ type session struct {
 	appLog           *process.Log
 	preexisting      map[xproto.Window]bool
 	configured       map[xproto.Window]bool
+	remapped         map[xproto.Window]bool
+	abandoned        map[xproto.Window]bool
 	unicode          keyPool
 	wmProtocols      xproto.Atom
 	netWmPing        xproto.Atom
@@ -68,6 +70,12 @@ type session struct {
 	closeErr         error
 }
 
+// compositorConfig is labwc's rc.xml. The window rule keeps every client
+// undecorated from its map request on: a decorated client that maps at the
+// output size is shrunk to fit the output with its title bar and keeps that
+// size before kago configures it.
+const compositorConfig = `<labwc_config><core><decoration>client</decoration></core><theme><borderWidth>0</borderWidth></theme><keyboard><default/></keyboard><windowRules><windowRule identifier="*" serverDecoration="no"/></windowRules></labwc_config>`
+
 // New starts an isolated compositor and XWayland server.
 func New(ctx context.Context, width, height int) (driver.Driver, error) {
 	if width < 1 || height < 1 || width > 8192 || height > 8192 {
@@ -96,7 +104,7 @@ func (s *session) start(ctx context.Context) error {
 	if err := os.MkdirAll(config, 0700); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(config, "rc.xml"), []byte(`<labwc_config><core><decoration>client</decoration></core><theme><borderWidth>0</borderWidth></theme><keyboard><default/></keyboard></labwc_config>`), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(config, "rc.xml"), []byte(compositorConfig), 0600); err != nil {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(config, "autostart"), nil, 0600); err != nil {
@@ -284,6 +292,8 @@ func (s *session) Launch(ctx context.Context, app driver.App) error {
 		return err
 	}
 	s.configured = map[xproto.Window]bool{}
+	s.remapped = map[xproto.Window]bool{}
+	s.abandoned = map[xproto.Window]bool{}
 	child, err := process.Start(ctx, app.Command, app.Args, env, app.Dir, s.appLog, ownedProcess())
 	if err != nil {
 		return err
@@ -471,6 +481,9 @@ func (s *session) SelectWindow(ctx context.Context, target string) error {
 	s.explicitWindow = false
 	ctx, cancel := context.WithTimeout(ctx, driver.OperationTimeout(ctx))
 	defer cancel()
+	if err := s.awaitShown(ctx); err != nil {
+		return err
+	}
 	if target == "" || target == "subject" {
 		return s.refreshTarget(ctx)
 	}
@@ -495,10 +508,121 @@ func (s *session) SelectWindow(ctx context.Context, target string) error {
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("window: active found no active application client other than the subject (_NET_ACTIVE_WINDOW=%d): %w", s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW"), ctx.Err())
+			return fmt.Errorf("window: active found no active application client other than the subject (_NET_ACTIVE_WINDOW=%d, subject=%d, clients=%s): %w", s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW"), s.subject, s.describeClients(), ctx.Err())
 		case <-ticker.C:
 		}
 	}
+}
+
+// remapAfter is how long a viewable client may stay unmapped by the
+// compositor before kago maps it again, and how long kago then waits for it.
+const remapAfter = time.Second
+
+// awaitShown waits until the compositor has mapped every viewable managed client, which
+// wlroots lists in _NET_CLIENT_LIST. Xwayland can commit a client's first
+// frame before the compositor has paired its wl_surface with the X11 window
+// (seen under load: the WL_SURFACE_SERIAL message is handled after the
+// commit). wlroots 0.19 maps a paired surface only on a later commit, and
+// Xwayland sends none while it waits for a frame callback an unmapped surface
+// never gets, so the client stays viewable on the X side but is never shown,
+// raised or activated. A client still unlisted after remapAfter is unmapped
+// and mapped again once, which gives it a new wl_surface and a new pairing; a
+// client the compositor does not list after that is left as it is.
+func (s *session) awaitShown(ctx context.Context) error {
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	start := time.Now()
+	for {
+		hidden, err := s.unshownClients()
+		if err != nil || len(hidden) == 0 {
+			return err
+		}
+		elapsed := time.Since(start)
+		if elapsed >= 2*remapAfter {
+			for _, window := range hidden {
+				s.abandoned[window] = true
+			}
+			return nil
+		}
+		if elapsed >= remapAfter {
+			for _, window := range hidden {
+				if err := s.remap(window); err != nil {
+					return err
+				}
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+		}
+	}
+}
+
+// unshownClients returns the viewable managed clients missing from
+// _NET_CLIENT_LIST, leaving out clients kago already gave up on.
+// Override-redirect windows such as menus are left out: the window manager does
+// not manage them, wlroots did not list a Tk popup menu, and remapping one
+// broke the menu's input grab.
+func (s *session) unshownClients() ([]xproto.Window, error) {
+	clients, err := s.clientWindows(s.root, 0)
+	if err != nil || len(clients) == 0 {
+		return nil, err
+	}
+	atom, err := s.atom("_NET_CLIENT_LIST")
+	if err != nil {
+		return nil, err
+	}
+	property, err := xproto.GetProperty(s.conn, false, s.root, atom, xproto.AtomWindow, 0, 1024).Reply()
+	if err != nil {
+		return nil, err
+	}
+	shown := map[xproto.Window]bool{}
+	for offset := 0; offset+4 <= len(property.Value); offset += 4 {
+		shown[xproto.Window(xgb.Get32(property.Value[offset:]))] = true
+	}
+	var hidden []xproto.Window
+	for _, client := range clients {
+		if !client.override && !shown[client.id] && !s.abandoned[client.id] {
+			hidden = append(hidden, client.id)
+		}
+	}
+	return hidden, nil
+}
+
+// remap unmaps window and asks for it to be mapped again, once per window.
+func (s *session) remap(window xproto.Window) error {
+	if s.remapped[window] {
+		return nil
+	}
+	s.remapped[window] = true
+	if err := xproto.UnmapWindowChecked(s.conn, window).Check(); err != nil {
+		if vanishedWindow(err) {
+			return nil
+		}
+		return err
+	}
+	if err := xproto.MapWindowChecked(s.conn, window).Check(); err != nil && !vanishedWindow(err) {
+		return err
+	}
+	return nil
+}
+
+// describeClients lists the mapped application clients with their titles for diagnostics.
+func (s *session) describeClients() string {
+	clients, err := s.clientWindows(s.root, 0)
+	if err != nil {
+		return "unavailable: " + err.Error()
+	}
+	parts := make([]string, 0, len(clients))
+	for _, client := range clients {
+		kind := "normal"
+		if client.override {
+			kind = "override-redirect"
+		}
+		parts = append(parts, fmt.Sprintf("%d %s %q", client.id, kind, s.windowTitle(client.id)))
+	}
+	return "[" + strings.Join(parts, ", ") + "]"
 }
 
 // activeClient returns the active normal application client when it is not the subject.
@@ -535,15 +659,6 @@ func (s *session) Resize(ctx context.Context, width, height int) error {
 		return fmt.Errorf("invalid client dimensions")
 	}
 	if _, err := s.sizeObservation(width, height); err != nil {
-		return err
-	}
-	motif, err := s.atom("_MOTIF_WM_HINTS")
-	if err != nil {
-		return err
-	}
-	data := make([]byte, 20)
-	xgb.Put32(data, 2)
-	if err := xproto.ChangePropertyChecked(s.conn, xproto.PropModeReplace, s.window, motif, motif, 32, 5, data).Check(); err != nil {
 		return err
 	}
 	if err := xproto.ConfigureWindowChecked(s.conn, s.window, xproto.ConfigWindowX|xproto.ConfigWindowY|xproto.ConfigWindowWidth|xproto.ConfigWindowHeight, []uint32{0, 0, uint32(width), uint32(height)}).Check(); err != nil {

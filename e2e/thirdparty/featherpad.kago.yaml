@@ -1,10 +1,10 @@
 # Toolkit: Qt6
 # Install: sudo apt install featherpad (=1.6.3 on the approval image)
-# Approved-with: pending; installed/reference version 1.6.3
+# Approved-with: featherpad 1.6.3-0ubuntu1
 # Covers: featherpad-document
 # Failures are kago's to fix here; nothing is reported upstream.
 # Host approval and five checks are required; no sandbox GUI result is claimed.
-# Host verification pending: the launch subject stays pinned; dialog input selects window: active explicitly.
+# The launch subject stays pinned; dialog input selects window: active explicitly.
 # FeatherPad treats --new-window as a filename; --standalone is the installed desktop entry's separate-process option.
 version: '1'
 suite:
@@ -279,11 +279,14 @@ scenarios:
   - shot: feature-menu
   - key: Escape
   - shot: menu-dismissed
-  - key: ctrl+o
+  # Preferences, not the Open dialog: the Open dialog shows the per-run work
+  # path and the file's modification time.
+  - key: ctrl+shift+p
   - shot: feature-dialog-open
   - key: Escape
     window: active
   - shot: feature-dialog-closed
+  # Ctrl+N opens a tab in the same window, not a second top-level, so the
+  # subject is captured; Ctrl+T (Detach Tab) maps no window in --standalone.
   - key: ctrl+n
-  - shot: feature-second-window
-    window: active
+  - shot: new-tab

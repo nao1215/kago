@@ -43,6 +43,9 @@ func (s *session) Input(ctx context.Context, in driver.Input) (err error) {
 	case "key":
 		return s.chord(in.Text)
 	case "type":
+		if err := s.premap(in.Text); err != nil {
+			return err
+		}
 		for _, r := range in.Text {
 			if err := ctx.Err(); err != nil {
 				return err
@@ -173,12 +176,19 @@ func (s *session) move(ctx context.Context, x, y int) error {
 	}
 	return awaitPointer(ctx, translated.DstX, translated.DstY, func() (*xproto.QueryPointerReply, error) { return xproto.QueryPointer(s.conn, s.root).Reply() })
 }
-func (s *session) button(ctx context.Context, button byte, down bool) error {
+
+// clickGap is the XTEST delay, in milliseconds, before each repeated press of
+// a multi-click. Chromium counted presses delivered without a gap as separate
+// single clicks, so a double-click only placed the caret; the gap stays far
+// inside every toolkit's double-click interval.
+const clickGap = 30
+
+func (s *session) button(ctx context.Context, button byte, down bool, delay uint32) error {
 	kind := byte(xproto.ButtonRelease)
 	if down {
 		kind = xproto.ButtonPress
 	}
-	if err := xtest.FakeInputChecked(s.conn, kind, button, 0, s.root, 0, 0, 0).Check(); err != nil {
+	if err := xtest.FakeInputChecked(s.conn, kind, button, delay, s.root, 0, 0, 0).Check(); err != nil {
 		return err
 	}
 	// Scroll buttons can be synthesized as an atomic press/release pair.
@@ -202,10 +212,10 @@ func (s *session) pointer(ctx context.Context, in driver.Input) (err error) {
 		if len(p) != 4 {
 			return fmt.Errorf("drag needs four coordinates")
 		}
-		if err := s.button(ctx, 1, true); err != nil {
+		if err := s.button(ctx, 1, true, 0); err != nil {
 			return err
 		}
-		defer func() { err = errors.Join(err, s.button(ctx, 1, false)) }()
+		defer func() { err = errors.Join(err, s.button(ctx, 1, false, 0)) }()
 		for i := 1; i <= 5; i++ {
 			if err := s.move(ctx, p[0]+(p[2]-p[0])*i/5, p[1]+(p[3]-p[1])*i/5); err != nil {
 				return err
@@ -241,14 +251,18 @@ func (s *session) clicks(ctx context.Context, in driver.Input) error {
 			button = 4
 		}
 	}
-	for range count {
+	for i := range count {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := s.button(ctx, button, true); err != nil {
+		var delay uint32
+		if i > 0 && button <= 3 {
+			delay = clickGap
+		}
+		if err := s.button(ctx, button, true, delay); err != nil {
 			return err
 		}
-		if err := s.button(ctx, button, false); err != nil {
+		if err := s.button(ctx, button, false, 0); err != nil {
 			return err
 		}
 	}
@@ -258,6 +272,10 @@ func (s *session) clicks(ctx context.Context, in driver.Input) error {
 // prepareInput runs within the deadline Input sets.
 func (s *session) prepareInput(ctx context.Context, keyboard bool) error {
 	for {
+		// A replacement subject can appear after the step selected its window.
+		if err := s.awaitShown(ctx); err != nil {
+			return err
+		}
 		if err := s.refreshTarget(ctx); err != nil {
 			return err
 		}
@@ -380,16 +398,55 @@ func (s *session) unicodeKey(ctx context.Context, sym uint32) (xproto.Keycode, e
 			return 0, err
 		}
 	}
+	return code, s.assignKey(mapping, sym, code)
+}
+
+// premap gives every character of text that the keymap lacks a spare keycode
+// before the first key event, as long as unused keycodes last. A client can
+// drop a key whose event arrives while it handles the keymap change made for
+// it (Tk lost the second of three remapped characters), so a typed string
+// changes the keymap between its key events only when it has more distinct
+// missing characters than spare keycodes.
+func (s *session) premap(text string) error {
+	for _, r := range text {
+		sym, err := symbol(string(r))
+		if err != nil {
+			return err
+		}
+		if _, ok := s.unicode.codes[sym]; ok {
+			continue
+		}
+		if _, _, err := s.mapping(sym); err == nil {
+			continue
+		}
+		mapping, err := s.retainUnicode()
+		if err != nil {
+			return err
+		}
+		code, err := unusedKey(mapping, xproto.Setup(s.conn).MinKeycode)
+		if err != nil {
+			// No unused keycode: the remaining characters are remapped while typing.
+			return nil
+		}
+		if err := s.assignKey(mapping, sym, code); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// assignKey maps every column of code to sym and records it in the pool.
+func (s *session) assignKey(mapping *xproto.GetKeyboardMappingReply, sym uint32, code xproto.Keycode) error {
 	replacement := make([]xproto.Keysym, mapping.KeysymsPerKeycode)
 	for i := range replacement {
 		replacement[i] = xproto.Keysym(sym)
 	}
 	if err := xproto.ChangeKeyboardMappingChecked(s.conn, 1, code, mapping.KeysymsPerKeycode, replacement).Check(); err != nil {
-		return 0, err
+		return err
 	}
 	s.unicode.assign(sym, code)
 	s.keymap = nil
-	return code, nil
+	return nil
 }
 
 // retainUnicode reads the server keymap and drops spare-keycode assignments it no longer holds.

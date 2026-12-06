@@ -1,0 +1,11 @@
+{
+  "app": "qt6-gallery",
+  "approved": true,
+  "platform": "linux",
+  "locale": "C.UTF-8",
+  "gtk_theme": "Adwaita:light",
+  "qt_style": "Fusion",
+  "package": "qt6-base-examples 6.10.2+dfsg-7",
+  "spec_sha256": "9260e66215cc17b3591e424935c8d9a5a8ea8a2d546d619bf42285d45e4438ce",
+  "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlabwc 0.9.3-1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nxwayland 2:24.1.10-1"
+}

@@ -44,7 +44,7 @@ concurrency:
 
 env:
   # The one place the tested rosier version is chosen.
-  ROSIER_COMMIT: cdad1d35ce62ea7989478dc0b13e2179012d987a
+  ROSIER_COMMIT: 16caf5c007d9f55ef2fd4fbad086204d91cdad13 # v0.7.0
   CARGO_TERM_COLOR: always
 
 jobs:

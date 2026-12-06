@@ -9,8 +9,11 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -609,6 +612,84 @@ func TestHeadlessUnicodeDelivery(t *testing.T) {
 	}
 }
 
+// TestHeadlessUnicodeKeymapBeforeKeys checks that a type step makes every
+// keymap change it needs before its first key event: Tk dropped the second of
+// three remapped characters when a keymap change arrived between their keys.
+func TestHeadlessUnicodeKeymapBeforeKeys(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "premap.kago.yaml")
+	events := filepath.Join(dir, "events")
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], env: {KAGO_EVENT_LOG: %q}}\nsettling: {quiet: 300ms, timeout: 15s}\nscenarios: [{name: premap, steps: [{type: '日本語é'}]}]\n", app, events)
+	// #nosec G703 -- The YAML path is inside the test-owned temporary directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, filepath.Join(dir, "trace")); code != 0 {
+		t.Fatalf("premap exit %d", code)
+	}
+	// #nosec G304 -- The path is the test-owned application's event log.
+	data, err := os.ReadFile(events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := strings.Fields(string(data))
+	first := slices.Index(log, "key")
+	if first < 0 || strings.Count(string(data), "key") != 4 {
+		t.Fatalf("want four key presses: %v", log)
+	}
+	if slices.Contains(log[first:], "mapping") {
+		t.Fatalf("keymap changed between the key presses of one type step: %v", log)
+	}
+}
+
+// TestHeadlessDoubleClickGap checks that the presses of a double-click reach
+// the client apart in server time but inside a double-click interval:
+// Chromium counted presses without a gap as two single clicks.
+func TestHeadlessDoubleClickGap(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "double.kago.yaml")
+	events := filepath.Join(dir, "events")
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], env: {KAGO_EVENT_LOG: %q}}\nsettling: {quiet: 300ms, timeout: 15s}\nscenarios: [{name: double, steps: [{click: [100, 100], count: 2}]}]\n", app, events)
+	// #nosec G703 -- The YAML path is inside the test-owned temporary directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, filepath.Join(dir, "trace")); code != 0 {
+		t.Fatalf("double-click exit %d", code)
+	}
+	// #nosec G304 -- The path is the test-owned application's event log.
+	data, err := os.ReadFile(events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var presses []int
+	for _, line := range strings.Fields(string(data)) {
+		if time, ok := strings.CutPrefix(line, "press@"); ok {
+			n, err := strconv.Atoi(time)
+			if err != nil {
+				t.Fatal(err)
+			}
+			presses = append(presses, n)
+		}
+	}
+	if len(presses) != 2 {
+		t.Fatalf("want two presses: %q", data)
+	}
+	if gap := presses[1] - presses[0]; gap < 20 || gap > 200 {
+		t.Fatalf("presses %d ms apart, want 20 to 200", gap)
+	}
+}
+
 func TestHeadlessSubjectWindow(t *testing.T) {
 	app := os.Getenv("KAGO_TESTAPP")
 	if app == "" {
@@ -1009,5 +1090,169 @@ func TestHeadlessSelfResize(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "__screens__")); !os.IsNotExist(err) {
 		t.Fatal("resized subject approved", err)
+	}
+}
+
+// TestHeadlessFullSizeSecondWindow checks that a second top-level mapped at the
+// output size keeps that size: the compositor must not fit it to the output
+// together with server-side decorations (Qt, egui and Swing windows after a
+// splash came out 1022x740 or 1014x738 at app.size 1024x768).
+func TestHeadlessFullSizeSecondWindow(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "full.kago.yaml")
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], env: {KAGO_SECONDARY_FULL: '1'}}\nsettling: {quiet: 400ms, timeout: 15s}\nscenarios: [{name: full, steps: [{key: F7}, {shot: second, window: active}]}]\n", app)
+	// #nosec G703 -- The fixture is written inside the test-owned directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+		t.Fatalf("full-size second window exit %d", code)
+	}
+	// #nosec G304 -- The image was approved inside the test-owned directory.
+	file, err := os.Open(filepath.Join(dir, "__screens__", "linux-x11-320x240", "full", "second.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = file.Close() }()
+	config, err := png.DecodeConfig(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config.Width != 320 || config.Height != 240 {
+		t.Fatalf("second window captured at %dx%d, want 320x240", config.Width, config.Height)
+	}
+}
+
+// TestHeadlessActiveWithoutSecondClient checks that window: active, when no
+// client other than the subject becomes active, names the mapped clients.
+func TestHeadlessActiveWithoutSecondClient(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "alone.kago.yaml")
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], timeout: 2s}\nsettling: {quiet: 300ms, timeout: 15s}\nscenarios: [{name: alone, steps: [{key: x}, {shot: missing, window: active}]}]\n", app)
+	// #nosec G703 -- The fixture is written inside the test-owned directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 4 {
+		t.Fatalf("lone subject exit %d", code)
+	}
+	// #nosec G304 -- The report was generated in the test-owned directory.
+	report, err := os.ReadFile(filepath.Join(dir, "trace", "report.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"window: active found no active application client", "subject=", `normal \"kago main\"`} {
+		if !bytes.Contains(report, []byte(want)) {
+			t.Fatalf("missing %q: %s", want, report)
+		}
+	}
+}
+
+// TestHeadlessUnshownClientMappedAgain checks that a step waits for the
+// compositor to show every viewable client and maps one again that it never
+// showed: labwc maps an Xwayland client only on a commit after pairing its
+// surface, and on CI a dialog and a second window had their only commit
+// before the pairing, so window: active found nothing and a subject shot
+// missed the window. The test client commits nothing until it is exposed
+// again.
+func TestHeadlessUnshownClientMappedAgain(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "unshown.kago.yaml")
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], timeout: 10s, env: {KAGO_SECONDARY_UNPAINTED: '1'}}\nsettling: {quiet: 300ms, timeout: 15s}\nscenarios: [{name: unshown, steps: [{key: F7, after_input: false}, {shot: main}, {shot: second, window: active}]}]\n", app)
+	// #nosec G703 -- The fixture is written inside the test-owned directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+		t.Fatalf("unshown second window exit %d", code)
+	}
+	green := color.RGBA{R: 0x27, G: 0xae, B: 0x60, A: 255}
+	base := filepath.Join(dir, "__screens__", "linux-x11-320x240", "unshown")
+	verifyPixel(t, filepath.Join(base, "main.png"), green)
+	verifyPixel(t, filepath.Join(base, "second.png"), green)
+}
+
+// TestHeadlessOverrideRedirectNotAwaited checks that an override-redirect popup
+// does not hold a step until kago gives up on it: the window manager does not
+// manage such windows, and a Tk popup menu that wlroots never listed lost its
+// input grab when kago mapped it again.
+func TestHeadlessOverrideRedirectNotAwaited(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "popup.kago.yaml")
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240]}\nsettling: {quiet: 300ms, timeout: 15s}\nscenarios: [{name: popup, steps: [{key: p}, {shot: open}, {shot: again}]}]\n", app)
+	// #nosec G703 -- The fixture is written inside the test-owned directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+		t.Fatalf("popup exit %d", code)
+	}
+	// #nosec G304 -- The report was written inside the test-owned artifact directory.
+	data, err := os.ReadFile(filepath.Join(dir, "trace", "report.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var results []engine.Result
+	if err := json.Unmarshal(data, &results); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range results[0].Steps[1:] {
+		if step.Duration >= time.Second {
+			t.Fatalf("shot %s took %s with the popup open", step.Step.Shot.Name, step.Duration)
+		}
+	}
+}
+
+// TestHeadlessActiveShotAwaitsPaint checks that a shot of a client selected
+// with window: active waits for its first non-uniform frame instead of
+// capturing the background it maps with (VS Code's file chooser on CI).
+func TestHeadlessActiveShotAwaitsPaint(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "late.kago.yaml")
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], env: {KAGO_SECONDARY_LATE: '1'}}\nsettling: {quiet: 300ms, timeout: 15s}\nscenarios: [{name: late, steps: [{key: F7, after_input: false}, {shot: second, window: active}]}]\n", app)
+	// #nosec G703 -- The fixture is written inside the test-owned directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+		t.Fatalf("late-painted second window exit %d", code)
+	}
+	// #nosec G304 -- The image was approved inside the test-owned directory.
+	f, err := os.Open(filepath.Join(dir, "__screens__", "linux-x11-320x240", "late", "second.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	img, err := engine.DecodePNG(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := img.RGBAAt(20, 15), (color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 255}); got != want {
+		t.Fatalf("second window mark = %v want %v", got, want)
 	}
 }
