@@ -1,7 +1,7 @@
 # Mask justification: qt6-gallery-cursor blinks the probe's empty line edit caret on purpose; it was measured at [22,52,1,18] and is masked at [21,45,4,32], the field height; gallery date, progress and visible model state are fixed before mapping.
 # Toolkit: Qt6
 # Install: sudo apt install qt6-base-examples qt6-base-dev
-# Approved-with: pending; installed/reference version 6.10.2
+# Approved-with: qt6-base-examples 6.10.2+dfsg-7
 # Covers: qt6-gallery-editing, qt6-gallery-cursor, qt6-gallery-child-process, qt6-gallery-splash, qt6-gallery-dialog, qt6-gallery-menu, qt6-gallery-second-window, qt6-gallery-animation, qt6-gallery-delayed-redraw
 # Failures are kago's to fix here; nothing is reported upstream.
 # Host approval and five checks are required; no sandbox GUI result is claimed.

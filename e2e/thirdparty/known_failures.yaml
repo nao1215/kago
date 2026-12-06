@@ -113,33 +113,6 @@ failures:
   scenario: qt6-input-dialog
   reason: The blinking caret in the input dialog is not masked, so feature-dialog-open matches only when the caret phase does.
   intermittent: true
-- app: qt6-gallery
-  scenario: qt6-gallery-editing
-  reason: The gallery exits during the scenario on CI; the trace capture finds no mapped window.
-- app: qt6-gallery
-  scenario: qt6-gallery-splash
-  reason: The splash never settles within the stable timeout on CI.
-- app: qt6-gallery
-  scenario: qt6-gallery-second-window
-  reason: "window: active finds no active client other than the subject for the second window on CI."
-- app: qt6-gallery
-  scenario: qt6-gallery-cursor
-  reason: No CI baseline; CI approval of qt6-gallery fails in -editing, -splash and -second-window.
-- app: qt6-gallery
-  scenario: qt6-gallery-child-process
-  reason: No CI baseline; CI approval of qt6-gallery fails in -editing, -splash and -second-window.
-- app: qt6-gallery
-  scenario: qt6-gallery-dialog
-  reason: No CI baseline; CI approval of qt6-gallery fails in -editing, -splash and -second-window.
-- app: qt6-gallery
-  scenario: qt6-gallery-menu
-  reason: No CI baseline; CI approval of qt6-gallery fails in -editing, -splash and -second-window.
-- app: qt6-gallery
-  scenario: qt6-gallery-animation
-  reason: No CI baseline; CI approval of qt6-gallery fails in -editing, -splash and -second-window.
-- app: qt6-gallery
-  scenario: qt6-gallery-delayed-redraw
-  reason: No CI baseline; CI approval of qt6-gallery fails in -editing, -splash and -second-window.
 - app: swing
   scenario: swing-editing
   reason: Swing captures are uniform on CI (KGO4003).
