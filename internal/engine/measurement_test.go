@@ -515,7 +515,7 @@ func TestMeasuredReadyRejectsUnchangedSignal(t *testing.T) {
 
 func TestMeasurementWindowSelection(t *testing.T) {
 	key := "x"
-	for _, windows := range [][2]string{{"", "subject"}, {"active", "active"}, {"active", ""}, {"", "active"}} {
+	for _, windows := range [][2]driver.Window{{"", "subject"}, {"active", "active"}, {"active", ""}, {"", "active"}} {
 		steps := []Step{{Key: &key, Window: windows[0], Measure: "input"}, {Wait: &Wait{StableFor: dur("1ms")}, Window: windows[1]}}
 		err := validateMeasurementWaits(steps, settlingOf(Stability{}))
 		wantError := (windows[0] == "active") != (windows[1] == "active")

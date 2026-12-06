@@ -294,17 +294,17 @@ func firstShot(steps []Step) *Shot {
 func (s Step) input() driver.Input {
 	in := driver.Input{Modifiers: s.Mods, Button: s.Button, Count: s.Times}
 	if s.Key != nil {
-		in.Kind = "key"
+		in.Kind = driver.Key
 		in.Text = *s.Key
 	}
 	if s.Type != nil {
-		in.Kind = "type"
+		in.Kind = driver.Type
 		in.Text = *s.Type
 	}
 	for _, v := range []struct {
-		kind string
+		kind driver.InputKind
 		p    []int
-	}{{"click", s.Click}, {"move", s.Move}, {"drag", s.Drag}, {"wheel", s.Wheel}} {
+	}{{driver.Click, s.Click}, {driver.Move, s.Move}, {driver.Drag, s.Drag}, {driver.Wheel, s.Wheel}} {
 		if v.p != nil {
 			in.Kind = v.kind
 			in.Points = v.p
@@ -350,10 +350,10 @@ func (e *execution) step(ctx context.Context, index int, s Step, completion *Tra
 		if err := selector.SelectWindow(ctx, s.Window); err != nil {
 			return trace, err
 		}
-	} else if s.Window == "active" {
-		return trace, fmt.Errorf("driver does not support window: active")
+	} else if s.Window == driver.Active {
+		return trace, fmt.Errorf("driver does not support window: %s", driver.Active)
 	}
-	if s.Window == "active" && s.Shot != nil && !s.Shot.AllowBlank {
+	if s.Window == driver.Active && s.Shot != nil && !s.Shot.AllowBlank {
 		if err := e.awaitPaint(ctx); err != nil {
 			return trace, err
 		}
@@ -365,7 +365,7 @@ func (e *execution) step(ctx context.Context, index int, s Step, completion *Tra
 	if captureErr := e.traceFrame(ctx, index, "after", &trace); captureErr != nil {
 		return trace, fmt.Errorf("trace capture: %w (step error: %v)", captureErr, err)
 	}
-	if selector, ok := e.device.(driver.WindowSelector); ok && err == nil && s.Window == "active" {
+	if selector, ok := e.device.(driver.WindowSelector); ok && err == nil && s.Window == driver.Active {
 		// Selection is step-local: later memory samples and traces use the subject again.
 		err = selector.SelectWindow(ctx, "")
 	}
@@ -442,7 +442,7 @@ func (e *execution) action(ctx context.Context, s Step, t *Trace, completion *Tr
 		t.WaitDuration = time.Since(start)
 		return err
 	case s.Shot != nil:
-		return e.shot(ctx, *s.Shot, t, s.Window != "active")
+		return e.shot(ctx, *s.Shot, t, s.Window != driver.Active)
 	}
 	return fmt.Errorf("missing action")
 }

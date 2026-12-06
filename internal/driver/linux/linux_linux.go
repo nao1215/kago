@@ -30,6 +30,12 @@ import (
 var displayPattern = regexp.MustCompile(`xwayland is running on display (:[0-9]+)`)
 var waylandPattern = regexp.MustCompile(`WAYLAND_DISPLAY=([a-zA-Z0-9_.-]+)`)
 
+// The engine reaches optional driver features through these interfaces.
+var (
+	_ driver.WindowSelector = (*session)(nil)
+	_ driver.Inspector      = (*session)(nil)
+)
+
 type session struct {
 	captureCount     atomic.Uint64
 	captureNanos     atomic.Int64
@@ -78,8 +84,8 @@ const compositorConfig = `<labwc_config><core><decoration>client</decoration></c
 
 // New starts an isolated compositor and XWayland server.
 func New(ctx context.Context, width, height int) (driver.Driver, error) {
-	if width < 1 || height < 1 || width > 8192 || height > 8192 {
-		return nil, fmt.Errorf("invalid client dimensions")
+	if err := driver.CheckSize(width, height); err != nil {
+		return nil, err
 	}
 	paths, err := filepath.Glob("/usr/share/vulkan/icd.d/lvp_icd*.json")
 	if err != nil {
@@ -477,17 +483,17 @@ func (s *session) applicationGone() bool {
 }
 
 // SelectWindow freezes the subject or active application client for one engine step.
-func (s *session) SelectWindow(ctx context.Context, target string) error {
+func (s *session) SelectWindow(ctx context.Context, target driver.Window) error {
 	s.explicitWindow = false
 	ctx, cancel := context.WithTimeout(ctx, driver.OperationTimeout(ctx))
 	defer cancel()
 	if err := s.awaitShown(ctx); err != nil {
 		return err
 	}
-	if target == "" || target == "subject" {
+	if target == "" || target == driver.Subject {
 		return s.refreshTarget(ctx)
 	}
-	if target != "active" {
+	if target != driver.Active {
 		return fmt.Errorf("unknown window selection %q", target)
 	}
 	if err := s.refreshTarget(ctx); err != nil {
@@ -508,7 +514,7 @@ func (s *session) SelectWindow(ctx context.Context, target string) error {
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("window: active found no active application client other than the subject (_NET_ACTIVE_WINDOW=%d, subject=%d, clients=%s): %w", s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW"), s.subject, s.describeClients(), ctx.Err())
+			return fmt.Errorf("window: %s found no active application client other than the subject (_NET_ACTIVE_WINDOW=%d, subject=%d, clients=%s): %w", driver.Active, s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW"), s.subject, s.describeClients(), ctx.Err())
 		case <-ticker.C:
 		}
 	}
@@ -655,12 +661,13 @@ func (s *session) configureTarget(ctx context.Context) error {
 
 // Resize fixes the client dimensions and waits for geometry confirmation.
 func (s *session) Resize(ctx context.Context, width, height int) error {
-	if width < 1 || height < 1 || width > 8192 || height > 8192 {
-		return fmt.Errorf("invalid client dimensions")
+	if err := driver.CheckSize(width, height); err != nil {
+		return err
 	}
 	if _, err := s.sizeObservation(width, height); err != nil {
 		return err
 	}
+	// #nosec G115 -- CheckSize bounded both dimensions to MaxSide.
 	if err := xproto.ConfigureWindowChecked(s.conn, s.window, xproto.ConfigWindowX|xproto.ConfigWindowY|xproto.ConfigWindowWidth|xproto.ConfigWindowHeight, []uint32{0, 0, uint32(width), uint32(height)}).Check(); err != nil {
 		return err
 	}

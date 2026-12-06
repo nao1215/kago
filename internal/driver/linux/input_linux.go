@@ -24,7 +24,7 @@ func (s *session) Input(ctx context.Context, in driver.Input) (err error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := s.prepareInput(ctx, in.Kind == "key" || in.Kind == "type"); err != nil {
+	if err := s.prepareInput(ctx, in.Kind == driver.Key || in.Kind == driver.Type); err != nil {
 		return err
 	}
 	var held []string
@@ -40,9 +40,9 @@ func (s *session) Input(ctx context.Context, in driver.Input) (err error) {
 		held = append(held, mod)
 	}
 	switch in.Kind {
-	case "key":
+	case driver.Key:
 		return s.chord(in.Text)
-	case "type":
+	case driver.Type:
 		if err := s.premap(in.Text); err != nil {
 			return err
 		}
@@ -206,9 +206,9 @@ func (s *session) pointer(ctx context.Context, in driver.Input) (err error) {
 		return err
 	}
 	switch in.Kind {
-	case "move":
+	case driver.Move:
 		return nil
-	case "drag":
+	case driver.Drag:
 		if len(p) != 4 {
 			return fmt.Errorf("drag needs four coordinates")
 		}
@@ -222,7 +222,7 @@ func (s *session) pointer(ctx context.Context, in driver.Input) (err error) {
 			}
 		}
 		return nil
-	case "click", "wheel":
+	case driver.Click, driver.Wheel:
 		return s.clicks(ctx, in)
 	default:
 		return fmt.Errorf("unknown input %q", in.Kind)
@@ -231,16 +231,16 @@ func (s *session) pointer(ctx context.Context, in driver.Input) (err error) {
 func (s *session) clicks(ctx context.Context, in driver.Input) error {
 	button, count := byte(1), 1
 	switch in.Button {
-	case "right":
+	case driver.Right:
 		button = 3
-	case "middle":
+	case driver.Middle:
 		button = 2
 	}
 	if in.Count > 0 {
 		count = in.Count
 	}
 	switch in.Kind {
-	case "wheel":
+	case driver.Wheel:
 		if len(in.Points) != 3 {
 			return fmt.Errorf("wheel needs three values")
 		}

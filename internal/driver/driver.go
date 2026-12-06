@@ -3,9 +3,77 @@ package driver
 
 import (
 	"context"
+	"fmt"
 	"image"
 	"time"
 )
+
+const (
+	// MaxSide is the largest client width or height in logical pixels.
+	MaxSide = 8192
+	// MaxPixels bounds the client area, and so every captured or approved frame.
+	MaxPixels = 32_000_000
+)
+
+// CheckSize accepts dimensions in 1..MaxSide whose area is at most MaxPixels.
+func CheckSize(width, height int) error {
+	if width < 1 || height < 1 || width > MaxSide || height > MaxSide || int64(width)*int64(height) > MaxPixels {
+		return fmt.Errorf("dimensions must be in 1..%d and at most %d pixels, got %dx%d", MaxSide, MaxPixels, width, height)
+	}
+	return nil
+}
+
+// InputKind names one input operation.
+type InputKind string
+
+// Input operations the engine sends.
+const (
+	// Key sends a key chord.
+	Key InputKind = "key"
+	// Type types literal text.
+	Type InputKind = "type"
+	// Click presses and releases a pointer button at a point.
+	Click InputKind = "click"
+	// Move moves the pointer to a point.
+	Move InputKind = "move"
+	// Drag holds the primary button from one point to another.
+	Drag InputKind = "drag"
+	// Wheel scrolls signed notches at a point.
+	Wheel InputKind = "wheel"
+)
+
+// Pointer reports whether the operation carries client coordinates.
+func (k InputKind) Pointer() bool { return k != "" && k != Key && k != Type }
+
+// Button names a pointer button for clicks.
+type Button string
+
+// Pointer buttons a click can press; empty means Left.
+const (
+	// Left is the primary button.
+	Left Button = "left"
+	// Right is the secondary button.
+	Right Button = "right"
+	// Middle is the middle button.
+	Middle Button = "middle"
+)
+
+// Buttons lists the accepted button names.
+var Buttons = []Button{Left, Right, Middle}
+
+// Window selects the client a step addresses.
+type Window string
+
+// Window selections; empty means Subject.
+const (
+	// Subject is the scenario's pinned application client.
+	Subject Window = "subject"
+	// Active is the active application client other than the subject.
+	Active Window = "active"
+)
+
+// Windows lists the accepted window selections.
+var Windows = []Window{Subject, Active}
 
 // App describes a launch after scenario variable expansion.
 type App struct {
@@ -24,11 +92,11 @@ type App struct {
 // Input describes an action in logical client coordinates.
 type Input struct {
 	// Button selects the pointer button for clicks.
-	Button string
+	Button Button
 	// Count selects one or two clicks; zero defaults to one.
 	Count int
 	// Kind names the input operation.
-	Kind string
+	Kind InputKind
 	// Text holds a key chord or literal text.
 	Text string
 	// Points holds coordinates and wheel counts.
@@ -67,7 +135,7 @@ type Inspector interface {
 // WindowSelector supports explicit step-local client selection without changing the scenario subject.
 type WindowSelector interface {
 	// SelectWindow selects subject (also the empty default) or the currently active application client.
-	SelectWindow(context.Context, string) error
+	SelectWindow(context.Context, Window) error
 }
 
 // DefaultOperationTimeout bounds each driver operation when no timeout was configured.

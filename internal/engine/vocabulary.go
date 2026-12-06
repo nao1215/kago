@@ -12,6 +12,7 @@ import (
 
 	"github.com/goccy/go-yaml"
 	"github.com/goccy/go-yaml/ast"
+	"github.com/nao1215/kago/internal/driver"
 )
 
 // Word declares one spelling, type and meaning across all of its allowed scopes.
@@ -474,13 +475,19 @@ func integers(n int, items ...map[string]any) map[string]any {
 	return map[string]any{"type": "array", "minItems": n, "maxItems": n, "items": map[string]any{"type": "integer"}, "prefixItems": items}
 }
 func atLeast(n int) map[string]any { return map[string]any{"type": "integer", "minimum": n} }
-func oneOfStrings(values ...string) func(reflect.Value) error {
-	return func(v reflect.Value) error {
-		if !in(values, v.String()) {
-			return fmt.Errorf("expected %s", strings.Join(values, ", "))
+
+// enum accepts exactly the given names, decoded into their named string type.
+func enum[name ~string](values []name, samples ...string) kind {
+	names := make([]string, len(values))
+	for i, value := range values {
+		names[i] = string(value)
+	}
+	return kind{goType: reflect.TypeFor[name](), schema: shape(map[string]any{"enum": names}), check: func(v reflect.Value) error {
+		if !in(names, v.String()) {
+			return fmt.Errorf("expected %s", strings.Join(names, ", "))
 		}
 		return nil
-	}
+	}, samples: samples}
 }
 func nonempty(v reflect.Value) error {
 	if v.Len() == 0 {
@@ -530,12 +537,12 @@ var kinds = map[string]kind{
 		}
 		return nil
 	}, []string{`a.b-c_1`, `A`, `''`, `.a`}},
-	"window":     {stringType, shape(map[string]any{"enum": []string{"subject", "active"}}), oneOfStrings("subject", "active"), []string{`subject`, `active`, `focused`, `''`}},
-	"button":     {stringType, shape(map[string]any{"enum": []string{"left", "right", "middle"}}), oneOfStrings("left", "right", "middle"), []string{`left`, `right`, `middle`, `wheel-up`, `''`}},
+	"window":     enum(driver.Windows, `subject`, `active`, `focused`, `''`),
+	"button":     enum(driver.Buttons, `left`, `right`, `middle`, `wheel-up`, `''`),
 	"string[]":   {reflect.TypeFor[[]string](), shape(map[string]any{"type": "array", "items": map[string]any{"type": "string"}}), nil, []string{`[a, b]`, `[]`, `[1]`, `x`}},
 	"strings":    {stringsType, shape(map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}), nil, []string{`{A: b}`, `{}`, `{A: 1}`, `[a]`}},
 	"work_files": {stringsType, shape(map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}), checkWorkFiles, []string{`{a.txt: x}`, `{'{{work}}/a': x}`, `{../a: x}`, `{/abs: x}`}},
-	"size":       {intsType, shape(integers(2, map[string]any{"minimum": 1, "maximum": maxSide}, map[string]any{"minimum": 1, "maximum": maxSide})), checkSize, []string{`[1, 1]`, `[8192, 3906]`, `[0, 1]`, `[8193, 1]`, `[8192, 8192]`, `[1]`}},
+	"size":       {intsType, shape(integers(2, map[string]any{"minimum": 1, "maximum": driver.MaxSide}, map[string]any{"minimum": 1, "maximum": driver.MaxSide})), checkSize, []string{`[1, 1]`, `[8192, 3906]`, `[0, 1]`, `[8193, 1]`, `[8192, 8192]`, `[1]`}},
 	"point":      {intsType, shape(integers(2, atLeast(0), atLeast(0))), coordinates(2, 2), []string{`[0, 0]`, `[-1, 0]`, `[1]`, `[1, 2, 3]`}},
 	"drag":       {intsType, shape(integers(4, atLeast(0), atLeast(0), atLeast(0), atLeast(0))), coordinates(4, 4), []string{`[0, 0, 1, 1]`, `[0, 0, -1, 1]`, `[0, 0, 1]`}},
 	"wheel":      {intsType, shape(integers(3, atLeast(0), atLeast(0), map[string]any{"minimum": -maxNotches, "maximum": maxNotches})), checkWheel, []string{`[0, 0, 1]`, `[0, 0, -1000]`, `[0, 0, 1001]`, `[-1, 0, 1]`, `[0, 0]`}},

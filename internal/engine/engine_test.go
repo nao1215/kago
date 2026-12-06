@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -263,10 +264,10 @@ func TestDebugStepFrames(t *testing.T) {
 
 type selectingDriver struct {
 	*fakeDriver
-	selected []string
+	selected []driver.Window
 }
 
-func (f *selectingDriver) SelectWindow(_ context.Context, target string) error {
+func (f *selectingDriver) SelectWindow(_ context.Context, target driver.Window) error {
 	f.selected = append(f.selected, target)
 	pixel := color.RGBA{R: 20, A: 255}
 	if target == "active" {
@@ -285,7 +286,7 @@ func TestStepWindowSelectionDoesNotLeak(t *testing.T) {
 	if result.Error != "" {
 		t.Fatal(result.Error)
 	}
-	if strings.Join(device.selected, ",") != ",active,," {
+	if !slices.Equal(device.selected, []driver.Window{"", driver.Active, "", ""}) {
 		t.Fatal("window selection persisted", device.selected)
 	}
 	base := filepath.Join(filepath.Dir(spec.Path), "__screens__", "test-8x8", spec.Scenarios[0].Name)

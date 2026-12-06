@@ -142,3 +142,10 @@ func TestArchitectureContract(t *testing.T) {
 		t.Fatalf("forbidden import not rejected: %v\n%s", err, out)
 	}
 }
+
+func TestSizeLimits(t *testing.T) { rule(t, "K024") }
+func TestSizeLimitsGuard(t *testing.T) {
+	for _, limit := range []string{"8192", "32_000_000"} {
+		guard(t, "K024", "internal/driver/linux/capture_linux.go", "package linux\nfunc ok(w int) bool { return w <= "+limit+" }")
+	}
+}

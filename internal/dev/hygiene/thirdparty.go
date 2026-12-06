@@ -7,6 +7,7 @@ import (
 	"unicode"
 
 	"github.com/goccy/go-yaml"
+	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/engine"
 )
 
@@ -249,7 +250,7 @@ func inputCoverage(step engine.Step, found map[string]bool) {
 		if step.Times == 2 {
 			found["double-click"] = true
 		}
-		if step.Button == "right" {
+		if step.Button == driver.Right {
 			found["context-menu"] = true
 		}
 	}

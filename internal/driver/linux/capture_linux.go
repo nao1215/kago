@@ -88,7 +88,7 @@ func (s *session) captureDrawable(window xproto.Window) (*image.RGBA, error) {
 		return nil, err
 	}
 	width, height := int(geometry.Width), int(geometry.Height)
-	if width < 1 || height < 1 || width > 8192 || height > 8192 || width*height > 32_000_000 {
+	if driver.CheckSize(width, height) != nil {
 		return nil, fmt.Errorf("unsupported drawable size %dx%d", width, height)
 	}
 	// #nosec G115 -- Client dimensions are bounded above.

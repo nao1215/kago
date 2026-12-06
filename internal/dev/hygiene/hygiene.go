@@ -22,6 +22,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K024", "size-limits", "The client and frame size limits are named once in the driver contract", "Use driver.MaxSide, driver.MaxPixels or driver.CheckSize", "TestSizeLimits/TestSizeLimitsGuard"},
 	{"K023", "atago-alignment", "A key kago shares with atago keeps atago's kind and meaning unless an exception says why", "Rename the key to atago's word, or record the atago counterpart or exception in atago.go", "TestAtagoAlignment/TestAtagoAlignmentGuard/TestAtagoSnapshot"},
 	{"K022", "decision-tests", "Every decision names test functions that exist", "Correct the Tests list of the decision", "TestDecisionTests/TestDecisionTestsGuard"},
 	{"K021", "report-keys", "Serialized steps use the spec's own keys", "Make the JSON tag of a bound field equal its vocabulary key", "TestReportKeys/TestReportKeysGuard"},
@@ -66,6 +67,7 @@ func Check(root, path string, data []byte) map[string][]string {
 	checkOutputs(path, f, add)
 	checkExplainHints(path, f, add)
 	checkValueRules(path, f, add)
+	checkSizeLimits(path, f, add)
 	if strings.HasSuffix(path, "_test.go") {
 		impl := strings.TrimSuffix(path, "_test.go") + ".go"
 		if _, err := os.Stat(filepath.Join(root, impl)); err != nil || badTest.MatchString(path) {
@@ -463,4 +465,20 @@ func CheckDecisionTests(decisions []Decision, tests fs.FS) []string {
 		}
 	}
 	return issues
+}
+
+// sizeLimits are the values of driver.MaxSide and driver.MaxPixels.
+var sizeLimits = map[string]bool{"8192": true, "32000000": true}
+
+// checkSizeLimits rejects the size limits written as literals outside the driver contract.
+func checkSizeLimits(path string, f *ast.File, add func(string, string)) {
+	if strings.HasSuffix(path, "_test.go") || path == "internal/driver/driver.go" || strings.HasPrefix(path, "internal/dev/") {
+		return
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.INT && sizeLimits[strings.ReplaceAll(lit.Value, "_", "")] {
+			add("K024", "size limit literal "+lit.Value)
+		}
+		return true
+	})
 }
