@@ -171,7 +171,9 @@ func (s *session) start(ctx context.Context) error {
 	if err := s.decorate(); err != nil {
 		return err
 	}
-	if err := xproto.ChangeWindowAttributesChecked(s.conn, s.root, xproto.CwEventMask, []uint32{xproto.EventMaskSubstructureNotify | xproto.EventMaskPropertyChange}).Check(); err != nil {
+	// Toolkits answer _NET_WM_PING on the root with SubstructureNotify (GTK,
+	// Tk) or StructureNotify (Qt 6); kago selects both to receive either.
+	if err := xproto.ChangeWindowAttributesChecked(s.conn, s.root, xproto.CwEventMask, []uint32{xproto.EventMaskStructureNotify | xproto.EventMaskSubstructureNotify | xproto.EventMaskPropertyChange}).Check(); err != nil {
 		return err
 	}
 	// The event goroutine reads these atoms; intern them before it starts.

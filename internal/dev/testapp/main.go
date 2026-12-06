@@ -591,7 +591,12 @@ func (a *application) answerPing(e xproto.ClientMessageEvent) error {
 	}
 	root := xproto.Setup(a.c).DefaultScreen(a.c).Root
 	e.Window = root
-	return xproto.SendEventChecked(a.c, false, root, xproto.EventMaskSubstructureNotify|xproto.EventMaskSubstructureRedirect, string(e.Bytes())).Check()
+	mask := uint32(xproto.EventMaskSubstructureNotify | xproto.EventMaskSubstructureRedirect)
+	if os.Getenv("KAGO_QT_PONG") == "1" {
+		// Qt 6 answers with StructureNotify instead of SubstructureNotify.
+		mask = xproto.EventMaskStructureNotify | xproto.EventMaskSubstructureRedirect
+	}
+	return xproto.SendEventChecked(a.c, false, root, mask, string(e.Bytes())).Check()
 }
 
 func (a *application) togglePopup() error {

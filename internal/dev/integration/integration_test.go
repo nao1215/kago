@@ -1196,24 +1196,30 @@ func TestHeadlessActiveWithoutSecondClient(t *testing.T) {
 // TestHeadlessBusyApplicationReadsInputLate checks that the wait after input
 // starts once the application has read the input. The test client stays busy
 // for 1.2 s after b, longer than the 300 ms quiet interval, as GNOME Text Editor
-// and wxPython were on CI when a click reached them after the shot.
+// and wxPython were on CI when a click reached them after the shot. Qt 6
+// answers _NET_WM_PING with StructureNotify on the root window, which kago
+// must select as well.
 func TestHeadlessBusyApplicationReadsInputLate(t *testing.T) {
 	app := os.Getenv("KAGO_TESTAPP")
 	if app == "" {
 		t.Fatal("KAGO_TESTAPP must identify the built test application")
 	}
-	dir := t.TempDir()
-	retainFailure(t, dir)
-	path := filepath.Join(dir, "busy.kago.yaml")
-	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240]}\nsettling: {stable_for: 300ms, timeout: 15s}\nscenarios: [{name: busy, steps: [{key: b, after_input: false}, {key: x}, {shot: typed}]}]\n", app)
-	// #nosec G703 -- The fixture is written inside the test-owned directory.
-	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
-		t.Fatal(err)
+	for _, pong := range []string{"0", "1"} {
+		t.Run("KAGO_QT_PONG="+pong, func(t *testing.T) {
+			dir := t.TempDir()
+			retainFailure(t, dir)
+			path := filepath.Join(dir, "busy.kago.yaml")
+			source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], env: {KAGO_QT_PONG: '%s'}}\nsettling: {stable_for: 300ms, timeout: 5s}\nscenarios: [{name: busy, steps: [{key: b, after_input: false}, {key: x}, {shot: typed}]}]\n", app, pong)
+			// #nosec G703 -- The fixture is written inside the test-owned directory.
+			if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+				t.Fatalf("busy application exit %d", code)
+			}
+			verifyPixel(t, filepath.Join(dir, "__screens__", "linux-x11-320x240", "busy", "typed.png"), color.RGBA{R: 0xd3, G: 0x54, A: 255})
+		})
 	}
-	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
-		t.Fatalf("busy application exit %d", code)
-	}
-	verifyPixel(t, filepath.Join(dir, "__screens__", "linux-x11-320x240", "busy", "typed.png"), color.RGBA{R: 0xd3, G: 0x54, A: 255})
 }
 
 // TestHeadlessDiscoveryTimeoutDiagnostic checks that a launch whose subject
