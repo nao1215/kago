@@ -146,13 +146,18 @@ scenarios:
       delay: 3s
   - shot: split-2-filled
   - key: y
+  - wait:
+      stable_for: 400ms
+      timeout: 60s
+  # Rosier hides its controls 2.5s after the last pointer move, so the move
+  # comes after the synced redraw has settled.
   - move:
     - 640
     - 40
     after_input: false
   - wait:
       stable_for: 400ms
-      timeout: 60s
+      timeout: 2s
   - shot: synced
   - move:
     - 640

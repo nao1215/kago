@@ -25,6 +25,8 @@ type application struct {
 	text                      string
 	startupTicks              int
 	minimumTicks              int
+	wrapTicks                 int
+	gdkQueue                  bool
 	decoyOpened               bool
 	secondaryTicks            int
 	secondaryExposed          bool
@@ -95,6 +97,10 @@ func run() error {
 	if os.Getenv("KAGO_SPLASH") == "1" {
 		a.startupTicks = 15
 	}
+	if os.Getenv("KAGO_WRAP") == "1" {
+		a.wrapTicks = 10
+	}
+	a.gdkQueue = os.Getenv("KAGO_GDK_QUEUE") == "1"
 	if os.Getenv("KAGO_DECOY") == "1" {
 		if err := a.openDecoy(); err != nil {
 			return err
@@ -103,21 +109,10 @@ func run() error {
 	if err := a.create(); err != nil {
 		return err
 	}
-	events := make(chan xgb.Event)
+	events := make(chan []xgb.Event)
+	dispatched := make(chan struct{})
 	failures := make(chan error, 1)
-	go func() {
-		for {
-			event, err := c.WaitForEvent()
-			if err != nil {
-				failures <- err
-				return
-			}
-			if event == nil {
-				return
-			}
-			events <- event
-		}
-	}()
+	go a.read(events, dispatched, failures)
 	ticker := time.NewTicker(30 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -142,11 +137,54 @@ func run() error {
 			if err := a.tick(); err != nil {
 				return err
 			}
-		case event := <-events:
-			if err := a.event(event); err != nil {
-				return err
+		case batch := <-events:
+			for _, event := range batch {
+				if err := a.event(event); err != nil {
+					return err
+				}
+			}
+			if a.gdkQueue {
+				dispatched <- struct{}{}
 			}
 		}
+	}
+}
+
+// read forwards X events to the main loop. With KAGO_GDK_QUEUE it reads like
+// GDK: only once the main loop has dispatched the previous batch, it takes
+// every queued event at once and answers _NET_WM_PING while reading, before
+// the events read with the ping are dispatched.
+func (a *application) read(events chan<- []xgb.Event, dispatched <-chan struct{}, failures chan<- error) {
+	for {
+		event, err := a.c.WaitForEvent()
+		if err != nil {
+			failures <- err
+			return
+		}
+		if event == nil {
+			return
+		}
+		if !a.gdkQueue {
+			events <- []xgb.Event{event}
+			continue
+		}
+		var batch []xgb.Event
+		for event != nil {
+			if message, ok := event.(xproto.ClientMessageEvent); ok {
+				if err := a.answerPing(message); err != nil {
+					failures <- err
+					return
+				}
+			} else {
+				batch = append(batch, event)
+			}
+			if event, err = a.c.PollForEvent(); err != nil {
+				failures <- err
+				return
+			}
+		}
+		events <- batch
+		<-dispatched
 	}
 }
 func (a *application) create() error {
@@ -161,7 +199,7 @@ func (a *application) create() error {
 		return err
 	}
 	mask := uint32(xproto.CwBackPixel | xproto.CwBorderPixel | xproto.CwEventMask | xproto.CwColormap)
-	events := uint32(xproto.EventMaskExposure | xproto.EventMaskKeyPress | xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease | xproto.EventMaskPointerMotion | xproto.EventMaskStructureNotify)
+	events := uint32(xproto.EventMaskExposure | xproto.EventMaskKeyPress | xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease | xproto.EventMaskPointerMotion | xproto.EventMaskStructureNotify | xproto.EventMaskFocusChange)
 	if err := xproto.CreateWindowChecked(a.c, a.depth, window, screen.Root, 0, 0, a.width, a.height, 0, xproto.WindowClassInputOutput, visual, mask, []uint32{0, 0, events, uint32(colormap)}).Check(); err != nil {
 		return err
 	}
@@ -313,6 +351,15 @@ func (a *application) event(event xgb.Event) error {
 		return a.draw()
 	case xproto.MappingNotifyEvent:
 		return logEvent("mapping")
+	case xproto.FocusOutEvent:
+		if os.Getenv("KAGO_SLOW_BACKDROP") != "1" || e.Event != a.window || e.Mode != xproto.NotifyModeNormal || a.secondary == 0 {
+			return nil
+		}
+		// Repaint the inactive state only after a busy moment, like a toolkit
+		// that restyles every widget when its window loses focus.
+		<-time.After(800 * time.Millisecond)
+		a.state = 9
+		return a.draw()
 	case xproto.KeyPressEvent:
 		if err := logEvent("key"); err != nil {
 			return err
@@ -416,6 +463,15 @@ func (a *application) key(code xproto.Keycode, target xproto.Window) error {
 			return err
 		}
 		a.state = 1
+	case 'b':
+		// Stay busy without reading events, like a toolkit loading a document
+		// or compiling shaders; input sent meanwhile is read late.
+		<-time.After(1200 * time.Millisecond)
+		return nil
+	case 'y':
+		// Handle the key slowly, like a toolkit loading a module on first use.
+		<-time.After(1200 * time.Millisecond)
+		a.state = 1
 	case 'p':
 		return a.togglePopup()
 	case 'q':
@@ -470,6 +526,12 @@ func (a *application) tick() error {
 		a.startupTicks--
 		if a.startupTicks == 0 {
 			return a.replaceWindow()
+		}
+	}
+	if a.wrapTicks > 0 {
+		a.wrapTicks--
+		if a.wrapTicks == 0 {
+			return a.wrap()
 		}
 	}
 	if a.markerAnimation {
@@ -576,7 +638,12 @@ func (a *application) answerPing(e xproto.ClientMessageEvent) error {
 	}
 	root := xproto.Setup(a.c).DefaultScreen(a.c).Root
 	e.Window = root
-	return xproto.SendEventChecked(a.c, false, root, xproto.EventMaskSubstructureNotify|xproto.EventMaskSubstructureRedirect, string(e.Bytes())).Check()
+	mask := uint32(xproto.EventMaskSubstructureNotify | xproto.EventMaskSubstructureRedirect)
+	if os.Getenv("KAGO_QT_PONG") == "1" {
+		// Qt 6 answers with StructureNotify instead of SubstructureNotify.
+		mask = xproto.EventMaskStructureNotify | xproto.EventMaskSubstructureRedirect
+	}
+	return xproto.SendEventChecked(a.c, false, root, mask, string(e.Bytes())).Check()
 }
 
 func (a *application) togglePopup() error {
@@ -599,6 +666,32 @@ func (a *application) togglePopup() error {
 	}
 	a.popup = window
 	return xproto.MapWindowChecked(a.c, window).Check()
+}
+
+// wrap moves the mapped main window into a new top-level wrapper and maps the
+// wrapper, as Tk does with every toplevel: the window kago saw first as a
+// top-level becomes a child of the client the window manager manages.
+func (a *application) wrap() error {
+	screen := xproto.Setup(a.c).DefaultScreen(a.c)
+	wrapper, err := xproto.NewWindowId(a.c)
+	if err != nil {
+		return err
+	}
+	if err := xproto.CreateWindowChecked(a.c, screen.RootDepth, wrapper, screen.Root, 0, 0, a.width, a.height, 0, xproto.WindowClassInputOutput, screen.RootVisual, xproto.CwEventMask, []uint32{xproto.EventMaskKeyPress}).Check(); err != nil {
+		return err
+	}
+	if err := a.supportPing(wrapper); err != nil {
+		return err
+	}
+	name := "kago wrapper"
+	// #nosec G115 -- The title is a short constant.
+	if err := xproto.ChangePropertyChecked(a.c, xproto.PropModeReplace, wrapper, xproto.AtomWmName, xproto.AtomString, 8, uint32(len(name)), []byte(name)).Check(); err != nil {
+		return err
+	}
+	if err := xproto.ReparentWindowChecked(a.c, a.window, wrapper, 0, 0).Check(); err != nil {
+		return err
+	}
+	return xproto.MapWindowChecked(a.c, wrapper).Check()
 }
 
 func (a *application) replaceWindow() error {

@@ -96,10 +96,16 @@ scenarios:
     - 35
     times: 2
   - shot: double-click-selection
+  # Chrome maps its context menu after a round trip to the renderer, which
+  # took longer than the 400 ms quiet interval on CI.
   - click:
     - 85
     - 35
     button: right
+    after_input: false
+  - wait:
+      stable_for: 1s
+      timeout: 15s
   - shot: context-menu
   - key: esc
   - shot: context-dismissed

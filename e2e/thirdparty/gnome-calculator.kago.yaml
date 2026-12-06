@@ -73,8 +73,11 @@ scenarios:
   - key: enter
   - shot: result
   - click:
-    - 960
-    - 25
+    - 846
+    - 35
   - shot: feature-menu
+  - move:
+    - 500
+    - 200
   - key: esc
   - shot: menu-dismissed

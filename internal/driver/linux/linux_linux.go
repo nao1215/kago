@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -36,6 +37,7 @@ var waylandPattern = regexp.MustCompile(`WAYLAND_DISPLAY=([a-zA-Z0-9_.-]+)`)
 var (
 	_ driver.WindowSelector = (*session)(nil)
 	_ driver.Inspector      = (*session)(nil)
+	_ driver.InputFence     = (*session)(nil)
 )
 
 type session struct {
@@ -169,7 +171,9 @@ func (s *session) start(ctx context.Context) error {
 	if err := s.decorate(); err != nil {
 		return err
 	}
-	if err := xproto.ChangeWindowAttributesChecked(s.conn, s.root, xproto.CwEventMask, []uint32{xproto.EventMaskSubstructureNotify | xproto.EventMaskPropertyChange}).Check(); err != nil {
+	// Toolkits answer _NET_WM_PING on the root with SubstructureNotify (GTK,
+	// Tk) or StructureNotify (Qt 6); kago selects both to receive either.
+	if err := xproto.ChangeWindowAttributesChecked(s.conn, s.root, xproto.CwEventMask, []uint32{xproto.EventMaskStructureNotify | xproto.EventMaskSubstructureNotify | xproto.EventMaskPropertyChange}).Check(); err != nil {
 		return err
 	}
 	// The event goroutine reads these atoms; intern them before it starts.
@@ -331,7 +335,11 @@ func (s *session) Launch(ctx context.Context, app driver.App) error {
 	timeout, cancel := context.WithTimeout(ctx, driver.OperationTimeout(ctx))
 	defer cancel()
 	if err := s.refreshTarget(timeout); err != nil {
-		return fmt.Errorf("window discovery: %w; application output: %s", err, s.appLog.String())
+		pattern := ""
+		if s.titlePattern != nil {
+			pattern = s.titlePattern.String()
+		}
+		return fmt.Errorf("window discovery: %w; subject=%d window_title=%q windows=%s; application output: %s", err, s.subject, pattern, s.describeClients(), s.appLog.String())
 	}
 	return nil
 }
@@ -432,7 +440,7 @@ func (s *session) Inspect(ctx context.Context) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	state := map[string]any{"application_log": s.appLog.String(), "capture_rule": "pinned subject with overlapping clients; explicit selection is step-local", "subject_window": uint32(s.subject), "captured_window": uint32(s.capturedWindow), "captured_window_title": s.windowTitle(s.capturedWindow), "runtime_directory": s.runtime, "window": uint32(s.window), "root": uint32(s.root), "size": []int{s.width, s.height}, "input_focus": uint32(focus.Focus), "active_window": uint32(s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW")), "damage_events": s.damageEvents.Load(), "capture_count": s.captureCount.Load(), "capture_duration_ns": s.captureNanos.Load()}
+	state := map[string]any{"application_log": s.appLog.String(), "capture_rule": "pinned subject with overlapping clients; explicit selection is step-local", "subject_window": uint32(s.subject), "captured_window": uint32(s.capturedWindow), "captured_window_title": s.windowTitle(s.capturedWindow), "runtime_directory": s.runtime, "window": uint32(s.window), "root": uint32(s.root), "size": []int{s.width, s.height}, "input_focus": uint32(focus.Focus), "active_window": uint32(s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW")), "damage_events": s.damageEvents.Load(), "capture_count": s.captureCount.Load(), "capture_duration_ns": s.captureNanos.Load(), "remapped_windows": windowIDs(s.remapped), "abandoned_windows": windowIDs(s.abandoned), "application_windows": s.describeClients()}
 	exists, _, err := s.windowState(s.window)
 	if err != nil || !exists {
 		state["window_exists"] = false
@@ -457,6 +465,16 @@ func (s *session) Inspect(ctx context.Context) (map[string]any, error) {
 	state["pointer_root"] = []int16{pointer.RootX, pointer.RootY}
 	state["pointer_client"] = []int16{pointer.WinX, pointer.WinY}
 	return state, nil
+}
+
+// windowIDs returns the windows in set in ascending order.
+func windowIDs(set map[xproto.Window]bool) []uint32 {
+	ids := make([]uint32, 0, len(set))
+	for window := range set {
+		ids = append(ids, uint32(window))
+	}
+	slices.Sort(ids)
+	return ids
 }
 
 // ignoreVanished drops errors caused by a window destroyed between two requests.

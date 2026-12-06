@@ -6,6 +6,6 @@
   "gtk_theme": "Adwaita:light",
   "qt_style": "Fusion",
   "package": "gnome-calculator 1:50.0-1ubuntu1",
-  "spec_sha256": "62346bfd7f1f8ff9df9d70aaf2860a75c8b079bb01a35a8a0ca5de1cc383afa6",
+  "spec_sha256": "274969ab4ebcba3fa4120a216509f99b16fe61443b18e0d17f9a66b1cc753492",
   "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlabwc 0.9.3-1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nxwayland 2:24.1.10-1"
 }

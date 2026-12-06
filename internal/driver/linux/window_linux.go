@@ -85,6 +85,50 @@ func chooseClient(clients []clientWindow, current xproto.Window, exists bool) xp
 	return 0
 }
 
+// preferClient moves the client whose id is preferred to the front, keeping
+// the order of the others.
+func preferClient(clients []clientWindow, preferred xproto.Window) []clientWindow {
+	for i, client := range clients {
+		if client.id == preferred && i > 0 {
+			reordered := append([]clientWindow{client}, clients[:i]...)
+			return append(reordered, clients[i+1:]...)
+		}
+	}
+	return clients
+}
+
+// eligibleClients lists the mapped application clients whose title matches the
+// app's window_title, or all of them without one.
+func (s *session) eligibleClients() ([]clientWindow, error) {
+	clients, err := s.clientWindows(s.root, 0)
+	if err != nil || s.titlePattern == nil {
+		return clients, err
+	}
+	eligible := clients[:0]
+	for _, client := range clients {
+		if s.titlePattern.MatchString(s.windowTitle(client.id)) {
+			eligible = append(eligible, client)
+		}
+	}
+	return eligible, nil
+}
+
+// topLevel returns the child of the root that contains window, window itself
+// when it is one, or 0 when window no longer exists.
+func (s *session) topLevel(window xproto.Window) (xproto.Window, error) {
+	for range 32 {
+		tree, err := xproto.QueryTree(s.conn, window).Reply()
+		if err != nil {
+			return 0, ignoreVanished(err)
+		}
+		if tree.Parent == s.root || tree.Parent == 0 {
+			return window, nil
+		}
+		window = tree.Parent
+	}
+	return 0, fmt.Errorf("X11 window tree exceeds 32 levels")
+}
+
 func (s *session) windowState(window xproto.Window) (exists, mapped bool, err error) {
 	if window == 0 {
 		return false, false, nil
@@ -130,21 +174,24 @@ func (s *session) refreshIdentity() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	var clients []clientWindow
-	if !exists {
-		clients, err = s.clientWindows(s.root, 0)
+	var top xproto.Window
+	if exists {
+		top, err = s.topLevel(s.subject)
 		if err != nil {
 			return false, err
 		}
-		if s.titlePattern != nil {
-			eligible := clients[:0]
-			for _, client := range clients {
-				if s.titlePattern.MatchString(s.windowTitle(client.id)) {
-					eligible = append(eligible, client)
-				}
-			}
-			clients = eligible
+		// A subject moved below another window is no longer a client: Tk
+		// creates each toplevel as a child of the root and then reparents it
+		// into the wrapper the window manager manages.
+		exists = top == s.subject
+	}
+	var clients []clientWindow
+	if !exists {
+		clients, err = s.eligibleClients()
+		if err != nil {
+			return false, err
 		}
+		clients = preferClient(clients, top)
 	}
 	s.subject = chooseClient(clients, s.subject, exists)
 	if s.explicitWindow {
@@ -296,21 +343,40 @@ func (s *session) remap(window xproto.Window) error {
 	return nil
 }
 
-// describeClients lists the mapped application clients with their titles for diagnostics.
+// mapStates names the X11 map states for diagnostics.
+var mapStates = map[byte]string{xproto.MapStateUnmapped: "unmapped", xproto.MapStateUnviewable: "unviewable", xproto.MapStateViewable: "viewable"}
+
+// describeClients lists, for diagnostics, every top-level window the
+// application created with its id, kind, title, map state and _NET_WM_PID,
+// marks the ones that can become the subject, and adds the clients the
+// compositor lists as mapped.
 func (s *session) describeClients() string {
-	clients, err := s.clientWindows(s.root, 0)
+	tree, err := xproto.QueryTree(s.conn, s.root).Reply()
 	if err != nil {
 		return "unavailable: " + err.Error()
 	}
-	parts := make([]string, 0, len(clients))
-	for _, client := range clients {
+	var parts []string
+	for _, window := range tree.Children {
+		attrs, err := xproto.GetWindowAttributes(s.conn, window).Reply()
+		if err != nil || s.preexisting[window] || attrs.Class != xproto.WindowClassInputOutput {
+			continue
+		}
 		kind := "normal"
-		if client.override {
+		if attrs.OverrideRedirect {
 			kind = "override-redirect"
 		}
-		parts = append(parts, fmt.Sprintf("%d %s %q", client.id, kind, s.windowTitle(client.id)))
+		title := s.windowTitle(window)
+		part := fmt.Sprintf("%d %s %q map=%s pid=%d", window, kind, title, mapStates[attrs.MapState], s.propertyWindow(window, "_NET_WM_PID"))
+		if attrs.MapState == xproto.MapStateViewable && !attrs.OverrideRedirect && (s.titlePattern == nil || s.titlePattern.MatchString(title)) {
+			part += " candidate"
+		}
+		parts = append(parts, part)
 	}
-	return "[" + strings.Join(parts, ", ") + "]"
+	listed := "unavailable"
+	if property, err := s.property(s.root, "_NET_CLIENT_LIST", xproto.AtomWindow, 1024); err == nil {
+		listed = fmt.Sprint(card32s(property.Value))
+	}
+	return fmt.Sprintf("[%s] _NET_CLIENT_LIST=%s", strings.Join(parts, ", "), listed)
 }
 
 // activeClient returns the active normal application client when it is not the subject.

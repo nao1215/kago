@@ -83,6 +83,9 @@ func TestClientSelection(t *testing.T) {
 		{"no replacement", nil, 10, false, 0},
 		{"popup only", []clientWindow{{id: 30, override: true}}, 0, false, 0},
 		{"popup before main", []clientWindow{{id: 30, override: true}, {id: 40}}, 0, false, 40},
+		// The subject 10 was reparented into wrapper 50; an older client 20 stacks below it.
+		{"subject wrapped", preferClient([]clientWindow{{id: 20}, {id: 50}}, 50), 10, false, 50},
+		{"subject wrapped into an unlisted window", preferClient([]clientWindow{{id: 20}}, 50), 10, false, 20},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if got := chooseClient(test.clients, test.current, test.exists); got != test.want {

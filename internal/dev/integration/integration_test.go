@@ -779,6 +779,41 @@ scenarios:
 	}
 }
 
+// TestHeadlessSubjectWrapped checks that the subject follows its window into the
+// top-level the window manager manages. Tk creates every toplevel as a child of
+// the root and later moves it into a wrapper; on CI kago picked the inner window,
+// which labwc never activates, and keyboard input timed out.
+func TestHeadlessSubjectWrapped(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "wrapped.kago.yaml")
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], timeout: 5s, env: {KAGO_WRAP: '1'}}\nsettling: {stable_for: 600ms, timeout: 15s}\nscenarios: [{name: wrapped, steps: [{key: x}, {shot: typed}]}]\n", app)
+	// #nosec G703 -- The fixture is written inside the test-owned directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+		t.Fatalf("wrapped subject exit %d", code)
+	}
+	verifyPixel(t, filepath.Join(dir, "__screens__", "linux-x11-320x240", "wrapped", "typed.png"), color.RGBA{R: 0xd3, G: 0x54, A: 255})
+	// #nosec G304 -- The report was generated in the test-owned directory.
+	data, err := os.ReadFile(filepath.Join(dir, "trace", "report.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var results []engine.Result
+	if err := json.Unmarshal(data, &results); err != nil {
+		t.Fatal(err)
+	}
+	if title := results[0].Steps[1].AfterState["captured_window_title"]; title != "kago wrapper" {
+		t.Fatalf("captured window %q, want the wrapper", title)
+	}
+}
+
 func TestHeadlessSelectedWindowBounds(t *testing.T) {
 	app := os.Getenv("KAGO_TESTAPP")
 	if app == "" {
@@ -1155,6 +1190,112 @@ func TestHeadlessActiveWithoutSecondClient(t *testing.T) {
 		if !bytes.Contains(report, []byte(want)) {
 			t.Fatalf("missing %q: %s", want, report)
 		}
+	}
+}
+
+// TestHeadlessBusyApplicationReadsInputLate checks that the wait after input
+// starts once the application has read and handled the input. The test client
+// stays busy for 1.2 s after b, longer than the 300 ms quiet interval, as GNOME
+// Text Editor and wxPython were on CI when a click reached them after the shot.
+// Qt 6 answers _NET_WM_PING with StructureNotify on the root window, which
+// kago must select as well. GDK answers a ping while reading the queued X
+// events, before it handles the events read with it, and reads again only
+// once it handled them all; there the slow key y is still being handled when
+// the first answer arrives.
+func TestHeadlessBusyApplicationReadsInputLate(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	for _, test := range []struct{ name, env, key string }{
+		{"events in order", "KAGO_QT_PONG: '0'", "x"},
+		{"Qt answer", "KAGO_QT_PONG: '1'", "x"},
+		{"GDK queue", "KAGO_GDK_QUEUE: '1'", "y"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			retainFailure(t, dir)
+			path := filepath.Join(dir, "busy.kago.yaml")
+			source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], env: {%s}}\nsettling: {stable_for: 300ms, timeout: 5s}\nscenarios: [{name: busy, steps: [{key: b, after_input: false}, {key: %s}, {shot: typed}]}]\n", app, test.env, test.key)
+			// #nosec G703 -- The fixture is written inside the test-owned directory.
+			if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+				t.Fatalf("busy application exit %d", code)
+			}
+			verifyPixel(t, filepath.Join(dir, "__screens__", "linux-x11-320x240", "busy", "typed.png"), color.RGBA{R: 0xd3, G: 0x54, A: 255})
+		})
+	}
+}
+
+// TestHeadlessSettlesAfterActivationChange checks that a step whose input
+// activates another client waits until the subject has read its focus change.
+// The test client repaints its inactive state 800 ms after losing focus to its
+// second window, longer than the 300 ms quiet interval, as wxPython and VS Code
+// repainted after a dialog opened or closed on CI.
+func TestHeadlessSettlesAfterActivationChange(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "backdrop.kago.yaml")
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], env: {KAGO_SLOW_BACKDROP: '1'}}\nsettling: {stable_for: 300ms, timeout: 5s}\nscenarios: [{name: backdrop, steps: [{key: f7}, {shot: inactive}]}]\n", app)
+	// #nosec G703 -- The fixture is written inside the test-owned directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+		t.Fatalf("backdrop exit %d", code)
+	}
+	// #nosec G304 -- The baseline was approved inside the test-owned directory.
+	data, err := os.ReadFile(filepath.Join(dir, "__screens__", "linux-x11-320x240", "backdrop", "inactive.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	frame, err := engine.DecodePNG(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The bottom-right corner lies outside the second window.
+	if got, want := frame.RGBAAt(319, 239), (color.RGBA{R: 0xee, G: 0xee, B: 0xee, A: 255}); got != want {
+		t.Fatalf("subject corner %v, want the inactive %v", got, want)
+	}
+}
+
+// TestHeadlessDiscoveryTimeoutDiagnostic checks that a launch whose subject
+// never appears names every window the application created, so a timeout seen
+// once on a loaded machine can be diagnosed from its report.
+func TestHeadlessDiscoveryTimeoutDiagnostic(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "missing.kago.yaml")
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, window_title: '^nothing$', size: [320, 240], timeout: 2s}\nscenarios: [{name: missing, steps: [{shot: none}]}]\n", app)
+	// #nosec G703 -- The fixture is written inside the test-owned directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 4 {
+		t.Fatalf("missing subject exit %d", code)
+	}
+	// #nosec G304 -- The report was generated in the test-owned directory.
+	report, err := os.ReadFile(filepath.Join(dir, "trace", "report.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"window discovery", `window_title=\"^nothing$\"`, `normal \"kago main\" map=viewable pid=`, "_NET_CLIENT_LIST=["} {
+		if !bytes.Contains(report, []byte(want)) {
+			t.Fatalf("missing %q: %s", want, report)
+		}
+	}
+	if bytes.Contains(report, []byte("candidate")) {
+		t.Fatalf("a window that does not match window_title is listed as a candidate: %s", report)
 	}
 }
 
