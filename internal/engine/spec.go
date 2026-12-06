@@ -171,7 +171,7 @@ type Step struct {
 
 // Shot identifies a baseline and optional comparison overrides.
 type Shot struct {
-	// AllowBlank explicitly permits uniform or entirely transparent checkpoint images.
+	// AllowBlank permits a uniform capture or an entirely transparent approved image.
 	AllowBlank bool `json:"allow_blank,omitempty"`
 	// Name identifies the approved PNG.
 	Name string `json:"name,omitempty"`

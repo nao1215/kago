@@ -122,7 +122,7 @@ func CheckGolden(want, got []byte) error {
 	return nil
 }
 
-var codePattern = regexp.MustCompile(`\bKGO[2-6][0-9]{3}\b`)
+var codePattern = regexp.MustCompile(`\bKGO[2-5][0-9]{3}\b`)
 
 // CheckDiagnostic rejects a user error without a registered matching exit code.
 func CheckDiagnostic(exit int, output string) error {

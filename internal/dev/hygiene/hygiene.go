@@ -20,6 +20,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K019", "explain-hint", "The explain hint is appended by the diagnostic itself, so it cannot drift from the code", "Remove the hand-written hint; diag appends it", "TestExplainHint/TestExplainHintGuard"},
 	{"K018", "atomic-output", "Engine outputs are replaced atomically and privately in one place", "Write through writeFile or writeBytes", "TestAtomicOutput/TestAtomicOutputGuard"},
 	{"K017", "engine-defaults", "Engine defaults are named once so the schema and the runtime cannot disagree", "Add a constant to the engine defaults block and use it", "TestEngineDefaults/TestEngineDefaultsGuard"},
 	{"K016", "binding-equivalence", "A key bound in several scopes accepts and means the same values in each", "Split the key or move its value rule into its kind", "TestBindingEquivalence/TestBindingEquivalenceGuard"},
@@ -57,6 +58,7 @@ func Check(root, path string, data []byte) map[string][]string {
 	checkDiagnostics(path, f, add)
 	checkDefaults(path, f, add)
 	checkOutputs(path, f, add)
+	checkExplainHints(path, f, add)
 	if strings.HasSuffix(path, "_test.go") {
 		impl := strings.TrimSuffix(path, "_test.go") + ".go"
 		if _, err := os.Stat(filepath.Join(root, impl)); err != nil || badTest.MatchString(path) {
@@ -329,4 +331,17 @@ func checkOutputs(path string, f *ast.File, add func(string, string)) {
 			return true
 		})
 	}
+}
+
+// checkExplainHints keeps the literal explain command inside the diagnostic and CLI packages.
+func checkExplainHints(path string, f *ast.File, add func(string, string)) {
+	if strings.HasSuffix(path, "_test.go") || strings.HasPrefix(path, "internal/diag/") || strings.HasPrefix(path, "internal/cli/") || strings.HasPrefix(path, "internal/dev/") {
+		return
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING && strings.Contains(lit.Value, "kago explain KGO") {
+			add("K019", "hand-written explain hint")
+		}
+		return true
+	})
 }

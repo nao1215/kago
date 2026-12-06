@@ -42,7 +42,7 @@ drag | Step | drag | required:  | choice: Step | Client start and end coordinate
 wheel | Step | wheel | required:  | choice: Step | Client coordinates and signed wheel notches [x,y,notches].
 modifiers | Step | string[] | required:  | choice:  | Keys held during the input action.
 wait | Step | Wait | required:  | choice: Step | One waiting condition.
-allow_blank | Shot | boolean | required:  | choice:  | Explicitly permit a uniform or entirely transparent checkpoint; defaults to false and ignores masks when checking for blank frames.
+allow_blank | Shot | boolean | required:  | choice:  | Explicitly permit a uniform checkpoint or an entirely transparent approved image; ignores masks when checking for blank frames.
 shot | Step | Shot | required:  | choice: Step | Approved image comparison or update.
 for | Wait | duration | required:  | choice: Wait | Explicit wait duration.
 stable | Wait | duration | required:  | choice: Wait | Required visual quiet interval.

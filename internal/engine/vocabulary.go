@@ -77,7 +77,7 @@ var vocabulary = []Word{
 	{"wheel", map[string]string{"Step": "Wheel"}, "wheel", "Client coordinates and signed wheel notches [x,y,notches].", nil, step},
 	{"modifiers", map[string]string{"Step": "Modifiers"}, "string[]", "Keys held during the input action.", nil, nil},
 	{"wait", map[string]string{"Step": "Wait"}, "Wait", "One waiting condition.", nil, step},
-	{"allow_blank", map[string]string{"Shot": "AllowBlank"}, "boolean", "Explicitly permit a uniform or entirely transparent checkpoint; defaults to false and ignores masks when checking for blank frames.", nil, nil},
+	{"allow_blank", map[string]string{"Shot": "AllowBlank"}, "boolean", "Explicitly permit a uniform checkpoint or an entirely transparent approved image; ignores masks when checking for blank frames.", nil, nil},
 	{"shot", map[string]string{"Step": "Shot"}, "Shot", "Approved image comparison or update.", nil, step},
 	{"for", map[string]string{"Wait": "For"}, "duration", "Explicit wait duration.", nil, wait},
 	{"stable", map[string]string{"Wait": "Stable"}, "duration", "Required visual quiet interval.", nil, wait},

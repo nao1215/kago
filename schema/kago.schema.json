@@ -182,7 +182,7 @@
           "properties": {
             "allow_blank": {
               "default": false,
-              "description": "Explicitly permit a uniform or entirely transparent checkpoint; defaults to false and ignores masks when checking for blank frames.",
+              "description": "Explicitly permit a uniform checkpoint or an entirely transparent approved image; ignores masks when checking for blank frames.",
               "type": "boolean"
             },
             "masks": {

@@ -215,7 +215,7 @@ func discover(paths []string) ([]string, error) {
 }
 
 func emit(w io.Writer, err error) int {
-	err = diag.Ensure(err, diag.Output)
+	err = diag.Ensure(err, diag.Internal)
 	code, _ := diag.Of(err)
 	_, _ = fmt.Fprintln(w, err)
 	return code.ExitCode()

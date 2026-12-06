@@ -77,6 +77,11 @@ func TestAtomicOutputGuard(t *testing.T) {
 	guard(t, "K018", "internal/engine/report.go", "package engine\nimport \"os\"\nfunc save(p string) error { return os.WriteFile(p, nil, 0600) }")
 }
 
+func TestExplainHint(t *testing.T) { rule(t, "K019") }
+func TestExplainHintGuard(t *testing.T) {
+	guard(t, "K019", "internal/engine/engine.go", "package engine\nconst hint = \"see kago explain KGO4003\"")
+}
+
 func TestArchitectureContract(t *testing.T) {
 	root := repository(t)
 	tmp := t.TempDir()

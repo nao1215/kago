@@ -251,7 +251,7 @@ func (e *execution) launch(ctx context.Context) error {
 }
 
 // awaitPaint waits, up to the settling timeout, until the selected window shows
-// a frame that is neither uniform nor entirely transparent. An unpainted window
+// a frame that is not uniform. An unpainted window
 // produces no damage, so the quiet interval alone would accept it as settled;
 // GTK's GL renderer can take over a second for its first frame with a cold
 // shader cache, and a newly activated dialog can show only its background
@@ -506,13 +506,13 @@ func (e *execution) admissible(s Shot, cur *image.RGBA, t *Trace, subject bool) 
 		if err := e.artifact(s.Name+"-actual.png", cur, &t.Actual); err != nil {
 			return err
 		}
-		return diag.WindowSize.Errorf("shot %s: the application window is %dx%d, app.size is %dx%d; the application resized itself; set app.size to [%d, %d] if that size is intended (kago explain KGO4005)", s.Name, cur.Rect.Dx(), cur.Rect.Dy(), e.app.Size[0], e.app.Size[1], cur.Rect.Dx(), cur.Rect.Dy())
+		return diag.WindowSize.Errorf("shot %s: the application window is %dx%d, app.size is %dx%d; the application resized itself; set app.size to [%d, %d] if that size is intended", s.Name, cur.Rect.Dx(), cur.Rect.Dy(), e.app.Size[0], e.app.Size[1], cur.Rect.Dx(), cur.Rect.Dy())
 	}
 	if !s.AllowBlank && BlankFrame(cur) {
 		if err := e.artifact(s.Name+"-actual.png", cur, &t.Actual); err != nil {
 			return err
 		}
-		return diag.BlankCapture.Errorf("shot %s is uniform or entirely transparent; inspect %s; run kago explain KGO4003", s.Name, t.Actual)
+		return diag.BlankCapture.Errorf("shot %s is uniform; inspect %s", s.Name, t.Actual)
 	}
 	return nil
 }
@@ -545,7 +545,7 @@ func (e *execution) shot(ctx context.Context, s Shot, t *Trace, subject bool) er
 		if err := e.artifact(s.Name+"-approved.png", old, &t.Approved); err != nil {
 			return err
 		}
-		return diag.BlankCapture.Errorf("approved shot %s is uniform or entirely transparent; review and replace the baseline; run kago explain KGO4003", s.Name)
+		return diag.BlankCapture.Errorf("approved shot %s is uniform or entirely transparent; review and replace the baseline", s.Name)
 	}
 	channel, percent := thresholds(e.spec.Compare, s.Threshold)
 	var comparison Comparison
