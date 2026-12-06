@@ -31,7 +31,7 @@ Save this as `calc.kago.yaml`. It types a sum into GNOME Calculator and takes a 
 version: "1"
 app:
   command: gnome-calculator
-  size: [640, 480]
+  size: [720, 720]
 scenarios:
   - name: add
     steps:
@@ -39,7 +39,7 @@ scenarios:
       - shot: result
 ```
 
-The first run approves the screenshot. It writes `__screens__/linux-x11-640x480/add/result.png` next to the spec, which you commit.
+The first run approves the screenshot. It writes `__screens__/linux-x11-720x720/add/result.png` next to the spec, which you commit.
 
 ```shell
 kago run --update-snapshots calc.kago.yaml
