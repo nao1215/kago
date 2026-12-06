@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="382 20 1300 682" width="1200" height="630">
+<defs>
+  <filter id="paper"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="4"/><feColorMatrix values="0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0.035 0"/></filter>
+  <filter id="mist" x="-20%" y="-50%" width="140%" height="200%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.0035 0.018" numOctaves="6" seed="23"/>
+    <feColorMatrix values="0 0 0 0 0.1  0 0 0 0 0.1  0 0 0 0 0.1  0 0 0 -2.2 1.25"/>
+    <feGaussianBlur stdDeviation="2"/>
+  </filter>
+  <radialGradient id="mfade" cx="0.5" cy="0.5" r="0.5">
+    <stop offset="0" stop-color="#fff"/><stop offset="0.7" stop-color="#fff" stop-opacity="0.5"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+  </radialGradient>
+  <mask id="mm"><ellipse cx="1150" cy="250" rx="820" ry="190" fill="url(#mfade)"/></mask>
+  <linearGradient id="rfade" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#fff" stop-opacity="0.26"/><stop offset="0.7" stop-color="#fff" stop-opacity="0"/>
+  </linearGradient>
+  <mask id="rm"><rect x="0" y="472" width="2172" height="252" fill="url(#rfade)"/></mask>
+  <linearGradient id="rule" x1="0" x2="1">
+    <stop offset="0" stop-color="#c0392b" stop-opacity="0"/>
+    <stop offset="0.15" stop-color="#c0392b" stop-opacity="0.75"/>
+    <stop offset="0.5" stop-color="#c0392b" stop-opacity="0.15"/>
+    <stop offset="0.85" stop-color="#555" stop-opacity="0.6"/>
+    <stop offset="1" stop-color="#555" stop-opacity="0"/>
+  </linearGradient>
+</defs>
+<rect x="-2000" y="-2000" width="6000" height="5000" fill="#fbfbfa"/>
+<rect width="2172" height="724" filter="url(#paper)"/>
+<g mask="url(#mm)" opacity="0.32"><rect x="0" y="40" width="2172" height="520" filter="url(#mist)"/></g>
+<g transform="translate(140 0)"><text x="1010" y="400" text-anchor="end" font-family="Liberation Serif, Noto Serif, serif" font-size="230" letter-spacing="46" fill="#111">kago</text>
+<line x1="1086" y1="278" x2="1086" y2="392" stroke="#333" stroke-width="2.5"/>
+<text x="1140" y="390" font-family="Noto Serif CJK JP" font-weight="500" font-size="132" fill="#b8312a">加護</text></g>
+<rect x="556" y="468" width="1060" height="2.5" fill="url(#rule)"/>
+<g mask="url(#rm)"><g transform="translate(0 940) scale(1 -1)"><g transform="translate(140 0)"><text x="1010" y="400" text-anchor="end" font-family="Liberation Serif, Noto Serif, serif" font-size="230" letter-spacing="46" fill="#111">kago</text>
+<line x1="1086" y1="278" x2="1086" y2="392" stroke="#333" stroke-width="2.5"/>
+<text x="1140" y="390" font-family="Noto Serif CJK JP" font-weight="500" font-size="132" fill="#b8312a">加護</text></g></g></g>
+</svg>
