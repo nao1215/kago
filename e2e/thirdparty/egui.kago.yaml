@@ -10,7 +10,7 @@
 # The wrapper adds F9 for a native secondary viewport and a separate startup splash mode.
 version: '1'
 suite:
-  name: egui third-party contracts
+  name: egui-third-party-contracts
 app:
   command: ../../bin/thirdparty/rust/release/kago-egui-demo
   args: []
@@ -63,7 +63,7 @@ app:
       '
   timeout: 60s
 settling:
-  quiet: 400ms
+  stable_for: 400ms
   timeout: 15s
 scenarios:
 - name: egui-controls
@@ -85,7 +85,7 @@ scenarios:
   - click:
     - 135
     - 60
-    count: 2
+    times: 2
   - shot: double-click-selection
   - click:
     - 135
@@ -110,7 +110,7 @@ scenarios:
     - 560
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 8s
   - shot: feature-menu
   - key: Escape
@@ -120,7 +120,7 @@ scenarios:
     - 565
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 8s
   - shot: feature-dialog-open
   # The dialog is an egui::Modal drawn inside the subject, not a top-level.
@@ -131,7 +131,7 @@ scenarios:
     - 565
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 8s
   - shot: feature-animation
 - name: egui-child-process
@@ -258,6 +258,6 @@ scenarios:
   steps:
   - shot: feature-splash
   - wait:
-      stable: 2s
+      stable_for: 2s
       timeout: 8s
   - shot: after-splash

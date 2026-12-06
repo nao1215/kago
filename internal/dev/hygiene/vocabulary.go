@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/nao1215/kago/internal/cli"
@@ -20,13 +21,18 @@ import (
 	"github.com/nao1215/kago/internal/engine"
 )
 
-var synonyms = [][]string{{"timeout", "deadline", "limit"}, {"wait", "delay", "pause", "sleep"}, {"mask", "masks", "ignore", "exclude"}, {"threshold", "tolerance"}, {"path", "file"}, {"size", "dimensions"}, {"name", "id"}, {"equals", "is", "match"}}
+var synonyms = [][]string{{"timeout", "deadline", "limit"}, {"wait", "pause", "sleep"}, {"mask", "masks", "ignore", "exclude"}, {"threshold", "tolerance"}, {"path", "file"}, {"size", "dimensions"}, {"name", "id"}, {"equals", "is", "match"}}
 
-// CheckVocabulary rejects duplicate spellings and conflicting scope contracts.
-func CheckVocabulary(words []engine.Word) map[string][]string {
+// CheckVocabulary rejects duplicate spellings, conflicting scope contracts and kinds outside the kind table.
+func CheckVocabulary(words []engine.Word, kinds []engine.Kind) map[string][]string {
 	findings := map[string][]string{}
 	seen := map[string]bool{}
-	types := map[string]reflect.Type{"Repeat": reflect.TypeFor[engine.Repeat](), "Expect": reflect.TypeFor[engine.Expect](), "RSSGrowth": reflect.TypeFor[engine.RSSGrowth](), "Spec": reflect.TypeFor[engine.Spec](), "App": reflect.TypeFor[engine.App](), "Suite": reflect.TypeFor[engine.Suite](), "Signal": reflect.TypeFor[engine.Signal](), "Stability": reflect.TypeFor[engine.Stability](), "Threshold": reflect.TypeFor[engine.Threshold](), "Scenario": reflect.TypeFor[engine.Scenario](), "Step": reflect.TypeFor[engine.Step](), "Wait": reflect.TypeFor[engine.Wait](), "Shot": reflect.TypeFor[engine.Shot]()}
+	table := map[string]engine.Kind{}
+	for _, k := range kinds {
+		table[k.Name] = k
+	}
+	types := scopeTypes(kinds)
+	used := map[string]bool{}
 	normalize := func(key string) string {
 		return strings.ToLower(strings.NewReplacer("_", "", "-", "", " ", "").Replace(key))
 	}
@@ -36,8 +42,14 @@ func CheckVocabulary(words []engine.Word) map[string][]string {
 			findings["K009"] = append(findings["K009"], "duplicate key "+key)
 		}
 		seen[key] = true
-		if issues := checkBindings(w, types); len(issues) > 0 {
+		used[w.Kind] = true
+		if issues := checkBindings(w, types, table); len(issues) > 0 {
 			findings["K010"] = append(findings["K010"], issues...)
+		}
+	}
+	for _, k := range kinds {
+		if !used[k.Name] {
+			findings["K010"] = append(findings["K010"], "kind "+k.Name+" is not used by any key")
 		}
 	}
 	for _, group := range synonyms {
@@ -102,15 +114,71 @@ func collectWords(node ast.Node, scope string, words []engine.Word, used map[str
 	}
 }
 
-// CheckGolden compares a generated listing with the reviewed vocabulary.
+// CheckGolden compares a generated file with the reviewed copy.
 func CheckGolden(want, got []byte) error {
 	if !bytes.Equal(want, got) {
-		return fmt.Errorf("vocabulary listing drifted; regenerate and review the diff")
+		return fmt.Errorf("generated vocabulary drifted; run go tool kagodev generate and review the diff")
 	}
 	return nil
 }
 
-var codePattern = regexp.MustCompile(`\bKGO[2-6][0-9]{3}\b`)
+// checkGenerated compares schema/vocabulary.txt and schema/kago.schema.json with the engine's output.
+func checkGenerated(root string) error {
+	schema, err := engine.JSONSchema()
+	if err != nil {
+		return err
+	}
+	for name, want := range map[string][]byte{"schema/vocabulary.txt": engine.VocabularyReference(), "schema/kago.schema.json": schema} {
+		// #nosec G304 -- The generated references are inside the repository being checked.
+		got, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil {
+			return err
+		}
+		if err := CheckGolden(want, got); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+	}
+	return nil
+}
+
+// CheckReportKeys requires a bound field's JSON tag to equal its key, and every
+// bound field of a serialized type (one with any JSON tag) to carry one.
+func CheckReportKeys(words []engine.Word, types map[string]reflect.Type) []string {
+	var issues []string
+	for _, w := range words {
+		for scope, name := range w.Bindings {
+			typ := types[scope]
+			if typ == nil {
+				continue
+			}
+			field, ok := typ.FieldByName(name)
+			if !ok {
+				continue
+			}
+			tag, tagged := field.Tag.Lookup("json")
+			tag, _, _ = strings.Cut(tag, ",")
+			if tagged && tag != w.Key {
+				issues = append(issues, fmt.Sprintf("%s.%s is serialized as %q, not %q", scope, name, tag, w.Key))
+			}
+			if !tagged && serialized(typ) {
+				issues = append(issues, fmt.Sprintf("%s.%s lacks the JSON tag %q", scope, name, w.Key))
+			}
+		}
+	}
+	sort.Strings(issues)
+	return issues
+}
+
+func serialized(typ reflect.Type) bool {
+	for i := range typ.NumField() {
+		if _, ok := typ.Field(i).Tag.Lookup("json"); ok {
+			return true
+		}
+	}
+	return false
+}
+
+var codePattern = regexp.MustCompile(`\bKGO[2-5][0-9]{3}\b`)
 
 // CheckDiagnostic rejects a user error without a registered matching exit code.
 func CheckDiagnostic(exit int, output string) error {
@@ -127,7 +195,10 @@ func CheckDiagnostic(exit int, output string) error {
 
 func scanVocabulary(root string) map[string][]string {
 	words := engine.Vocabulary()
-	findings := CheckVocabulary(words)
+	findings := CheckVocabulary(words, engine.Kinds())
+	if issues := CheckBindingEquivalence(words, engine.Kinds(), engine.Parse); len(issues) > 0 {
+		findings["K016"] = issues
+	}
 	for _, dir := range []string{"examples", "e2e"} {
 		paths, err := filepath.Glob(filepath.Join(root, dir, "*.kago.yaml"))
 		if err != nil {
@@ -155,12 +226,10 @@ func scanVocabulary(root string) map[string][]string {
 			findings["K011"] = append(findings["K011"], dir+": missing "+key)
 		}
 	}
-	// #nosec G304 -- This generated reference is inside the repository being checked.
-	data, err := os.ReadFile(filepath.Join(root, "schema/vocabulary.txt"))
-	if err == nil {
-		err = CheckGolden(engine.VocabularyReference(), data)
+	if issues := CheckReportKeys(words, scopeTypes(engine.Kinds())); len(issues) > 0 {
+		findings["K021"] = issues
 	}
-	if err != nil {
+	if err := checkGenerated(root); err != nil {
 		findings["K012"] = append(findings["K012"], err.Error())
 	}
 	var output bytes.Buffer
@@ -170,7 +239,7 @@ func scanVocabulary(root string) map[string][]string {
 	}
 	contracts := filepath.Join(root, "e2e/atago")
 	// #nosec G304 -- The path selects the repository's atago contract fixture.
-	data, err = os.ReadFile(filepath.Join(contracts, "cli.atago.yaml"))
+	data, err := os.ReadFile(filepath.Join(contracts, "cli.atago.yaml"))
 	if err == nil {
 		err = CheckSpecDiagnostics(data, os.DirFS(contracts))
 	}
@@ -180,35 +249,29 @@ func scanVocabulary(root string) map[string][]string {
 	return findings
 }
 
-func typeMatches(kind string, typ reflect.Type) bool {
-	if strings.HasSuffix(kind, "[]") {
-		return typ.Kind() == reflect.Slice && typeMatches(strings.TrimSuffix(kind, "[]"), typ.Elem())
+// scopeTypes maps every object scope to its Go type: the root spec and each struct kind.
+func scopeTypes(kinds []engine.Kind) map[string]reflect.Type {
+	types := map[string]reflect.Type{"Spec": reflect.TypeFor[engine.Spec]()}
+	for _, k := range kinds {
+		t := k.Type
+		if t.Kind() == reflect.Slice {
+			t = t.Elem()
+		}
+		if t.Kind() == reflect.Struct {
+			types[t.Name()] = t
+		}
 	}
-	switch kind {
-	case "metric_name", "string", "duration", "version", "button", "window":
-		return typ.Kind() == reflect.String
-	case "boolean", "true":
-		return typ.Kind() == reflect.Bool
-	case "integer", "channel", "count":
-		return typ.Kind() == reflect.Int
-	case "number", "percentage":
-		return typ.Kind() == reflect.Float64
-	case "strings":
-		return typ.Kind() == reflect.Map && typ.Key().Kind() == reflect.String && typ.Elem().Kind() == reflect.String
-	case "point", "drag", "wheel":
-		return typ == reflect.TypeFor[[]int]()
-	case "rectangles":
-		return typ == reflect.TypeFor[[][]int]()
-	default:
-		return typ.Kind() == reflect.Struct && typ.Name() == kind
-	}
+	return types
 }
 
-func checkBindings(w engine.Word, types map[string]reflect.Type) []string {
+func checkBindings(w engine.Word, types map[string]reflect.Type, kinds map[string]engine.Kind) []string {
 	var issues []string
-	var valueType reflect.Type
 	if w.Meaning == "" || w.Kind == "" || len(w.Bindings) == 0 {
 		issues = append(issues, "incomplete word "+w.Key)
+	}
+	k, ok := kinds[w.Kind]
+	if !ok {
+		issues = append(issues, "kind "+w.Kind+" of "+w.Key+" is missing from the kind table")
 	}
 	for scope, name := range w.Bindings {
 		typ := types[scope]
@@ -216,8 +279,8 @@ func checkBindings(w engine.Word, types map[string]reflect.Type) []string {
 			issues = append(issues, "unknown scope "+scope)
 			continue
 		}
-		field, ok := typ.FieldByName(name)
-		if !ok {
+		field, found := typ.FieldByName(name)
+		if !found {
 			issues = append(issues, "unknown field "+name)
 			continue
 		}
@@ -225,13 +288,9 @@ func checkBindings(w engine.Word, types map[string]reflect.Type) []string {
 		if ft.Kind() == reflect.Pointer {
 			ft = ft.Elem()
 		}
-		if !typeMatches(w.Kind, ft) {
-			issues = append(issues, "loader/schema type mismatch for "+w.Key)
+		if ok && ft != k.Type {
+			issues = append(issues, "loader/schema type mismatch for "+w.Key+" in "+scope)
 		}
-		if valueType != nil && valueType != ft {
-			issues = append(issues, "conflicting type for "+w.Key)
-		}
-		valueType = ft
 	}
 	return issues
 }
@@ -299,4 +358,152 @@ func CheckFormat(spec *engine.Spec, format func(*engine.Spec) ([]byte, error)) e
 		return fmt.Errorf("format is not a fixed point for %s", spec.Path)
 	}
 	return nil
+}
+
+// pairs is an ordered YAML flow mapping of keys to literal values.
+type pairs [][2]string
+
+func (p pairs) set(key, value string) pairs {
+	out := pairs{}
+	for _, kv := range p {
+		if kv[0] != key {
+			out = append(out, kv)
+		}
+	}
+	return append(out, [2]string{key, value})
+}
+
+func (p pairs) String() string {
+	items := make([]string, len(p))
+	for i, kv := range p {
+		items[i] = kv[0] + ": " + kv[1]
+	}
+	return "{" + strings.Join(items, ", ") + "}"
+}
+
+// bindingSpec writes key: value in one scope of a minimal spec whose other
+// fields satisfy every cross-field rule, and returns where the scope decodes to.
+func bindingSpec(scope, key, value string) (string, func(*engine.Spec) reflect.Value, bool) {
+	app := pairs{{"command", "app"}, {"size", "[320, 240]"}}
+	scenario := pairs{{"name", "s"}}
+	stepValue := pairs{{"key", "x"}}.String()
+	top := pairs{{"version", "'1'"}}
+	first := func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.Scenarios[0].Steps[0]).Elem() }
+	var locate func(*engine.Spec) reflect.Value
+	switch scope {
+	case "Spec":
+		top = top.set(key, value)
+		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(s).Elem() }
+	case "Suite":
+		top = top.set("suite", pairs{{"name", "s"}}.set(key, value).String())
+		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.Suite).Elem() }
+	case "App":
+		app = app.set(key, value)
+		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.App).Elem() }
+	case "Signal":
+		app = app.set("signal", pairs{{"file", "ready"}, {"value", "idle"}, {"timeout", "1h"}, {"stable_for", "1ns"}}.set(key, value).String())
+		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(s.App.Ready).Elem() }
+	case "Stability":
+		top = top.set("settling", pairs{{"timeout", "1h"}, {"stable_for", "1ns"}}.set(key, value).String())
+		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.Stable).Elem() }
+	case "Threshold":
+		top = top.set("threshold", pairs{}.set(key, value).String())
+		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.Compare).Elem() }
+	case "Scenario":
+		scenario = scenario.set(key, value)
+		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.Scenarios[0]).Elem() }
+	case "Step":
+		stepValue = pairs{{"click", "[1, 1]"}}.set(key, value).String()
+		locate = first
+	case "Repeat":
+		stepValue = pairs{{"repeat", pairs{{"count", "1"}, {"steps", "[{key: x}]"}}.set(key, value).String()}}.String()
+		locate = func(s *engine.Spec) reflect.Value { return first(s).FieldByName("Repeat").Elem() }
+	case "Wait":
+		stepValue = pairs{{"wait", pairs{{"stable_for", "1ns"}, {"timeout", "1h"}}.set(key, value).String()}}.String()
+		locate = func(s *engine.Spec) reflect.Value { return first(s).FieldByName("Wait").Elem() }
+	case "Shot":
+		stepValue = pairs{{"shot", pairs{{"name", "initial"}}.set(key, value).String()}}.String()
+		locate = func(s *engine.Spec) reflect.Value { return first(s).FieldByName("Shot").Elem() }
+	default:
+		return "", nil, false
+	}
+	if _, ok := scenario.lookup("steps"); !ok {
+		scenario = scenario.set("steps", "["+stepValue+"]")
+	}
+	if _, ok := top.lookup("app"); !ok {
+		top = top.set("app", app.String())
+	}
+	if _, ok := top.lookup("scenarios"); !ok {
+		top = top.set("scenarios", "["+scenario.String()+"]")
+	}
+	return top.String(), locate, true
+}
+
+func (p pairs) lookup(key string) (string, bool) {
+	for _, kv := range p {
+		if kv[0] == key {
+			return kv[1], true
+		}
+	}
+	return "", false
+}
+
+// CheckBindingEquivalence parses every boundary sample of a reused key's kind in
+// each scope binding it; acceptance and the decoded value must agree across scopes.
+func CheckBindingEquivalence(words []engine.Word, kinds []engine.Kind, parse func(string, []byte) (*engine.Spec, error)) []string {
+	samples := map[string][]string{}
+	for _, k := range kinds {
+		samples[k.Name] = k.Samples
+	}
+	var issues []string
+	for _, w := range words {
+		if len(w.Bindings) < 2 {
+			continue
+		}
+		if len(samples[w.Kind]) == 0 {
+			issues = append(issues, fmt.Sprintf("%s: kind %s has no boundary samples", w.Key, w.Kind))
+			continue
+		}
+		scopes := make([]string, 0, len(w.Bindings))
+		for scope := range w.Bindings {
+			scopes = append(scopes, scope)
+		}
+		sort.Strings(scopes)
+		for _, sample := range samples[w.Kind] {
+			if issue := compareBindings(w, scopes, sample, parse); issue != "" {
+				issues = append(issues, issue)
+			}
+		}
+	}
+	return issues
+}
+
+func compareBindings(w engine.Word, scopes []string, sample string, parse func(string, []byte) (*engine.Spec, error)) string {
+	type outcome struct {
+		accepted bool
+		value    any
+	}
+	var first outcome
+	for i, scope := range scopes {
+		source, locate, ok := bindingSpec(scope, w.Key, sample)
+		if !ok {
+			return fmt.Sprintf("%s: no binding template for scope %s", w.Key, scope)
+		}
+		var got outcome
+		if spec, err := parse("binding.kago.yaml", []byte(source)); err == nil {
+			field := locate(spec).FieldByName(w.Bindings[scope])
+			if field.Kind() == reflect.Pointer && !field.IsNil() {
+				field = field.Elem()
+			}
+			got = outcome{true, field.Interface()}
+		}
+		if i == 0 {
+			first = got
+			continue
+		}
+		if got.accepted != first.accepted || !reflect.DeepEqual(got.value, first.value) {
+			return fmt.Sprintf("%s: value %s is accepted=%t in %s but accepted=%t in %s", w.Key, sample, first.accepted, scopes[0], got.accepted, scope)
+		}
+	}
+	return ""
 }

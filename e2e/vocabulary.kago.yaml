@@ -8,32 +8,32 @@ app:
   env: {KAGO_READY: '{{work}}/ready', KAGO_ANIMATE_MARKER: '1'}
   cwd: '{{work}}'
   size: [320, 240]
-  signal: {file: '{{work}}/ready', value: idle, duration: 20ms, timeout: 3s}
+  signal: {file: '{{work}}/ready', value: idle, stable_for: 20ms, timeout: 3s}
   files: {notes.txt: fixture}
   copy_files: {copied.txt: setup.txt}
 settling:
-  quiet: 60ms
+  stable_for: 60ms
   timeout: 3s
   after_input: true
   masks: [[290, 210, 30, 30]]
 threshold: {channel: 40, percent: 0.05}
 scenarios:
   - name: vocabulary
-    expect: {rss_growth: {after: repeated, at_most: 1.5}}
+    assert: {rss_growth: {after: repeated, at_most: 1.5}}
     steps:
       - key: x
         window: subject
       - type: text
       - click: [80, 80]
         button: middle
-        count: 2
-        modifiers: [shift]
+        times: 2
+        mods: [shift]
       - move: [30, 80]
         after_input: false
       - drag: [30, 80, 120, 100]
       - wheel: [80, 80, 1]
-      - wait: {for: 1ms, timeout: 1s}
-      - wait: {stable: 60ms, timeout: 2s, masks: [[290, 210, 30, 30]]}
+      - wait: {delay: 1ms, timeout: 1s}
+      - wait: {stable_for: 60ms, timeout: 2s, masks: [[290, 210, 30, 30]]}
       - wait: {ready: true, timeout: 3s}
       - shot: {name: state, allow_blank: false, masks: [[290, 210, 30, 30]], threshold: {channel: 0, percent: 0}}
       - wait: {screen: state, timeout: 1s, masks: [[290, 210, 30, 30]]}

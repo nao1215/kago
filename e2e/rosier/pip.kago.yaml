@@ -2,7 +2,7 @@
 # .github/workflows/rosier.yml pins. Run e2e/rosier/prepare.sh first.
 version: '1'
 suite:
-  name: rosier pip
+  name: rosier-pip
 app:
   command: /tmp/kago-rosier/rosier
   size:
@@ -31,12 +31,12 @@ app:
   signal:
     file: '{{work}}/busy'
     value: idle
-    duration: 500ms
+    stable_for: 500ms
     timeout: 60s
   copy_files:
     data/rosier.db: /tmp/kago-rosier/rosier.db
 settling:
-  quiet: 350ms
+  stable_for: 350ms
   timeout: 60s
 scenarios:
 - name: pip
@@ -59,7 +59,7 @@ scenarios:
   - key: p
     after_input: false
   - wait:
-      stable: 1500ms
+      stable_for: 1500ms
       timeout: 60s
   - wait:
       ready: true
@@ -70,7 +70,7 @@ scenarios:
     window: active
     after_input: false
   - wait:
-      stable: 1000ms
+      stable_for: 1000ms
       timeout: 60s
   - wait:
       ready: true
@@ -81,7 +81,7 @@ scenarios:
     window: active
     after_input: false
   - wait:
-      stable: 1000ms
+      stable_for: 1000ms
       timeout: 60s
   - wait:
       ready: true
@@ -91,7 +91,7 @@ scenarios:
     - 260
     window: active
   - wait:
-      stable: 300ms
+      stable_for: 300ms
       timeout: 60s
   - click:
     - 238
@@ -103,7 +103,7 @@ scenarios:
     window: active
     after_input: false
   - wait:
-      stable: 1000ms
+      stable_for: 1000ms
       timeout: 60s
   - wait:
       ready: true
@@ -113,7 +113,7 @@ scenarios:
     window: active
     after_input: false
   - wait:
-      stable: 1000ms
+      stable_for: 1000ms
       timeout: 60s
   - wait:
       ready: true

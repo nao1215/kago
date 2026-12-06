@@ -173,7 +173,7 @@ func collectCoverage(steps []engine.Step, app engine.App, found map[string]bool)
 			continue
 		}
 		if step.Wait != nil {
-			waited = step.Wait.For == ""
+			waited = step.Wait.Delay.IsZero()
 			continue
 		}
 		if step.Shot == nil {
@@ -246,7 +246,7 @@ func inputCoverage(step engine.Step, found map[string]bool) {
 	}
 	if step.Click != nil {
 		found["click"] = true
-		if step.Count == 2 {
+		if step.Times == 2 {
 			found["double-click"] = true
 		}
 		if step.Button == "right" {

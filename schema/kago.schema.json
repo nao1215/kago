@@ -50,15 +50,30 @@
           },
           "maxItems": 2,
           "minItems": 2,
+          "prefixItems": [
+            {
+              "maximum": 8192,
+              "minimum": 1
+            },
+            {
+              "maximum": 8192,
+              "minimum": 1
+            }
+          ],
           "type": "array"
         },
         "timeout": {
-          "description": "Maximum time allowed for the condition or each driver operation (app default: 30s); does not limit the application lifetime.",
+          "default": "30s",
+          "description": "Maximum time allowed for the condition or each driver operation; does not limit the application lifetime.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
           "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
           "type": "string"
         },
         "window_title": {
           "description": "Go regular expression filtering eligible initial or replacement subject titles. Omission accepts any title; focus changes never replace a live subject.",
+          "format": "regex",
           "type": "string"
         }
       },
@@ -68,7 +83,7 @@
       ],
       "type": "object"
     },
-    "Expect": {
+    "Assert": {
       "additionalProperties": false,
       "properties": {
         "rss_growth": {
@@ -91,6 +106,7 @@
         },
         "at_most": {
           "description": "Maximum last-to-first resident memory ratio.",
+          "exclusiveMinimum": 0,
           "type": "number"
         }
       },
@@ -104,7 +120,8 @@
       "additionalProperties": false,
       "properties": {
         "count": {
-          "description": "Number of executions.",
+          "description": "Number of times the repeated steps run, 1 through 1000.",
+          "maximum": 1000,
           "minimum": 1,
           "type": "integer"
         },
@@ -113,6 +130,7 @@
           "items": {
             "$ref": "#/$defs/Step"
           },
+          "minItems": 1,
           "type": "array"
         }
       },
@@ -129,12 +147,13 @@
           "$ref": "#/$defs/App",
           "description": "Application launch configuration."
         },
-        "expect": {
-          "$ref": "#/$defs/Expect",
-          "description": "Machine-independent assertions."
+        "assert": {
+          "$ref": "#/$defs/Assert",
+          "description": "Machine-independent assertions checked after the steps."
         },
         "name": {
-          "description": "Identifier used to label the object.",
+          "description": "Filesystem-safe identifier that labels the object.",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
           "type": "string"
         },
         "settling": {
@@ -146,6 +165,7 @@
           "items": {
             "$ref": "#/$defs/Step"
           },
+          "minItems": 1,
           "type": "array"
         }
       },
@@ -161,7 +181,8 @@
           "additionalProperties": false,
           "properties": {
             "allow_blank": {
-              "description": "Explicitly permit a uniform or entirely transparent checkpoint; defaults to false and ignores masks when checking for blank frames.",
+              "default": false,
+              "description": "Explicitly permit a uniform checkpoint or an entirely transparent approved image; ignores masks when checking for blank frames.",
               "type": "boolean"
             },
             "masks": {
@@ -172,12 +193,31 @@
                 },
                 "maxItems": 4,
                 "minItems": 4,
+                "prefixItems": [
+                  {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                ],
                 "type": "array"
               },
               "type": "array"
             },
             "name": {
-              "description": "Identifier used to label the object.",
+              "description": "Filesystem-safe identifier that labels the object.",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
               "type": "string"
             },
             "threshold": {
@@ -191,6 +231,7 @@
           "type": "object"
         },
         {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
           "type": "string"
         }
       ]
@@ -198,17 +239,25 @@
     "Signal": {
       "additionalProperties": false,
       "properties": {
-        "duration": {
-          "description": "Minimum continuous signal hold interval.",
-          "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
-          "type": "string"
-        },
         "file": {
           "description": "Signal filename, relative to the application working directory.",
           "type": "string"
         },
+        "stable_for": {
+          "default": "100ms",
+          "description": "How long the observed state must hold without interruption: the signal's value, or the unmasked pixels.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
+          "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
+          "type": "string"
+        },
         "timeout": {
-          "description": "Maximum time allowed for the condition or each driver operation (app default: 30s); does not limit the application lifetime.",
+          "default": "1m0s",
+          "description": "Maximum time allowed for the condition or each driver operation; does not limit the application lifetime.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
           "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
           "type": "string"
         },
@@ -235,6 +284,7 @@
           "items": {
             "$ref": "#/$defs/Scenario"
           },
+          "minItems": 1,
           "type": "array"
         },
         "settling": {
@@ -264,6 +314,7 @@
       "additionalProperties": false,
       "properties": {
         "after_input": {
+          "default": true,
           "description": "Whether input is followed by automatic settling.",
           "type": "boolean"
         },
@@ -275,17 +326,43 @@
             },
             "maxItems": 4,
             "minItems": 4,
+            "prefixItems": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "minimum": 1,
+                "type": "integer"
+              }
+            ],
             "type": "array"
           },
           "type": "array"
         },
-        "quiet": {
-          "description": "Minimum interval without visible changes.",
+        "stable_for": {
+          "default": "100ms",
+          "description": "How long the observed state must hold without interruption: the signal's value, or the unmasked pixels.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
           "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
           "type": "string"
         },
         "timeout": {
-          "description": "Maximum time allowed for the condition or each driver operation (app default: 30s); does not limit the application lifetime.",
+          "default": "10s",
+          "description": "Maximum time allowed for the condition or each driver operation; does not limit the application lifetime.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
           "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
           "type": "string"
         }
@@ -347,6 +424,7 @@
           "type": "boolean"
         },
         "button": {
+          "default": "left",
           "description": "Click button: left, right or middle.",
           "enum": [
             "left",
@@ -361,12 +439,17 @@
           },
           "maxItems": 2,
           "minItems": 2,
+          "prefixItems": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
           "type": "array"
-        },
-        "count": {
-          "description": "Number of executions.",
-          "minimum": 1,
-          "type": "integer"
         },
         "drag": {
           "description": "Client start and end coordinates [x1,y1,x2,y2].",
@@ -375,6 +458,24 @@
           },
           "maxItems": 4,
           "minItems": 4,
+          "prefixItems": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
           "type": "array"
         },
         "key": {
@@ -386,8 +487,8 @@
           "pattern": "^[a-z0-9][a-z0-9_.-]*$",
           "type": "string"
         },
-        "modifiers": {
-          "description": "Keys held during the input action.",
+        "mods": {
+          "description": "Modifier keys held during the input action.",
           "items": {
             "type": "string"
           },
@@ -400,6 +501,16 @@
           },
           "maxItems": 2,
           "minItems": 2,
+          "prefixItems": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
           "type": "array"
         },
         "repeat": {
@@ -409,6 +520,13 @@
         "shot": {
           "$ref": "#/$defs/Shot",
           "description": "Approved image comparison or update."
+        },
+        "times": {
+          "default": 1,
+          "description": "Presses the click button this many times as one click sequence: 1, or 2 for a double click.",
+          "maximum": 2,
+          "minimum": 1,
+          "type": "integer"
         },
         "type": {
           "description": "Literal text to type.",
@@ -425,6 +543,20 @@
           },
           "maxItems": 3,
           "minItems": 3,
+          "prefixItems": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "maximum": 1000,
+              "minimum": -1000
+            }
+          ],
           "type": "array"
         },
         "window": {
@@ -441,7 +573,8 @@
       "additionalProperties": false,
       "properties": {
         "name": {
-          "description": "Identifier used to label the object.",
+          "description": "Filesystem-safe identifier that labels the object.",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
           "type": "string"
         }
       },
@@ -454,12 +587,14 @@
       "additionalProperties": false,
       "properties": {
         "channel": {
+          "default": 40,
           "description": "Largest permitted RGB channel delta, 0 through 255.",
           "maximum": 255,
           "minimum": 0,
           "type": "integer"
         },
         "percent": {
+          "default": 0.05,
           "description": "Largest permitted changed-pixel percentage, 0 through 100.",
           "maximum": 100,
           "minimum": 0,
@@ -473,12 +608,12 @@
       "oneOf": [
         {
           "required": [
-            "for"
+            "stable_for"
           ]
         },
         {
           "required": [
-            "stable"
+            "delay"
           ]
         },
         {
@@ -493,8 +628,11 @@
         }
       ],
       "properties": {
-        "for": {
-          "description": "Explicit wait duration.",
+        "delay": {
+          "description": "Fixed wait, for when no observable condition exists.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
           "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
           "type": "string"
         },
@@ -506,6 +644,24 @@
             },
             "maxItems": 4,
             "minItems": 4,
+            "prefixItems": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "minimum": 1,
+                "type": "integer"
+              }
+            ],
             "type": "array"
           },
           "type": "array"
@@ -516,15 +672,22 @@
         },
         "screen": {
           "description": "Approved image name to wait for.",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
           "type": "string"
         },
-        "stable": {
-          "description": "Required visual quiet interval.",
+        "stable_for": {
+          "description": "How long the observed state must hold without interruption: the signal's value, or the unmasked pixels.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
           "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
           "type": "string"
         },
         "timeout": {
-          "description": "Maximum time allowed for the condition or each driver operation (app default: 30s); does not limit the application lifetime.",
+          "description": "Maximum time allowed for the condition or each driver operation; does not limit the application lifetime.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
           "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
           "type": "string"
         }

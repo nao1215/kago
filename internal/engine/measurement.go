@@ -5,9 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"image"
-	"math"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -16,7 +14,7 @@ import (
 	"github.com/nao1215/kago/internal/diag"
 )
 
-var metricName = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]*$`)
+var metricPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]*$`)
 
 // Measurement is one successful input's latency and process-tree RSS sample.
 type Measurement struct {
@@ -42,30 +40,23 @@ type Metric struct {
 
 // MetricNames returns the complete namespace and rejects normalization collisions.
 func MetricNames(scenario Scenario) ([]string, error) {
-	prefix := strings.ToLower(scenario.Name) + "."
-	names := []string{prefix + "rss_end"}
-	var repeatedPrefix string
-	var visit func([]Step)
-	visit = func(steps []Step) {
-		for _, step := range steps {
-			if step.Measure != "" {
-				if strings.HasPrefix(step.Measure, strings.ToLower(scenario.Name)) {
-					repeatedPrefix = step.Measure
-				}
-				names = append(names, prefix+step.Measure, prefix+step.Measure+".rss")
-			}
-			if step.Repeat != nil {
-				visit(step.Repeat.Steps)
-			}
+	names := []string{metricName(scenario.Name, "rss_end")}
+	err := walkSteps(scenario.Steps, func(step Step, _ int) error {
+		if step.Measure == "" {
+			return nil
 		}
-	}
-	visit(scenario.Steps)
-	if repeatedPrefix != "" {
-		return nil, fmt.Errorf("measure %q must not start with its scenario name %q", repeatedPrefix, scenario.Name)
+		if strings.HasPrefix(step.Measure, strings.ToLower(scenario.Name)) {
+			return fmt.Errorf("measure %q must not start with its scenario name %q", step.Measure, scenario.Name)
+		}
+		names = append(names, metricName(scenario.Name, step.Measure), metricName(scenario.Name, step.Measure)+".rss")
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	seen := map[string]bool{}
 	for _, name := range names {
-		if !metricName.MatchString(name) || seen[name] {
+		if !metricPattern.MatchString(name) || seen[name] {
 			return nil, fmt.Errorf("invalid or duplicate metric name %q", name)
 		}
 		seen[name] = true
@@ -73,52 +64,8 @@ func MetricNames(scenario Scenario) ([]string, error) {
 	return names, nil
 }
 
-func validateScenarioSteps(s Scenario, app App, settling Stability) error {
-	measures := map[string]int{}
-	shots := map[string]bool{}
-	total := 0
-	err := walkSteps(s.Steps, 1, 0, func(step Step, times int) error {
-		if err := validateStep(step, app); err != nil {
-			return err
-		}
-		if step.Repeat != nil {
-			return nil
-		}
-		total += times
-		if total > 100000 {
-			return fmt.Errorf("more than 100000 expanded steps")
-		}
-		if step.Shot != nil {
-			if shots[step.Shot.Name] {
-				return fmt.Errorf("duplicate shot %s", step.Shot.Name)
-			}
-			shots[step.Shot.Name] = true
-		}
-		if step.Measure != "" {
-			if !metricName.MatchString(step.Measure) {
-				return fmt.Errorf("measure requires a lowercase metric name")
-			}
-			measures[step.Measure] += times
-		}
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	if err := validateMeasurementWaits(s.Steps, settling); err != nil {
-		return err
-	}
-	if _, err := MetricNames(s); err != nil {
-		return err
-	}
-	if s.Expect != nil {
-		g := s.Expect.RSSGrowth
-		if g == nil || !(g.AtMost > 0) || math.IsInf(g.AtMost, 0) || measures[g.After] < 2 {
-			return fmt.Errorf("rss_growth requires a finite positive at_most ratio and an after measurement repeated at least twice")
-		}
-	}
-	return nil
-}
+// metricName qualifies a scenario-local label with its scenario.
+func metricName(scenario, label string) string { return strings.ToLower(scenario) + "." + label }
 
 func (e *execution) measuredInput(ctx context.Context, s Step, trace *Trace, completion *Trace) error {
 	before, err := e.device.Capture(ctx)
@@ -132,11 +79,7 @@ func (e *execution) measuredInput(ctx context.Context, s Step, trace *Trace, com
 	if ready != nil {
 		defer ready.close()
 	}
-	in := s.input()
-	in.Text = e.expand(in.Text)
-	start := time.Now()
-	err = e.device.Input(ctx, in)
-	trace.InputDuration = time.Since(start)
+	start, err := e.deliver(ctx, s, trace)
 	if err != nil {
 		return err
 	}
@@ -153,7 +96,7 @@ func (e *execution) measuredInput(ctx context.Context, s Step, trace *Trace, com
 		err = fmt.Errorf("no visible change after input")
 	}
 	if err != nil {
-		return diag.Ensure(fmt.Errorf("measure %q: %w", strings.ToLower(e.scenario.Name)+"."+s.Measure, err), diag.Execution)
+		return diag.Ensure(fmt.Errorf("measure %q: %w", metricName(e.scenario.Name, s.Measure), err), diag.Execution)
 	}
 	rss, err := e.device.Memory(ctx)
 	if err != nil {
@@ -163,7 +106,7 @@ func (e *execution) measuredInput(ctx context.Context, s Step, trace *Trace, com
 		e.samples = map[string]int{}
 	}
 	e.samples[s.Measure]++
-	trace.Measurement = &Measurement{Sample: e.samples[s.Measure], Name: strings.ToLower(e.scenario.Name) + "." + s.Measure, Duration: last.Sub(start), RSS: rss}
+	trace.Measurement = &Measurement{Sample: e.samples[s.Measure], Name: metricName(e.scenario.Name, s.Measure), Duration: last.Sub(start), RSS: rss}
 	return nil
 }
 
@@ -190,7 +133,7 @@ func measurements(results []Result) []Metric {
 			}
 		}
 		if result.RSSEnd != nil {
-			name := strings.ToLower(result.Name) + ".rss_end"
+			name := metricName(result.Name, "rss_end")
 			values[name] = []float64{float64(*result.RSSEnd)}
 			kinds[name] = "bytes"
 		}
@@ -209,21 +152,9 @@ func measurements(results []Result) []Metric {
 
 // WriteMetrics atomically writes median observations, or removes stale output if no samples exist.
 func WriteMetrics(path string, results []Result) error {
-	for _, result := range results {
-		for _, trace := range result.Steps {
-			if m := trace.Measurement; m != nil && m.Duration <= 0 {
-				return fmt.Errorf("invalid nonpositive duration for metric %q", m.Name)
-			}
-		}
-	}
 	metrics := measurements(results)
 	if len(metrics) == 0 {
 		return removeEmptyMetrics(path)
-	}
-	for _, m := range metrics {
-		if !metricName.MatchString(m.Name) || reservedMetric(m.Name) || m.Value < 0 || math.IsNaN(m.Value) || math.IsInf(m.Value, 0) {
-			return fmt.Errorf("invalid metric %q", m.Name)
-		}
 	}
 	data, err := json.MarshalIndent(struct {
 		// Format identifies the himorime protocol version.
@@ -234,31 +165,15 @@ func WriteMetrics(path string, results []Result) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return err
-	}
-	file, err := os.CreateTemp(filepath.Dir(path), ".metrics-*")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.Remove(file.Name()) }()
-	_, err = file.Write(append(data, '\n'))
-	closeErr := file.Close()
-	if err != nil {
-		return err
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	return os.Rename(file.Name(), path)
+	return writeBytes(path, append(data, '\n'))
 }
 
 func checkGrowth(scenario Scenario, traces []Trace) error {
-	if scenario.Expect == nil || scenario.Expect.RSSGrowth == nil {
+	if scenario.Assert == nil || scenario.Assert.RSSGrowth == nil {
 		return nil
 	}
-	g := scenario.Expect.RSSGrowth
-	name := strings.ToLower(scenario.Name) + "." + g.After
+	g := scenario.Assert.RSSGrowth
+	name := metricName(scenario.Name, g.After)
 	var samples []uint64
 	for _, trace := range traces {
 		if m := trace.Measurement; m != nil && m.Name == name {
@@ -271,34 +186,6 @@ func checkGrowth(scenario Scenario, traces []Trace) error {
 	first, last := samples[0], samples[len(samples)-1]
 	if float64(last) > float64(first)*g.AtMost {
 		return assertion{message: fmt.Sprintf("rss_growth after %s: %d bytes exceeds %.6g times %d bytes", g.After, last, g.AtMost, first)}
-	}
-	return nil
-}
-
-func reservedMetric(name string) bool {
-	switch name {
-	case "latency", "throughput", "cpu_user", "cpu_system", "cpu_total", "cpu_utilization", "peak_rss":
-		return true
-	default:
-		return false
-	}
-}
-
-func walkSteps(steps []Step, times, depth int, visit func(Step, int) error) error {
-	for _, step := range steps {
-		if err := visit(step, times); err != nil {
-			return err
-		}
-		r := step.Repeat
-		if r == nil {
-			continue
-		}
-		if depth >= 8 || r.Count < 1 || r.Count > 1000 || len(r.Steps) == 0 || times > 100000/r.Count {
-			return fmt.Errorf("repeat requires 1..1000 executions, nonempty steps, depth <= 8 and <= 100000 expanded steps")
-		}
-		if err := walkSteps(r.Steps, times*r.Count, depth+1, visit); err != nil {
-			return err
-		}
 	}
 	return nil
 }
@@ -320,7 +207,7 @@ func removeEmptyMetrics(path string) error {
 }
 
 func (e *execution) measurementEnd(ctx context.Context, before *image.RGBA, start time.Time, completion *Trace, ready *readyWait) (time.Time, error) {
-	stability := e.stability()
+	stability := e.settling
 	if completion != nil {
 		w := *completion.Step.Wait
 		if ready != nil {
@@ -333,65 +220,16 @@ func (e *execution) measurementEnd(ctx context.Context, before *image.RGBA, star
 			return time.Now(), err
 		}
 		completion.Reason = "stable"
-		stability = Stability{Quiet: w.Stable, Timeout: w.Timeout, Masks: w.Masks}
+		stability = waitSettling(w)
 	}
-	quiet, _ := duration(stability.Quiet, 100*time.Millisecond)
-	timeout, _ := duration(stability.Timeout, 10*time.Second)
-	return settle(ctx, e.device.Changes(), e.device.Capture, stability.Masks, quiet, timeout, before, start)
-}
-
-func expandedSteps(steps []Step) []Step {
-	var result []Step
-	var expand func([]Step)
-	expand = func(steps []Step) {
-		for _, step := range steps {
-			if step.Repeat == nil {
-				result = append(result, step)
-				continue
-			}
-			for range step.Repeat.Count {
-				expand(step.Repeat.Steps)
-			}
-		}
-	}
-	expand(steps)
-	return result
-}
-
-func followingWait(steps []Step, index int) *Wait {
-	if index+1 < len(steps) {
-		w := steps[index+1].Wait
-		if w != nil && w.For == "" {
-			return w
-		}
-	}
-	return nil
-}
-
-func validateMeasurementWaits(steps []Step, settling Stability) error {
-	steps = expandedSteps(steps)
-	for i, step := range steps {
-		if step.Measure != "" && followingWait(steps, i) != nil && (step.Window == "active") != (steps[i+1].Window == "active") {
-			return fmt.Errorf("measured input and its completion wait must select the same window")
-		}
-		after := settling.AfterInput
-		if step.AfterInput != nil {
-			after = step.AfterInput
-		}
-		if step.Measure != "" && followingWait(steps, i) == nil && after != nil && !*after {
-			return fmt.Errorf("measure requires a following condition wait or automatic settling")
-		}
-	}
-	return nil
+	return settle(ctx, e.device.Changes(), e.device.Capture, stability.masks, stability.stableFor, stability.timeout, before, start)
 }
 
 func (e *execution) measuredReady(completion *Trace) (*readyWait, error) {
 	if completion == nil || !completion.Step.Wait.Ready {
 		return nil, nil
 	}
-	signal := e.signal(*e.app.Ready)
-	if completion.Step.Wait.Timeout != "" {
-		signal.Timeout = completion.Step.Wait.Timeout
-	}
+	signal := e.readiness()
+	signal.timeout = completion.Step.Wait.Timeout.Or(signal.timeout)
 	return newReadyWait(signal, true)
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -17,7 +18,7 @@ import (
 )
 
 func TestVocabularyNames(t *testing.T) {
-	if issues := CheckVocabulary(engine.Vocabulary())["K009"]; len(issues) > 0 {
+	if issues := CheckVocabulary(engine.Vocabulary(), engine.Kinds())["K009"]; len(issues) > 0 {
 		t.Fatal(issues)
 	}
 }
@@ -27,26 +28,30 @@ func TestVocabularyNamesGuard(t *testing.T) {
 		w := words[0]
 		w.Key = key
 		words = append(words, w)
-		if len(CheckVocabulary(words)["K009"]) == 0 {
+		if len(CheckVocabulary(words, engine.Kinds())["K009"]) == 0 {
 			t.Fatal("accepted", key)
 		}
 	}
 }
 func TestVocabularyMeaning(t *testing.T) {
-	if issues := CheckVocabulary(engine.Vocabulary())["K010"]; len(issues) > 0 {
+	if issues := CheckVocabulary(engine.Vocabulary(), engine.Kinds())["K010"]; len(issues) > 0 {
 		t.Fatal(issues)
 	}
 }
 func TestVocabularyMeaningGuard(t *testing.T) {
 	badKind := engine.Vocabulary()
 	badKind[0].Kind = "integer"
-	if len(CheckVocabulary(badKind)["K010"]) == 0 {
+	if len(CheckVocabulary(badKind, engine.Kinds())["K010"]) == 0 {
 		t.Fatal("loader/schema drift accepted")
 	}
 	words := engine.Vocabulary()
 	words[0].Bindings["App"] = "Size"
-	if len(CheckVocabulary(words)["K010"]) == 0 {
+	if len(CheckVocabulary(words, engine.Kinds())["K010"]) == 0 {
 		t.Fatal("conflicting types accepted")
+	}
+	unused := append(engine.Kinds(), engine.Kind{Name: "unused", Type: reflect.TypeFor[string]()})
+	if len(CheckVocabulary(engine.Vocabulary(), unused)["K010"]) == 0 {
+		t.Fatal("unused kind accepted")
 	}
 }
 func TestVocabularyCoverage(t *testing.T) {
@@ -78,11 +83,7 @@ func TestVocabularyCoverageGuard(t *testing.T) {
 	}
 }
 func TestVocabularyGolden(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join(repository(t), "schema/vocabulary.txt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := CheckGolden(engine.VocabularyReference(), data); err != nil {
+	if err := checkGenerated(repository(t)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -161,12 +162,12 @@ func TestFormatProperties(t *testing.T) {
 			point := []int{rapid.IntRange(0, 319).Draw(t, "x"), rapid.IntRange(0, 239).Draw(t, "y")}
 			switch rapid.IntRange(0, 7).Draw(t, "kind") {
 			case 0:
-				s.Steps = append(s.Steps, engine.Step{Click: point, Count: 2, Button: "right"})
+				s.Steps = append(s.Steps, engine.Step{Click: point, Times: 2, Button: "right"})
 			case 1:
 				text := rapid.String().Draw(t, "text")
 				s.Steps = append(s.Steps, engine.Step{Type: &text})
 			case 2:
-				s.Steps = append(s.Steps, engine.Step{Wait: &engine.Wait{Stable: "10ms", Timeout: "1s", Masks: [][]int{{point[0], point[1], 1, 1}}}})
+				s.Steps = append(s.Steps, engine.Step{Wait: &engine.Wait{StableFor: duration(t, "10ms"), Timeout: duration(t, "1s"), Masks: [][]int{{point[0], point[1], 1, 1}}}})
 			case 3:
 				value := rapid.Bool().Draw(t, "after")
 				s.Steps = append(s.Steps, engine.Step{Move: point, AfterInput: &value})
@@ -176,7 +177,7 @@ func TestFormatProperties(t *testing.T) {
 			case 5:
 				s.Steps = append(s.Steps, engine.Step{Drag: []int{0, 0, point[0], point[1]}})
 			case 6:
-				s.Steps = append(s.Steps, engine.Step{Wheel: []int{point[0], point[1], rapid.IntRange(-5, 5).Filter(func(n int) bool { return n != 0 }).Draw(t, "notches")}, Modifiers: []string{"ctrl"}})
+				s.Steps = append(s.Steps, engine.Step{Wheel: []int{point[0], point[1], rapid.IntRange(-5, 5).Filter(func(n int) bool { return n != 0 }).Draw(t, "notches")}, Mods: []string{"ctrl"}})
 			case 7:
 				channel := rapid.IntRange(0, 255).Draw(t, "channel")
 				percent := float64(rapid.IntRange(0, 100).Draw(t, "percent"))
@@ -227,6 +228,68 @@ func TestVocabularyMeasureNamesGuard(t *testing.T) {
 		_, err := engine.Parse("prefix.kago.yaml", []byte(source))
 		if err == nil || !strings.Contains(err.Error(), "must not start with its scenario name") {
 			t.Fatal("scenario prefix accepted", name, err)
+		}
+	}
+}
+
+func TestBindingEquivalence(t *testing.T) {
+	if issues := CheckBindingEquivalence(engine.Vocabulary(), engine.Kinds(), engine.Parse); len(issues) > 0 {
+		t.Fatal(strings.Join(issues, "\n"))
+	}
+}
+
+func TestBindingEquivalenceGuard(t *testing.T) {
+	// A parser that rejects one timeout only inside settling stands for a value rule written outside the kind table.
+	scoped := func(path string, data []byte) (*engine.Spec, error) {
+		if bytes.Contains(data, []byte("settling: {timeout: 1s")) || bytes.Contains(data, []byte("stable_for: 1ns, timeout: 1s}")) {
+			return nil, fmt.Errorf("seeded settling-only rule")
+		}
+		return engine.Parse(path, data)
+	}
+	issues := CheckBindingEquivalence(engine.Vocabulary(), engine.Kinds(), scoped)
+	if len(issues) == 0 || !strings.Contains(strings.Join(issues, "\n"), "timeout: value 1s") {
+		t.Fatal("scope-specific value rule accepted", issues)
+	}
+	words := engine.Vocabulary()
+	for i := range words {
+		if words[i].Key == "timeout" {
+			words[i].Kind = "missing"
+		}
+	}
+	if len(CheckBindingEquivalence(words, engine.Kinds(), engine.Parse)) == 0 {
+		t.Fatal("reused key without boundary samples accepted")
+	}
+}
+
+func duration(t *rapid.T, text string) engine.Duration {
+	d, err := engine.ParseDuration(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func TestReportKeys(t *testing.T) {
+	if issues := CheckReportKeys(engine.Vocabulary(), scopeTypes(engine.Kinds())); len(issues) > 0 {
+		t.Fatal(issues)
+	}
+}
+
+func TestReportKeysGuard(t *testing.T) {
+	type renamed struct {
+		// Times is serialized under another spelling.
+		Times int `json:"count"`
+	}
+	type untagged struct {
+		// Times is serialized under its Go name.
+		Times int
+		// Other marks the type as serialized.
+		Other int `json:"other"`
+	}
+	words := []engine.Word{{Key: "times", Bindings: map[string]string{"Step": "Times"}}}
+	for _, typ := range []reflect.Type{reflect.TypeFor[renamed](), reflect.TypeFor[untagged]()} {
+		if len(CheckReportKeys(words, map[string]reflect.Type{"Step": typ})) == 0 {
+			t.Fatal("report key drift accepted", typ)
 		}
 	}
 }

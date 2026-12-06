@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/nao1215/kago/internal/engine"
 )
 
 // Decision records the reason and repair for one repository rule.
@@ -20,6 +22,14 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K023", "atago-alignment", "A key kago shares with atago keeps atago's kind and meaning unless an exception says why", "Rename the key to atago's word, or record the atago counterpart or exception in atago.go", "TestAtagoAlignment/TestAtagoAlignmentGuard/TestAtagoSnapshot"},
+	{"K022", "decision-tests", "Every decision names test functions that exist", "Correct the Tests list of the decision", "TestDecisionTests/TestDecisionTestsGuard"},
+	{"K021", "report-keys", "Serialized steps use the spec's own keys", "Make the JSON tag of a bound field equal its vocabulary key", "TestReportKeys/TestReportKeysGuard"},
+	{"K020", "value-rules", "A single field's value rule lives in its kind, so every scope applies it", "Move the range or enum check into the kind table", "TestValueRules/TestValueRulesGuard"},
+	{"K019", "explain-hint", "The explain hint is appended by the diagnostic itself, so it cannot drift from the code", "Remove the hand-written hint; diag appends it", "TestExplainHint/TestExplainHintGuard"},
+	{"K018", "atomic-output", "Engine outputs are replaced atomically and privately in one place", "Write through writeFile or writeBytes", "TestAtomicOutput/TestAtomicOutputGuard"},
+	{"K017", "engine-defaults", "Engine defaults are named once so the schema and the runtime cannot disagree", "Add a constant to the engine defaults block and use it", "TestEngineDefaults/TestEngineDefaultsGuard"},
+	{"K016", "binding-equivalence", "A key bound in several scopes accepts and means the same values in each", "Split the key or move its value rule into its kind", "TestBindingEquivalence/TestBindingEquivalenceGuard"},
 	{"K015", "thirdparty-matrix", "Required toolkit features need input and checkpoint evidence", "Add a concrete spec probe for every missing matrix cell", "TestThirdpartyMatrix/TestThirdpartyMatrixGuard"},
 	{"K014", "measure-names", "Metric labels are local to a scenario", "Remove the scenario prefix from measure labels", "TestVocabularyMeasureNames/TestVocabularyMeasureNamesGuard"},
 	{"K013", "format-round-trip", "Canonical formatting preserves the spec and reaches a fixed point", "Preserve every value and emit deterministic YAML", "TestFormatProperties/TestFormatPropertiesGuard"},
@@ -52,6 +62,10 @@ func Check(root, path string, data []byte) map[string][]string {
 	checkImports(path, f, add)
 	checkComments(f, add)
 	checkDiagnostics(path, f, add)
+	checkDefaults(path, f, add)
+	checkOutputs(path, f, add)
+	checkExplainHints(path, f, add)
+	checkValueRules(path, f, add)
 	if strings.HasSuffix(path, "_test.go") {
 		impl := strings.TrimSuffix(path, "_test.go") + ".go"
 		if _, err := os.Stat(filepath.Join(root, impl)); err != nil || badTest.MatchString(path) {
@@ -169,6 +183,12 @@ func checkDocs(f *ast.File, add func(string, string)) {
 // Scan collects violations across repository Go files.
 func Scan(root string) (map[string][]string, error) {
 	all := scanVocabulary(root)
+	if issues := CheckDecisionTests(Decisions, os.DirFS(filepath.Join(root, "internal/dev/hygiene"))); len(issues) > 0 {
+		all["K022"] = issues
+	}
+	if issues := scanAtago(root); len(issues) > 0 {
+		all["K023"] = issues
+	}
 	if issues := CheckThirdparty(os.DirFS(filepath.Join(root, "e2e/thirdparty"))); len(issues) > 0 {
 		all["K015"] = issues
 	}
@@ -177,22 +197,28 @@ func Scan(root string) (map[string][]string, error) {
 		return nil, err
 	}
 	defer func() { _ = confined.Close() }()
-	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	for _, dir := range sourceDirs {
+		if err := scanSources(root, dir, confined, all); err != nil {
+			return all, err
+		}
+	}
+	return all, nil
+}
+
+// sourceDirs names the directories holding the repository's Go code.
+var sourceDirs = []string{"cmd", "internal"}
+
+func scanSources(root, dir string, confined *os.Root, all map[string][]string) error {
+	return filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".go") {
+			return nil
 		}
 		rel, err := filepath.Rel(root, path)
 		if err != nil {
 			return err
-		}
-		if d.IsDir() {
-			if strings.HasPrefix(d.Name(), ".") && rel != "." || rel == "plan" || rel == "bin" {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !strings.HasSuffix(path, ".go") {
-			return nil
 		}
 		// #nosec G304 -- The path is inside the repository scan or a test-owned directory.
 		data, err := confined.ReadFile(rel)
@@ -204,7 +230,6 @@ func Scan(root string) (map[string][]string, error) {
 		}
 		return nil
 	})
-	return all, err
 }
 
 // Format renders a failure with its reason and repair.
@@ -267,4 +292,175 @@ func checkDiagnostics(path string, f *ast.File, add func(string, string)) {
 			return true
 		})
 	}
+}
+
+var timeUnits = map[string]bool{"Nanosecond": true, "Microsecond": true, "Millisecond": true, "Second": true, "Minute": true, "Hour": true}
+
+// checkDefaults rejects engine duration literals outside constant declarations.
+func checkDefaults(path string, f *ast.File, add func(string, string)) {
+	if !strings.HasPrefix(path, "internal/engine/") || strings.HasSuffix(path, "_test.go") {
+		return
+	}
+	alias := ""
+	for _, imp := range f.Imports {
+		if name, _ := strconv.Unquote(imp.Path.Value); name == "time" {
+			alias = "time"
+			if imp.Name != nil {
+				alias = imp.Name.Name
+			}
+		}
+	}
+	for _, decl := range f.Decls {
+		if gen, ok := decl.(*ast.GenDecl); ok && gen.Tok == token.CONST {
+			continue
+		}
+		ast.Inspect(decl, func(n ast.Node) bool {
+			s, ok := n.(*ast.SelectorExpr)
+			if !ok || !timeUnits[s.Sel.Name] {
+				return true
+			}
+			if ident, ok := s.X.(*ast.Ident); ok && ident.Name == alias {
+				add("K017", "duration literal time."+s.Sel.Name+" outside the defaults constants")
+			}
+			return true
+		})
+	}
+}
+
+var fileCreators = map[string]bool{"Create": true, "WriteFile": true, "CreateTemp": true, "OpenFile": true}
+
+// checkOutputs rejects engine file creation outside writeFile.
+func checkOutputs(path string, f *ast.File, add func(string, string)) {
+	if !strings.HasPrefix(path, "internal/engine/") || strings.HasSuffix(path, "_test.go") {
+		return
+	}
+	for _, decl := range f.Decls {
+		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Name.Name == "writeFile" && fn.Recv == nil {
+			continue
+		}
+		ast.Inspect(decl, func(n ast.Node) bool {
+			s, ok := n.(*ast.SelectorExpr)
+			if !ok || !fileCreators[s.Sel.Name] {
+				return true
+			}
+			if ident, ok := s.X.(*ast.Ident); ok && ident.Name == "os" {
+				add("K018", "os."+s.Sel.Name+" outside writeFile")
+			}
+			return true
+		})
+	}
+}
+
+// checkExplainHints keeps the literal explain command inside the diagnostic and CLI packages.
+func checkExplainHints(path string, f *ast.File, add func(string, string)) {
+	if strings.HasSuffix(path, "_test.go") || strings.HasPrefix(path, "internal/diag/") || strings.HasPrefix(path, "internal/cli/") || strings.HasPrefix(path, "internal/dev/") {
+		return
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING && strings.Contains(lit.Value, "kago explain KGO") {
+			add("K019", "hand-written explain hint")
+		}
+		return true
+	})
+}
+
+// boundFields names every implementation field a vocabulary key binds.
+var boundFields = func() map[string]bool {
+	fields := map[string]bool{}
+	for _, w := range engine.Vocabulary() {
+		for _, field := range w.Bindings {
+			fields[field] = true
+		}
+	}
+	return fields
+}()
+
+// checkValueRules rejects range and enum checks of a bound field against literals in engine validate functions.
+func checkValueRules(path string, f *ast.File, add func(string, string)) {
+	if !strings.HasPrefix(path, "internal/engine/") || strings.HasSuffix(path, "_test.go") {
+		return
+	}
+	for _, decl := range f.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || !strings.HasPrefix(fn.Name.Name, "validate") {
+			continue
+		}
+		ast.Inspect(fn, func(n ast.Node) bool {
+			b, ok := n.(*ast.BinaryExpr)
+			if !ok || !valueComparison(b.Op) {
+				return true
+			}
+			for _, pair := range [][2]ast.Expr{{b.X, b.Y}, {b.Y, b.X}} {
+				if field := boundField(pair[0]); field != "" && nonzeroLiteral(pair[1]) {
+					add("K020", fn.Name.Name+" compares "+field+" with a literal")
+				}
+			}
+			return true
+		})
+	}
+}
+
+func valueComparison(op token.Token) bool {
+	return op == token.LSS || op == token.GTR || op == token.LEQ || op == token.GEQ || op == token.NEQ
+}
+
+func boundField(e ast.Expr) string {
+	for {
+		switch v := e.(type) {
+		case *ast.IndexExpr:
+			e = v.X
+		case *ast.StarExpr:
+			e = v.X
+		case *ast.ParenExpr:
+			e = v.X
+		case *ast.SelectorExpr:
+			if boundFields[v.Sel.Name] {
+				return v.Sel.Name
+			}
+			return ""
+		default:
+			return ""
+		}
+	}
+}
+
+func nonzeroLiteral(e ast.Expr) bool {
+	if u, ok := e.(*ast.UnaryExpr); ok && u.Op == token.SUB {
+		e = u.X
+	}
+	lit, ok := e.(*ast.BasicLit)
+	return ok && lit.Value != `""` && lit.Value != "0" && lit.Value != "0.0"
+}
+
+// CheckDecisionTests requires every test a decision names to be a Test function in the hygiene tests.
+func CheckDecisionTests(decisions []Decision, tests fs.FS) []string {
+	names := map[string]bool{}
+	paths, err := fs.Glob(tests, "*_test.go")
+	if err != nil {
+		return []string{err.Error()}
+	}
+	for _, path := range paths {
+		data, err := fs.ReadFile(tests, path)
+		if err != nil {
+			return []string{err.Error()}
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), path, data, 0)
+		if err != nil {
+			return []string{err.Error()}
+		}
+		for _, decl := range f.Decls {
+			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && strings.HasPrefix(fn.Name.Name, "Test") {
+				names[fn.Name.Name] = true
+			}
+		}
+	}
+	var issues []string
+	for _, d := range decisions {
+		for _, name := range strings.Split(d.Tests, "/") {
+			if !names[name] {
+				issues = append(issues, d.ID+" names missing test "+name)
+			}
+		}
+	}
+	return issues
 }

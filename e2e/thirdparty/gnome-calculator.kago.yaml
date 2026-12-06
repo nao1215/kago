@@ -7,7 +7,7 @@
 # Host verification pending: the launch subject stays pinned; dialog input selects window: active explicitly.
 version: '1'
 suite:
-  name: gnome-calculator third-party contracts
+  name: gnome-calculator-third-party-contracts
 app:
   command: gnome-calculator
   args:
@@ -61,7 +61,7 @@ app:
       '
   timeout: 60s
 settling:
-  quiet: 400ms
+  stable_for: 400ms
   timeout: 15s
 scenarios:
 - name: calculator-arithmetic

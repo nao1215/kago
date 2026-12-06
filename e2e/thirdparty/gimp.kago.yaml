@@ -7,7 +7,7 @@
 # Host verification pending: the launch subject stays pinned; dialog input selects window: active explicitly.
 version: '1'
 suite:
-  name: gimp third-party contracts
+  name: gimp-third-party-contracts
 app:
   command: gimp
   args:
@@ -208,7 +208,7 @@ app:
       '
   timeout: 60s
 settling:
-  quiet: 400ms
+  stable_for: 400ms
   timeout: 15s
 scenarios:
 - name: gimp-canvas

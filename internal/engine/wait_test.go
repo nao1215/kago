@@ -19,7 +19,7 @@ func TestReadyTransitions(t *testing.T) {
 	defer cancel()
 	result := make(chan error, 1)
 	go func() {
-		_, err := waitReady(ctx, Signal{File: path, Value: "idle", Duration: "30ms", Timeout: "500ms"})
+		_, err := waitReady(ctx, readinessOf(Signal{File: path, Value: "idle", StableFor: dur("30ms"), Timeout: dur("500ms")}))
 		result <- err
 	}()
 	if err := os.WriteFile(path, []byte("busy"), 0600); err != nil {
@@ -39,7 +39,7 @@ func TestReadyTransitions(t *testing.T) {
 	if time.Since(start) < 60*time.Millisecond {
 		t.Fatal("ready hold duration not honored")
 	}
-	if _, err := waitReady(ctx, Signal{File: path, Value: "busy", Timeout: "40ms", Duration: "10ms"}); err == nil {
+	if _, err := waitReady(ctx, readinessOf(Signal{File: path, Value: "busy", Timeout: dur("40ms"), StableFor: dur("10ms")})); err == nil {
 		t.Fatal("wrong file content accepted")
 	}
 }
@@ -61,7 +61,7 @@ func TestReadyCreatesParentAndRenamesFile(t *testing.T) {
 		writes <- os.Rename(path+".tmp", path)
 	})
 	defer timer.Stop()
-	if _, err := waitReady(ctx, Signal{File: path, Value: "idle", Duration: "20ms", Timeout: "500ms"}); err != nil {
+	if _, err := waitReady(ctx, readinessOf(Signal{File: path, Value: "idle", StableFor: dur("20ms"), Timeout: dur("500ms")})); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-writes; err != nil {
@@ -219,7 +219,7 @@ func TestReadyTimeoutReportsObservedValue(t *testing.T) {
 	if err := os.WriteFile(path, []byte("busy: thumbnails"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := waitReady(context.Background(), Signal{File: path, Value: "idle", Duration: "1ms", Timeout: "10ms"})
+	_, err := waitReady(context.Background(), readinessOf(Signal{File: path, Value: "idle", StableFor: dur("1ms"), Timeout: dur("10ms")}))
 	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "busy: thumbnails") {
 		t.Fatalf("missing timeout evidence: %v", err)
 	}
@@ -245,7 +245,7 @@ func TestReadyEndpointUsesSuccessfulHoldStart(t *testing.T) {
 		written <- time.Now()
 		failures <- nil
 	}()
-	endpoint, err := waitReady(context.Background(), Signal{File: path, Value: "idle", Duration: "200ms", Timeout: "1s"})
+	endpoint, err := waitReady(context.Background(), readinessOf(Signal{File: path, Value: "idle", StableFor: dur("200ms"), Timeout: dur("1s")}))
 	if err != nil {
 		t.Fatal(err)
 	}

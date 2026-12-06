@@ -10,7 +10,7 @@
 # Mask justification: the empty insertion caret is located from run1 full-resolution frames; the surrounding text remains compared.
 version: '1'
 suite:
-  name: gtk4-demo third-party contracts
+  name: gtk4-demo-third-party-contracts
 app:
   command: gtk4-demo
   args:
@@ -64,7 +64,7 @@ app:
       '
   timeout: 60s
 settling:
-  quiet: 400ms
+  stable_for: 400ms
   timeout: 15s
 scenarios:
 - name: gtk4-demo-editing
@@ -86,7 +86,7 @@ scenarios:
   - click:
     - 255
     - 110
-    count: 2
+    times: 2
   - shot: double-click-selection
   - click:
     - 255
@@ -160,7 +160,7 @@ scenarios:
         '
     timeout: 60s
   settling:
-    quiet: 800ms
+    stable_for: 800ms
     timeout: 5s
     masks:
     - - 27
@@ -299,7 +299,7 @@ scenarios:
   steps:
   - shot: feature-splash
   - wait:
-      stable: 2s
+      stable_for: 2s
       timeout: 8s
   - shot: after-splash
 - name: gtk4-demo-menu
@@ -360,7 +360,7 @@ scenarios:
   - key: F10
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 8s
   - shot: feature-menu
 - name: gtk4-demo-dialog
@@ -420,7 +420,7 @@ scenarios:
   - key: alt+m
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 8s
   - shot: feature-dialog-open
   - key: Escape
@@ -488,7 +488,7 @@ scenarios:
     - 34
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 8s
   - shot: feature-second-window
     window: active
@@ -551,7 +551,7 @@ scenarios:
     - 120
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 8s
   - shot: feature-animation
 - name: gtk4-demo-delayed-redraw
@@ -613,6 +613,6 @@ scenarios:
   - type: search text
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 8s
   - shot: feature-delayed-redraw

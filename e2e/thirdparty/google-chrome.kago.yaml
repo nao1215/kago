@@ -8,7 +8,7 @@
 # The launch subject stays pinned; the dialog is an in-page <dialog>, and only the window.open popup uses window: active.
 version: '1'
 suite:
-  name: google-chrome third-party contracts
+  name: google-chrome-third-party-contracts
 app:
   command: google-chrome
   args:
@@ -72,7 +72,7 @@ app:
     page.html: fixtures/page.html
   timeout: 60s
 settling:
-  quiet: 400ms
+  stable_for: 400ms
   timeout: 15s
 scenarios:
 - name: chrome-local-controls
@@ -94,7 +94,7 @@ scenarios:
   - click:
     - 85
     - 35
-    count: 2
+    times: 2
   - shot: double-click-selection
   - click:
     - 85
@@ -134,7 +134,7 @@ scenarios:
     - 260
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 5s
   - shot: feature-animation
   - click:
@@ -142,7 +142,7 @@ scenarios:
     - 195
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 5s
   - shot: feature-delayed-redraw
   - click:
@@ -152,7 +152,7 @@ scenarios:
     window: active
 - name: chrome-cursor
   settling:
-    quiet: 800ms
+    stable_for: 800ms
     timeout: 5s
     masks:
     - - 24

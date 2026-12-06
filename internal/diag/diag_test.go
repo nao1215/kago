@@ -26,10 +26,17 @@ func TestRegistry(t *testing.T) {
 	if Ensure(nil, Output) != nil {
 		t.Fatal("nil became an error")
 	}
+	if got := Execution.Errorf("x").Error(); got != "KGO4002: x (kago explain KGO4002)" {
+		t.Fatal(got)
+	}
+	if got := Spec.Errorf("x").Error(); got != "KGO2002: x" {
+		t.Fatal(got)
+	}
 }
 func TestRegistrationGuard(t *testing.T) {
 	for _, f := range []func(){
 		func() { register(1001, "s", "d", "f") },
+		func() { register(6001, "s", "d", "f") },
 		func() { register(2999, "", "d", "f") },
 		func() { register(2999, "s", "", "f") },
 		func() { register(2999, "s", "d", "") },

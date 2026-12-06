@@ -2,7 +2,7 @@
 # .github/workflows/rosier.yml pins. Run e2e/rosier/prepare.sh first.
 version: '1'
 suite:
-  name: rosier player
+  name: rosier-player
 app:
   command: /tmp/kago-rosier/rosier
   size:
@@ -31,12 +31,12 @@ app:
   signal:
     file: '{{work}}/busy'
     value: idle
-    duration: 500ms
+    stable_for: 500ms
     timeout: 60s
   copy_files:
     data/rosier.db: /tmp/kago-rosier/rosier.db
 settling:
-  quiet: 350ms
+  stable_for: 350ms
   timeout: 60s
 scenarios:
 - name: player
@@ -64,21 +64,21 @@ scenarios:
     - 400
     after_input: false
   - wait:
-      stable: 400ms
+      stable_for: 400ms
       timeout: 60s
   - shot: controls
   - move:
     - 777
     - 759
   - wait:
-      for: 1500ms
+      delay: 1500ms
   - shot: tooltip
   - click:
     - 578
     - 66
     after_input: false
   - wait:
-      stable: 500ms
+      stable_for: 500ms
       timeout: 60s
   - shot: fit-menu
   - click:
@@ -90,7 +90,7 @@ scenarios:
   - key: i
     after_input: false
   - wait:
-      stable: 400ms
+      stable_for: 400ms
       timeout: 60s
   - shot: info
   - key: i
@@ -101,7 +101,7 @@ scenarios:
   - wait:
       ready: true
   - wait:
-      for: 3000ms
+      delay: 3000ms
   - shot: actual-size
   - key: z
   - key: Right
@@ -112,7 +112,7 @@ scenarios:
     - 400
     after_input: false
   - wait:
-      stable: 400ms
+      stable_for: 400ms
       timeout: 60s
   - shot: locked-next
   - move:
@@ -143,7 +143,7 @@ scenarios:
   - wait:
       ready: true
   - wait:
-      for: 3s
+      delay: 3s
   - shot: split-2-filled
   - key: y
   - move:
@@ -151,7 +151,7 @@ scenarios:
     - 40
     after_input: false
   - wait:
-      stable: 400ms
+      stable_for: 400ms
       timeout: 60s
   - shot: synced
   - move:
@@ -162,7 +162,7 @@ scenarios:
     - 12
   - key: y
   - wait:
-      for: 3500ms
+      delay: 3500ms
   - key: '4'
   - wait:
       ready: true
@@ -180,7 +180,7 @@ scenarios:
     - 640
     - 400
     - -3
-    modifiers:
+    mods:
     - ctrl
   - wait:
       ready: true
@@ -197,7 +197,7 @@ scenarios:
     - 400
     after_input: false
   - wait:
-      stable: 400ms
+      stable_for: 400ms
       timeout: 60s
   - click:
     - 655

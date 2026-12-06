@@ -25,11 +25,14 @@ func main() {
 }
 
 func run() error {
-	if len(os.Args) != 2 {
-		return fmt.Errorf("usage: go tool kagodev lint|deadcode|generate|scan-shots")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
+	if len(os.Args) == 3 && os.Args[1] == "atago-vocabulary" {
+		return atagoVocabulary(ctx, os.Args[2])
+	}
+	if len(os.Args) != 2 {
+		return fmt.Errorf("usage: go tool kagodev lint|deadcode|generate|scan-shots|atago-vocabulary VERSION")
+	}
 	if os.Args[1] == "scan-shots" {
 		return scanShots()
 	}
@@ -143,6 +146,38 @@ func generate() error {
 		return err
 	}
 	return os.WriteFile("schema/vocabulary.txt", engine.VocabularyReference(), 0600)
+}
+
+// atagoVocabulary downloads the atago module at version and snapshots its schema keys.
+func atagoVocabulary(ctx context.Context, version string) error {
+	out, err := process.Run(ctx, "", os.Environ(), "go", "mod", "download", "-json", "github.com/nao1215/atago@"+version)
+	if err != nil {
+		return fmt.Errorf("download atago %s: %w\n%s", version, err, out)
+	}
+	var module struct {
+		// Version is the resolved module version.
+		Version string
+		// Dir is the extracted module source.
+		Dir string
+	}
+	// go may print a toolchain switch notice before the JSON document.
+	if err := json.Unmarshal(out[bytes.IndexByte(out, '{'):], &module); err != nil {
+		return err
+	}
+	schema, err := os.ReadFile(filepath.Join(module.Dir, "schema", "atago.schema.json"))
+	if err != nil {
+		return err
+	}
+	snapshot, err := hygiene.SnapshotAtago(schema, module.Version)
+	if err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(snapshot, "", "  ")
+	if err != nil {
+		return err
+	}
+	// #nosec G703 -- The snapshot path is a fixed repository constant.
+	return os.WriteFile(hygiene.AtagoSnapshotPath, append(data, '\n'), 0600)
 }
 
 func scanShots() error {

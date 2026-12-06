@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,17 +23,60 @@ func TestExitCodes(t *testing.T) {
 }
 func TestDiscovery(t *testing.T) {
 	dir := t.TempDir()
-	for _, name := range []string{"b.kago.yaml", "a.kago.yaml", "unrelated.yaml"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte("bad"), 0600); err != nil {
+	for _, name := range []string{"b.kago.yaml", "a.kago.yml", "unrelated.yaml", "plan/c.kago.yaml", ".hidden/d.kago.yaml", "__screens__/e.kago.yaml", "bin/f.kago.yaml"} {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("bad"), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	paths, err := discover([]string{dir, filepath.Join(dir, "a.kago.yaml")})
-	if err != nil || len(paths) != 2 || filepath.Base(paths[0]) != "a.kago.yaml" {
-		t.Fatal(paths, err)
+	file := filepath.Join(dir, "b.kago.yaml")
+	paths, err := collectSpecFiles([]string{file, dir + "/...", filepath.Join(dir, "unrelated.yaml")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, p := range paths {
+		rel, err := filepath.Rel(dir, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, filepath.ToSlash(rel))
+	}
+	// Given order first, then the directory walk without duplicates; no directory is skipped.
+	want := []string{"b.kago.yaml", ".hidden/d.kago.yaml", "__screens__/e.kago.yaml", "a.kago.yml", "bin/f.kago.yaml", "plan/c.kago.yaml", "unrelated.yaml"}
+	if strings.Join(names, " ") != strings.Join(want, " ") {
+		t.Fatalf("got %v want %v", names, want)
+	}
+	if _, err := collectSpecFiles([]string{filepath.Join(dir, "missing")}); err == nil || err.Error() != fmt.Sprintf("cannot access %q: no such file or directory", filepath.Join(dir, "missing")) {
+		t.Fatal(err)
+	}
+	empty := t.TempDir()
+	if _, err := specTargets([]string{empty}); err == nil || err.Error() != fmt.Sprintf("no *.kago.yaml (or *.kago.yml) files found in %q", empty) {
+		t.Fatal(err)
 	}
 	if _, err := loadJobs([]string{dir}); err == nil {
 		t.Fatal("invalid spec accepted")
+	}
+}
+
+func TestFormatDiscovery(t *testing.T) {
+	dir := t.TempDir()
+	source := "version: '1'\napp: {command: app, size: [8, 8]}\nscenarios: [{name: s, steps: [{shot: initial}]}]\n"
+	for _, name := range []string{"one.kago.yaml", "nested/two.kago.yml"} {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out bytes.Buffer
+	if code := Run(context.Background(), []string{"fmt", dir}, &out, &out); code != 0 || strings.Count(out.String(), "version:") != 2 {
+		t.Fatalf("exit %d: %s", code, out.String())
 	}
 }
 

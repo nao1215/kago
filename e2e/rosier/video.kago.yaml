@@ -2,7 +2,7 @@
 # .github/workflows/rosier.yml pins. Run e2e/rosier/prepare.sh first.
 version: '1'
 suite:
-  name: rosier video
+  name: rosier-video
 app:
   command: /tmp/kago-rosier/rosier
   size:
@@ -47,12 +47,12 @@ app:
   signal:
     file: '{{work}}/busy'
     value: idle
-    duration: 500ms
+    stable_for: 500ms
     timeout: 60s
   copy_files:
     data/rosier.db: /tmp/kago-rosier/rosier.db
 settling:
-  quiet: 350ms
+  stable_for: 350ms
   timeout: 60s
   masks:
   - - 0
@@ -74,7 +74,7 @@ scenarios:
   - wait:
       ready: true
   - wait:
-      stable: 2000ms
+      stable_for: 2000ms
       timeout: 60s
       masks:
       - - 0
@@ -87,7 +87,7 @@ scenarios:
     - 400
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 60s
       masks:
       - - 0
@@ -104,7 +104,7 @@ scenarios:
     - 400
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 60s
       masks:
       - - 0
@@ -117,7 +117,7 @@ scenarios:
     - 400
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 60s
       masks:
       - - 0
@@ -128,7 +128,7 @@ scenarios:
     - 955
     - 760
   - wait:
-      stable: 300ms
+      stable_for: 300ms
       timeout: 60s
       masks:
       - - 0

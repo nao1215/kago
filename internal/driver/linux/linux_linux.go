@@ -688,7 +688,7 @@ func awaitSize(ctx context.Context, width, height int, query func() (*xproto.Get
 		}
 		select {
 		case <-ctx.Done():
-			return diag.WindowSize.Errorf("window size did not settle: got %dx%d, want %dx%d; raise app.size to at least [%d, %d] or check application sizing constraints (kago explain KGO4005): %w", geometry.Width, geometry.Height, width, height, max(width, int(geometry.Width)), max(height, int(geometry.Height)), ctx.Err())
+			return diag.WindowSize.Errorf("window size did not settle: got %dx%d, want %dx%d; raise app.size to at least [%d, %d] or check application sizing constraints: %w", geometry.Width, geometry.Height, width, height, max(width, int(geometry.Width)), max(height, int(geometry.Height)), ctx.Err())
 		case <-ticker.C:
 		}
 	}
@@ -721,7 +721,7 @@ func checkMinimum(width, height int, actual *xproto.GetGeometryReply, minimum [2
 	if width >= minimum[0] && height >= minimum[1] {
 		return nil
 	}
-	return diag.WindowSize.Errorf("requested %dx%d, observed client %dx%d; WM_NORMAL_HINTS minimum %dx%d; raise app.size to at least [%d, %d] (kago explain KGO4005)", width, height, actual.Width, actual.Height, minimum[0], minimum[1], max(width, minimum[0]), max(height, minimum[1]))
+	return diag.WindowSize.Errorf("requested %dx%d, observed client %dx%d; WM_NORMAL_HINTS minimum %dx%d; raise app.size to at least [%d, %d]", width, height, actual.Width, actual.Height, minimum[0], minimum[1], max(width, minimum[0]), max(height, minimum[1]))
 }
 
 // Changes reports XDamage notifications for the application window.
@@ -1080,7 +1080,7 @@ func checkDependencies(find func(string) error, icds []string) error {
 		missing = append(missing, "Mesa lavapipe ICD (mesa-vulkan-drivers)")
 	}
 	if len(missing) != 0 {
-		return diag.Dependencies.Errorf("missing: %s; Debian/Ubuntu: sudo apt install labwc xwayland wlr-randr mesa-vulkan-drivers; run kago explain KGO4004", strings.Join(missing, ", "))
+		return diag.Dependencies.Errorf("missing: %s; Debian/Ubuntu: sudo apt install labwc xwayland wlr-randr mesa-vulkan-drivers", strings.Join(missing, ", "))
 	}
 	return nil
 }

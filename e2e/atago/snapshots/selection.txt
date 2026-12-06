@@ -1,1 +1,1 @@
-KGO3002: no *.kago.yaml files found
+KGO3002: no *.kago.yaml (or *.kago.yml) files found in "."

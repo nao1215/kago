@@ -7,7 +7,7 @@
 # Host verification pending: the launch subject stays pinned; dialog input selects window: active explicitly.
 version: '1'
 suite:
-  name: xeyes third-party contracts
+  name: xeyes-third-party-contracts
 app:
   command: xeyes
   args:
@@ -66,7 +66,7 @@ app:
       '
   timeout: 60s
 settling:
-  quiet: 400ms
+  stable_for: 400ms
   timeout: 15s
 scenarios:
 - name: xeyes-pointer
@@ -80,7 +80,7 @@ scenarios:
     - 600
     after_input: false
   - wait:
-      stable: 400ms
+      stable_for: 400ms
       timeout: 5s
   - shot: feature-animation
 - name: xeyes-child-process

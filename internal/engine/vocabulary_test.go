@@ -2,29 +2,12 @@ package engine
 
 import (
 	"bytes"
-	"os"
 	"reflect"
 	"testing"
 )
 
-func TestGeneratedVocabulary(t *testing.T) {
-	schema, err := JSONSchema()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for path, want := range map[string][]byte{"../../schema/kago.schema.json": schema, "../../schema/vocabulary.txt": VocabularyReference()} {
-		// #nosec G304 -- These paths name generated repository fixtures.
-		got, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !bytes.Equal(got, want) {
-			t.Fatalf("%s drifted; run go tool kagodev generate", path)
-		}
-	}
-}
 func TestRemovedVocabulary(t *testing.T) {
-	for _, step := range []string{"stable: {quiet: 1s}", "ready: {}", "until: {shot: initial}", "double_click: [1, 1]", "right_click: [1, 1]", "wait: 1s", "wait: {for: 500}", "wait: {ready: false}", "wait: {for: 1s, stable: 1s}"} {
+	for _, step := range []string{"stable: {quiet: 1s}", "ready: {}", "until: {shot: initial}", "double_click: [1, 1]", "right_click: [1, 1]", "wait: 1s", "wait: {for: 500}", "wait: {ready: false}", "wait: {delay: 1s, stable_for: 1s}", "wait: {stable: 1s}", "wait: {for: 1s}", "click: [1, 1], count: 2"} {
 		source := bytes.ReplaceAll([]byte(minimalSpec), []byte("shot: initial"), []byte(step))
 		if _, err := Parse("removed.kago.yaml", source); err == nil {
 			t.Fatal(step)

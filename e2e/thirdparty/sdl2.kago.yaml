@@ -7,7 +7,7 @@
 # Host verification pending: the launch subject stays pinned; dialog input selects window: active explicitly.
 version: '1'
 suite:
-  name: sdl2 third-party contracts
+  name: sdl2-third-party-contracts
 app:
   command: ../../bin/thirdparty/sdl2
   args: []
@@ -60,7 +60,7 @@ app:
       '
   timeout: 60s
 settling:
-  quiet: 400ms
+  stable_for: 400ms
   timeout: 15s
 scenarios:
 - name: sdl2-events
@@ -76,7 +76,7 @@ scenarios:
   - click:
     - 120
     - 120
-    count: 2
+    times: 2
   - shot: double-clicked
   - drag:
     - 120
@@ -95,13 +95,13 @@ scenarios:
   - key: a
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 5s
   - shot: feature-animation
   - key: d
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 5s
   - shot: feature-delayed-redraw
 - name: sdl2-child-process
@@ -223,6 +223,6 @@ scenarios:
   steps:
   - shot: feature-splash
   - wait:
-      stable: 2s
+      stable_for: 2s
       timeout: 8s
   - shot: after-splash

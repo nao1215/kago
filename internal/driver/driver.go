@@ -70,6 +70,9 @@ type WindowSelector interface {
 	SelectWindow(context.Context, string) error
 }
 
+// DefaultOperationTimeout bounds each driver operation when no timeout was configured.
+const DefaultOperationTimeout = 30 * time.Second
+
 type timeoutKey struct{}
 
 // WithOperationTimeout sets per-operation limits without bounding owned process lifetimes.
@@ -77,10 +80,10 @@ func WithOperationTimeout(ctx context.Context, timeout time.Duration) context.Co
 	return context.WithValue(ctx, timeoutKey{}, timeout)
 }
 
-// OperationTimeout returns the configured driver limit, or thirty seconds by default.
+// OperationTimeout returns the configured driver limit, or DefaultOperationTimeout.
 func OperationTimeout(ctx context.Context) time.Duration {
 	if timeout, ok := ctx.Value(timeoutKey{}).(time.Duration); ok && timeout > 0 {
 		return timeout
 	}
-	return 30 * time.Second
+	return DefaultOperationTimeout
 }

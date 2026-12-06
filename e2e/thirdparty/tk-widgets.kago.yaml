@@ -10,7 +10,7 @@
 # The adapter bounds the native progress bars at 350ms; the notebook demo supplies its original 500ms redraw.
 version: '1'
 suite:
-  name: tk-widgets third-party contracts
+  name: tk-widgets-third-party-contracts
 app:
   command: wish
   args:
@@ -65,7 +65,7 @@ app:
       '
   timeout: 60s
 settling:
-  quiet: 400ms
+  stable_for: 400ms
   timeout: 15s
 scenarios:
 - name: tk-widgets-editing
@@ -87,7 +87,7 @@ scenarios:
   - click:
     - 185
     - 130
-    count: 2
+    times: 2
   - shot: double-click-selection
   - click:
     - 185
@@ -216,7 +216,7 @@ scenarios:
         '
     timeout: 60s
   settling:
-    quiet: 800ms
+    stable_for: 800ms
     timeout: 5s
     masks:
     - - 21
@@ -357,7 +357,7 @@ scenarios:
   steps:
   - shot: feature-splash
   - wait:
-      stable: 2s
+      stable_for: 2s
       timeout: 8s
   - shot: after-splash
 - name: tk-widgets-menu
@@ -544,7 +544,7 @@ scenarios:
     - 130
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 8s
   - shot: feature-second-window
     window: active
@@ -608,7 +608,7 @@ scenarios:
     - 220
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 8s
   - shot: feature-animation
 - name: tk-widgets-delayed-redraw
@@ -669,6 +669,6 @@ scenarios:
   - key: alt+n
     after_input: false
   - wait:
-      stable: 800ms
+      stable_for: 800ms
       timeout: 8s
   - shot: feature-delayed-redraw

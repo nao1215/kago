@@ -10,7 +10,7 @@
 # Animation, delayed redraw, cursor, editing and the splash replacement use the local Qt probe (qt6.cpp); dialog and windowflags use installed examples.
 version: '1'
 suite:
-  name: qt6-gallery third-party contracts
+  name: qt6-gallery-third-party-contracts
 app:
   # The probe builds the installed gallery with its timers stopped, a fixed
   # date and a plain line edit; the stock gallery animates its progress bar
@@ -67,7 +67,7 @@ app:
       '
   timeout: 60s
 settling:
-  quiet: 400ms
+  stable_for: 400ms
   timeout: 15s
   masks:
   - - 12
@@ -99,7 +99,7 @@ scenarios:
   - click:
     - 735
     - 112
-    count: 2
+    times: 2
   - shot: double-click-selection
   - click:
     - 735
@@ -175,7 +175,7 @@ scenarios:
         '
     timeout: 60s
   settling:
-    quiet: 800ms
+    stable_for: 800ms
     timeout: 5s
     masks:
     - - 21
@@ -315,7 +315,7 @@ scenarios:
   steps:
   - shot: feature-splash
   - wait:
-      stable: 2s
+      stable_for: 2s
       timeout: 8s
   - shot: after-splash
 - name: qt6-gallery-dialog
@@ -383,7 +383,7 @@ scenarios:
     - 28
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 8s
   - shot: feature-menu
 - name: qt6-gallery-second-window
@@ -395,7 +395,7 @@ scenarios:
     - 484
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 8s
   - shot: feature-second-window
     window: active
@@ -459,7 +459,7 @@ scenarios:
     - 65
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 8s
       masks: []
   - shot: feature-animation
@@ -516,7 +516,7 @@ scenarios:
         '
     timeout: 60s
   settling:
-    quiet: 400ms
+    stable_for: 400ms
     timeout: 8s
     masks: []
 - name: qt6-gallery-delayed-redraw
@@ -526,7 +526,7 @@ scenarios:
     - 65
     after_input: false
   - wait:
-      stable: 600ms
+      stable_for: 600ms
       timeout: 8s
       masks: []
   - shot: feature-delayed-redraw
@@ -583,6 +583,6 @@ scenarios:
         '
     timeout: 60s
   settling:
-    quiet: 400ms
+    stable_for: 400ms
     timeout: 8s
     masks: []

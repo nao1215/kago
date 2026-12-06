@@ -67,6 +67,41 @@ func TestDocsGuard(t *testing.T) {
 	guard(t, "K007", "internal/engine/engine.go", "package engine\n// Wrong name.\nfunc Export(){}")
 }
 
+func TestEngineDefaults(t *testing.T) { rule(t, "K017") }
+func TestEngineDefaultsGuard(t *testing.T) {
+	guard(t, "K017", "internal/engine/engine.go", "package engine\nimport clock \"time\"\nfunc f() clock.Duration { return 30 * clock.Second }")
+}
+
+func TestAtomicOutput(t *testing.T) { rule(t, "K018") }
+func TestAtomicOutputGuard(t *testing.T) {
+	guard(t, "K018", "internal/engine/report.go", "package engine\nimport \"os\"\nfunc save(p string) error { return os.WriteFile(p, nil, 0600) }")
+}
+
+func TestExplainHint(t *testing.T) { rule(t, "K019") }
+func TestExplainHintGuard(t *testing.T) {
+	guard(t, "K019", "internal/engine/engine.go", "package engine\nconst hint = \"see kago explain KGO4003\"")
+}
+
+func TestValueRules(t *testing.T) { rule(t, "K020") }
+func TestValueRulesGuard(t *testing.T) {
+	for _, body := range []string{"s.Times > 2", "s.Repeat.Count >= 1001", "s.Window != \"active\"", "a.Size[0] < -1"} {
+		guard(t, "K020", "internal/engine/spec.go", "package engine\nfunc validateStep(s Step, a App) bool { return "+body+" }")
+	}
+}
+
+func TestDecisionTests(t *testing.T) {
+	if issues := CheckDecisionTests(Decisions, os.DirFS(".")); len(issues) > 0 {
+		t.Fatal(issues)
+	}
+}
+func TestDecisionTestsGuard(t *testing.T) {
+	decisions := append([]Decision(nil), Decisions...)
+	decisions = append(decisions, Decision{ID: "K999", Tests: "TestDoesNotExist"})
+	if len(CheckDecisionTests(decisions, os.DirFS("."))) == 0 {
+		t.Fatal("missing decision test accepted")
+	}
+}
+
 func TestArchitectureContract(t *testing.T) {
 	root := repository(t)
 	tmp := t.TempDir()

@@ -12,7 +12,7 @@ import (
 	"github.com/fsnotify/fsnotify"
 )
 
-func waitReady(ctx context.Context, signal Signal) (time.Time, error) {
+func waitReady(ctx context.Context, signal readiness) (time.Time, error) {
 	ready, err := newReadyWait(signal, false)
 	if err != nil {
 		return time.Time{}, err
@@ -26,19 +26,18 @@ type readyWait struct {
 	state   signalHold
 }
 
-func newReadyWait(signal Signal, requireChange bool) (*readyWait, error) {
+func newReadyWait(signal readiness, requireChange bool) (*readyWait, error) {
 	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
 		return nil, err
 	}
-	if err := watchSignalParent(watcher, signal.File); err != nil {
+	if err := watchSignalParent(watcher, signal.file); err != nil {
 		_ = watcher.Close()
 		return nil, fmt.Errorf("ready directory: %w", err)
 	}
-	hold, _ := duration(signal.Duration, 100*time.Millisecond)
-	timer := time.NewTimer(hold)
+	timer := time.NewTimer(signal.stableFor)
 	timer.Stop()
-	return &readyWait{watcher: watcher, state: signalHold{signal: signal, hold: hold, timer: timer, requireChange: requireChange}}, nil
+	return &readyWait{watcher: watcher, state: signalHold{signal: signal, timer: timer, requireChange: requireChange}}, nil
 }
 
 func (r *readyWait) close() {
@@ -47,8 +46,7 @@ func (r *readyWait) close() {
 }
 
 func (r *readyWait) wait(ctx context.Context) (time.Time, error) {
-	timeout, _ := duration(r.state.signal.Timeout, 60*time.Second)
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	ctx, cancel := context.WithTimeout(ctx, r.state.signal.timeout)
 	defer cancel()
 	if err := r.state.check(); err != nil {
 		return time.Time{}, err
@@ -57,9 +55,9 @@ func (r *readyWait) wait(ctx context.Context) (time.Time, error) {
 		select {
 		case <-ctx.Done():
 			if r.state.requireChange && !r.state.changed {
-				return time.Time{}, fmt.Errorf("ready %s: no signal change after input: %w", r.state.signal.File, ctx.Err())
+				return time.Time{}, fmt.Errorf("ready %s: no signal change after input: %w", r.state.signal.file, ctx.Err())
 			}
-			return time.Time{}, fmt.Errorf("ready %s: %w (last observed value: %q)", r.state.signal.File, ctx.Err(), r.state.observed)
+			return time.Time{}, fmt.Errorf("ready %s: %w (last observed value: %q)", r.state.signal.file, ctx.Err(), r.state.observed)
 		case err, ok := <-r.watcher.Errors:
 			if !ok {
 				return time.Time{}, fmt.Errorf("ready watcher closed")
@@ -87,10 +85,10 @@ func (r *readyWait) wait(ctx context.Context) (time.Time, error) {
 }
 
 func (r *readyWait) observe(event fsnotify.Event) error {
-	if !signalEvent(event.Name, r.state.signal.File) {
+	if !signalEvent(event.Name, r.state.signal.file) {
 		return nil
 	}
-	if err := watchSignalParent(r.watcher, r.state.signal.File); err != nil {
+	if err := watchSignalParent(r.watcher, r.state.signal.file); err != nil {
 		return err
 	}
 	// Any intervening write invalidates continuity even if the final text agrees.
@@ -114,14 +112,13 @@ type signalHold struct {
 	since                  time.Time
 	requireChange, changed bool
 	observed               string
-	signal                 Signal
-	hold                   time.Duration
+	signal                 readiness
 	timer                  *time.Timer
 	clock                  <-chan time.Time
 }
 
 func (s *signalHold) check() error {
-	data, err := os.ReadFile(s.signal.File)
+	data, err := os.ReadFile(s.signal.file)
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
@@ -129,10 +126,10 @@ func (s *signalHold) check() error {
 	if err == nil {
 		s.observed = string(data[:min(len(data), 256)])
 	}
-	if err == nil && strings.TrimSpace(string(data)) == s.signal.Value {
+	if err == nil && strings.TrimSpace(string(data)) == s.signal.value {
 		if s.clock == nil {
 			s.since = time.Now()
-			s.timer.Reset(s.hold)
+			s.timer.Reset(s.signal.stableFor)
 			s.clock = s.timer.C
 		}
 	} else {

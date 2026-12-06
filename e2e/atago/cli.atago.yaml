@@ -64,8 +64,8 @@ scenarios:
                 steps:
                   - shot: initial
                   - click: [12, 14]
-                    count: 2
-                  - wait: {stable: 20ms, timeout: 1s}
+                    times: 2
+                  - wait: {stable_for: 20ms, timeout: 1s}
       - run: {command: '${specdir}/../../bin/kago fmt source.kago.yaml'}
       - assert:
           exit_code: 0

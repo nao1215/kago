@@ -8,7 +8,7 @@
 # FeatherPad treats --new-window as a filename; --standalone is the installed desktop entry's separate-process option.
 version: '1'
 suite:
-  name: featherpad third-party contracts
+  name: featherpad-third-party-contracts
 app:
   command: featherpad
   args:
@@ -231,7 +231,7 @@ app:
       '
   timeout: 60s
 settling:
-  quiet: 400ms
+  stable_for: 400ms
   timeout: 15s
 scenarios:
 - name: featherpad-document
@@ -253,7 +253,7 @@ scenarios:
   - click:
     - 195
     - 150
-    count: 2
+    times: 2
   - shot: double-click-selection
   - click:
     - 195
