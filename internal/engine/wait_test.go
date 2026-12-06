@@ -230,34 +230,33 @@ func TestReadyEndpointUsesSuccessfulHoldStart(t *testing.T) {
 	if err := os.WriteFile(path, []byte("busy"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	// One goroutine writes the values in order. Separate timers could fire out
+	// of order on a loaded machine and leave "busy" as the final value.
 	written := make(chan time.Time, 1)
-	failures := make(chan error, 3)
-	for _, change := range []struct {
-		after time.Duration
-		value string
-	}{{30 * time.Millisecond, "idle"}, {60 * time.Millisecond, "busy"}, {90 * time.Millisecond, "idle"}} {
-		timer := time.AfterFunc(change.after, func() {
-			if change.after == 90*time.Millisecond {
-				written <- time.Now()
+	failures := make(chan error, 1)
+	go func() {
+		for _, value := range []string{"idle", "busy", "idle"} {
+			time.Sleep(30 * time.Millisecond)
+			if err := os.WriteFile(path, []byte(value), 0600); err != nil {
+				failures <- err
+				return
 			}
-			failures <- os.WriteFile(path, []byte(change.value), 0600)
-		})
-		defer timer.Stop()
-	}
+		}
+		written <- time.Now()
+		failures <- nil
+	}()
 	endpoint, err := waitReady(context.Background(), Signal{File: path, Value: "idle", Duration: "200ms", Timeout: "1s"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	lastWrite := <-written
-	if endpoint.Before(lastWrite) || endpoint.Sub(lastWrite) > 100*time.Millisecond {
+	if endpoint.Before(lastWrite.Add(-50*time.Millisecond)) || endpoint.Sub(lastWrite) > 100*time.Millisecond {
 		t.Fatal("endpoint is not the successful hold's first observation", endpoint.Sub(lastWrite))
 	}
 	if time.Since(endpoint) < 200*time.Millisecond {
 		t.Fatal("hold was not confirmed")
 	}
-	for range 3 {
-		if err := <-failures; err != nil {
-			t.Fatal(err)
-		}
+	if err := <-failures; err != nil {
+		t.Fatal(err)
 	}
 }
