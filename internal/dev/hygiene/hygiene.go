@@ -40,7 +40,7 @@ var Decisions = []Decision{
 	{"K011", "vocabulary-coverage", "Every key has an example and an E2E fixture", "Exercise the key in both spec collections", "TestVocabularyCoverage/TestVocabularyCoverageGuard"},
 	{"K012", "vocabulary-golden", "Vocabulary changes must be reviewable", "Regenerate and review schema/vocabulary.txt", "TestVocabularyGolden/TestVocabularyGoldenGuard"},
 	{"K001", "dependencies", "Dependencies point toward contracts", "Move wiring to internal/cli", "TestDependencies/TestDependenciesGuard/TestArchitectureContract"},
-	{"K002", "sleep", "Engine waits must observe events", "Use notifications or a driver polling fallback", "TestSleep/TestSleepGuard"},
+	{"K002", "sleep", "Engine waits must observe events, and the Linux driver polls in one place", "Use notifications, or poll in internal/driver/linux/poll_linux.go", "TestSleep/TestSleepGuard"},
 	{"K003", "exec", "One owner reaps launched processes", "Use internal/process", "TestExec/TestExecGuard"},
 	{"K004", "cgo", "Only the Darwin adapter needs cgo", "Move cgo into a Darwin driver file", "TestCGO/TestCGOGuard"},
 	{"K005", "comments", "Comments use direct English", "Remove filler, stock phrases, non-English text and emoji", "TestComments/TestCommentsGuard"},
@@ -98,23 +98,43 @@ func checkImports(path string, f *ast.File, add func(string, string)) {
 			add("K001", "forbidden dependency "+name)
 		}
 	}
-	ast.Inspect(f, func(n ast.Node) bool {
-		s, ok := n.(*ast.SelectorExpr)
-		if !ok || s.Sel.Name != "Sleep" {
-			return true
-		}
-		ident, ok := s.X.(*ast.Ident)
-		if ok && aliases[ident.Name] == "time" && path != "internal/driver/linux/poll_linux.go" {
-			add("K002", "time.Sleep outside polling fallback")
-		}
-		return true
-	})
+	checkWaits(path, aliases, f, add)
 	if aliases["."] == "time" {
 		add("K002", "dot-imported time hides waits")
 	}
 	if !strings.HasPrefix(path, "internal/") && f.Name.Name != "main" {
 		add("K001", "application package outside internal")
 	}
+}
+
+// pollFile holds the Linux driver's only polling loop.
+const pollFile = "internal/driver/linux/poll_linux.go"
+
+// driverTimers start a hand-written polling loop in the Linux driver.
+var driverTimers = map[string]bool{"NewTicker": true, "Tick": true, "NewTimer": true, "After": true, "AfterFunc": true}
+
+// checkWaits rejects time.Sleep outside pollFile, and timers in the Linux driver outside pollFile.
+func checkWaits(path string, aliases map[string]string, f *ast.File, add func(string, string)) {
+	if path == pollFile {
+		return
+	}
+	driver := strings.HasPrefix(path, "internal/driver/linux/") && !strings.HasSuffix(path, "_test.go")
+	ast.Inspect(f, func(n ast.Node) bool {
+		s, ok := n.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		if ident, ok := s.X.(*ast.Ident); !ok || aliases[ident.Name] != "time" {
+			return true
+		}
+		switch {
+		case s.Sel.Name == "Sleep":
+			add("K002", "time.Sleep outside polling fallback")
+		case driver && driverTimers[s.Sel.Name]:
+			add("K002", "time."+s.Sel.Name+" outside poll; use poll in "+pollFile)
+		}
+		return true
+	})
 }
 
 func allowed(path, dep string) bool {

@@ -1,0 +1,34 @@
+//go:build linux
+
+package linux
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+)
+
+func TestPoll(t *testing.T) {
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	calls := 0
+	if err := poll(canceled, time.Hour, func() (bool, error) { calls++; return true, nil }, nil); err != nil || calls != 1 {
+		t.Fatalf("satisfied check after the deadline: err=%v calls=%d", err, calls)
+	}
+	failure := errors.New("query failed")
+	if err := poll(context.Background(), time.Hour, func() (bool, error) { return false, failure }, nil); !errors.Is(err, failure) {
+		t.Fatalf("check error lost: %v", err)
+	}
+	if err := poll(canceled, time.Hour, func() (bool, error) { return false, nil }, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expiry without a wrapper: %v", err)
+	}
+	wrapped := poll(canceled, time.Hour, func() (bool, error) { return false, nil }, func(err error) error { return errors.Join(failure, err) })
+	if !errors.Is(wrapped, failure) || !errors.Is(wrapped, context.Canceled) {
+		t.Fatalf("expiry wrapper not applied: %v", wrapped)
+	}
+	calls = 0
+	if err := poll(context.Background(), time.Millisecond, func() (bool, error) { calls++; return calls == 3, nil }, nil); err != nil || calls != 3 {
+		t.Fatalf("poll stopped early: err=%v calls=%d", err, calls)
+	}
+}

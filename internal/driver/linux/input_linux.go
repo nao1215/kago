@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
@@ -529,40 +528,22 @@ func unusedKey(mapping *xproto.GetKeyboardMappingReply, first xproto.Keycode) (x
 }
 
 func awaitPointer(ctx context.Context, x, y int16, query func() (*xproto.QueryPointerReply, error)) error {
-	ticker := time.NewTicker(2 * time.Millisecond)
-	defer ticker.Stop()
-	for {
-		pointer, err := query()
-		if err != nil {
-			return err
-		}
-		if pointer.SameScreen && pointer.RootX == x && pointer.RootY == y {
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("pointer did not reach (%d,%d), remained at (%d,%d): %w", x, y, pointer.RootX, pointer.RootY, ctx.Err())
-		case <-ticker.C:
-		}
-	}
+	var pointer *xproto.QueryPointerReply
+	return poll(ctx, inputPoll, func() (bool, error) {
+		var err error
+		pointer, err = query()
+		return err == nil && pointer.SameScreen && pointer.RootX == x && pointer.RootY == y, err
+	}, func(err error) error {
+		return fmt.Errorf("pointer did not reach (%d,%d), remained at (%d,%d): %w", x, y, pointer.RootX, pointer.RootY, err)
+	})
 }
 
 func awaitButton(ctx context.Context, button byte, down bool, query func() (*xproto.QueryPointerReply, error)) error {
 	mask := uint16(1) << (button + 7)
-	ticker := time.NewTicker(2 * time.Millisecond)
-	defer ticker.Stop()
-	for {
+	return poll(ctx, inputPoll, func() (bool, error) {
 		pointer, err := query()
-		if err != nil {
-			return err
-		}
-		if (pointer.Mask&mask != 0) == down {
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("button %d down=%t was not acknowledged: %w", button, down, ctx.Err())
-		case <-ticker.C:
-		}
-	}
+		return err == nil && (pointer.Mask&mask != 0) == down, err
+	}, func(err error) error {
+		return fmt.Errorf("button %d down=%t was not acknowledged: %w", button, down, err)
+	})
 }

@@ -402,31 +402,29 @@ func (s *session) windowState(window xproto.Window) (exists, mapped bool, err er
 }
 
 func (s *session) refreshTarget(ctx context.Context) error {
-	ticker := time.NewTicker(10 * time.Millisecond)
-	defer ticker.Stop()
-	for {
+	expired := func(err error) error {
+		return fmt.Errorf("waiting for the scenario subject or selected client: %w", err)
+	}
+	return poll(ctx, windowPoll, func() (bool, error) {
 		if err := ctx.Err(); err != nil {
-			return fmt.Errorf("waiting for the scenario subject or selected client: %w", err)
+			return false, expired(err)
 		}
 		mapped, err := s.refreshIdentity()
 		if err != nil {
-			return err
+			return false, err
 		}
 		if !mapped && s.applicationGone() {
-			return fmt.Errorf("application exited without a mapped client window: %v", s.app.Wait())
+			return false, fmt.Errorf("application exited without a mapped client window: %v", s.app.Wait())
 		}
-		if mapped {
-			if err := s.configureTarget(ctx); err == nil {
-				return nil
-			} else if !vanishedWindow(err) {
-				return err
-			}
+		if !mapped {
+			return false, nil
 		}
-		select {
-		case <-ctx.Done():
-		case <-ticker.C:
+		err = s.configureTarget(ctx)
+		if err != nil && vanishedWindow(err) {
+			return false, nil
 		}
-	}
+		return err == nil, err
+	}, expired)
 }
 
 func (s *session) refreshIdentity() (bool, error) {
@@ -501,23 +499,19 @@ func (s *session) SelectWindow(ctx context.Context, target driver.Window) error 
 	}
 	// The window manager activates a newly mapped client asynchronously, so poll
 	// until it reports an application client other than the subject.
-	ticker := time.NewTicker(10 * time.Millisecond)
-	defer ticker.Stop()
-	for {
+	err := poll(ctx, windowPoll, func() (bool, error) {
 		active, err := s.activeClient()
-		if err != nil {
-			return err
-		}
 		if active != 0 {
 			s.window, s.explicitWindow = active, true
-			return s.refreshTarget(ctx)
 		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("window: %s found no active application client other than the subject (_NET_ACTIVE_WINDOW=%d, subject=%d, clients=%s): %w", driver.Active, s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW"), s.subject, s.describeClients(), ctx.Err())
-		case <-ticker.C:
-		}
+		return active != 0, err
+	}, func(err error) error {
+		return fmt.Errorf("window: %s found no active application client other than the subject (_NET_ACTIVE_WINDOW=%d, subject=%d, clients=%s): %w", driver.Active, s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW"), s.subject, s.describeClients(), err)
+	})
+	if err != nil {
+		return err
 	}
+	return s.refreshTarget(ctx)
 }
 
 // remapAfter is how long a viewable client may stay unmapped by the
@@ -535,34 +529,28 @@ const remapAfter = time.Second
 // and mapped again once, which gives it a new wl_surface and a new pairing; a
 // client the compositor does not list after that is left as it is.
 func (s *session) awaitShown(ctx context.Context) error {
-	ticker := time.NewTicker(10 * time.Millisecond)
-	defer ticker.Stop()
 	start := time.Now()
-	for {
+	return poll(ctx, windowPoll, func() (bool, error) {
 		hidden, err := s.unshownClients()
 		if err != nil || len(hidden) == 0 {
-			return err
+			return true, err
 		}
 		elapsed := time.Since(start)
 		if elapsed >= 2*remapAfter {
 			for _, window := range hidden {
 				s.abandoned[window] = true
 			}
-			return nil
+			return true, nil
 		}
 		if elapsed >= remapAfter {
 			for _, window := range hidden {
 				if err := s.remap(window); err != nil {
-					return err
+					return false, err
 				}
 			}
 		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-ticker.C:
-		}
-	}
+		return false, nil
+	}, func(error) error { return nil })
 }
 
 // unshownClients returns the viewable managed clients missing from
@@ -683,22 +671,17 @@ func (s *session) Resize(ctx context.Context, width, height int) error {
 }
 
 func awaitSize(ctx context.Context, width, height int, query func() (*xproto.GetGeometryReply, error)) error {
-	ticker := time.NewTicker(10 * time.Millisecond)
-	defer ticker.Stop()
-	for {
+	var observed [2]int
+	return poll(ctx, windowPoll, func() (bool, error) {
 		geometry, err := query()
 		if err != nil {
-			return err
+			return false, err
 		}
-		if int(geometry.Width) == width && int(geometry.Height) == height {
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return &driver.SizeError{Requested: [2]int{width, height}, Observed: [2]int{int(geometry.Width), int(geometry.Height)}, Err: ctx.Err()}
-		case <-ticker.C:
-		}
-	}
+		observed = [2]int{int(geometry.Width), int(geometry.Height)}
+		return observed == [2]int{width, height}, nil
+	}, func(err error) error {
+		return &driver.SizeError{Requested: [2]int{width, height}, Observed: observed, Err: err}
+	})
 }
 
 func (s *session) sizeObservation(width, height int) (*xproto.GetGeometryReply, error) {
@@ -785,12 +768,10 @@ func (s *session) waitWindowManager(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	ticker := time.NewTicker(2 * time.Millisecond)
-	defer ticker.Stop()
-	for {
+	return poll(ctx, inputPoll, func() (bool, error) {
 		property, err := xproto.GetProperty(s.conn, false, s.root, atom, xproto.AtomWindow, 0, 1024).Reply()
 		if err != nil {
-			return err
+			return false, err
 		}
 		for offset := 0; offset+4 <= len(property.Value); offset += 4 {
 			window := xproto.Window(xgb.Get32(property.Value[offset:]))
@@ -799,18 +780,14 @@ func (s *session) waitWindowManager(ctx context.Context) error {
 			}
 			attributes, err := xproto.GetWindowAttributes(s.conn, s.root).Reply()
 			if err != nil {
-				return err
+				return false, err
 			}
 			if attributes.AllEventMasks&xproto.EventMaskSubstructureRedirect != 0 {
-				return nil
+				return true, nil
 			}
 		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("X11 window manager readiness: %w", ctx.Err())
-		case <-ticker.C:
-		}
-	}
+		return false, nil
+	}, func(err error) error { return fmt.Errorf("X11 window manager readiness: %w", err) })
 }
 
 func ownedProcess() process.Options {
@@ -983,26 +960,20 @@ const requestInterval = 100 * time.Millisecond
 // repeatRequest polls done and, while it is false, sends request at most once per
 // requestInterval. A satisfied condition sends nothing.
 func repeatRequest(ctx context.Context, request func() error, done func() (bool, error)) error {
-	ticker := time.NewTicker(2 * time.Millisecond)
-	defer ticker.Stop()
 	var sent time.Time
-	for {
+	return poll(ctx, inputPoll, func() (bool, error) {
 		ok, err := done()
 		if err != nil || ok {
-			return err
+			return ok, err
 		}
 		if time.Since(sent) >= requestInterval {
 			if err := request(); err != nil {
-				return err
+				return false, err
 			}
 			sent = time.Now()
 		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-ticker.C:
-		}
-	}
+		return false, nil
+	}, nil)
 }
 
 func awaitFocus(ctx context.Context, window xproto.Window, request func() error, query func() (xproto.Window, xproto.Window, error)) error {
