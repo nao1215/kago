@@ -259,7 +259,7 @@ scenarios:
   - key: ctrl+a
   - shot: shortcut-selection
   # The double-click lands on "regression" on line 1; below the last line it
-  # selected the last word or nothing, depending on timing.
+  # selects the last word.
   - click:
     - 220
     - 87

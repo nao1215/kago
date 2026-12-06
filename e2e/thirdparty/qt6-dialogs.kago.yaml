@@ -98,11 +98,6 @@ scenarios:
     window: active
   - shot: shortcut-selection
     window: active
-  # A press inside the Ctrl+A selection starts QLineEdit's drag detection,
-  # which on CI turned the double-click into a caret placement; End clears
-  # the selection first.
-  - key: End
-    window: active
   - window: active
     click:
     - 80
