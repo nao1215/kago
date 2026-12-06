@@ -1,0 +1,11 @@
+{
+  "app": "google-chrome",
+  "approved": true,
+  "platform": "linux",
+  "locale": "C.UTF-8",
+  "gtk_theme": "Adwaita:light",
+  "qt_style": "Fusion",
+  "package": "google-chrome-stable 158.0.8127.107-1",
+  "spec_sha256": "26deed543ea39052ccb179397817adf28e83e4fd3460c969fc7ee20f18838f82",
+  "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlabwc 0.9.3-1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nxwayland 2:24.1.10-1"
+}

@@ -1,6 +1,6 @@
 # Toolkit: Qt6
 # Install: sudo apt install featherpad (=1.6.3 on the approval image)
-# Approved-with: pending; installed/reference version 1.6.3
+# Approved-with: featherpad 1.6.3-0ubuntu1
 # Covers: featherpad-document
 # Failures are kago's to fix here; nothing is reported upstream.
 # Host approval and five checks are required; no sandbox GUI result is claimed.

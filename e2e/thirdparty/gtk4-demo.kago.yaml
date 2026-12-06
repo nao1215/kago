@@ -1,6 +1,6 @@
 # Toolkit: GTK4
 # Install: sudo apt install gtk-4-examples python3-gi gir1.2-gtk-4.0
-# Approved-with: pending; installed/reference version 4.22.4
+# Approved-with: gtk-4-examples 4.22.4+ds-0ubuntu0.2
 # Covers: gtk4-demo-editing, gtk4-demo-cursor, gtk4-demo-child-process, gtk4-demo-splash, gtk4-demo-menu, gtk4-demo-dialog, gtk4-demo-second-window, gtk4-demo-animation, gtk4-demo-delayed-redraw
 # Failures are kago's to fix here; nothing is reported upstream.
 # Host approval and five checks are required; no sandbox GUI result is claimed.

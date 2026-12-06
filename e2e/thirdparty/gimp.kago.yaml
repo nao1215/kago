@@ -1,6 +1,6 @@
 # Toolkit: GTK3
 # Install: sudo apt install gimp (installed GIMP 3 uses GTK3)
-# Approved-with: pending; installed/reference version 3.2.2
+# Approved-with: gimp 3.2.2-1ubuntu0.26.04.1
 # Covers: gimp-canvas
 # Failures are kago's to fix here; nothing is reported upstream.
 # Host approval and five checks are required; no sandbox GUI result is claimed.
