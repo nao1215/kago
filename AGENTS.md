@@ -34,5 +34,13 @@ When you move or replace behavior, delete the superseded code, duplicate logic a
 
 - Do not create or edit README.md, website/, CHANGELOG.md or user-facing guides. The maintainer writes them.
 - Code comments and godoc are English, short, and say what the code guarantees. No filler words (robust, seamless, comprehensive, leverage, powerful, simply, just), no emoji.
-- Do not commit. Report the changes grouped by theme with a proposed Conventional Commits subject for each, the commands you ran and their results, limitations, and remaining work.
+
+## Workflow
+
+- Work on a branch, never on `main`. When other sessions share the checkout, use your own worktree and do not switch its branch or use `git stash`.
+- Commit by theme with Conventional Commits in English (`fix(linux): ...`, `test(thirdparty): ...`). The body says what was wrong and why the change fixes it. Add no trailers: no Co-Authored-By, session links or similar lines.
+- Run `make test`, `make lint` and `make e2e` before every push.
+- Verify GUI behaviour on CI. `ci.yml`, `thirdparty.yml` and `rosier.yml` run the real applications on the runner image; a local run does not prove a CI result. Dispatch a workflow on your branch with `gh workflow run <file> -R nao1215/kago --ref <branch>` and read the uploaded evidence when it fails.
+- Never re-approve images to make a failure go away. Approve only when a change makes a scenario legitimately show something else, and name in the commit the images that changed and why.
+- Report the commits, the commands you ran and their results, limitations, and remaining work.
 - Do not use `pkill` or `pgrep -f`; stop only the processes you started.
