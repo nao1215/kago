@@ -52,10 +52,10 @@ scenarios:
     - 12
   - wait:
       ready: true
-  - key: Right
-  - key: Right
-  - key: Right
-  - key: Return
+  - key: right
+  - key: right
+  - key: right
+  - key: enter
   - wait:
       ready: true
   - shot: single
@@ -104,7 +104,7 @@ scenarios:
       delay: 3000ms
   - shot: actual-size
   - key: z
-  - key: Right
+  - key: right
   - wait:
       ready: true
   - move:
@@ -185,11 +185,11 @@ scenarios:
   - wait:
       ready: true
   - shot: wheel-zoom
-  - key: Escape
+  - key: esc
   - wait:
       ready: true
   - shot: back-in-library
-  - key: Return
+  - key: enter
   - wait:
       ready: true
   - move:
@@ -223,6 +223,6 @@ scenarios:
   - click:
     - 849
     - 759
-  - key: Escape
+  - key: esc
   - wait:
       ready: true

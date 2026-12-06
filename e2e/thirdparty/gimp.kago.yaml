@@ -214,12 +214,12 @@ scenarios:
 - name: gimp-canvas
   steps:
   - shot: opened-canvas
-  - key: ctrl+shift+n
+  - key: ctrl-shift-n
   - shot: feature-dialog-open
-  - key: Escape
+  - key: esc
     window: active
   - shot: feature-dialog-closed
-  - key: F10
+  - key: f10
   - shot: feature-menu
-  - key: Escape
+  - key: esc
   - shot: menu-closed

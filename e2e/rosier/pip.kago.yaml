@@ -52,8 +52,8 @@ scenarios:
     - 12
   - wait:
       ready: true
-  - key: Right
-  - key: Return
+  - key: right
+  - key: enter
   - wait:
       ready: true
   - key: p

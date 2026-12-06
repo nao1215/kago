@@ -5,7 +5,9 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -57,6 +59,57 @@ func (e *SizeError) Fits() [2]int {
 		other = e.Minimum
 	}
 	return [2]int{max(e.Requested[0], other[0]), max(e.Requested[1], other[1])}
+}
+
+// NamedKeys lists the key names a chord accepts besides single characters,
+// matched without regard to case. They are atago's send key names, the
+// modifiers, and names for characters that are awkward in YAML or chords.
+var NamedKeys = []string{
+	"ctrl", "alt", "shift", "super",
+	"enter", "tab", "esc", "space", "backspace", "delete", "insert",
+	"up", "down", "left", "right", "home", "end", "pageup", "pagedown",
+	"f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12",
+	"minus", "hyphen", "plus", "comma", "period", "question", "less", "greater", "bracketleft", "bracketright",
+}
+
+// chordAliases expands atago's single-name chords.
+var chordAliases = map[string][]string{"backtab": {"shift", "tab"}}
+
+// ParseChord splits a key value into the keys pressed in order and released
+// in reverse. Keys join with '-' as in atago's send key: ctrl-a, ctrl-shift-n,
+// shift-tab. A lone "-" is the minus key; inside a chord write minus or hyphen.
+// Each key is a named key or one character.
+func ParseChord(text string) ([]string, error) {
+	if text == "-" {
+		return []string{"minus"}, nil
+	}
+	if keys, ok := chordAliases[strings.ToLower(text)]; ok {
+		return append([]string(nil), keys...), nil
+	}
+	parts := strings.Split(text, "-")
+	for i, part := range parts {
+		switch {
+		case part == "":
+			return nil, fmt.Errorf("key %q has an empty key; join keys with '-' as in ctrl-a, and write minus for the - key", text)
+		case utf8.RuneCountInString(part) == 1:
+		case namedKey(part):
+			parts[i] = strings.ToLower(part)
+		case strings.Contains(part, "+"):
+			return nil, fmt.Errorf("key %q joins keys with '+'; join them with '-' as atago does, e.g. ctrl-a", text)
+		default:
+			return nil, fmt.Errorf("key %q has unknown key %q; use a single character or one of %s", text, part, strings.Join(NamedKeys, ", "))
+		}
+	}
+	return parts, nil
+}
+
+func namedKey(name string) bool {
+	for _, key := range NamedKeys {
+		if strings.EqualFold(key, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // InputKind names one input operation.

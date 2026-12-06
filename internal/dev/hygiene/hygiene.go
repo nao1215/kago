@@ -25,7 +25,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 var Decisions = []Decision{
 	{"K025", "platform-wiring", "Only Linux builds import the Linux driver, so kago still builds for other systems", "Import internal/driver/linux from a _linux.go file or a file whose build constraint requires linux", "TestPlatformWiring/TestPlatformWiringGuard"},
 	{"K024", "size-limits", "The client and frame size limits are named once in the driver contract", "Use driver.MaxSide, driver.MaxPixels or driver.CheckSize", "TestSizeLimits/TestSizeLimitsGuard"},
-	{"K023", "atago-alignment", "A key kago shares with atago keeps atago's kind and meaning unless an exception says why", "Rename the key to atago's word, or record the atago counterpart or exception in atago.go", "TestAtagoAlignment/TestAtagoAlignmentGuard/TestAtagoSnapshot"},
+	{"K023", "atago-alignment", "A key kago shares with atago keeps atago's kind and meaning unless an exception says why", "Rename the key to atago's word, or record the atago counterpart or exception in atago.go", "TestAtagoAlignment/TestAtagoAlignmentGuard/TestAtagoKeysGuard/TestAtagoSnapshot"},
 	{"K022", "decision-tests", "Every decision names test functions that exist", "Correct the Tests list of the decision", "TestDecisionTests/TestDecisionTestsGuard"},
 	{"K021", "report-keys", "Serialized steps use the spec's own keys", "Make the JSON tag of a bound field equal its vocabulary key", "TestReportKeys/TestReportKeysGuard"},
 	{"K020", "value-rules", "A single field's value rule lives in its kind, so every scope applies it", "Move the range or enum check into the kind table", "TestValueRules/TestValueRulesGuard"},

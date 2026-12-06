@@ -234,7 +234,7 @@ scenarios:
     - 160
     - 150
   - shot: entry-focus
-  - key: ctrl+a
+  - key: ctrl-a
   - shot: selected-initial
   - type: Kago regression
   - shot: typed-ascii
@@ -242,7 +242,7 @@ scenarios:
   - shot: typed-japanese
   - type: ' café'
   - shot: typed-accented
-  - key: ctrl+a
+  - key: ctrl-a
   - shot: shortcut-selection
   - click:
     - 195
@@ -254,7 +254,7 @@ scenarios:
     - 150
     button: right
   - shot: context-menu
-  - key: Escape
+  - key: esc
   - shot: context-dismissed
   - drag:
     - 160
@@ -267,17 +267,17 @@ scenarios:
     - 300
     - -4
   - shot: wheel-scrolled
-  - key: ctrl+s
+  - key: ctrl-s
   - shot: saved
-  - key: F10
+  - key: f10
   - shot: feature-menu
-  - key: Escape
+  - key: esc
   - shot: menu-dismissed
   # The pointer leaves the file list so no path tooltip opens over it.
   - move:
     - 1000
     - 740
-  - key: ctrl+o
+  - key: ctrl-o
   # The chooser maps after the editor settles; selecting the active client
   # waits for it.
   - shot:
@@ -288,9 +288,9 @@ scenarios:
         - 110
         - 50
     window: active
-  - key: Escape
+  - key: esc
     window: active
   - shot: feature-dialog-closed
-  - key: ctrl+shift+n
+  - key: ctrl-shift-n
   - shot: feature-second-window
     window: active

@@ -479,7 +479,7 @@
           "type": "array"
         },
         "key": {
-          "description": "Named key or chord to send.",
+          "description": "Named key or chord to send, keys joined with '-' as in atago (ctrl-a, ctrl-shift-n, f10).",
           "type": "string"
         },
         "measure": {

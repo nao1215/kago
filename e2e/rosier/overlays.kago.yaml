@@ -59,7 +59,7 @@ scenarios:
     - 400
     - 3
   - shot: help-wheeled
-  - key: Escape
+  - key: esc
   - click:
     - 1169
     - 18
@@ -68,7 +68,7 @@ scenarios:
       stable_for: 700ms
       timeout: 60s
   - shot: help-from-title-bar
-  - key: Escape
+  - key: esc
   - click:
     - 187
     - 766
@@ -77,7 +77,7 @@ scenarios:
       stable_for: 700ms
       timeout: 60s
   - shot: sponsor
-  - key: Escape
+  - key: esc
   - click:
     - 223
     - 766

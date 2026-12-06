@@ -116,9 +116,9 @@ scenarios:
   - key: comma
   - key: greater
   - key: less
-  - key: BackSpace
-  - key: Up
-  - key: Down
+  - key: backspace
+  - key: up
+  - key: down
   - key: m
   - key: m
   - key: bracketright
@@ -145,14 +145,14 @@ scenarios:
     - 1015
     - 759
     - 1
-  - key: Next
-  - key: Prior
+  - key: pagedown
+  - key: pageup
   - key: c
   - key: a
-  - key: F11
+  - key: f11
   - wait:
       delay: 600ms
-  - key: F11
+  - key: f11
   - wait:
       delay: 600ms
   - wait:

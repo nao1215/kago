@@ -66,15 +66,15 @@ settling:
 scenarios:
 - name: calculator-arithmetic
   steps:
-  - key: ctrl+a
+  - key: ctrl-a
   - shot: cleared
   - type: 123+456
   - shot: expression
-  - key: Return
+  - key: enter
   - shot: result
   - click:
     - 960
     - 25
   - shot: feature-menu
-  - key: Escape
+  - key: esc
   - shot: menu-dismissed

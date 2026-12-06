@@ -66,7 +66,7 @@ var vocabulary = []Word{
 	{"rss_growth", map[string]string{"Assert": "RSSGrowth"}, "RSSGrowth", "Relative resident memory growth between repeated samples.", []string{"Assert"}, nil},
 	{"after", map[string]string{"RSSGrowth": "After"}, "metric_name", "Repeated measurement whose first and last RSS samples are compared.", []string{"RSSGrowth"}, nil},
 	{"at_most", map[string]string{"RSSGrowth": "AtMost"}, "ratio", "Maximum last-to-first resident memory ratio.", []string{"RSSGrowth"}, nil},
-	{"key", map[string]string{"Step": "Key"}, "string", "Named key or chord to send.", nil, step},
+	{"key", map[string]string{"Step": "Key"}, "chord", "Named key or chord to send, keys joined with '-' as in atago (ctrl-a, ctrl-shift-n, f10).", nil, step},
 	{"type", map[string]string{"Step": "Type"}, "string", "Literal text to type.", nil, step},
 	{"click", map[string]string{"Step": "Click"}, "point", "Client position to click.", nil, step},
 	{"button", map[string]string{"Step": "Button"}, "button", "Click button: left, right or middle.", nil, nil},
@@ -537,8 +537,12 @@ var kinds = map[string]kind{
 		}
 		return nil
 	}, []string{`a.b-c_1`, `A`, `''`, `.a`}},
-	"window":     enum(driver.Windows, `subject`, `active`, `focused`, `''`),
-	"button":     enum(driver.Buttons, `left`, `right`, `middle`, `wheel-up`, `''`),
+	"window": enum(driver.Windows, `subject`, `active`, `focused`, `''`),
+	"button": enum(driver.Buttons, `left`, `right`, `middle`, `wheel-up`, `''`),
+	"chord": {stringType, shape(map[string]any{"type": "string"}), func(v reflect.Value) error {
+		_, err := driver.ParseChord(v.String())
+		return err
+	}, []string{`ctrl-a`, `'-'`, `enter`, `A`, `ctrl+a`, `ctrl-`, `Escape`, `''`}},
 	"string[]":   {reflect.TypeFor[[]string](), shape(map[string]any{"type": "array", "items": map[string]any{"type": "string"}}), nil, []string{`[a, b]`, `[]`, `[1]`, `x`}},
 	"strings":    {stringsType, shape(map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}), nil, []string{`{A: b}`, `{}`, `{A: 1}`, `[a]`}},
 	"work_files": {stringsType, shape(map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}), checkWorkFiles, []string{`{a.txt: x}`, `{'{{work}}/a': x}`, `{../a: x}`, `{/abs: x}`}},

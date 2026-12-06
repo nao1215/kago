@@ -78,7 +78,7 @@ scenarios:
     - 50
     - 84
   - shot: entry-focus
-  - key: ctrl+a
+  - key: ctrl-a
   - shot: selected-initial
   - type: Kago regression
   - shot: typed-ascii
@@ -86,7 +86,7 @@ scenarios:
   - shot: typed-japanese
   - type: ' café'
   - shot: typed-accented
-  - key: ctrl+a
+  - key: ctrl-a
   - shot: shortcut-selection
   - click:
     - 85
@@ -98,7 +98,7 @@ scenarios:
     - 84
     button: right
   - shot: context-menu
-  - key: Escape
+  - key: esc
   - shot: context-dismissed
   - drag:
     - 50
@@ -111,15 +111,15 @@ scenarios:
     - 300
     - -4
   - shot: wheel-scrolled
-  - key: alt+f
+  - key: alt-f
   - shot: feature-menu
-  - key: Escape
+  - key: esc
   - shot: menu-dismissed
   - click:
     - 850
     - 88
   - shot: feature-dialog-open
-  - key: Escape
+  - key: esc
     window: active
   - shot: feature-dialog-closed
   - click:

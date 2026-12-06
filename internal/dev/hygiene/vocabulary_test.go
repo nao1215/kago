@@ -172,7 +172,7 @@ func TestFormatProperties(t *testing.T) {
 				value := rapid.Bool().Draw(t, "after")
 				s.Steps = append(s.Steps, engine.Step{Move: point, AfterInput: &value})
 			case 4:
-				key := rapid.SampledFrom([]string{"x", "ctrl+b", "shift+Right"}).Draw(t, "key")
+				key := rapid.SampledFrom([]string{"x", "ctrl-b", "shift-right"}).Draw(t, "key")
 				s.Steps = append(s.Steps, engine.Step{Key: &key})
 			case 5:
 				s.Steps = append(s.Steps, engine.Step{Drag: []int{0, 0, point[0], point[1]}})

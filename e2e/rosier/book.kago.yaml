@@ -52,15 +52,15 @@ scenarios:
     - 12
   - wait:
       ready: true
-  - key: End
+  - key: end
   - wait:
       ready: true
   - shot: tile
-  - key: Return
+  - key: enter
   - wait:
       ready: true
   - shot: cover
-  - key: Right
+  - key: right
   - wait:
       ready: true
   - shot: spread

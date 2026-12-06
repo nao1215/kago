@@ -86,7 +86,7 @@ scenarios:
     - 700
     - 112
   - shot: entry-focus
-  - key: ctrl+a
+  - key: ctrl-a
   - shot: selected-initial
   - type: Kago regression
   - shot: typed-ascii
@@ -94,7 +94,7 @@ scenarios:
   - shot: typed-japanese
   - type: ' café'
   - shot: typed-accented
-  - key: ctrl+a
+  - key: ctrl-a
   - shot: shortcut-selection
   - click:
     - 735
@@ -106,7 +106,7 @@ scenarios:
     - 112
     button: right
   - shot: context-menu
-  - key: Escape
+  - key: esc
   - shot: context-dismissed
   - drag:
     - 700
@@ -371,9 +371,9 @@ scenarios:
         '
     timeout: 60s
   steps:
-  - key: alt+i
+  - key: alt-i
   - shot: feature-dialog-open
-  - key: Escape
+  - key: esc
     window: active
   - shot: feature-dialog-closed
 - name: qt6-gallery-menu

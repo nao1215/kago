@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
+	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/engine"
 )
 
@@ -271,5 +273,31 @@ func scanAtago(root string) []string {
 	if err != nil {
 		return []string{err.Error()}
 	}
-	return CheckAtagoAlignment(engine.Vocabulary(), engine.Kinds(), snapshot, atagoCounterparts, atagoExceptions)
+	issues := CheckAtagoAlignment(engine.Vocabulary(), engine.Kinds(), snapshot, atagoCounterparts, atagoExceptions)
+	return append(issues, CheckAtagoKeys(snapshot, driver.ParseChord)...)
+}
+
+// backticked finds the key names atago's documentation quotes as code.
+var backticked = regexp.MustCompile("`([^`]+)`")
+
+// CheckAtagoKeys requires every key name atago documents for the counterpart of
+// kago's key to parse as a kago chord, so a key written for atago's send means
+// the same keys in kago.
+func CheckAtagoKeys(atago AtagoVocabulary, parse func(string) ([]string, error)) []string {
+	scope := atagoCounterparts["key"]
+	for _, k := range atago.Keys {
+		if k.Key != "key" || k.Scope != scope {
+			continue
+		}
+		var issues []string
+		for _, match := range backticked.FindAllStringSubmatch(k.Meaning, -1) {
+			// The meaning is Markdown, which doubles a literal backslash.
+			name := strings.ReplaceAll(match[1], `\\`, `\`)
+			if _, err := parse(name); err != nil {
+				issues = append(issues, fmt.Sprintf("key: atago %s documents %q for send, which kago does not accept: %v", atago.Atago, name, err))
+			}
+		}
+		return issues
+	}
+	return []string{fmt.Sprintf("key: atago %s documents no key in %s", atago.Atago, scope)}
 }

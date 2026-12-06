@@ -242,8 +242,10 @@ func inputCoverage(step engine.Step, found map[string]bool) {
 			}
 		}
 	}
-	if step.Key != nil && strings.Contains(*step.Key, "+") {
-		found["shortcut"] = true
+	if step.Key != nil {
+		if keys, err := driver.ParseChord(*step.Key); err == nil && len(keys) > 1 {
+			found["shortcut"] = true
+		}
 	}
 	if step.Click != nil {
 		found["click"] = true

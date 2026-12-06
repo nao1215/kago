@@ -12,7 +12,14 @@ import (
 	"github.com/nao1215/kago/internal/driver"
 )
 
-var keyNames = map[string]uint32{"ctrl": 0xffe3, "control": 0xffe3, "shift": 0xffe1, "alt": 0xffe9, "super": 0xffeb, "escape": 0xff1b, "return": 0xff0d, "enter": 0xff0d, "tab": 0xff09, "backspace": 0xff08, "delete": 0xffff, "home": 0xff50, "end": 0xff57, "left": 0xff51, "up": 0xff52, "right": 0xff53, "down": 0xff54, "pageup": 0xff55, "pagedown": 0xff56, "space": 32, "question": 63, "period": 46, "comma": 44, "greater": 62, "less": 60, "bracketright": 93, "bracketleft": 91, "next": 0xff56, "prior": 0xff55, "plus": 43, "minus": 45}
+// keySymbols maps every driver.NamedKeys name to its X11 keysym.
+var keySymbols = map[string]uint32{
+	"ctrl": 0xffe3, "alt": 0xffe9, "shift": 0xffe1, "super": 0xffeb,
+	"enter": 0xff0d, "tab": 0xff09, "esc": 0xff1b, "space": ' ', "backspace": 0xff08, "delete": 0xffff, "insert": 0xff63,
+	"up": 0xff52, "down": 0xff54, "left": 0xff51, "right": 0xff53, "home": 0xff50, "end": 0xff57, "pageup": 0xff55, "pagedown": 0xff56,
+	"f1": 0xffbe, "f2": 0xffbf, "f3": 0xffc0, "f4": 0xffc1, "f5": 0xffc2, "f6": 0xffc3, "f7": 0xffc4, "f8": 0xffc5, "f9": 0xffc6, "f10": 0xffc7, "f11": 0xffc8, "f12": 0xffc9,
+	"minus": '-', "hyphen": '-', "plus": '+', "comma": ',', "period": '.', "question": '?', "less": '<', "greater": '>', "bracketleft": '[', "bracketright": ']',
+}
 
 // Input injects events into the private display.
 func (s *session) Input(ctx context.Context, in driver.Input) (err error) {
@@ -57,7 +64,7 @@ func (s *session) Input(ctx context.Context, in driver.Input) (err error) {
 	}
 }
 func symbol(name string) (uint32, error) {
-	if sym, ok := keyNames[strings.ToLower(name)]; ok {
+	if sym, ok := keySymbols[strings.ToLower(name)]; ok {
 		return sym, nil
 	}
 	if len([]rune(name)) == 1 {
@@ -72,11 +79,6 @@ func symbol(name string) (uint32, error) {
 			return uint32(r), nil
 		}
 		return uint32(r) | 0x01000000, nil
-	}
-	for i := 1; i <= 12; i++ {
-		if strings.EqualFold(name, fmt.Sprintf("F%d", i)) {
-			return uint32(0xffbd + i), nil
-		}
 	}
 	return 0, fmt.Errorf("unknown key %q", name)
 }
@@ -116,11 +118,19 @@ func (s *session) key(name string, down bool) error {
 	}
 	return s.fake(kind, byte(code), 0)
 }
-func (s *session) chord(text string) (err error) {
-	parts := strings.Split(text, "+")
-	if text == "+" {
-		parts = []string{"plus"}
+
+// chord presses the keys of a driver.ParseChord value.
+func (s *session) chord(text string) error {
+	keys, err := driver.ParseChord(text)
+	if err != nil {
+		return err
 	}
+	return s.press(keys)
+}
+
+// press holds keys down in order, adding shift for a key on the shifted
+// level, and releases them in reverse.
+func (s *session) press(keys []string) (err error) {
 	var pressed []string
 	defer func() {
 		for i := len(pressed) - 1; i >= 0; i-- {
@@ -129,7 +139,7 @@ func (s *session) chord(text string) (err error) {
 			}
 		}
 	}()
-	for _, name := range parts {
+	for _, name := range keys {
 		sym, err := symbol(name)
 		if err != nil {
 			return err
@@ -300,7 +310,7 @@ func (s *session) typeRune(ctx context.Context, r rune) error {
 	code, ok := s.unicode.lookup(sym)
 	if !ok {
 		if _, _, err := s.mapping(sym); err == nil {
-			return s.chord(string(r))
+			return s.press([]string{string(r)})
 		}
 		if code, err = s.unicodeKey(ctx, sym); err != nil {
 			return err

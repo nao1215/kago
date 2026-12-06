@@ -241,7 +241,7 @@ scenarios:
         - 712
         - 420
         - 26
-  - key: ctrl+a
+  - key: ctrl-a
   - shot:
       name: selected-initial
       masks:
@@ -273,7 +273,7 @@ scenarios:
         - 712
         - 420
         - 26
-  - key: ctrl+a
+  - key: ctrl-a
   - shot:
       name: shortcut-selection
       masks:
@@ -303,7 +303,7 @@ scenarios:
         - 712
         - 420
         - 26
-  - key: Escape
+  - key: esc
   - shot:
       name: context-dismissed
       masks:
@@ -334,7 +334,7 @@ scenarios:
         - 712
         - 420
         - 26
-  - key: ctrl+s
+  - key: ctrl-s
   - shot:
       name: saved
       masks:
@@ -342,7 +342,7 @@ scenarios:
         - 712
         - 420
         - 26
-  - key: F10
+  - key: f10
   - shot:
       name: feature-menu
       masks:
@@ -350,7 +350,7 @@ scenarios:
         - 712
         - 420
         - 26
-  - key: Escape
+  - key: esc
   - shot:
       name: menu-dismissed
       masks:
@@ -358,7 +358,7 @@ scenarios:
         - 712
         - 420
         - 26
-  - key: ctrl+o
+  - key: ctrl-o
   # Selecting the active client waits for the chooser to map.
   - shot:
       name: feature-dialog-open
@@ -368,7 +368,7 @@ scenarios:
         - 78
         - 30
     window: active
-  - key: Escape
+  - key: esc
     window: active
   - shot:
       name: feature-dialog-closed
@@ -377,6 +377,6 @@ scenarios:
         - 712
         - 420
         - 26
-  - key: ctrl+n
+  - key: ctrl-n
   - shot: feature-second-window
     window: active

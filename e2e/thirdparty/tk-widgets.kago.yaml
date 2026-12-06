@@ -74,7 +74,7 @@ scenarios:
     - 150
     - 130
   - shot: entry-focus
-  - key: ctrl+a
+  - key: ctrl-a
   - shot: selected-initial
   - type: Kago regression
   - shot: typed-ascii
@@ -82,7 +82,7 @@ scenarios:
   - shot: typed-japanese
   - type: ' café'
   - shot: typed-accented
-  - key: ctrl+a
+  - key: ctrl-a
   - shot: shortcut-selection
   - click:
     - 185
@@ -94,7 +94,7 @@ scenarios:
     - 130
     button: right
   - shot: context-menu
-  - key: Escape
+  - key: esc
   - shot: context-dismissed
   - drag:
     - 150
@@ -415,9 +415,9 @@ scenarios:
         '
     timeout: 60s
   steps:
-  - key: alt+f
+  - key: alt-f
   - shot: feature-menu
-  - key: Escape
+  - key: esc
   - shot: menu-closed
 - name: tk-widgets-dialog
   app:
@@ -478,10 +478,10 @@ scenarios:
     - 850
     - 130
   - shot: feature-dialog-open
-  - key: Return
+  - key: enter
     window: active
   - shot: dialog-result
-  - key: Return
+  - key: enter
     window: active
   - shot: feature-dialog-closed
 - name: tk-widgets-second-window
@@ -666,7 +666,7 @@ scenarios:
         '
     timeout: 60s
   steps:
-  - key: alt+n
+  - key: alt-n
     after_input: false
   - wait:
       stable_for: 800ms
