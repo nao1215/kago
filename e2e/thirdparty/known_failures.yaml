@@ -6,19 +6,4 @@
 # "No CI baseline" means the application's CI approval fails in another of its
 # scenarios, so nothing of it is approved yet and the comparison has no image.
 version: 1
-failures:
-- app: code
-  scenario: code-document
-  reason: VS Code exits before mapping a window or never settles within the stable timeout on CI.
-- app: code
-  scenario: code-cursor
-  reason: VS Code never settles within the stable timeout on CI; the caret mask does not hold it still.
-- app: code
-  scenario: code-animation
-  reason: No CI baseline; CI approval of code fails in code-document and code-cursor.
-- app: code
-  scenario: code-delayed-redraw
-  reason: No CI baseline; CI approval of code fails in code-document and code-cursor.
-- app: code
-  scenario: code-child-process
-  reason: No CI baseline; CI approval of code fails in code-document and code-cursor.
+failures: []
