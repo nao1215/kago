@@ -142,9 +142,16 @@ jobs:
 
       - run: make build
 
+      # Scenarios listed in e2e/thirdparty/known_failures.yaml may fail
+      # without failing the job; a listed one that passes fails it.
       - name: Compare with the approved images
+        id: compare
         if: ${{ !inputs.approve }}
-        run: python3 e2e/thirdparty/run.py --app "$APP" --timeout 480
+        run: |
+          python3 e2e/thirdparty/run.py --app "$APP" --timeout 480
+          if jq -e 'any(.[]; .status != "passed")' plan/verify/thirdparty-*/summary.json > /dev/null; then
+            echo "evidence=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Approve new images
         if: ${{ inputs.approve }}
@@ -158,7 +165,7 @@ jobs:
           path: e2e/thirdparty
 
       - name: Keep failure evidence
-        if: failure()
+        if: failure() || steps.compare.outputs.evidence == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: thirdparty-evidence-${{ matrix.app }}
