@@ -27,7 +27,7 @@ class RunnerContracts(unittest.TestCase):
                     listener.bind(str(path))
                 return {'exit': 1, 'timeout': False, 'seconds': 0}
             with patch.object(runner, 'execute', side_effect=fake):
-                runner.run_app('case', document, output, True, 1)
+                runner.run_app('case', document, output, 'verify', 1)
             self.assertEqual('{{work}}/home', document['app']['cwd'])
             self.assertEqual(6, len(directories))
             self.assertTrue(all(not directory.exists() for directory in directories))
@@ -41,7 +41,7 @@ class RunnerContracts(unittest.TestCase):
                 calls.append(argv)
                 return {'argv': [str(x) for x in argv], 'exit': 1 if len(calls) == 3 else 0, 'timeout': False, 'seconds': 1, 'log': str(log)}
             with patch.object(runner, 'execute', side_effect=fake):
-                path, records = runner.run_app('case', document, output, True, 1)
+                path, records = runner.run_app('case', document, output, 'verify', 1)
             self.assertEqual(6, len(calls))
             self.assertEqual(['approve']+[f'check-{n}' for n in range(1,6)], [r['phase'] for r in records])
             self.assertEqual([True]+[False]*5, ['--update-snapshots' in call for call in calls])
@@ -88,7 +88,7 @@ class RunnerContracts(unittest.TestCase):
                         (artifact/'report.json').write_text(content)
                     return {'exit': 0, 'timeout': False, 'seconds': 0}
                 with patch.object(runner, 'execute', side_effect=fake):
-                    _, records = runner.run_app('case', document, output, True, 1)
+                    _, records = runner.run_app('case', document, output, 'verify', 1)
                 self.assertEqual(6, len(records))
                 self.assertTrue(all(not record['report_valid'] for record in records))
 
@@ -119,5 +119,46 @@ class RunnerContracts(unittest.TestCase):
             self.assertFalse((old/'obsolete.png').exists())
             self.assertEqual(b'unchanged', (unrelated/'retained.png').read_bytes())
             self.assertIn('# Approved-with: app 1.0', (specs/'case.kago.yaml').read_text())
+
+    def test_approve_runs_once_without_old_baselines_and_publishes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary); specs = root/'specs'; specs.mkdir()
+            (specs/'case.kago.yaml').write_text('# Approved-with: pending\nversion: "1"\n')
+            old = specs/'__screens__/linux-x11-100x100/case'; old.mkdir(parents=True)
+            (old/'shot.png').write_bytes(b'host')
+            calls = []
+            def fake(argv, log, timeout, environment):
+                calls.append(argv)
+                staged = Path(argv[-1]).parent/'__screens__'
+                self.assertFalse(staged.exists())
+                artifact = Path(argv[argv.index('--artifacts-dir')+1]); artifact.mkdir(parents=True)
+                (artifact/'report.json').write_text(json.dumps([{'name': 'case', 'duration_ns': 1}]))
+                (staged/'linux-x11-100x100/case').mkdir(parents=True)
+                (staged/'linux-x11-100x100/case/shot.png').write_bytes(b'ci')
+                return {'exit': 0, 'timeout': False, 'seconds': 0}
+            document = {'app': {'command': 'app'}, 'scenarios': [{'name': 'case'}]}
+            with patch.multiple(runner, ROOT=root, SPECS=specs), patch.object(runner, 'versions', return_value={'app': 'case', 'package': 'app 2.0'}), patch.object(runner, 'prepare', return_value=document), patch.object(runner, 'execute', side_effect=fake):
+                self.assertEqual(0, runner.main(['--approve']))
+            self.assertEqual(1, len(calls))
+            self.assertIn('--update-snapshots', calls[0])
+            self.assertEqual(b'ci', (old/'shot.png').read_bytes())
+            self.assertIn('# Approved-with: app 2.0', (specs/'case.kago.yaml').read_text())
+
+    def test_check_compares_with_committed_baselines_once(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary); specs = root/'specs'; specs.mkdir()
+            (specs/'case.kago.yaml').write_text('version: "1"\n')
+            old = specs/'__screens__/linux-x11-100x100/case'; old.mkdir(parents=True)
+            (old/'shot.png').write_bytes(b'committed')
+            calls = []
+            def fake(argv, log, timeout, environment):
+                calls.append(argv)
+                self.assertTrue((Path(argv[-1]).parent/'__screens__/linux-x11-100x100/case/shot.png').is_file())
+                return {'exit': 0, 'timeout': False, 'seconds': 0}
+            document = {'app': {'command': 'app'}, 'scenarios': [{'name': 'case'}]}
+            with patch.object(runner, 'SPECS', specs), patch.object(runner, 'execute', side_effect=fake):
+                _, records = runner.run_app('case', document, root/'out', 'check', 1)
+            self.assertEqual(['check'], [record['phase'] for record in records])
+            self.assertNotIn('--update-snapshots', calls[0])
 
 if __name__ == '__main__': unittest.main()

@@ -145,7 +145,13 @@ def prepare(name, output):
     return document
 
 
-def staged_spec(name, document, output, verify):
+def phases(mode):
+    """Name the kago invocations of one mode: check, approve, or verify (approve, then five checks)."""
+    return {'check': ['check'], 'approve': ['approve'],
+            'verify': ['approve'] + [f'check-{n}' for n in range(1, 6)]}[mode]
+
+
+def staged_spec(name, document, output, fresh):
     # Resolve only path bases; the isolated work paths and all steps are preserved.
     for app in [document['app']] + [s['app'] for s in document['scenarios'] if 'app' in s]:
         cwd = Path(app.get('cwd', '.'))
@@ -158,16 +164,17 @@ def staged_spec(name, document, output, verify):
     path.parent.mkdir(parents=True, exist_ok=True)
     yaml.SafeDumper.ignore_aliases = lambda self, value: True
     path.write_text(yaml.safe_dump(document, sort_keys=False, allow_unicode=True))
-    if not verify and (SPECS / '__screens__').exists():
+    # An approval starts from no baselines, so the staged images are this run's alone.
+    if not fresh and (SPECS / '__screens__').exists():
         shutil.copytree(SPECS / '__screens__', path.parent / '__screens__')
     return path
 
 
-def run_app(name, document, output, verify, timeout):
-    path = staged_spec(name, document, output, verify)
+def run_app(name, document, output, mode, timeout):
+    selected = phases(mode)
+    path = staged_spec(name, document, output, selected[0] == 'approve')
     records = []
-    phases = ['approve'] + [f'check-{n}' for n in range(1, 6)] if verify else ['check']
-    for phase in phases:
+    for phase in selected:
         artifact = output / phase
         argv = [ROOT / 'bin/kago', 'run', '--parallel', '1', '--keep-shots', '--debug-steps', '--artifacts-dir', artifact]
         if phase == 'approve': argv += ['--update-snapshots']
@@ -216,7 +223,9 @@ def publish_baselines(path, metadata):
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument('--app', default='', help='one spec stem, or all specs when empty')
-    parser.add_argument('--verify', action='store_true', help='approve in staging, then run five checks')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--verify', action='store_true', help='approve in staging, then run five checks')
+    modes.add_argument('--approve', action='store_true', help='approve in staging once, then publish (CI approval image)')
     parser.add_argument('--prepare-only', action='store_true', help='build/check dependencies without a display')
     parser.add_argument('--list', action='store_true', help='list selected specs and package versions without launching')
     parser.add_argument('--timeout', type=int, default=600, help='seconds per kago invocation')
@@ -224,6 +233,7 @@ def main(argv=None):
     specs = {p.stem.removesuffix('.kago'): p for p in SPECS.glob('*.kago.yaml')}
     if args.app and args.app not in specs: parser.error('unknown application: '+args.app)
     names = [args.app] if args.app else sorted(specs)
+    mode = 'verify' if args.verify else 'approve' if args.approve else 'check'
     if args.list:
         print(json.dumps([versions(name) for name in names], indent=2)); return 0
     parent = ROOT / 'plan/verify'; parent.mkdir(parents=True, exist_ok=True)
@@ -238,10 +248,10 @@ def main(argv=None):
             if args.prepare_only:
                 row['status'] = 'prepared (GUI not run)'
             else:
-                path, records = run_app(name, document, app_output, args.verify, args.timeout)
-                passed = len(records) == (6 if args.verify else 1) and all(record['exit'] == 0 and not record['timeout'] and record.get('report_valid', False) for record in records)
+                path, records = run_app(name, document, app_output, mode, args.timeout)
+                passed = len(records) == len(phases(mode)) and all(record['exit'] == 0 and not record['timeout'] and record.get('report_valid', False) for record in records)
                 row.update(status='passed' if passed else 'failed', runs=records)
-                if args.verify and passed: publish_baselines(path, metadata)
+                if mode != 'check' and passed: publish_baselines(path, metadata)
         except (FileNotFoundError, subprocess.CalledProcessError) as error:
             row.update(status='missing dependency', error=str(error))
         except (OSError, RuntimeError, ValueError) as error:
