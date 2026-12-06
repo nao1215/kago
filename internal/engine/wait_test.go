@@ -260,3 +260,22 @@ func TestReadyEndpointUsesSuccessfulHoldStart(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestStableTreatsResizeAsChange(t *testing.T) {
+	changes := make(chan struct{}, 1)
+	var size atomic.Int32
+	size.Store(2)
+	timer := time.AfterFunc(20*time.Millisecond, func() { size.Store(1); changes <- struct{}{} })
+	defer timer.Stop()
+	capture := func(context.Context) (*image.RGBA, error) {
+		n := int(size.Load())
+		return image.NewRGBA(image.Rect(0, 0, n, n)), nil
+	}
+	start := time.Now()
+	if err := WaitStable(context.Background(), changes, capture, nil, 50*time.Millisecond, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if time.Since(start) < 70*time.Millisecond {
+		t.Fatal("quiet interval did not restart after the resize")
+	}
+}

@@ -124,6 +124,8 @@ func Run(ctx context.Context, spec *Spec, scenario Scenario, factory driver.Fact
 		setFailure(&result, err)
 		return result
 	}
+	operationTimeout, _ := duration(e.app.Timeout, 30*time.Second)
+	ctx = driver.WithOperationTimeout(ctx, operationTimeout)
 	device, err := factory(ctx, e.app.Size[0], e.app.Size[1])
 	if err != nil {
 		setFailure(&result, err)
@@ -231,7 +233,7 @@ func (e *execution) launch(ctx context.Context) error {
 	for i, v := range e.app.Args {
 		args[i] = e.expand(v)
 	}
-	app := driver.App{Command: e.expand(e.app.Command), Args: args, Env: env, Dir: e.workdir(), Width: e.app.Size[0], Height: e.app.Size[1]}
+	app := driver.App{WindowTitle: e.app.WindowTitle, Command: e.expand(e.app.Command), Args: args, Env: env, Dir: e.workdir(), Width: e.app.Size[0], Height: e.app.Size[1]}
 	if err := e.device.Launch(ctx, app); err != nil {
 		return err
 	}
@@ -241,7 +243,41 @@ func (e *execution) launch(ctx context.Context) error {
 			return err
 		}
 	}
+	if err := e.awaitPaint(ctx, e.stability()); err != nil {
+		return err
+	}
 	return e.stable(ctx, e.stability())
+}
+
+// awaitPaint waits, up to the settling timeout, until the window shows a frame
+// that is neither uniform nor entirely transparent. An unpainted window produces
+// no damage, so the quiet interval alone would accept it as settled; GTK's GL
+// renderer can take over a second for its first frame with a cold shader cache.
+// A window that stays blank is left to the shot blank guard and allow_blank.
+func (e *execution) awaitPaint(ctx context.Context, s Stability) error {
+	timeout, _ := duration(s.Timeout, 10*time.Second)
+	wait, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	for {
+		frame, err := e.device.Capture(wait)
+		if err != nil {
+			if ctx.Err() == nil && wait.Err() != nil {
+				return nil
+			}
+			return err
+		}
+		if !BlankFrame(frame) {
+			return nil
+		}
+		select {
+		case <-wait.Done():
+			return ctx.Err()
+		case _, ok := <-e.device.Changes():
+			if !ok {
+				return fmt.Errorf("driver notification stream closed")
+			}
+		}
+	}
 }
 func (s Step) input() driver.Input {
 	in := driver.Input{Modifiers: s.Modifiers, Button: s.Button, Count: s.Count}
@@ -267,7 +303,22 @@ func (s Step) input() driver.Input {
 func (e *execution) stable(ctx context.Context, s Stability) error {
 	quiet, _ := duration(s.Quiet, 100*time.Millisecond)
 	timeout, _ := duration(s.Timeout, 10*time.Second)
-	return WaitStable(ctx, e.device.Changes(), e.device.Capture, s.Masks, quiet, timeout)
+	var last *image.RGBA
+	err := WaitStable(ctx, e.device.Changes(), func(ctx context.Context) (*image.RGBA, error) {
+		frame, err := e.device.Capture(ctx)
+		if err == nil {
+			last = frame
+		}
+		return frame, err
+	}, s.Masks, quiet, timeout)
+	if err != nil && last != nil {
+		var path string
+		if writeErr := e.artifact("unstable-actual.png", last, &path); writeErr != nil {
+			return errors.Join(err, writeErr)
+		}
+		return fmt.Errorf("%w; last frame: %s", err, path)
+	}
+	return err
 }
 func (e *execution) step(ctx context.Context, index int, s Step, completion *Trace) (trace Trace, err error) {
 	start := time.Now()
@@ -285,6 +336,13 @@ func (e *execution) step(ctx context.Context, index int, s Step, completion *Tra
 			}
 		}
 	}()
+	if selector, ok := e.device.(driver.WindowSelector); ok {
+		if err := selector.SelectWindow(ctx, s.Window); err != nil {
+			return trace, err
+		}
+	} else if s.Window == "active" {
+		return trace, fmt.Errorf("driver does not support window: active")
+	}
 	if err := e.traceFrame(ctx, index, "before", &trace); err != nil {
 		return trace, err
 	}
@@ -425,6 +483,12 @@ func (e *execution) shot(ctx context.Context, s Shot, t *Trace) error {
 	if err != nil {
 		return err
 	}
+	if !s.AllowBlank && BlankFrame(cur) {
+		if err := e.artifact(s.Name+"-actual.png", cur, &t.Actual); err != nil {
+			return err
+		}
+		return diag.BlankCapture.Errorf("shot %s is uniform or entirely transparent; inspect %s; run kago explain KGO4003", s.Name, t.Actual)
+	}
 	e.seen[s.Name] = true
 	path := filepath.Join(e.baselines, s.Name+".png")
 	if e.options.Update {
@@ -437,6 +501,15 @@ func (e *execution) shot(ctx context.Context, s Shot, t *Trace) error {
 		return nil
 	}
 	old, loadErr := loadPNG(path)
+	if loadErr == nil && !s.AllowBlank && BlankFrame(old) {
+		if err := e.artifact(s.Name+"-actual.png", cur, &t.Actual); err != nil {
+			return err
+		}
+		if err := e.artifact(s.Name+"-approved.png", old, &t.Approved); err != nil {
+			return err
+		}
+		return diag.BlankCapture.Errorf("approved shot %s is uniform or entirely transparent; review and replace the baseline; run kago explain KGO4003", s.Name)
+	}
 	channel, percent := thresholds(e.spec.Compare, s.Threshold)
 	var comparison Comparison
 	var compareErr error

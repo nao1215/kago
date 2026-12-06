@@ -9,6 +9,7 @@ command | App | string | required: App | choice: false | Executable to launch wi
 args | App | string[] | required:  | choice: false | Literal application arguments.
 env | App | strings | required:  | choice: false | Application environment overrides.
 cwd | App | string | required:  | choice: false | Application working directory, relative to the spec.
+window_title | App | string | required:  | choice: false | Go regular expression filtering eligible initial or replacement subject titles. Omission accepts any title; focus changes never replace a live subject.
 size | App | point | required: App | choice: false | Logical client width and height.
 signal | App | Signal | required:  | choice: false | Application readiness file contract.
 copy_files | App | strings | required:  | choice: false | Work destinations mapped to source filenames.
@@ -16,13 +17,14 @@ files | App | strings | required:  | choice: false | Work destinations mapped to
 file | Signal | string | required: Signal | choice: false | Signal filename, relative to the application working directory.
 value | Signal | string | required: Signal | choice: false | Expected signal content after trimming whitespace.
 duration | Signal | duration | required:  | choice: false | Minimum continuous signal hold interval.
-timeout | Signal, Stability, Wait | duration | required:  | choice: false | Maximum time allowed for the condition.
+timeout | App, Signal, Stability, Wait | duration | required:  | choice: false | Maximum time allowed for the condition or each driver operation (app default: 30s); does not limit the application lifetime.
 quiet | Stability | duration | required:  | choice: false | Minimum interval without visible changes.
 after_input | Stability, Step | boolean | required:  | choice: false | Whether input is followed by automatic settling.
 masks | Shot, Stability, Wait | rectangles | required:  | choice: false | Client rectangles excluded from visual changes.
 channel | Threshold | channel | required:  | choice: false | Largest permitted RGB channel delta, 0 through 255.
 percent | Threshold | percentage | required:  | choice: false | Largest permitted changed-pixel percentage, 0 through 100.
 steps | Repeat, Scenario | Step[] | required: Scenario, Repeat | choice: false | Ordered scenario actions.
+window | Step | window | required:  | choice: false | Step-local subject or active client for input, waits and capture; omission selects the launch subject, replaced only after destruction. Active resolves once per step and does not resize the client; native pixels are anchored at the origin of the app-size canvas with transparent padding or clipping. A destroyed explicit target returns to the subject.
 measure | Step | metric_name | required:  | choice: false | Scenario-local metric label without the scenario prefix; completion uses the following condition wait or automatic settling.
 repeat | Step | Repeat | required:  | choice: true | Repeated action sequence.
 expect | Scenario | Expect | required:  | choice: false | Machine-independent assertions.
@@ -39,6 +41,7 @@ drag | Step | drag | required:  | choice: true | Client start and end coordinate
 wheel | Step | wheel | required:  | choice: true | Client coordinates and signed wheel notches [x,y,notches].
 modifiers | Step | string[] | required:  | choice: false | Keys held during the input action.
 wait | Step | Wait | required:  | choice: true | One waiting condition.
+allow_blank | Shot | boolean | required:  | choice: false | Explicitly permit a uniform or entirely transparent checkpoint; defaults to false and ignores masks when checking for blank frames.
 shot | Step | Shot | required:  | choice: true | Approved image comparison or update.
 for | Wait | duration | required:  | choice: true | Explicit wait duration.
 stable | Wait | duration | required:  | choice: true | Required visual quiet interval.

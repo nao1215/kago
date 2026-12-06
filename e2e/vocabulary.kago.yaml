@@ -1,6 +1,8 @@
 version: "1"
 suite: {name: vocabulary}
 app:
+  timeout: 30s
+  window_title: '.*'
   command: kago-testapp
   args: [fixture]
   env: {KAGO_READY: '{{work}}/ready', KAGO_ANIMATE_MARKER: '1'}
@@ -20,6 +22,7 @@ scenarios:
     expect: {rss_growth: {after: repeated, at_most: 1.5}}
     steps:
       - key: x
+        window: subject
       - type: text
       - click: [80, 80]
         button: middle
@@ -32,7 +35,7 @@ scenarios:
       - wait: {for: 1ms, timeout: 1s}
       - wait: {stable: 60ms, timeout: 2s, masks: [[290, 210, 30, 30]]}
       - wait: {ready: true, timeout: 3s}
-      - shot: {name: state, masks: [[290, 210, 30, 30]], threshold: {channel: 0, percent: 0}}
+      - shot: {name: state, allow_blank: false, masks: [[290, 210, 30, 30]], threshold: {channel: 0, percent: 0}}
       - wait: {screen: state, timeout: 1s, masks: [[290, 210, 30, 30]]}
       - repeat:
           count: 3

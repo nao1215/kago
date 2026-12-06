@@ -190,6 +190,11 @@ func settle(ctx context.Context, changes <-chan struct{}, capture func(context.C
 			return false, err
 		}
 		captured := time.Now()
+		// A resize is a visible change: compositors may adjust a new window before it settles.
+		if previous.Rect.Size() != current.Rect.Size() {
+			last, previous = captured, current
+			return true, nil
+		}
 		result, err := Compare(previous, current, masks, 0, 0)
 		if err == nil && !result.Match {
 			last = captured

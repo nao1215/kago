@@ -12,7 +12,7 @@ import (
 
 func TestReportEscapesContent(t *testing.T) {
 	dir := t.TempDir()
-	r := Result{Name: "<script>alert(1)</script>", Error: "<img src=x onerror=alert(1)>"}
+	r := Result{Name: "<script>alert(1)</script>", Error: "<img src=x onerror=alert(1)>", Steps: []Trace{{AfterState: map[string]any{"window_title": "<script>dialog</script>", "window": 42}}}}
 	if err := WriteReport(dir, []Result{r}); err != nil {
 		t.Fatal(err)
 	}
@@ -23,6 +23,9 @@ func TestReportEscapesContent(t *testing.T) {
 	}
 	if strings.Contains(string(data), r.Name) || !strings.Contains(string(data), "&lt;script&gt;") {
 		t.Fatal("report did not escape scenario text")
+	}
+	if !strings.Contains(string(data), "window_title") || !strings.Contains(string(data), "&lt;script&gt;dialog&lt;/script&gt;") {
+		t.Fatal("driver target missing or unescaped")
 	}
 	if err := WriteReport(filepath.Join(dir, "report.html", "child"), nil); err == nil {
 		t.Fatal("write failure hidden")

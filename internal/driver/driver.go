@@ -4,10 +4,13 @@ package driver
 import (
 	"context"
 	"image"
+	"time"
 )
 
 // App describes a launch after scenario variable expansion.
 type App struct {
+	// WindowTitle filters initial and replacement subject titles; empty accepts any title.
+	WindowTitle string
 	// Command is the executable path.
 	Command string
 	// Args contains arguments without shell interpretation.
@@ -63,4 +66,25 @@ type Factory func(context.Context, int, int) (Driver, error)
 type Inspector interface {
 	// Inspect records input routing and display state without changing it.
 	Inspect(context.Context) (map[string]any, error)
+}
+
+// WindowSelector supports explicit step-local client selection without changing the scenario subject.
+type WindowSelector interface {
+	// SelectWindow selects subject (also the empty default) or the currently active application client.
+	SelectWindow(context.Context, string) error
+}
+
+type timeoutKey struct{}
+
+// WithOperationTimeout sets per-operation limits without bounding owned process lifetimes.
+func WithOperationTimeout(ctx context.Context, timeout time.Duration) context.Context {
+	return context.WithValue(ctx, timeoutKey{}, timeout)
+}
+
+// OperationTimeout returns the configured driver limit, or thirty seconds by default.
+func OperationTimeout(ctx context.Context) time.Duration {
+	if timeout, ok := ctx.Value(timeoutKey{}).(time.Duration); ok && timeout > 0 {
+		return timeout
+	}
+	return 30 * time.Second
 }

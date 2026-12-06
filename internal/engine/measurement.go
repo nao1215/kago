@@ -371,6 +371,9 @@ func followingWait(steps []Step, index int) *Wait {
 func validateMeasurementWaits(steps []Step, settling Stability) error {
 	steps = expandedSteps(steps)
 	for i, step := range steps {
+		if step.Measure != "" && followingWait(steps, i) != nil && (step.Window == "active") != (steps[i+1].Window == "active") {
+			return fmt.Errorf("measured input and its completion wait must select the same window")
+		}
 		after := settling.AfterInput
 		if step.AfterInput != nil {
 			after = step.AfterInput

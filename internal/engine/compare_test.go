@@ -143,3 +143,29 @@ func FuzzDecodePNG(f *testing.F) {
 		}
 	})
 }
+
+func TestBlankFrame(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		width := rapid.IntRange(2, 32).Draw(t, "width")
+		height := rapid.IntRange(2, 16).Draw(t, "height")
+		pixel := color.RGBA{R: rapid.Byte().Draw(t, "red"), G: rapid.Byte().Draw(t, "green"), A: 255}
+		parent := solid(width+4, height+4, pixel)
+		frame := parent.SubImage(image.Rect(2, 2, width+2, height+2)).(*image.RGBA)
+		if !BlankFrame(frame) {
+			t.Fatal("uniform strided frame accepted")
+		}
+		frame.SetRGBA(2, 2, color.RGBA{B: 255, A: 255})
+		if BlankFrame(frame) {
+			t.Fatal("nonuniform frame rejected")
+		}
+		for i := 3; i < len(parent.Pix); i += 4 {
+			parent.Pix[i] = 0
+		}
+		if !BlankFrame(frame) {
+			t.Fatal("transparent nonuniform RGB accepted")
+		}
+	})
+	if !BlankFrame(nil) || !BlankFrame(image.NewRGBA(image.Rectangle{})) {
+		t.Fatal("empty frame accepted")
+	}
+}

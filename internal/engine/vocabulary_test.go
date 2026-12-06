@@ -51,3 +51,48 @@ func TestFormatControlCharacters(t *testing.T) {
 		}
 	}
 }
+
+func TestWindowVocabulary(t *testing.T) {
+	for _, target := range []string{"active", "subject"} {
+		source := bytes.ReplaceAll([]byte(minimalSpec), []byte("shot: initial"), []byte("shot: initial\n        window: "+target))
+		spec, err := Parse("window.kago.yaml", source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		formatted, err := Format(spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		again, err := Parse(spec.Path, formatted)
+		if err != nil || !reflect.DeepEqual(spec, again) {
+			t.Fatal("window round trip", err)
+		}
+	}
+	for _, target := range []string{"focused", "42", "true", "{}", "''"} {
+		source := bytes.ReplaceAll([]byte(minimalSpec), []byte("shot: initial"), []byte("shot: initial\n        window: "+target))
+		if _, err := Parse("window.kago.yaml", source); err == nil {
+			t.Fatalf("accepted window %s", target)
+		}
+	}
+}
+
+func TestCaptureAndStartupVocabulary(t *testing.T) {
+	for _, patch := range []string{"timeout: 45s", "window_title: '^Demo$'"} {
+		source := bytes.ReplaceAll([]byte(minimalSpec), []byte("app: {"), []byte("app: {"+patch+", "))
+		if _, err := Parse("startup.kago.yaml", source); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, shot := range []string{"{name: initial, allow_blank: true}", "{name: initial, allow_blank: false}"} {
+		source := bytes.ReplaceAll([]byte(minimalSpec), []byte("shot: initial"), []byte("shot: "+shot))
+		if _, err := Parse("blank.kago.yaml", source); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, patch := range []string{"timeout: 0s", "window_title: '['"} {
+		source := bytes.ReplaceAll([]byte(minimalSpec), []byte("app: {"), []byte("app: {"+patch+", "))
+		if _, err := Parse("startup.kago.yaml", source); err == nil {
+			t.Fatal("accepted", patch)
+		}
+	}
+}

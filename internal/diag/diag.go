@@ -80,6 +80,15 @@ var RuntimeDirectory = register(4001, "Cannot allocate a socket runtime director
 // Execution identifies an application, display or wait operation that could not complete.
 var Execution = register(4002, "GUI execution failed", "Launching, input, capture, a signal wait or cleanup could not complete.", "Inspect the scenario trace, application command, display dependencies and timeout settings.")
 
+// BlankCapture identifies suspicious pixels that require an explicit expectation.
+var BlankCapture = register(4003, "Suspicious blank screenshot", "A captured or approved image is uniform or entirely transparent. Launch waits up to the settling timeout for a first non-blank frame, so the application usually has not presented a frame yet (GTK's GL renderer can take seconds with a cold shader cache) or draws nothing at that checkpoint.", "Inspect the actual image and driver state; wait for an application signal, raise settling.timeout, or use a longer stable interval. Use shot.allow_blank: true only when a blank image is the intended checkpoint, then approve it explicitly.")
+
+// Dependencies identifies missing programs or rendering support before starting a display.
+var Dependencies = register(4004, "Missing Linux display dependencies", "The Linux driver requires labwc, Xwayland, wlr-randr and a Mesa lavapipe Vulkan ICD. Startup checks all of them before launching any process.", "On Debian/Ubuntu install: sudo apt install labwc xwayland wlr-randr mesa-vulkan-drivers. Ensure the executables are on PATH and the lavapipe ICD is installed under /usr/share/vulkan/icd.d/.")
+
+// WindowSize identifies a client that cannot reach the requested dimensions.
+var WindowSize = register(4005, "Application window size refused", "The actual client dimensions differ from app.size. A WM_NORMAL_HINTS minimum larger than the request fails as soon as the client publishes it, before or after the requested size was first confirmed; without such hints the driver waits up to app.timeout.", "Raise app.size to at least the reported minimum and observed client size, then approve baselines for the new size. Without minimum hints, check the application's sizing constraints; increase app.timeout only if resizing is still in progress. Run kago explain KGO4005 for this explanation.")
+
 // Output identifies a report or generated-artifact write failure.
 var Output = register(5001, "Cannot persist output", "A report or generated artifact could not be written.", "Check output directory permissions and available disk space, then rerun.")
 
