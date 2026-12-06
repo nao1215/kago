@@ -140,15 +140,6 @@ failures:
 - app: qt6-gallery
   scenario: qt6-gallery-delayed-redraw
   reason: No CI baseline; CI approval of qt6-gallery fails in -editing, -splash and -second-window.
-- app: sdl2
-  scenario: sdl2-events
-  reason: "window: active finds no active client other than the subject for the second SDL window on CI."
-- app: sdl2
-  scenario: sdl2-child-process
-  reason: No CI baseline; the workstation baseline was removed and CI approval fails in sdl2-events.
-- app: sdl2
-  scenario: sdl2-splash
-  reason: No CI baseline; the workstation baseline was removed and CI approval fails in sdl2-events.
 - app: swing
   scenario: swing-editing
   reason: Swing captures are uniform on CI (KGO4003).
