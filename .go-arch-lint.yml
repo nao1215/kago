@@ -1,0 +1,25 @@
+version: 3
+workdir: .
+allow:
+  depOnAnyVendor: true
+  deepScan: true
+  ignoreNotFoundComponents: true
+exclude: [plan, bin]
+excludeFiles: ['^.*_test\.go$']
+components:
+  diag: {in: internal/diag/**}
+  cmd: {in: cmd/kago/**}
+  devcmd: {in: cmd/internal/kagodev/**}
+  cli: {in: internal/cli/**}
+  engine: {in: internal/engine/**}
+  driver: {in: internal/driver}
+  linux: {in: internal/driver/linux/**}
+  process: {in: internal/process/**}
+  dev: {in: internal/dev/**}
+deps:
+  cmd: {mayDependOn: [cli]}
+  devcmd: {mayDependOn: [dev, process, engine]}
+  cli: {mayDependOn: [engine, driver, linux, diag]}
+  engine: {mayDependOn: [driver, diag]}
+  linux: {mayDependOn: [driver, process, diag]}
+  dev: {mayDependOn: [dev, process, driver, linux, engine, cli, diag]}

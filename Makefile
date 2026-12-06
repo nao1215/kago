@@ -1,0 +1,35 @@
+GO ?= go
+BASE ?= HEAD
+ATAGO ?= atago
+CLI_ARTIFACTS ?= plan/verify/cli-artifacts
+E2E_ARTIFACTS ?= $(CURDIR)/plan/verify/e2e-artifacts
+GOLANGCI_LINT ?= golangci-lint
+.PHONY: test lint build e2e e2e-cli e2e-cli-core deadcode complexity arch
+
+test:
+	$(GO) test ./...
+build:
+	$(GO) build -o bin/kago ./cmd/kago
+e2e: build
+	$(GO) build -o bin/kago-testapp ./internal/dev/testapp
+	KAGO_E2E_ARTIFACTS=$(E2E_ARTIFACTS) KAGO_BIN=$(CURDIR)/bin/kago KAGO_TESTAPP=$(CURDIR)/bin/kago-testapp $(GO) test -tags=e2e -count=1 -timeout=5m ./internal/dev/integration
+lint: arch deadcode complexity
+	$(GO) tool kagodev lint
+	$(GOLANGCI_LINT) run ./...
+	$(GOLANGCI_LINT) fmt --diff
+	$(GO) mod tidy -diff
+	$(GO) -C tools mod tidy -diff
+	@if [ -d .github/workflows ]; then actionlint && zizmor --offline .github/workflows; fi
+arch:
+	$(GO) tool -modfile=tools/go.mod go-arch-lint check
+deadcode:
+	$(GO) tool kagodev deadcode
+complexity:
+	$(GOLANGCI_LINT) run -c .golangci-complexity.yml --new-from-merge-base=$(BASE) ./...
+
+e2e-cli-core: build
+	$(ATAGO) run --parallel 4 --artifacts-dir $(CLI_ARTIFACTS)/cli e2e/atago/cli.atago.yaml
+
+e2e-cli: e2e-cli-core
+	$(GO) build -o bin/kago-testapp ./internal/dev/testapp
+	$(ATAGO) run --parallel 1 --artifacts-dir $(CLI_ARTIFACTS)/gui e2e/atago/gui.atago.yaml

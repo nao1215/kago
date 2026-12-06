@@ -9,3 +9,7 @@
 *.out
 cover.html
 /testdata/output/
+/.kago/
+
+# CLI contract runner state
+/.atago/

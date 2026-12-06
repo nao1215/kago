@@ -1,0 +1,109 @@
+package hygiene
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/nao1215/kago/internal/process"
+)
+
+func repository(t *testing.T) string {
+	t.Helper()
+	root, err := filepath.Abs("../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+func rule(t *testing.T, id string) {
+	t.Helper()
+	all, err := Scan(repository(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all[id]) > 0 {
+		t.Fatal(Format(id, all[id]))
+	}
+}
+func guard(t *testing.T, id, path, source string) {
+	t.Helper()
+	got := Check(t.TempDir(), path, []byte(source))
+	if len(got[id]) == 0 {
+		t.Fatalf("%s accepted violating fixture", id)
+	}
+}
+func TestDependencies(t *testing.T) { rule(t, "K001") }
+func TestDependenciesGuard(t *testing.T) {
+	guard(t, "K001", "internal/engine/engine.go", "package engine\nimport _ \"github.com/nao1215/kago/internal/driver/linux\"\n")
+}
+func TestSleep(t *testing.T) { rule(t, "K002") }
+func TestSleepGuard(t *testing.T) {
+	guard(t, "K002", "internal/engine/engine.go", "package engine\nimport clock \"time\"\nfunc f(){clock.Sleep(1)}")
+}
+func TestExec(t *testing.T) { rule(t, "K003") }
+func TestExecGuard(t *testing.T) {
+	guard(t, "K003", "internal/engine/engine.go", "package engine\nimport _ \"os/exec\"")
+}
+func TestCGO(t *testing.T) { rule(t, "K004") }
+func TestCGOGuard(t *testing.T) {
+	guard(t, "K004", "internal/engine/engine.go", "package engine\nimport \"C\"")
+}
+func TestComments(t *testing.T) { rule(t, "K005") }
+func TestCommentsGuard(t *testing.T) {
+	for _, s := range []string{"robust", "In conclusion", "日本語", "😀"} {
+		guard(t, "K005", "internal/engine/engine.go", "package engine\n// "+s)
+	}
+}
+func TestNames(t *testing.T) { rule(t, "K006") }
+func TestNamesGuard(t *testing.T) {
+	guard(t, "K006", "internal/engine/engine_more_test.go", "package engine")
+}
+func TestDocs(t *testing.T) { rule(t, "K007") }
+func TestDocsGuard(t *testing.T) {
+	guard(t, "K007", "internal/engine/engine.go", "package engine\n// Wrong name.\nfunc Export(){}")
+}
+
+func TestArchitectureContract(t *testing.T) {
+	root := repository(t)
+	tmp := t.TempDir()
+	for _, name := range []string{".go-arch-lint.yml", "go.mod", "go.sum"} {
+		// #nosec G304 -- The path is inside the repository scan or a test-owned directory.
+		data, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// #nosec G703 -- The names are a fixed list copied into a test-owned temporary directory.
+		if err := os.WriteFile(filepath.Join(tmp, name), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files := map[string]string{"internal/engine/engine.go": "package engine\n", "internal/driver/linux/linux.go": "package linux\n"}
+	for path, data := range files {
+		target := filepath.Join(tmp, path)
+		if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(target, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	run := func() ([]byte, error) {
+		return process.Run(ctx, tmp, os.Environ(), "go", "tool", "-modfile="+filepath.Join(root, "tools/go.mod"), "go-arch-lint", "check")
+	}
+	if out, err := run(); err != nil {
+		t.Fatalf("valid fixture rejected: %v\n%s", err, out)
+	}
+	if err := os.WriteFile(filepath.Join(tmp, "internal/engine/engine.go"), []byte("package engine\nimport _ \"github.com/nao1215/kago/internal/driver/linux\"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := run()
+	if err == nil || !strings.Contains(strings.ToLower(string(out)), "depend") {
+		t.Fatalf("forbidden import not rejected: %v\n%s", err, out)
+	}
+}

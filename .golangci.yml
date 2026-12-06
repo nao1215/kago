@@ -1,0 +1,33 @@
+version: "2"
+run:
+  go: "1.26"
+  timeout: 10m
+  build-tags: [e2e]
+linters:
+  default: none
+  enable: [unused, dupl, depguard, revive, errcheck, gosec, govet, ineffassign, staticcheck]
+  settings:
+    depguard:
+      rules:
+        engine:
+          files: ["**/internal/engine/*.go"]
+          deny:
+            - pkg: github.com/nao1215/kago/internal/driver/linux
+              desc: The CLI wires concrete drivers.
+        launch:
+          files: ["$all", "!**/internal/process/*.go"]
+          deny:
+            - pkg: os/exec
+              desc: Use the process owner.
+    revive:
+      rules:
+        - name: exported
+    gosec:
+      excludes: [G104]
+  exclusions:
+    presets: []
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+formatters:
+  enable: [gofmt, goimports]

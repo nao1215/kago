@@ -1,0 +1,264 @@
+// Package hygiene enforces repository decisions with fixture-testable checks.
+package hygiene
+
+import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"unicode"
+)
+
+// Decision records the reason and repair for one repository rule.
+type Decision struct{ ID, Name, Reason, Fix, Tests string }
+
+// Decisions lists the enforced rules and their fixture tests.
+var Decisions = []Decision{
+	{"K008", "diagnostics", "User errors carry registered repair guidance", "Report a registered diagnostic matching the exit code", "TestDiagnostics/TestDiagnosticsGuard/TestSpecDiagnostics/TestSpecDiagnosticsGuard"},
+	{"K009", "vocabulary-names", "Each concept has one spelling", "Remove duplicate or synonymous keys", "TestVocabularyNames/TestVocabularyNamesGuard"},
+	{"K010", "vocabulary-meaning", "Reused keys retain their value contract", "Use one type and meaning in every scope", "TestVocabularyMeaning/TestVocabularyMeaningGuard"},
+	{"K011", "vocabulary-coverage", "Every key has an example and an E2E fixture", "Exercise the key in both spec collections", "TestVocabularyCoverage/TestVocabularyCoverageGuard"},
+	{"K012", "vocabulary-golden", "Vocabulary changes must be reviewable", "Regenerate and review schema/vocabulary.txt", "TestVocabularyGolden/TestVocabularyGoldenGuard"},
+	{"K001", "dependencies", "Dependencies point toward contracts", "Move wiring to internal/cli", "TestDependencies/TestDependenciesGuard/TestArchitectureContract"},
+	{"K002", "sleep", "Engine waits must observe events", "Use notifications or a driver polling fallback", "TestSleep/TestSleepGuard"},
+	{"K003", "exec", "One owner reaps launched processes", "Use internal/process", "TestExec/TestExecGuard"},
+	{"K004", "cgo", "Only the Darwin adapter needs cgo", "Move cgo into a Darwin driver file", "TestCGO/TestCGOGuard"},
+	{"K005", "comments", "Comments use direct English", "Remove filler, stock phrases, non-English text and emoji", "TestComments/TestCommentsGuard"},
+	{"K006", "test-names", "Tests belong to their implementation", "Extend the matching implementation test file", "TestNames/TestNamesGuard"},
+	{"K007", "docs", "Exported contracts have named comments", "Start the doc comment with the identifier", "TestDocs/TestDocsGuard"},
+}
+
+var filler = regexp.MustCompile(`(?i)\b(robust|seamless|comprehensive|leverage|effortless|powerful|simply|just|in today.s (world|landscape)|in conclusion|in summary|it.s worth noting|look no further|happy coding|thank you again for considering|this document explains how to)\b`)
+var badTest = regexp.MustCompile(`(_more|_extra|_cov|[0-9]+)_test\.go$`)
+
+// Check examines one source file against the decision table.
+func Check(root, path string, data []byte) map[string][]string {
+	findings := map[string][]string{}
+	add := func(id, detail string) { findings[id] = append(findings[id], path+": "+detail) }
+	f, err := parser.ParseFile(token.NewFileSet(), path, data, parser.ParseComments)
+	if err != nil {
+		add("K001", err.Error())
+		return findings
+	}
+	checkImports(path, f, add)
+	checkComments(f, add)
+	checkDiagnostics(path, f, add)
+	if strings.HasSuffix(path, "_test.go") {
+		impl := strings.TrimSuffix(path, "_test.go") + ".go"
+		if _, err := os.Stat(filepath.Join(root, impl)); err != nil || badTest.MatchString(path) {
+			add("K006", "test has no matching implementation")
+		}
+	} else if !strings.HasPrefix(path, "internal/dev/") {
+		checkDocs(f, add)
+	}
+	return findings
+}
+
+func checkImports(path string, f *ast.File, add func(string, string)) {
+	aliases := map[string]string{}
+	for _, imp := range f.Imports {
+		name, _ := strconv.Unquote(imp.Path.Value)
+		alias := filepath.Base(name)
+		if imp.Name != nil {
+			alias = imp.Name.Name
+		}
+		aliases[alias] = name
+		if name == "os/exec" && !strings.HasPrefix(path, "internal/process/") {
+			add("K003", "os/exec outside process owner")
+		}
+		if name == "C" && (!strings.HasPrefix(path, "internal/driver/darwin/") || !strings.HasSuffix(path, "_darwin.go")) {
+			add("K004", "cgo outside Darwin driver")
+		}
+		if strings.HasPrefix(name, "github.com/nao1215/kago/") && !allowed(path, strings.TrimPrefix(name, "github.com/nao1215/kago/")) {
+			add("K001", "forbidden dependency "+name)
+		}
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		s, ok := n.(*ast.SelectorExpr)
+		if !ok || s.Sel.Name != "Sleep" {
+			return true
+		}
+		ident, ok := s.X.(*ast.Ident)
+		if ok && aliases[ident.Name] == "time" && path != "internal/driver/linux/poll_linux.go" {
+			add("K002", "time.Sleep outside polling fallback")
+		}
+		return true
+	})
+	if aliases["."] == "time" {
+		add("K002", "dot-imported time hides waits")
+	}
+	if !strings.HasPrefix(path, "internal/") && f.Name.Name != "main" {
+		add("K001", "application package outside internal")
+	}
+}
+
+func allowed(path, dep string) bool {
+	if strings.HasPrefix(path, "internal/dev/") || strings.HasPrefix(path, "cmd/internal/kagodev/") {
+		return true
+	}
+	owner := ""
+	for _, p := range []string{"cmd/kago", "internal/cli", "internal/engine", "internal/driver/linux", "internal/driver", "internal/process", "internal/diag"} {
+		if strings.HasPrefix(path, p+"/") {
+			owner = p
+			break
+		}
+	}
+	edges := map[string][]string{
+		"cmd/kago":              {"internal/cli"},
+		"internal/cli":          {"internal/engine", "internal/driver", "internal/driver/linux", "internal/diag"},
+		"internal/engine":       {"internal/driver", "internal/diag"},
+		"internal/driver/linux": {"internal/driver", "internal/process", "internal/diag"},
+	}
+	if dep == owner {
+		return true
+	}
+	for _, p := range edges[owner] {
+		if dep == p {
+			return true
+		}
+	}
+	return false
+}
+
+func checkComments(f *ast.File, add func(string, string)) {
+	for _, group := range f.Comments {
+		for _, c := range group.List {
+			if filler.MatchString(c.Text) {
+				add("K005", "filler or stock phrase")
+			}
+			for _, r := range c.Text {
+				if (unicode.IsLetter(r) && r > unicode.MaxASCII) || (r >= 0x1f000 && r <= 0x1faff) || (r >= 0x2600 && r <= 0x27bf) || r == 0xfe0f {
+					add("K005", "non-English text or emoji")
+					break
+				}
+			}
+		}
+	}
+}
+
+func checkDocs(f *ast.File, add func(string, string)) {
+	check := func(name string, doc *ast.CommentGroup) {
+		if ast.IsExported(name) && (doc == nil || !strings.HasPrefix(doc.Text(), name+" ")) {
+			add("K007", name+" lacks a named doc comment")
+		}
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch v := n.(type) {
+		case *ast.FuncDecl:
+			check(v.Name.Name, v.Doc)
+		case *ast.GenDecl:
+			checkDeclaration(v, check)
+		case *ast.Field:
+			for _, name := range v.Names {
+				check(name.Name, v.Doc)
+			}
+		}
+		return true
+	})
+}
+
+// Scan collects violations across repository Go files.
+func Scan(root string) (map[string][]string, error) {
+	all := scanVocabulary(root)
+	confined, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = confined.Close() }()
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if strings.HasPrefix(d.Name(), ".") && rel != "." || rel == "plan" || rel == "bin" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") {
+			return nil
+		}
+		// #nosec G304 -- The path is inside the repository scan or a test-owned directory.
+		data, err := confined.ReadFile(rel)
+		if err != nil {
+			return err
+		}
+		for id, issues := range Check(root, filepath.ToSlash(rel), data) {
+			all[id] = append(all[id], issues...)
+		}
+		return nil
+	})
+	return all, err
+}
+
+// Format renders a failure with its reason and repair.
+func Format(id string, issues []string) string {
+	for _, d := range Decisions {
+		if d.ID == id {
+			return fmt.Sprintf("%s %s: %s\nReason: %s\nFix: %s\n", id, d.Name, strings.Join(issues, "\n"), d.Reason, d.Fix)
+		}
+	}
+	return ""
+}
+
+func checkDeclaration(decl *ast.GenDecl, check func(string, *ast.CommentGroup)) {
+	for _, s := range decl.Specs {
+		switch v := s.(type) {
+		case *ast.TypeSpec:
+			doc := v.Doc
+			if doc == nil {
+				doc = decl.Doc
+			}
+			check(v.Name.Name, doc)
+		case *ast.ValueSpec:
+			doc := v.Doc
+			if doc == nil {
+				doc = decl.Doc
+			}
+			for _, name := range v.Names {
+				check(name.Name, doc)
+			}
+		}
+	}
+}
+
+func checkDiagnostics(path string, f *ast.File, add func(string, string)) {
+	if !strings.HasPrefix(path, "internal/cli/") || strings.HasSuffix(path, "_test.go") {
+		return
+	}
+	for _, decl := range f.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Name.Name == "emit" {
+			continue
+		}
+		ast.Inspect(fn, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			selector, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			if selector.Sel.Name != "Fprintf" && selector.Sel.Name != "Fprintln" && selector.Sel.Name != "WriteString" {
+				return true
+			}
+			if len(call.Args) > 0 {
+				if writer, ok := call.Args[0].(*ast.Ident); ok && writer.Name == "stderr" {
+					add("K008", "route errors through the coded emit boundary")
+				}
+			}
+			return true
+		})
+	}
+}
