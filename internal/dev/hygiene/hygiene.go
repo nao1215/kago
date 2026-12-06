@@ -197,22 +197,28 @@ func Scan(root string) (map[string][]string, error) {
 		return nil, err
 	}
 	defer func() { _ = confined.Close() }()
-	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	for _, dir := range sourceDirs {
+		if err := scanSources(root, dir, confined, all); err != nil {
+			return all, err
+		}
+	}
+	return all, nil
+}
+
+// sourceDirs names the directories holding the repository's Go code.
+var sourceDirs = []string{"cmd", "internal"}
+
+func scanSources(root, dir string, confined *os.Root, all map[string][]string) error {
+	return filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".go") {
+			return nil
 		}
 		rel, err := filepath.Rel(root, path)
 		if err != nil {
 			return err
-		}
-		if d.IsDir() {
-			if strings.HasPrefix(d.Name(), ".") && rel != "." || rel == "plan" || rel == "bin" {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !strings.HasSuffix(path, ".go") {
-			return nil
 		}
 		// #nosec G304 -- The path is inside the repository scan or a test-owned directory.
 		data, err := confined.ReadFile(rel)
@@ -224,7 +230,6 @@ func Scan(root string) (map[string][]string, error) {
 		}
 		return nil
 	})
-	return all, err
 }
 
 // Format renders a failure with its reason and repair.

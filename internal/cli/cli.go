@@ -3,13 +3,15 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"runtime"
-	"sort"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -21,12 +23,12 @@ import (
 const help = `kago — GUI regression spec runner
 Usage: kago <command> [arguments]
 Commands:
-  run [paths]                 Run *.kago.yaml files (directories searched recursively)
+  run [paths]                 Run *.kago.yaml and *.kago.yml files (directories searched recursively)
   snapshot update [paths]     Approve captured checkpoints
-  fmt [paths]                Print canonical specs
-  explain CODE               Describe a diagnostic and its fix
-  version                    Print version
-  help                       Show help
+  fmt [paths]                 Print canonical specs (directories searched recursively)
+  explain CODE                Describe a diagnostic and its fix
+  version                     Print version
+  help                        Show help
 Run options: --parallel N --update-snapshots --keep-shots --debug-steps --artifacts-dir DIR
              --metrics-out FILE (himorime-metrics/1; forces serial execution)
 Exit codes: 0 passed, 1 assertion failure, 2 spec error, 3 configuration error,
@@ -86,11 +88,7 @@ func run(ctx context.Context, args []string, out, stderr io.Writer) int {
 	if *parallel < 1 {
 		return emit(stderr, diag.Invocation.Errorf("parallel must be positive"))
 	}
-	paths := flags.Args()
-	if len(paths) == 0 {
-		paths = []string{"."}
-	}
-	jobs, err := loadJobs(paths)
+	jobs, err := loadJobs(flags.Args())
 	if err != nil {
 		return emit(stderr, diag.Ensure(err, diag.Selection))
 	}
@@ -145,12 +143,9 @@ func execute(ctx context.Context, jobs []job, parallel int, options engine.Optio
 	return results
 }
 func loadJobs(paths []string) ([]job, error) {
-	files, err := discover(paths)
+	files, err := specTargets(paths)
 	if err != nil {
 		return nil, err
-	}
-	if len(files) == 0 {
-		return nil, fmt.Errorf("no *.kago.yaml files found")
 	}
 	var jobs []job
 	names := map[string]bool{}
@@ -180,37 +175,82 @@ func loadJobs(paths []string) ([]job, error) {
 	}
 	return jobs, nil
 }
-func discover(paths []string) ([]string, error) {
-	found := map[string]bool{}
-	for _, path := range paths {
-		abs, err := filepath.Abs(path)
-		if err != nil {
-			return nil, err
+
+// collectSpecFiles resolves targets the way atago does: a file is taken as
+// given, a directory is searched recursively with no directory skipped, a
+// trailing "..." is tolerated, and the result keeps the given order without duplicates.
+func collectSpecFiles(targets []string) ([]string, error) {
+	seen := map[string]bool{}
+	var out []string
+	add := func(p string) {
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
 		}
-		err = filepath.WalkDir(abs, func(path string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if d.IsDir() {
-				if path != abs && (strings.HasPrefix(d.Name(), ".") || d.Name() == "__screens__" || d.Name() == "bin" || d.Name() == "plan") {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			if strings.HasSuffix(path, ".kago.yaml") {
-				found[path] = true
-			}
-			return nil
-		})
+	}
+	for _, t := range targets {
+		t = strings.TrimSuffix(t, "...")
+		t = strings.TrimSuffix(t, string(os.PathSeparator))
+		if t == "" {
+			t = "."
+		}
+		info, err := os.Stat(t)
 		if err != nil {
+			return nil, fmt.Errorf("cannot access %q: %w", t, statReason(err))
+		}
+		if !info.IsDir() {
+			add(filepath.Clean(t))
+			continue
+		}
+		if err := walkSpecDir(t, add); err != nil {
 			return nil, err
 		}
 	}
-	files := make([]string, 0, len(found))
-	for file := range found {
-		files = append(files, file)
+	return out, nil
+}
+
+// walkSpecDir collects every spec file under dir.
+func walkSpecDir(dir string, add func(string)) error {
+	return filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return fmt.Errorf("cannot search %q for spec files: %w", dir, err)
+		}
+		if !d.IsDir() && isSpecFile(path) {
+			add(filepath.Clean(path))
+		}
+		return nil
+	})
+}
+
+func isSpecFile(p string) bool {
+	return strings.HasSuffix(p, ".kago.yaml") || strings.HasSuffix(p, ".kago.yml")
+}
+
+// statReason drops the path and syscall prefix that the message already names.
+func statReason(err error) error {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		return pe.Err
 	}
-	sort.Strings(files)
+	return err
+}
+
+// specTargets defaults to the current directory and refuses an empty selection.
+func specTargets(targets []string) ([]string, error) {
+	if len(targets) == 0 {
+		targets = []string{"."}
+	}
+	files, err := collectSpecFiles(targets)
+	if err != nil {
+		return nil, err
+	}
+	if len(files) == 0 {
+		quoted := make([]string, len(targets))
+		for i, t := range targets {
+			quoted[i] = strconv.Quote(t)
+		}
+		return nil, fmt.Errorf("no *.kago.yaml (or *.kago.yml) files found in %s", strings.Join(quoted, ", "))
+	}
 	return files, nil
 }
 
@@ -243,10 +283,11 @@ func explain(args []string, out, stderr io.Writer) int {
 }
 
 func format(args []string, out, stderr io.Writer) int {
-	if len(args) == 0 {
-		return emit(stderr, diag.Invocation.Errorf("usage: kago fmt [paths]"))
+	files, err := specTargets(args)
+	if err != nil {
+		return emit(stderr, diag.Ensure(err, diag.Selection))
 	}
-	for _, path := range args {
+	for _, path := range files {
 		spec, err := engine.Load(path)
 		if err != nil {
 			return emit(stderr, diag.Ensure(err, diag.Selection))
