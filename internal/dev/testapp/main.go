@@ -165,7 +165,7 @@ func (a *application) create() error {
 		return err
 	}
 	mask := uint32(xproto.CwBackPixel | xproto.CwBorderPixel | xproto.CwEventMask | xproto.CwColormap)
-	events := uint32(xproto.EventMaskExposure | xproto.EventMaskKeyPress | xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease | xproto.EventMaskPointerMotion | xproto.EventMaskStructureNotify)
+	events := uint32(xproto.EventMaskExposure | xproto.EventMaskKeyPress | xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease | xproto.EventMaskPointerMotion | xproto.EventMaskStructureNotify | xproto.EventMaskFocusChange)
 	if err := xproto.CreateWindowChecked(a.c, a.depth, window, screen.Root, 0, 0, a.width, a.height, 0, xproto.WindowClassInputOutput, visual, mask, []uint32{0, 0, events, uint32(colormap)}).Check(); err != nil {
 		return err
 	}
@@ -317,6 +317,15 @@ func (a *application) event(event xgb.Event) error {
 		return a.draw()
 	case xproto.MappingNotifyEvent:
 		return logEvent("mapping")
+	case xproto.FocusOutEvent:
+		if os.Getenv("KAGO_SLOW_BACKDROP") != "1" || e.Event != a.window || e.Mode != xproto.NotifyModeNormal || a.secondary == 0 {
+			return nil
+		}
+		// Repaint the inactive state only after a busy moment, like a toolkit
+		// that restyles every widget when its window loses focus.
+		<-time.After(800 * time.Millisecond)
+		a.state = 9
+		return a.draw()
 	case xproto.KeyPressEvent:
 		if err := logEvent("key"); err != nil {
 			return err

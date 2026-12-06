@@ -527,6 +527,11 @@ func (s *session) AwaitInputRead(ctx context.Context) error {
 	return nil
 }
 
+// ActiveClient returns the window labwc reports in _NET_ACTIVE_WINDOW.
+func (s *session) ActiveClient() uint64 {
+	return uint64(s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW"))
+}
+
 // ping sends _NET_WM_PING to window and waits for its reply. A client answers
 // after reading every event queued before the ping.
 func (s *session) ping(ctx context.Context, window xproto.Window) error {

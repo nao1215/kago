@@ -229,6 +229,10 @@ type InputFence interface {
 	// delivered before the call, or at once when the driver cannot tell for
 	// this application.
 	AwaitInputRead(context.Context) error
+	// ActiveClient identifies the window the window manager has activated, 0
+	// for none. Toolkits repaint after an activation change, so the engine
+	// fences and settles again when it changed while settling.
+	ActiveClient() uint64
 }
 
 // WindowSelector supports explicit step-local client selection without changing the scenario subject.

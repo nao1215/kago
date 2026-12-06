@@ -304,36 +304,62 @@ func TestStepWindowSelectionDoesNotLeak(t *testing.T) {
 }
 
 // lateReader is an application that reads its input only when the driver's
-// fence waits for it, later than the quiet interval of the settling wait.
+// fence waits for it, later than the quiet interval of the settling wait. With
+// refocus, reading the input activates another client and the application
+// repaints its inactive state only when the next fence waits for it.
 type lateReader struct {
 	*fakeDriver
-	fenced bool
+	refocus bool
+	fences  int
+	active  uint64
 }
 
 func (l *lateReader) Input(context.Context, driver.Input) error { return nil }
 
+func (l *lateReader) ActiveClient() uint64 { return l.active }
+
 func (l *lateReader) AwaitInputRead(context.Context) error {
-	l.fenced = true
-	l.frame = painted(color.RGBA{R: 255, A: 255})
+	l.fences++
+	switch {
+	case l.fences == 1:
+		l.frame = painted(color.RGBA{R: 255, A: 255})
+		if l.refocus {
+			l.active = 2
+		}
+	case l.refocus && l.fences == 2:
+		l.frame = painted(color.RGBA{R: 255, G: 255, A: 255})
+	}
 	return nil
 }
 
 func TestSettlingAfterInputWaitsForTheApplicationToReadIt(t *testing.T) {
-	spec, options := makeSpec(t)
-	options.Update = true
-	key := "x"
-	spec.Scenarios[0].Steps = []Step{{Key: &key}, {Shot: &Shot{Name: "typed"}}}
-	device := &lateReader{fakeDriver: newFake()}
-	result := Run(context.Background(), spec, spec.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
-	if result.Error != "" {
-		t.Fatal(result.Error)
-	}
-	frame, err := loadPNG(filepath.Join(filepath.Dir(spec.Path), "__screens__", "test-8x8", spec.Scenarios[0].Name, "typed.png"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !device.fenced || frame.RGBAAt(1, 1).R != 255 {
-		t.Fatal("the shot after input was taken before the application read the input")
+	for _, test := range []struct {
+		name    string
+		refocus bool
+		fences  int
+		green   uint8
+	}{
+		{"input read late", false, 1, 0},
+		{"activation changed while settling", true, 2, 255},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			spec, options := makeSpec(t)
+			options.Update = true
+			key := "x"
+			spec.Scenarios[0].Steps = []Step{{Key: &key}, {Shot: &Shot{Name: "typed"}}}
+			device := &lateReader{fakeDriver: newFake(), refocus: test.refocus, active: 1}
+			result := Run(context.Background(), spec, spec.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+			if result.Error != "" {
+				t.Fatal(result.Error)
+			}
+			frame, err := loadPNG(filepath.Join(filepath.Dir(spec.Path), "__screens__", "test-8x8", spec.Scenarios[0].Name, "typed.png"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if device.fences != test.fences || frame.RGBAAt(1, 1) != (color.RGBA{R: 255, G: test.green, A: 255}) {
+				t.Fatalf("fenced %d times, shot %v: the shot was taken before the application read the input or its focus change", device.fences, frame.RGBAAt(1, 1))
+			}
+		})
 	}
 }
 

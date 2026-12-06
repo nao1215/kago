@@ -1222,6 +1222,42 @@ func TestHeadlessBusyApplicationReadsInputLate(t *testing.T) {
 	}
 }
 
+// TestHeadlessSettlesAfterActivationChange checks that a step whose input
+// activates another client waits until the subject has read its focus change.
+// The test client repaints its inactive state 800 ms after losing focus to its
+// second window, longer than the 300 ms quiet interval, as wxPython and VS Code
+// repainted after a dialog opened or closed on CI.
+func TestHeadlessSettlesAfterActivationChange(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "backdrop.kago.yaml")
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], env: {KAGO_SLOW_BACKDROP: '1'}}\nsettling: {stable_for: 300ms, timeout: 5s}\nscenarios: [{name: backdrop, steps: [{key: f7}, {shot: inactive}]}]\n", app)
+	// #nosec G703 -- The fixture is written inside the test-owned directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+		t.Fatalf("backdrop exit %d", code)
+	}
+	// #nosec G304 -- The baseline was approved inside the test-owned directory.
+	data, err := os.ReadFile(filepath.Join(dir, "__screens__", "linux-x11-320x240", "backdrop", "inactive.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	frame, err := engine.DecodePNG(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The bottom-right corner lies outside the second window.
+	if got, want := frame.RGBAAt(319, 239), (color.RGBA{R: 0xee, G: 0xee, B: 0xee, A: 255}); got != want {
+		t.Fatalf("subject corner %v, want the inactive %v", got, want)
+	}
+}
+
 // TestHeadlessDiscoveryTimeoutDiagnostic checks that a launch whose subject
 // never appears names every window the application created, so a timeout seen
 // once on a loaded machine can be diagnosed from its report.

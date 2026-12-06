@@ -429,10 +429,7 @@ func (e *execution) action(ctx context.Context, s Step, t *Trace, completion *Tr
 		if e.settling.after(s) {
 			t.Reason = "stable after input"
 			waitStart := time.Now()
-			err := e.inputRead(ctx)
-			if err == nil {
-				err = e.stable(ctx, e.settling)
-			}
+			err := e.settleAfterInput(ctx)
 			t.WaitDuration = time.Since(waitStart)
 			return err
 		}
@@ -450,18 +447,37 @@ func (e *execution) action(ctx context.Context, s Step, t *Trace, completion *Tr
 	return fmt.Errorf("missing action")
 }
 
-// inputRead waits, up to the settling timeout, until the application has read
-// the delivered input, so the quiet interval starts after the application
-// could react. A busy application read a click later than the quiet interval
-// on CI and the shot showed the frame from before it.
-func (e *execution) inputRead(ctx context.Context) error {
+// activationRounds bounds how often settling after input starts again because
+// the window manager activated another client meanwhile.
+const activationRounds = 3
+
+// settleAfterInput waits until the application has read the delivered input,
+// then for the settling quiet interval, so the interval starts after the
+// application could react: a busy application read a click later than the
+// quiet interval on CI and the shot showed the frame from before it. When the
+// active client changed meanwhile, such as a dialog opening or closing, it
+// fences and settles again, because toolkits repaint the active and inactive
+// state only after reading the focus change.
+func (e *execution) settleAfterInput(ctx context.Context) error {
 	fence, ok := e.device.(driver.InputFence)
 	if !ok {
-		return nil
+		return e.stable(ctx, e.settling)
 	}
-	ctx, cancel := context.WithTimeout(ctx, e.settling.timeout)
-	defer cancel()
-	return fence.AwaitInputRead(ctx)
+	for round := 1; ; round++ {
+		active := fence.ActiveClient()
+		read, cancel := context.WithTimeout(ctx, e.settling.timeout)
+		err := fence.AwaitInputRead(read)
+		cancel()
+		if err != nil {
+			return err
+		}
+		if err := e.stable(ctx, e.settling); err != nil {
+			return err
+		}
+		if round == activationRounds || fence.ActiveClient() == active {
+			return nil
+		}
+	}
 }
 
 // deliver sends the step's input and returns when delivery started.
