@@ -1,0 +1,127 @@
+# Translated from rosier scripts/screens/flows/stars.flow at the commit
+# .github/workflows/rosier.yml pins. Run e2e/rosier/prepare.sh first.
+version: '1'
+suite:
+  name: rosier stars
+app:
+  command: /tmp/kago-rosier/rosier
+  size:
+  - 1280
+  - 800
+  timeout: 60s
+  env:
+    LANG: en_US.UTF-8
+    LC_ALL: en_US.UTF-8
+    LANGUAGE: en
+    HOME: '{{work}}'
+    XDG_DATA_HOME: '{{work}}/share'
+    XDG_CONFIG_HOME: '{{work}}/config'
+    XDG_CACHE_HOME: '{{work}}/cache'
+    ROSIER_DB: '{{work}}/data/rosier.db'
+    ROSIER_BUSY_FILE: '{{work}}/busy'
+    ROSIER_SERIAL_THUMBS: '1'
+    ROSIER_NO_BACKDROP: '1'
+  files:
+    data/session: '
+
+      '
+    cache/.keep: ''
+    share/.keep: ''
+    config/.keep: ''
+  signal:
+    file: '{{work}}/busy'
+    value: idle
+    duration: 500ms
+    timeout: 60s
+  copy_files:
+    data/rosier.db: /tmp/kago-rosier/rosier.db
+settling:
+  quiet: 350ms
+  timeout: 60s
+  masks:
+  - - 0
+    - 40
+    - 1280
+    - 680
+scenarios:
+- name: stars
+  steps:
+  - click:
+    - 900
+    - 12
+  - move:
+    - 905
+    - 14
+  - move:
+    - 900
+    - 12
+  - wait:
+      ready: true
+  - key: Right
+  - key: Right
+  - key: Right
+  - key: Return
+  - wait:
+      ready: true
+  - move:
+    - 640
+    - 400
+    after_input: false
+  - wait:
+      stable: 400ms
+      timeout: 60s
+      masks:
+      - - 0
+        - 40
+        - 1280
+        - 680
+  - shot: rest
+  - move:
+    - 623
+    - 759
+    after_input: false
+  - wait:
+      stable: 400ms
+      timeout: 60s
+      masks:
+      - - 0
+        - 40
+        - 1280
+        - 680
+  - move:
+    - 624
+    - 759
+    after_input: false
+  - wait:
+      stable: 400ms
+      timeout: 60s
+      masks:
+      - - 0
+        - 40
+        - 1280
+        - 680
+  - shot: open
+  - click:
+    - 623
+    - 759
+  - wait:
+      stable: 300ms
+      timeout: 60s
+      masks:
+      - - 0
+        - 40
+        - 1280
+        - 680
+  - move:
+    - 640
+    - 400
+    after_input: false
+  - wait:
+      stable: 600ms
+      timeout: 60s
+      masks:
+      - - 0
+        - 40
+        - 1280
+        - 680
+  - shot: rated
