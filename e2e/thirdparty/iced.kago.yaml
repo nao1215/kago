@@ -1,5 +1,5 @@
 # Toolkit: Rust-winit
-# Install: sudo apt install cargo libx11-dev libxkbcommon-dev
+# Install: sudo apt install cargo libx11-dev libxkbcommon-dev libxkbcommon-x11-dev
 # Approved-with: pending; installed/reference version 0.13.1
 # Covers: iced-controls, iced-child-process, iced-cursor
 # Failures are kago's to fix here; nothing is reported upstream.

@@ -1,5 +1,5 @@
 # Toolkit: Rust-winit
-# Install: sudo apt install cargo libx11-dev libxkbcommon-dev libgl1-mesa-dev
+# Install: sudo apt install cargo libx11-dev libxkbcommon-dev libxkbcommon-x11-dev libgl1-mesa-dev
 # Approved-with: egui 0.31.1 / eframe 0.31.1
 # Covers: egui-controls, egui-child-process, egui-second-window, egui-splash
 # Failures are kago's to fix here; nothing is reported upstream.
