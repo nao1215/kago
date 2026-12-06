@@ -82,6 +82,26 @@ func TestExplainHintGuard(t *testing.T) {
 	guard(t, "K019", "internal/engine/engine.go", "package engine\nconst hint = \"see kago explain KGO4003\"")
 }
 
+func TestValueRules(t *testing.T) { rule(t, "K020") }
+func TestValueRulesGuard(t *testing.T) {
+	for _, body := range []string{"s.Times > 2", "s.Repeat.Count >= 1001", "s.Window != \"active\"", "a.Size[0] < -1"} {
+		guard(t, "K020", "internal/engine/spec.go", "package engine\nfunc validateStep(s Step, a App) bool { return "+body+" }")
+	}
+}
+
+func TestDecisionTests(t *testing.T) {
+	if issues := CheckDecisionTests(Decisions, os.DirFS(".")); len(issues) > 0 {
+		t.Fatal(issues)
+	}
+}
+func TestDecisionTestsGuard(t *testing.T) {
+	decisions := append([]Decision(nil), Decisions...)
+	decisions = append(decisions, Decision{ID: "K999", Tests: "TestDoesNotExist"})
+	if len(CheckDecisionTests(decisions, os.DirFS("."))) == 0 {
+		t.Fatal("missing decision test accepted")
+	}
+}
+
 func TestArchitectureContract(t *testing.T) {
 	root := repository(t)
 	tmp := t.TempDir()

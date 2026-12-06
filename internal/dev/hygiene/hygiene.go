@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/nao1215/kago/internal/engine"
 )
 
 // Decision records the reason and repair for one repository rule.
@@ -20,6 +22,9 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K022", "decision-tests", "Every decision names test functions that exist", "Correct the Tests list of the decision", "TestDecisionTests/TestDecisionTestsGuard"},
+	{"K021", "report-keys", "Serialized steps use the spec's own keys", "Make the JSON tag of a bound field equal its vocabulary key", "TestReportKeys/TestReportKeysGuard"},
+	{"K020", "value-rules", "A single field's value rule lives in its kind, so every scope applies it", "Move the range or enum check into the kind table", "TestValueRules/TestValueRulesGuard"},
 	{"K019", "explain-hint", "The explain hint is appended by the diagnostic itself, so it cannot drift from the code", "Remove the hand-written hint; diag appends it", "TestExplainHint/TestExplainHintGuard"},
 	{"K018", "atomic-output", "Engine outputs are replaced atomically and privately in one place", "Write through writeFile or writeBytes", "TestAtomicOutput/TestAtomicOutputGuard"},
 	{"K017", "engine-defaults", "Engine defaults are named once so the schema and the runtime cannot disagree", "Add a constant to the engine defaults block and use it", "TestEngineDefaults/TestEngineDefaultsGuard"},
@@ -59,6 +64,7 @@ func Check(root, path string, data []byte) map[string][]string {
 	checkDefaults(path, f, add)
 	checkOutputs(path, f, add)
 	checkExplainHints(path, f, add)
+	checkValueRules(path, f, add)
 	if strings.HasSuffix(path, "_test.go") {
 		impl := strings.TrimSuffix(path, "_test.go") + ".go"
 		if _, err := os.Stat(filepath.Join(root, impl)); err != nil || badTest.MatchString(path) {
@@ -176,6 +182,9 @@ func checkDocs(f *ast.File, add func(string, string)) {
 // Scan collects violations across repository Go files.
 func Scan(root string) (map[string][]string, error) {
 	all := scanVocabulary(root)
+	if issues := CheckDecisionTests(Decisions, os.DirFS(filepath.Join(root, "internal/dev/hygiene"))); len(issues) > 0 {
+		all["K022"] = issues
+	}
 	if issues := CheckThirdparty(os.DirFS(filepath.Join(root, "e2e/thirdparty"))); len(issues) > 0 {
 		all["K015"] = issues
 	}
@@ -344,4 +353,105 @@ func checkExplainHints(path string, f *ast.File, add func(string, string)) {
 		}
 		return true
 	})
+}
+
+// boundFields names every implementation field a vocabulary key binds.
+var boundFields = func() map[string]bool {
+	fields := map[string]bool{}
+	for _, w := range engine.Vocabulary() {
+		for _, field := range w.Bindings {
+			fields[field] = true
+		}
+	}
+	return fields
+}()
+
+// checkValueRules rejects range and enum checks of a bound field against literals in engine validate functions.
+func checkValueRules(path string, f *ast.File, add func(string, string)) {
+	if !strings.HasPrefix(path, "internal/engine/") || strings.HasSuffix(path, "_test.go") {
+		return
+	}
+	for _, decl := range f.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || !strings.HasPrefix(fn.Name.Name, "validate") {
+			continue
+		}
+		ast.Inspect(fn, func(n ast.Node) bool {
+			b, ok := n.(*ast.BinaryExpr)
+			if !ok || !valueComparison(b.Op) {
+				return true
+			}
+			for _, pair := range [][2]ast.Expr{{b.X, b.Y}, {b.Y, b.X}} {
+				if field := boundField(pair[0]); field != "" && nonzeroLiteral(pair[1]) {
+					add("K020", fn.Name.Name+" compares "+field+" with a literal")
+				}
+			}
+			return true
+		})
+	}
+}
+
+func valueComparison(op token.Token) bool {
+	return op == token.LSS || op == token.GTR || op == token.LEQ || op == token.GEQ || op == token.NEQ
+}
+
+func boundField(e ast.Expr) string {
+	for {
+		switch v := e.(type) {
+		case *ast.IndexExpr:
+			e = v.X
+		case *ast.StarExpr:
+			e = v.X
+		case *ast.ParenExpr:
+			e = v.X
+		case *ast.SelectorExpr:
+			if boundFields[v.Sel.Name] {
+				return v.Sel.Name
+			}
+			return ""
+		default:
+			return ""
+		}
+	}
+}
+
+func nonzeroLiteral(e ast.Expr) bool {
+	if u, ok := e.(*ast.UnaryExpr); ok && u.Op == token.SUB {
+		e = u.X
+	}
+	lit, ok := e.(*ast.BasicLit)
+	return ok && lit.Value != `""` && lit.Value != "0" && lit.Value != "0.0"
+}
+
+// CheckDecisionTests requires every test a decision names to be a Test function in the hygiene tests.
+func CheckDecisionTests(decisions []Decision, tests fs.FS) []string {
+	names := map[string]bool{}
+	paths, err := fs.Glob(tests, "*_test.go")
+	if err != nil {
+		return []string{err.Error()}
+	}
+	for _, path := range paths {
+		data, err := fs.ReadFile(tests, path)
+		if err != nil {
+			return []string{err.Error()}
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), path, data, 0)
+		if err != nil {
+			return []string{err.Error()}
+		}
+		for _, decl := range f.Decls {
+			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && strings.HasPrefix(fn.Name.Name, "Test") {
+				names[fn.Name.Name] = true
+			}
+		}
+	}
+	var issues []string
+	for _, d := range decisions {
+		for _, name := range strings.Split(d.Tests, "/") {
+			if !names[name] {
+				issues = append(issues, d.ID+" names missing test "+name)
+			}
+		}
+	}
+	return issues
 }

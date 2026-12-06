@@ -83,11 +83,7 @@ func TestVocabularyCoverageGuard(t *testing.T) {
 	}
 }
 func TestVocabularyGolden(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join(repository(t), "schema/vocabulary.txt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := CheckGolden(engine.VocabularyReference(), data); err != nil {
+	if err := checkGenerated(repository(t)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -271,4 +267,29 @@ func duration(t *rapid.T, text string) engine.Duration {
 		t.Fatal(err)
 	}
 	return d
+}
+
+func TestReportKeys(t *testing.T) {
+	if issues := CheckReportKeys(engine.Vocabulary(), scopeTypes(engine.Kinds())); len(issues) > 0 {
+		t.Fatal(issues)
+	}
+}
+
+func TestReportKeysGuard(t *testing.T) {
+	type renamed struct {
+		// Times is serialized under another spelling.
+		Times int `json:"count"`
+	}
+	type untagged struct {
+		// Times is serialized under its Go name.
+		Times int
+		// Other marks the type as serialized.
+		Other int `json:"other"`
+	}
+	words := []engine.Word{{Key: "times", Bindings: map[string]string{"Step": "Times"}}}
+	for _, typ := range []reflect.Type{reflect.TypeFor[renamed](), reflect.TypeFor[untagged]()} {
+		if len(CheckReportKeys(words, map[string]reflect.Type{"Step": typ})) == 0 {
+			t.Fatal("report key drift accepted", typ)
+		}
+	}
 }

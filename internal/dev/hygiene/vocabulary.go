@@ -114,12 +114,68 @@ func collectWords(node ast.Node, scope string, words []engine.Word, used map[str
 	}
 }
 
-// CheckGolden compares a generated listing with the reviewed vocabulary.
+// CheckGolden compares a generated file with the reviewed copy.
 func CheckGolden(want, got []byte) error {
 	if !bytes.Equal(want, got) {
-		return fmt.Errorf("vocabulary listing drifted; regenerate and review the diff")
+		return fmt.Errorf("generated vocabulary drifted; run go tool kagodev generate and review the diff")
 	}
 	return nil
+}
+
+// checkGenerated compares schema/vocabulary.txt and schema/kago.schema.json with the engine's output.
+func checkGenerated(root string) error {
+	schema, err := engine.JSONSchema()
+	if err != nil {
+		return err
+	}
+	for name, want := range map[string][]byte{"schema/vocabulary.txt": engine.VocabularyReference(), "schema/kago.schema.json": schema} {
+		// #nosec G304 -- The generated references are inside the repository being checked.
+		got, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil {
+			return err
+		}
+		if err := CheckGolden(want, got); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+	}
+	return nil
+}
+
+// CheckReportKeys requires a bound field's JSON tag to equal its key, and every
+// bound field of a serialized type (one with any JSON tag) to carry one.
+func CheckReportKeys(words []engine.Word, types map[string]reflect.Type) []string {
+	var issues []string
+	for _, w := range words {
+		for scope, name := range w.Bindings {
+			typ := types[scope]
+			if typ == nil {
+				continue
+			}
+			field, ok := typ.FieldByName(name)
+			if !ok {
+				continue
+			}
+			tag, tagged := field.Tag.Lookup("json")
+			tag, _, _ = strings.Cut(tag, ",")
+			if tagged && tag != w.Key {
+				issues = append(issues, fmt.Sprintf("%s.%s is serialized as %q, not %q", scope, name, tag, w.Key))
+			}
+			if !tagged && serialized(typ) {
+				issues = append(issues, fmt.Sprintf("%s.%s lacks the JSON tag %q", scope, name, w.Key))
+			}
+		}
+	}
+	sort.Strings(issues)
+	return issues
+}
+
+func serialized(typ reflect.Type) bool {
+	for i := range typ.NumField() {
+		if _, ok := typ.Field(i).Tag.Lookup("json"); ok {
+			return true
+		}
+	}
+	return false
 }
 
 var codePattern = regexp.MustCompile(`\bKGO[2-5][0-9]{3}\b`)
@@ -170,12 +226,10 @@ func scanVocabulary(root string) map[string][]string {
 			findings["K011"] = append(findings["K011"], dir+": missing "+key)
 		}
 	}
-	// #nosec G304 -- This generated reference is inside the repository being checked.
-	data, err := os.ReadFile(filepath.Join(root, "schema/vocabulary.txt"))
-	if err == nil {
-		err = CheckGolden(engine.VocabularyReference(), data)
+	if issues := CheckReportKeys(words, scopeTypes(engine.Kinds())); len(issues) > 0 {
+		findings["K021"] = issues
 	}
-	if err != nil {
+	if err := checkGenerated(root); err != nil {
 		findings["K012"] = append(findings["K012"], err.Error())
 	}
 	var output bytes.Buffer
@@ -185,7 +239,7 @@ func scanVocabulary(root string) map[string][]string {
 	}
 	contracts := filepath.Join(root, "e2e/atago")
 	// #nosec G304 -- The path selects the repository's atago contract fixture.
-	data, err = os.ReadFile(filepath.Join(contracts, "cli.atago.yaml"))
+	data, err := os.ReadFile(filepath.Join(contracts, "cli.atago.yaml"))
 	if err == nil {
 		err = CheckSpecDiagnostics(data, os.DirFS(contracts))
 	}
