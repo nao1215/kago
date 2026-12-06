@@ -239,6 +239,11 @@ settling:
 scenarios:
 - name: code-document
   steps:
+  # VS Code keeps loading in bursts after its first quiet frame; on CI the
+  # first click and Ctrl+A arrived before the editor took focus.
+  - wait:
+      stable: 2s
+      timeout: 30s
   - click:
     - 160
     - 150
@@ -283,6 +288,8 @@ scenarios:
   - key: Escape
   - shot: menu-dismissed
   - key: ctrl+o
+  # The chooser maps after the editor settles; selecting the active client
+  # waits for it.
   - shot:
       name: feature-dialog-open
       masks:
@@ -290,6 +297,7 @@ scenarios:
         - 70
         - 74
         - 30
+    window: active
   - key: Escape
     window: active
   - shot: feature-dialog-closed

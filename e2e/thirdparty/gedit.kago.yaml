@@ -1,4 +1,4 @@
-# Mask justification: feature-dialog-open masks only the clipped first characters of the chooser's time column at the right edge; the scenario saves the file, so it shows the run's clock time.
+# Mask justification: feature-dialog-open captures the file chooser and masks only its Accessed cell for document.txt; the scenario saves the file, so it shows the run's clock time.
 # Toolkit: GTK3
 # Install: sudo apt install gedit
 # Approved-with: gedit 48.1-9build1
@@ -274,13 +274,15 @@ scenarios:
   - key: Escape
   - shot: menu-dismissed
   - key: ctrl+o
+  # Selecting the active client waits for the chooser to map.
   - shot:
       name: feature-dialog-open
       masks:
-      - - 1008
+      - - 1018
         - 24
-        - 16
-        - 26
+        - 78
+        - 30
+    window: active
   - key: Escape
     window: active
   - shot: feature-dialog-closed
