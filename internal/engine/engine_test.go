@@ -58,7 +58,7 @@ func painted(c color.RGBA) *image.RGBA {
 
 // blankFake shows a uniform window; launch waits for its short settling timeout.
 func blankFake(spec *Spec, c color.RGBA) *fakeDriver {
-	spec.Stable.Timeout = "50ms"
+	spec.Stable.Timeout = dur("50ms")
 	f := newFake()
 	f.frame = solid(8, 8, c)
 	return f
@@ -70,7 +70,7 @@ func makeSpec(t *testing.T) (*Spec, Options) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	spec.Stable = Stability{Quiet: "1ms", Timeout: "1s"}
+	spec.Stable = Stability{Quiet: dur("1ms"), Timeout: dur("1s")}
 	spec.Scenarios[0].Steps[0].Shot.AllowBlank = true
 	return spec, Options{Platform: "test", Artifacts: filepath.Join(dir, "artifacts")}
 }
@@ -170,11 +170,11 @@ func TestInputUntilAndCleanup(t *testing.T) {
 	}
 	options.Update = false
 	key := "red"
-	spec.Scenarios[0].Steps = []Step{{Key: &key}, {Wait: &Wait{Screen: "initial", Timeout: "1s"}}, {Shot: &Shot{AllowBlank: true, Name: "initial"}}}
+	spec.Scenarios[0].Steps = []Step{{Key: &key}, {Wait: &Wait{Screen: "initial", Timeout: dur("1s")}}, {Shot: &Shot{AllowBlank: true, Name: "initial"}}}
 	if r := runFake(t, spec, options, newFake()); r.Error != "" || r.Steps[0].Reason != "stable after input" {
 		t.Fatal(r)
 	}
-	spec.Scenarios[0].Steps = []Step{{Wait: &Wait{Screen: "initial", Timeout: "5ms"}}}
+	spec.Scenarios[0].Steps = []Step{{Wait: &Wait{Screen: "initial", Timeout: dur("5ms")}}}
 	if r := runFake(t, spec, options, newFake()); r.Error == "" || r.Execution {
 		t.Fatal("until timeout classification", r)
 	}
@@ -350,7 +350,7 @@ func TestBlankBaselineAndExplicitExpectation(t *testing.T) {
 func TestDriverOperationTimeout(t *testing.T) {
 	spec, options := makeSpec(t)
 	options.Update = true
-	spec.App.Timeout = "45s"
+	spec.App.Timeout = dur("45s")
 	spec.App.WindowTitle = "^Example$"
 	device := newFake()
 	result := Run(context.Background(), spec, spec.Scenarios[0], func(ctx context.Context, _, _ int) (driver.Driver, error) {
@@ -369,7 +369,7 @@ func TestDriverOperationTimeout(t *testing.T) {
 
 func TestStartupFailureRetainsLastFrame(t *testing.T) {
 	spec, options := makeSpec(t)
-	spec.Stable = Stability{Quiet: "1s", Timeout: "5ms"}
+	spec.Stable = Stability{Quiet: dur("1s"), Timeout: dur("5ms")}
 	result := runFake(t, spec, options, newFake())
 	if !strings.Contains(result.Error, "unstable-actual.png") {
 		t.Fatal(result.Error)
@@ -412,7 +412,7 @@ func (p *paintingDriver) Capture(context.Context) (*image.RGBA, error) {
 
 func TestLaunchWaitsForFirstPaint(t *testing.T) {
 	spec, options := makeSpec(t)
-	spec.Stable = Stability{Quiet: "10ms", Timeout: "30s"}
+	spec.Stable = Stability{Quiet: dur("10ms"), Timeout: dur("30s")}
 	spec.Scenarios[0].Steps[0].Shot.AllowBlank = false
 	options.Update = true
 	p := &paintingDriver{fakeDriver: fakeDriver{changes: make(chan struct{}, 1)}}
@@ -425,7 +425,7 @@ func TestLaunchWaitsForFirstPaint(t *testing.T) {
 func TestLaunchSkipsPaintWaitForAllowedBlankStart(t *testing.T) {
 	spec, options := makeSpec(t)
 	f := blankFake(spec, color.RGBA{A: 255})
-	spec.Stable.Timeout = "30s"
+	spec.Stable.Timeout = dur("30s")
 	options.Update = true
 	start := time.Now()
 	if r := runFake(t, spec, options, f); r.Error != "" {
@@ -454,7 +454,7 @@ func (f *failingAtDeadline) Capture(ctx context.Context) (*image.RGBA, error) {
 
 func TestLaunchPaintWaitKeepsCaptureErrors(t *testing.T) {
 	spec, options := makeSpec(t)
-	spec.Stable.Timeout = "20ms"
+	spec.Stable.Timeout = dur("20ms")
 	f := &failingAtDeadline{fakeDriver: *newFake()}
 	result := Run(context.Background(), spec, spec.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return f, nil }, options)
 	if !strings.Contains(result.Error, "display connection lost") {

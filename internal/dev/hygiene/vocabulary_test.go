@@ -171,7 +171,7 @@ func TestFormatProperties(t *testing.T) {
 				text := rapid.String().Draw(t, "text")
 				s.Steps = append(s.Steps, engine.Step{Type: &text})
 			case 2:
-				s.Steps = append(s.Steps, engine.Step{Wait: &engine.Wait{Stable: "10ms", Timeout: "1s", Masks: [][]int{{point[0], point[1], 1, 1}}}})
+				s.Steps = append(s.Steps, engine.Step{Wait: &engine.Wait{Stable: duration(t, "10ms"), Timeout: duration(t, "1s"), Masks: [][]int{{point[0], point[1], 1, 1}}}})
 			case 3:
 				value := rapid.Bool().Draw(t, "after")
 				s.Steps = append(s.Steps, engine.Step{Move: point, AfterInput: &value})
@@ -263,4 +263,12 @@ func TestBindingEquivalenceGuard(t *testing.T) {
 	if len(CheckBindingEquivalence(words, engine.Kinds(), engine.Parse)) == 0 {
 		t.Fatal("reused key without boundary samples accepted")
 	}
+}
+
+func duration(t *rapid.T, text string) engine.Duration {
+	d, err := engine.ParseDuration(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
 }

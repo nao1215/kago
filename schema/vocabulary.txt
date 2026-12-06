@@ -17,7 +17,7 @@ files | App | work_files | required:  | choice:  | Work destinations mapped to t
 file | Signal | string | required: Signal | choice:  | Signal filename, relative to the application working directory.
 value | Signal | string | required: Signal | choice:  | Expected signal content after trimming whitespace.
 duration | Signal | duration | required:  | choice:  | Minimum continuous signal hold interval.
-timeout | App, Signal, Stability, Wait | duration | required:  | choice:  | Maximum time allowed for the condition or each driver operation (app default: 30s); does not limit the application lifetime.
+timeout | App, Signal, Stability, Wait | duration | required:  | choice:  | Maximum time allowed for the condition or each driver operation; does not limit the application lifetime.
 quiet | Stability | duration | required:  | choice:  | Minimum interval without visible changes.
 after_input | Stability, Step | boolean | required:  | choice:  | Whether input is followed by automatic settling.
 masks | Shot, Stability, Wait | rectangles | required:  | choice:  | Client rectangles excluded from visual changes.

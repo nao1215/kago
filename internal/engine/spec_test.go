@@ -77,3 +77,12 @@ func TestWaitChoiceLocation(t *testing.T) {
 		t.Fatalf("missing wait source line: %v", err)
 	}
 }
+
+// dur parses a test duration literal.
+func dur(text string) Duration {
+	d, err := ParseDuration(text)
+	if err != nil {
+		panic(err)
+	}
+	return d
+}

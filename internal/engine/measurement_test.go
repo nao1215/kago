@@ -349,18 +349,18 @@ func TestMeasuredFollowingWait(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			spec, options := makeSpec(t)
 			file := filepath.Join(t.TempDir(), "ready")
-			spec.App.Ready = &Signal{File: file, Value: "idle", Duration: "10ms", Timeout: "1s"}
+			spec.App.Ready = &Signal{File: file, Value: "idle", Duration: dur("10ms"), Timeout: dur("1s")}
 			if err := os.WriteFile(file, []byte("idle"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			spec.Stable = Stability{Quiet: "10ms", Timeout: "60ms"}
+			spec.Stable = Stability{Quiet: dur("10ms"), Timeout: dur("60ms")}
 			key := "a"
 			steps := []Step{{Key: &key, Measure: "animation"}}
 			waits := map[string]*Wait{
-				"ready": {Ready: true}, "timeout": {Ready: true, Timeout: "5ms"},
-				"stable": {Stable: "10ms", Timeout: "60ms", Masks: [][]int{{0, 0, 8, 8}}},
+				"ready": {Ready: true}, "timeout": {Ready: true, Timeout: dur("5ms")},
+				"stable": {Stable: dur("10ms"), Timeout: dur("60ms"), Masks: [][]int{{0, 0, 8, 8}}},
 				"screen": {Screen: "target", Masks: [][]int{{0, 0, 8, 8}}},
-				"for":    {For: "1ms"},
+				"for":    {For: dur("1ms")},
 			}
 			if w := waits[kind]; w != nil {
 				steps = append(steps, Step{Wait: w})
@@ -406,12 +406,12 @@ func TestMeasuredFollowingWait(t *testing.T) {
 func TestFollowingWaitAcrossRepeats(t *testing.T) {
 	spec, options := makeSpec(t)
 	key := "x"
-	spec.Stable.Timeout = "1s"
-	spec.Scenarios[0].Stable = &Stability{Quiet: "1ms", Timeout: "1s"}
+	spec.Stable.Timeout = dur("1s")
+	spec.Scenarios[0].Stable = &Stability{Quiet: dur("1ms"), Timeout: dur("1s")}
 	spec.Scenarios[0].Steps = []Step{
 		{Repeat: &Repeat{Count: 2, Steps: []Step{
 			{Repeat: &Repeat{Count: 1, Steps: []Step{{Key: &key, Measure: "op", AfterInput: new(false)}}}},
-			{Wait: &Wait{Stable: "2ms", Timeout: "1s"}},
+			{Wait: &Wait{Stable: dur("2ms"), Timeout: dur("1s")}},
 		}}},
 	}
 	if err := spec.validate(); err != nil {
@@ -454,7 +454,7 @@ func (d *delayedScreenDriver) Capture(context.Context) (*image.RGBA, error) {
 func TestMeasuredScreenCompletion(t *testing.T) {
 	spec, options := makeSpec(t)
 	key := "d"
-	spec.Scenarios[0].Steps = []Step{{Key: &key, Measure: "paint"}, {Wait: &Wait{Screen: "target", Timeout: "1s"}}}
+	spec.Scenarios[0].Steps = []Step{{Key: &key, Measure: "paint"}, {Wait: &Wait{Screen: "target", Timeout: dur("1s")}}}
 	d := &delayedScreenDriver{measuredDriver: &measuredDriver{fakeDriver: newFake(), rss: []uint64{100}}}
 	d.painted.Store(true)
 	target, err := d.Capture(context.Background())
@@ -487,7 +487,7 @@ func TestNoVisibleChangeRejectsSample(t *testing.T) {
 			spec.Scenarios[0].Steps = []Step{{Key: &red, Measure: "good"}, {Key: &noop, Measure: "unobserved"}}
 			if masked {
 				spec.Scenarios[0].Steps[1].Key = &red
-				spec.Scenarios[0].Steps = append(spec.Scenarios[0].Steps, Step{Wait: &Wait{Stable: "1ms", Timeout: "1s", Masks: [][]int{{0, 0, 8, 8}}}})
+				spec.Scenarios[0].Steps = append(spec.Scenarios[0].Steps, Step{Wait: &Wait{Stable: dur("1ms"), Timeout: dur("1s"), Masks: [][]int{{0, 0, 8, 8}}}})
 			}
 			result := runFake(t, spec, options, newFake())
 			if !result.Execution || !strings.Contains(result.Error, "KGO4002") || !strings.Contains(result.Error, `measure "test.unobserved": no visible change after input`) {
@@ -517,7 +517,7 @@ func TestMeasuredReadyRejectsUnchangedSignal(t *testing.T) {
 	if err := os.WriteFile(file, []byte("idle"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	spec.App.Ready = &Signal{File: file, Value: "idle", Duration: "10ms", Timeout: "1s"}
+	spec.App.Ready = &Signal{File: file, Value: "idle", Duration: dur("10ms"), Timeout: dur("1s")}
 	key := "x"
 	spec.Scenarios[0].Steps = []Step{{Key: &key, Measure: "unchanged"}, {Wait: &Wait{Ready: true}}}
 	result := runFake(t, spec, options, newFake())
@@ -529,8 +529,8 @@ func TestMeasuredReadyRejectsUnchangedSignal(t *testing.T) {
 func TestMeasurementWindowSelection(t *testing.T) {
 	key := "x"
 	for _, windows := range [][2]string{{"", "subject"}, {"active", "active"}, {"active", ""}, {"", "active"}} {
-		steps := []Step{{Key: &key, Window: windows[0], Measure: "input"}, {Wait: &Wait{Stable: "1ms"}, Window: windows[1]}}
-		err := validateMeasurementWaits(steps, Stability{})
+		steps := []Step{{Key: &key, Window: windows[0], Measure: "input"}, {Wait: &Wait{Stable: dur("1ms")}, Window: windows[1]}}
+		err := validateMeasurementWaits(steps, settlingOf(Stability{}))
 		wantError := (windows[0] == "active") != (windows[1] == "active")
 		if (err != nil) != wantError {
 			t.Fatalf("windows %v: %v", windows, err)

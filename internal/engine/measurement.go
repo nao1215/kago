@@ -246,7 +246,7 @@ func removeEmptyMetrics(path string) error {
 }
 
 func (e *execution) measurementEnd(ctx context.Context, before *image.RGBA, start time.Time, completion *Trace, ready *readyWait) (time.Time, error) {
-	stability := e.stability()
+	stability := e.settling
 	if completion != nil {
 		w := *completion.Step.Wait
 		if ready != nil {
@@ -259,20 +259,16 @@ func (e *execution) measurementEnd(ctx context.Context, before *image.RGBA, star
 			return time.Now(), err
 		}
 		completion.Reason = "stable"
-		stability = Stability{Quiet: w.Stable, Timeout: w.Timeout, Masks: w.Masks}
+		stability = waitSettling(w)
 	}
-	quiet, _ := duration(stability.Quiet, 100*time.Millisecond)
-	timeout, _ := duration(stability.Timeout, 10*time.Second)
-	return settle(ctx, e.device.Changes(), e.device.Capture, stability.Masks, quiet, timeout, before, start)
+	return settle(ctx, e.device.Changes(), e.device.Capture, stability.masks, stability.stableFor, stability.timeout, before, start)
 }
 
 func (e *execution) measuredReady(completion *Trace) (*readyWait, error) {
 	if completion == nil || !completion.Step.Wait.Ready {
 		return nil, nil
 	}
-	signal := e.signal(*e.app.Ready)
-	if completion.Step.Wait.Timeout != "" {
-		signal.Timeout = completion.Step.Wait.Timeout
-	}
+	signal := e.readiness()
+	signal.timeout = completion.Step.Wait.Timeout.Or(signal.timeout)
 	return newReadyWait(signal, true)
 }

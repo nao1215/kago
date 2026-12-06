@@ -67,6 +67,11 @@ func TestDocsGuard(t *testing.T) {
 	guard(t, "K007", "internal/engine/engine.go", "package engine\n// Wrong name.\nfunc Export(){}")
 }
 
+func TestEngineDefaults(t *testing.T) { rule(t, "K017") }
+func TestEngineDefaultsGuard(t *testing.T) {
+	guard(t, "K017", "internal/engine/engine.go", "package engine\nimport clock \"time\"\nfunc f() clock.Duration { return 30 * clock.Second }")
+}
+
 func TestArchitectureContract(t *testing.T) {
 	root := repository(t)
 	tmp := t.TempDir()

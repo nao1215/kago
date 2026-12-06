@@ -173,7 +173,7 @@ func collectCoverage(steps []engine.Step, app engine.App, found map[string]bool)
 			continue
 		}
 		if step.Wait != nil {
-			waited = step.Wait.For == ""
+			waited = step.Wait.For.IsZero()
 			continue
 		}
 		if step.Shot == nil {

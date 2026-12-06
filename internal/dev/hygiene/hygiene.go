@@ -20,6 +20,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K017", "engine-defaults", "Engine defaults are named once so the schema and the runtime cannot disagree", "Add a constant to the engine defaults block and use it", "TestEngineDefaults/TestEngineDefaultsGuard"},
 	{"K016", "binding-equivalence", "A key bound in several scopes accepts and means the same values in each", "Split the key or move its value rule into its kind", "TestBindingEquivalence/TestBindingEquivalenceGuard"},
 	{"K015", "thirdparty-matrix", "Required toolkit features need input and checkpoint evidence", "Add a concrete spec probe for every missing matrix cell", "TestThirdpartyMatrix/TestThirdpartyMatrixGuard"},
 	{"K014", "measure-names", "Metric labels are local to a scenario", "Remove the scenario prefix from measure labels", "TestVocabularyMeasureNames/TestVocabularyMeasureNamesGuard"},
@@ -53,6 +54,7 @@ func Check(root, path string, data []byte) map[string][]string {
 	checkImports(path, f, add)
 	checkComments(f, add)
 	checkDiagnostics(path, f, add)
+	checkDefaults(path, f, add)
 	if strings.HasSuffix(path, "_test.go") {
 		impl := strings.TrimSuffix(path, "_test.go") + ".go"
 		if _, err := os.Stat(filepath.Join(root, impl)); err != nil || badTest.MatchString(path) {
@@ -264,6 +266,39 @@ func checkDiagnostics(path string, f *ast.File, add func(string, string)) {
 				if writer, ok := call.Args[0].(*ast.Ident); ok && writer.Name == "stderr" {
 					add("K008", "route errors through the coded emit boundary")
 				}
+			}
+			return true
+		})
+	}
+}
+
+var timeUnits = map[string]bool{"Nanosecond": true, "Microsecond": true, "Millisecond": true, "Second": true, "Minute": true, "Hour": true}
+
+// checkDefaults rejects engine duration literals outside constant declarations.
+func checkDefaults(path string, f *ast.File, add func(string, string)) {
+	if !strings.HasPrefix(path, "internal/engine/") || strings.HasSuffix(path, "_test.go") {
+		return
+	}
+	alias := ""
+	for _, imp := range f.Imports {
+		if name, _ := strconv.Unquote(imp.Path.Value); name == "time" {
+			alias = "time"
+			if imp.Name != nil {
+				alias = imp.Name.Name
+			}
+		}
+	}
+	for _, decl := range f.Decls {
+		if gen, ok := decl.(*ast.GenDecl); ok && gen.Tok == token.CONST {
+			continue
+		}
+		ast.Inspect(decl, func(n ast.Node) bool {
+			s, ok := n.(*ast.SelectorExpr)
+			if !ok || !timeUnits[s.Sel.Name] {
+				return true
+			}
+			if ident, ok := s.X.(*ast.Ident); ok && ident.Name == alias {
+				add("K017", "duration literal time."+s.Sel.Name+" outside the defaults constants")
 			}
 			return true
 		})

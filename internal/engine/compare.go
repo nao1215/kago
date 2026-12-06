@@ -30,7 +30,7 @@ type Comparison struct {
 }
 
 func thresholds(base, override Threshold) (int, float64) {
-	channel, percent := 40, 0.05
+	channel, percent := defaultChannel, defaultPercent
 	for _, t := range []Threshold{base, override} {
 		if t.Channel != nil {
 			channel = *t.Channel

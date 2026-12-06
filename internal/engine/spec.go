@@ -2,6 +2,7 @@
 package engine
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"github.com/goccy/go-yaml"
 	"github.com/goccy/go-yaml/parser"
 	"github.com/nao1215/kago/internal/diag"
+	"github.com/nao1215/kago/internal/driver"
 )
 
 // Spec is one versioned YAML suite.
@@ -44,8 +46,8 @@ type Suite struct {
 type App struct {
 	// WindowTitle filters initial and replacement subjects by a Go regular expression.
 	WindowTitle string `json:"window_title,omitempty"`
-	// Timeout bounds each driver startup, window, input and capture operation; the default is 30s.
-	Timeout string `json:"timeout,omitempty"`
+	// Timeout bounds each driver startup, window, input and capture operation.
+	Timeout Duration `json:"timeout,omitzero"`
 	// Command names an executable without shell expansion.
 	Command string `json:"command,omitempty"`
 	// Args contains literal arguments.
@@ -71,9 +73,9 @@ type Signal struct {
 	// Value is compared after trimming surrounding whitespace.
 	Value string `json:"value,omitempty"`
 	// Duration is the uninterrupted hold time.
-	Duration string `json:"duration,omitempty"`
+	Duration Duration `json:"duration,omitzero"`
 	// Timeout bounds the wait.
-	Timeout string `json:"timeout,omitempty"`
+	Timeout Duration `json:"timeout,omitzero"`
 }
 
 // Stability configures the quiet interval and deadline.
@@ -81,9 +83,9 @@ type Stability struct {
 	// Masks ignores changes within client rectangles during stabilization.
 	Masks [][]int `json:"masks,omitempty"`
 	// Quiet is the minimum interval without unmasked pixel changes.
-	Quiet string `json:"quiet,omitempty"`
+	Quiet Duration `json:"quiet,omitzero"`
 	// Timeout bounds an unstable application.
-	Timeout string `json:"timeout,omitempty"`
+	Timeout Duration `json:"timeout,omitzero"`
 	// AfterInput disables automatic waiting only when explicitly false.
 	AfterInput *bool `json:"after_input,omitempty"`
 }
@@ -182,15 +184,15 @@ type Shot struct {
 // Wait selects one condition and optional bounds.
 type Wait struct {
 	// For holds for an explicit positive duration.
-	For string `json:"for,omitempty"`
+	For Duration `json:"for,omitzero"`
 	// Stable requests an interval without unmasked changes.
-	Stable string `json:"stable,omitempty"`
+	Stable Duration `json:"stable,omitzero"`
 	// Ready waits for the application's configured signal.
 	Ready bool `json:"ready,omitempty"`
 	// Screen selects an approved checkpoint to wait for.
 	Screen string `json:"screen,omitempty"`
 	// Timeout bounds the selected condition.
-	Timeout string `json:"timeout,omitempty"`
+	Timeout Duration `json:"timeout,omitzero"`
 	// Masks excludes client rectangles from visual waiting.
 	Masks [][]int `json:"masks,omitempty"`
 }
@@ -253,21 +255,16 @@ func (s *Spec) validate() error {
 			return fmt.Errorf("duplicate scenario name %q", scenario.Name)
 		}
 		names[scenario.Name] = true
-		app := s.App
-		if scenario.App != nil {
-			app = *scenario.App
-		}
-		if err := validateApp(app); err != nil {
+		r := s.resolve(scenario)
+		if err := validateApp(r.app); err != nil {
 			return fmt.Errorf("%s: %w", scenario.Name, err)
 		}
-		settling := s.Stable
 		if scenario.Stable != nil {
-			settling = *scenario.Stable
+			if err := validateStability(*scenario.Stable); err != nil {
+				return err
+			}
 		}
-		if err := validateStability(settling); err != nil {
-			return err
-		}
-		if err := validateScenarioSteps(scenario, app, settling); err != nil {
+		if err := validateScenarioSteps(scenario, r.app, r.settling); err != nil {
 			return fmt.Errorf("%s: %w", scenario.Name, err)
 		}
 	}
@@ -279,34 +276,15 @@ func validateApp(a App) error {
 		return fmt.Errorf("app.command is required")
 	}
 	if a.Ready != nil {
-		hold, _ := duration(a.Ready.Duration, 100*time.Millisecond)
-		limit, _ := duration(a.Ready.Timeout, 60*time.Second)
-		if hold > limit {
+		if r := readinessOf(*a.Ready); r.stableFor > r.timeout {
 			return fmt.Errorf("ready duration exceeds timeout")
 		}
 	}
 	return nil
 }
 
-func parseDuration(value string) (time.Duration, error) {
-	d, err := time.ParseDuration(value)
-	if err != nil || d <= 0 {
-		return 0, fmt.Errorf("invalid positive duration %q", value)
-	}
-	return d, nil
-}
-
-func duration(value string, fallback time.Duration) (time.Duration, error) {
-	if value == "" {
-		return fallback, nil
-	}
-	return parseDuration(value)
-}
-
 func validateStability(s Stability) error {
-	q, _ := duration(s.Quiet, 100*time.Millisecond)
-	limit, _ := duration(s.Timeout, 10*time.Second)
-	if q > limit {
+	if r := settlingOf(s); r.stableFor > r.timeout {
 		return fmt.Errorf("quiet exceeds timeout")
 	}
 	return nil
@@ -372,11 +350,13 @@ func validateWait(w Wait, app App) error {
 	if w.Ready && app.Ready == nil {
 		return fmt.Errorf("wait.ready requires app.signal")
 	}
-	if len(w.Masks) > 0 && w.Stable == "" && w.Screen == "" {
+	if len(w.Masks) > 0 && w.Stable.IsZero() && w.Screen == "" {
 		return fmt.Errorf("masks require stable or screen")
 	}
-	if w.Stable != "" {
-		return validateStability(Stability{Quiet: w.Stable, Timeout: w.Timeout})
+	if !w.Stable.IsZero() {
+		if r := waitSettling(w); r.stableFor > r.timeout {
+			return fmt.Errorf("quiet exceeds timeout")
+		}
 	}
 	return nil
 }
@@ -430,7 +410,7 @@ func checkPercent(percent float64) error {
 }
 
 // validateScenarioSteps checks rules spanning steps: repeat bounds, unique shots, measurement namespaces and completions.
-func validateScenarioSteps(s Scenario, app App, settling Stability) error {
+func validateScenarioSteps(s Scenario, app App, settling settling) error {
 	measures := map[string]int{}
 	shots := map[string]bool{}
 	err := walkSteps(s.Steps, func(step Step, times int) error {
@@ -512,26 +492,135 @@ func expandedSteps(steps []Step) []Step {
 func followingWait(steps []Step, index int) *Wait {
 	if index+1 < len(steps) {
 		w := steps[index+1].Wait
-		if w != nil && w.For == "" {
+		if w != nil && w.For.IsZero() {
 			return w
 		}
 	}
 	return nil
 }
 
-func validateMeasurementWaits(steps []Step, settling Stability) error {
+func validateMeasurementWaits(steps []Step, settling settling) error {
 	steps = expandedSteps(steps)
 	for i, step := range steps {
 		if step.Measure != "" && followingWait(steps, i) != nil && (step.Window == "active") != (steps[i+1].Window == "active") {
 			return fmt.Errorf("measured input and its completion wait must select the same window")
 		}
-		after := settling.AfterInput
-		if step.AfterInput != nil {
-			after = step.AfterInput
-		}
-		if step.Measure != "" && followingWait(steps, i) == nil && after != nil && !*after {
+		if step.Measure != "" && followingWait(steps, i) == nil && !settling.after(step) {
 			return fmt.Errorf("measure requires a following condition wait or automatic settling")
 		}
 	}
 	return nil
+}
+
+// Defaults applied when a spec omits a value; the JSON Schema publishes the same constants.
+const (
+	defaultTimeout       = driver.DefaultOperationTimeout
+	defaultSettleTimeout = 10 * time.Second
+	defaultStableFor     = 100 * time.Millisecond
+	defaultSignalTimeout = 60 * time.Second
+	defaultChannel       = 40
+	defaultPercent       = 0.05
+)
+
+// defaults lists the schema default of each omitted key by scope.
+var defaults = map[string]map[string]any{
+	"App":       {"timeout": defaultTimeout},
+	"Signal":    {"duration": defaultStableFor, "timeout": defaultSignalTimeout},
+	"Stability": {"quiet": defaultStableFor, "timeout": defaultSettleTimeout, "after_input": true},
+	"Threshold": {"channel": defaultChannel, "percent": defaultPercent},
+	"Step":      {"button": "left", "times": 1},
+	"Shot":      {"allow_blank": false},
+}
+
+// Duration is a positive Go duration as written in a spec; the zero value means omitted.
+type Duration struct {
+	text  string
+	value time.Duration
+}
+
+var durationType = reflect.TypeFor[Duration]()
+
+// ParseDuration accepts a positive Go duration and keeps its spelling.
+func ParseDuration(text string) (Duration, error) {
+	d, err := time.ParseDuration(text)
+	if err != nil || d <= 0 {
+		return Duration{}, fmt.Errorf("invalid positive duration %q", text)
+	}
+	return Duration{text: text, value: d}, nil
+}
+
+// IsZero reports an omitted duration.
+func (d Duration) IsZero() bool { return d.value == 0 }
+
+// Or returns the duration, or fallback when it was omitted.
+func (d Duration) Or(fallback time.Duration) time.Duration {
+	if d.IsZero() {
+		return fallback
+	}
+	return d.value
+}
+
+// String returns the spelling written in the spec.
+func (d Duration) String() string { return d.text }
+
+// MarshalJSON writes the spelling written in the spec.
+func (d Duration) MarshalJSON() ([]byte, error) { return json.Marshal(d.text) }
+
+// settling is automatic settling with every default applied.
+type settling struct {
+	stableFor, timeout time.Duration
+	masks              [][]int
+	afterInput         bool
+}
+
+func settlingOf(s Stability) settling {
+	return settling{stableFor: s.Quiet.Or(defaultStableFor), timeout: s.Timeout.Or(defaultSettleTimeout), masks: s.Masks, afterInput: s.AfterInput == nil || *s.AfterInput}
+}
+
+// after reports whether the step's input is followed by automatic settling.
+func (s settling) after(step Step) bool {
+	if step.AfterInput != nil {
+		return *step.AfterInput
+	}
+	return s.afterInput
+}
+
+// waitSettling is the visual condition of a stable wait.
+func waitSettling(w Wait) settling {
+	return settling{stableFor: w.Stable.Or(defaultStableFor), timeout: w.Timeout.Or(defaultSettleTimeout), masks: w.Masks}
+}
+
+// readiness is an application signal with every default applied.
+type readiness struct {
+	file, value        string
+	stableFor, timeout time.Duration
+}
+
+func readinessOf(s Signal) readiness {
+	return readiness{file: s.File, value: s.Value, stableFor: s.Duration.Or(defaultStableFor), timeout: s.Timeout.Or(defaultSignalTimeout)}
+}
+
+// resolved is one scenario's effective launch, settling and readiness.
+type resolved struct {
+	app      App
+	timeout  time.Duration
+	settling settling
+	signal   *readiness
+}
+
+// resolve applies scenario overrides and defaults; validation guarantees an app with a command.
+func (s *Spec) resolve(scenario Scenario) resolved {
+	r := resolved{app: s.App, settling: settlingOf(s.Stable)}
+	if scenario.App != nil {
+		r.app = *scenario.App
+	}
+	if scenario.Stable != nil {
+		r.settling = settlingOf(*scenario.Stable)
+	}
+	r.timeout = r.app.Timeout.Or(defaultTimeout)
+	if r.app.Ready != nil {
+		signal := readinessOf(*r.app.Ready)
+		r.signal = &signal
+	}
+	return r
 }

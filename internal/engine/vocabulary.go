@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/goccy/go-yaml"
 	"github.com/goccy/go-yaml/ast"
@@ -51,7 +52,7 @@ var vocabulary = []Word{
 	{"file", map[string]string{"Signal": "File"}, "string", "Signal filename, relative to the application working directory.", []string{"Signal"}, nil},
 	{"value", map[string]string{"Signal": "Value"}, "string", "Expected signal content after trimming whitespace.", []string{"Signal"}, nil},
 	{"duration", map[string]string{"Signal": "Duration"}, "duration", "Minimum continuous signal hold interval.", nil, nil},
-	{"timeout", map[string]string{"App": "Timeout", "Signal": "Timeout", "Stability": "Timeout", "Wait": "Timeout"}, "duration", "Maximum time allowed for the condition or each driver operation (app default: 30s); does not limit the application lifetime.", nil, nil},
+	{"timeout", map[string]string{"App": "Timeout", "Signal": "Timeout", "Stability": "Timeout", "Wait": "Timeout"}, "duration", "Maximum time allowed for the condition or each driver operation; does not limit the application lifetime.", nil, nil},
 	{"quiet", map[string]string{"Stability": "Quiet"}, "duration", "Minimum interval without visible changes.", nil, nil},
 	{"after_input", map[string]string{"Stability": "AfterInput", "Step": "AfterInput"}, "boolean", "Whether input is followed by automatic settling.", nil, nil},
 	{"masks", map[string]string{"Stability": "Masks", "Wait": "Masks", "Shot": "Masks"}, "rectangles", "Client rectangles excluded from visual changes.", nil, nil},
@@ -144,6 +145,18 @@ func decodeNode(node ast.Node, dst reflect.Value) error {
 	if dst.Kind() == reflect.Pointer {
 		dst.Set(reflect.New(dst.Type().Elem()))
 		return decodeNode(node, dst.Elem())
+	}
+	if dst.Type() == durationType {
+		var text string
+		if err := decodeScalar(node, reflect.ValueOf(&text).Elem()); err != nil {
+			return err
+		}
+		d, err := ParseDuration(text)
+		if err != nil {
+			return nodeError(node, "%v", err)
+		}
+		dst.Set(reflect.ValueOf(d))
+		return nil
 	}
 	switch dst.Kind() {
 	case reflect.Struct:
@@ -291,6 +304,9 @@ func canonical(value reflect.Value) any {
 	if value.Kind() == reflect.Pointer {
 		return canonical(value.Elem())
 	}
+	if value.Type() == durationType {
+		return quoted(value.Interface().(Duration).String())
+	}
 	switch value.Kind() {
 	case reflect.Struct:
 		result := yaml.MapSlice{}
@@ -351,6 +367,12 @@ func schemaObject(scope string) map[string]any {
 	for _, w := range scopeWords(scope) {
 		shape := kinds[w.Kind].schema()
 		shape["description"] = w.Meaning
+		if value, ok := defaults[scope][w.Key]; ok {
+			if d, isDuration := value.(time.Duration); isDuration {
+				value = d.String()
+			}
+			shape["default"] = value
+		}
 		props[w.Key] = shape
 		if in(w.Required, scope) {
 			req = append(req, w.Key)
@@ -502,11 +524,8 @@ var kinds = map[string]kind{
 	"rectangles": {reflect.TypeFor[[][]int](), shape(map[string]any{"type": "array", "items": integers(4, atLeast(0), atLeast(0), atLeast(1), atLeast(1))}), func(v reflect.Value) error {
 		return validateMasks(v.Interface().([][]int))
 	}, []string{`[[0, 0, 1, 1]]`, `[]`, `[[0, 0, 0, 1]]`, `[[-1, 0, 1, 1]]`, `[[0, 0, 1]]`}},
-	"duration": {stringType, shape(map[string]any{"type": "string", "pattern": durationPattern, "not": map[string]any{"pattern": zeroDurationPattern}}), func(v reflect.Value) error {
-		_, err := parseDuration(v.String())
-		return err
-	}, []string{`1ns`, `1s`, `1h`, `0s`, `-1s`, `1`, `x`, `''`}},
-	"boolean": {boolType, shape(map[string]any{"type": "boolean"}), nil, []string{`true`, `false`, `'true'`, `1`}},
+	"duration": {durationType, shape(map[string]any{"type": "string", "pattern": durationPattern, "not": map[string]any{"pattern": zeroDurationPattern}}), nil, []string{`1ns`, `1s`, `1h`, `0s`, `-1s`, `1`, `x`, `''`}},
+	"boolean":  {boolType, shape(map[string]any{"type": "boolean"}), nil, []string{`true`, `false`, `'true'`, `1`}},
 	"true": {boolType, shape(map[string]any{"const": true}), func(v reflect.Value) error {
 		if !v.Bool() {
 			return fmt.Errorf("must be true")

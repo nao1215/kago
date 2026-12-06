@@ -96,6 +96,8 @@ type execution struct {
 	spec      *Spec
 	scenario  Scenario
 	app       App
+	settling  settling
+	ready     *readiness
 	options   Options
 	device    driver.Driver
 	work      string
@@ -109,10 +111,8 @@ func Run(ctx context.Context, spec *Spec, scenario Scenario, factory driver.Fact
 	start := time.Now()
 	result = Result{Name: scenario.Name, Spec: spec.Path}
 	defer func() { result.Duration = time.Since(start) }()
-	e := execution{spec: spec, scenario: scenario, app: spec.App, options: options, seen: map[string]bool{}}
-	if scenario.App != nil {
-		e.app = *scenario.App
-	}
+	plan := spec.resolve(scenario)
+	e := execution{spec: spec, scenario: scenario, app: plan.app, settling: plan.settling, ready: plan.signal, options: options, seen: map[string]bool{}}
 	defer func() {
 		if e.work != "" {
 			if err := os.RemoveAll(e.work); err != nil {
@@ -124,8 +124,7 @@ func Run(ctx context.Context, spec *Spec, scenario Scenario, factory driver.Fact
 		setFailure(&result, err)
 		return result
 	}
-	operationTimeout, _ := duration(e.app.Timeout, 30*time.Second)
-	ctx = driver.WithOperationTimeout(ctx, operationTimeout)
+	ctx = driver.WithOperationTimeout(ctx, plan.timeout)
 	device, err := factory(ctx, e.app.Size[0], e.app.Size[1])
 	if err != nil {
 		setFailure(&result, err)
@@ -237,19 +236,18 @@ func (e *execution) launch(ctx context.Context) error {
 	if err := e.device.Launch(ctx, app); err != nil {
 		return err
 	}
-	if e.app.Ready != nil {
-		signal := e.signal(*e.app.Ready)
-		if _, err := waitReady(ctx, signal); err != nil {
+	if e.ready != nil {
+		if _, err := waitReady(ctx, e.readiness()); err != nil {
 			return err
 		}
 	}
 	// A first checkpoint that declares a blank start screen accepts a blank frame as settled.
 	if first := firstShot(e.scenario.Steps); first == nil || !first.AllowBlank {
-		if err := e.awaitPaint(ctx, e.stability()); err != nil {
+		if err := e.awaitPaint(ctx); err != nil {
 			return err
 		}
 	}
-	return e.stable(ctx, e.stability())
+	return e.stable(ctx, e.settling)
 }
 
 // awaitPaint waits, up to the settling timeout, until the selected window shows
@@ -259,9 +257,8 @@ func (e *execution) launch(ctx context.Context) error {
 // shader cache, and a newly activated dialog can show only its background
 // before its widgets. A window that stays blank is left to the shot blank guard
 // and allow_blank.
-func (e *execution) awaitPaint(ctx context.Context, s Stability) error {
-	timeout, _ := duration(s.Timeout, 10*time.Second)
-	wait, cancel := context.WithTimeout(ctx, timeout)
+func (e *execution) awaitPaint(ctx context.Context) error {
+	wait, cancel := context.WithTimeout(ctx, e.settling.timeout)
 	defer cancel()
 	for {
 		frame, err := e.device.Capture(wait)
@@ -315,9 +312,7 @@ func (s Step) input() driver.Input {
 	}
 	return in
 }
-func (e *execution) stable(ctx context.Context, s Stability) error {
-	quiet, _ := duration(s.Quiet, 100*time.Millisecond)
-	timeout, _ := duration(s.Timeout, 10*time.Second)
+func (e *execution) stable(ctx context.Context, s settling) error {
 	var last *image.RGBA
 	err := WaitStable(ctx, e.device.Changes(), func(ctx context.Context) (*image.RGBA, error) {
 		frame, err := e.device.Capture(ctx)
@@ -325,7 +320,7 @@ func (e *execution) stable(ctx context.Context, s Stability) error {
 			last = frame
 		}
 		return frame, err
-	}, s.Masks, quiet, timeout)
+	}, s.masks, s.stableFor, s.timeout)
 	if err != nil && last != nil {
 		var path string
 		if writeErr := e.artifact("unstable-actual.png", last, &path); writeErr != nil {
@@ -359,7 +354,7 @@ func (e *execution) step(ctx context.Context, index int, s Step, completion *Tra
 		return trace, fmt.Errorf("driver does not support window: active")
 	}
 	if s.Window == "active" && s.Shot != nil && !s.Shot.AllowBlank {
-		if err := e.awaitPaint(ctx, e.stability()); err != nil {
+		if err := e.awaitPaint(ctx); err != nil {
 			return trace, err
 		}
 	}
@@ -432,14 +427,10 @@ func (e *execution) action(ctx context.Context, s Step, t *Trace, completion *Tr
 		if _, err := e.deliver(ctx, s, t); err != nil {
 			return err
 		}
-		after := e.stability().AfterInput
-		if s.AfterInput != nil {
-			after = s.AfterInput
-		}
-		if after == nil || *after {
+		if e.settling.after(s) {
 			t.Reason = "stable after input"
 			waitStart := time.Now()
-			err := e.stable(ctx, e.stability())
+			err := e.stable(ctx, e.settling)
 			t.WaitDuration = time.Since(waitStart)
 			return err
 		}
@@ -473,8 +464,7 @@ func (e *execution) until(ctx context.Context, u Wait, before *image.RGBA) error
 	if err != nil {
 		return assertion{err.Error()}
 	}
-	timeout, _ := duration(u.Timeout, 10*time.Second)
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	ctx, cancel := context.WithTimeout(ctx, u.Timeout.Or(defaultSettleTimeout))
 	defer cancel()
 	channel, percent := thresholds(e.spec.Compare, Threshold{})
 	if before != nil {
@@ -640,26 +630,27 @@ func (e *execution) workdir() string {
 	}
 	return cwd
 }
-func (e *execution) signal(s Signal) Signal {
-	s.File = e.expand(s.File)
-	if !filepath.IsAbs(s.File) {
-		s.File = filepath.Join(e.workdir(), s.File)
+
+// readiness returns the application signal with work variables expanded and its file located.
+func (e *execution) readiness() readiness {
+	r := *e.ready
+	r.file = e.expand(r.file)
+	if !filepath.IsAbs(r.file) {
+		r.file = filepath.Join(e.workdir(), r.file)
 	}
-	s.Value = e.expand(s.Value)
-	return s
+	r.value = e.expand(r.value)
+	return r
 }
 
 func (e *execution) wait(ctx context.Context, w Wait, t *Trace) error {
 	switch {
-	case w.Stable != "":
+	case !w.Stable.IsZero():
 		t.Reason = "stable"
-		return e.stable(ctx, Stability{Quiet: w.Stable, Timeout: w.Timeout, Masks: w.Masks})
+		return e.stable(ctx, waitSettling(w))
 	case w.Ready:
 		t.Reason = "ready"
-		signal := e.signal(*e.app.Ready)
-		if w.Timeout != "" {
-			signal.Timeout = w.Timeout
-		}
+		signal := e.readiness()
+		signal.timeout = w.Timeout.Or(signal.timeout)
 		_, err := waitReady(ctx, signal)
 		return err
 	case w.Screen != "":
@@ -667,14 +658,12 @@ func (e *execution) wait(ctx context.Context, w Wait, t *Trace) error {
 		return e.until(ctx, w, nil)
 	default:
 		t.Reason = "explicit wait"
-		d, _ := duration(w.For, time.Second)
-		if w.Timeout != "" {
-			limit, _ := duration(w.Timeout, time.Second)
+		if !w.Timeout.IsZero() {
 			var cancel context.CancelFunc
-			ctx, cancel = context.WithTimeout(ctx, limit)
+			ctx, cancel = context.WithTimeout(ctx, w.Timeout.value)
 			defer cancel()
 		}
-		return waitDuration(ctx, d)
+		return waitDuration(ctx, w.For.value)
 	}
 }
 
@@ -685,11 +674,4 @@ func setFailure(result *Result, err error) {
 		err = diag.Ensure(err, diag.Execution)
 	}
 	result.Error = err.Error()
-}
-
-func (e *execution) stability() Stability {
-	if e.scenario.Stable != nil {
-		return *e.scenario.Stable
-	}
-	return e.spec.Stable
 }
