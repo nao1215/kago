@@ -1,6 +1,6 @@
 # Toolkit: SDL2
 # Install: sudo apt install libsdl2-dev build-essential
-# Approved-with: libsdl2-dev 2.32.10+dfsg-6
+# Approved-with: pending; installed/reference version libsdl2-dev 2.32.10+dfsg-6
 # Covers: sdl2-events, sdl2-child-process, sdl2-splash
 # Failures are kago's to fix here; nothing is reported upstream.
 # Host approval and five checks are required; no sandbox GUI result is claimed.

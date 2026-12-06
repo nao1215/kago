@@ -1,6 +1,6 @@
 # Toolkit: Chromium
 # Install: sudo apt install google-chrome-stable (Google apt repository)
-# Approved-with: google-chrome-stable 158.0.8127.88-1
+# Approved-with: pending; installed/reference version 158.0.8127.88-1
 # Covers: chrome-local-controls, chrome-cursor, google-chrome-child-process
 # Failures are kago's to fix here; nothing is reported upstream.
 # Host approval and five checks are required; no sandbox GUI result is claimed.
