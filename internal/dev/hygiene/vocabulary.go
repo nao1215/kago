@@ -143,6 +143,13 @@ func scanVocabulary(root string) map[string][]string {
 				continue
 			}
 			sources = append(sources, data)
+			spec, err := engine.Parse(path, data)
+			if err == nil {
+				err = CheckFormat(spec, engine.Format)
+			}
+			if err != nil {
+				findings["K013"] = append(findings["K013"], err.Error())
+			}
 		}
 		for _, key := range CheckCoverage(words, sources) {
 			findings["K011"] = append(findings["K011"], dir+": missing "+key)
@@ -267,6 +274,29 @@ func CheckSpecDiagnostics(data []byte, snapshots fs.FS) error {
 		if entry.Code.ExitCode() == 2 && !seen[entry.Code.String()] {
 			return fmt.Errorf("missing atago spec contract for %s", entry.Code)
 		}
+	}
+	return nil
+}
+
+// CheckFormat rejects formatters that change the spec or fail to reach a fixed point.
+func CheckFormat(spec *engine.Spec, format func(*engine.Spec) ([]byte, error)) error {
+	data, err := format(spec)
+	if err != nil {
+		return err
+	}
+	again, err := engine.Parse(spec.Path, data)
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(spec, again) {
+		return fmt.Errorf("format changed spec %s", spec.Path)
+	}
+	fixed, err := format(again)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(data, fixed) {
+		return fmt.Errorf("format is not a fixed point for %s", spec.Path)
 	}
 	return nil
 }

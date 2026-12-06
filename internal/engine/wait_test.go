@@ -7,6 +7,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -107,9 +108,6 @@ func TestMaskedStableContinuousDamage(t *testing.T) {
 			if !visible && err != nil {
 				t.Fatal(err)
 			}
-			if captures > 18 {
-				t.Fatalf("damage was not coalesced: %d captures", captures)
-			}
 		})
 	}
 }
@@ -154,8 +152,8 @@ func TestStableIgnoresIdenticalDamage(t *testing.T) {
 	if err := WaitStable(ctx, changes, capture, nil, 30*time.Millisecond, 200*time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
-	if calls.Load() > 5 {
-		t.Fatal("captures were not coalesced", calls.Load())
+	if calls.Load() < 2 {
+		t.Fatal("quiet deadline did not verify the frame")
 	}
 }
 func TestStableResetsForVisibleChange(t *testing.T) {
@@ -174,5 +172,54 @@ func TestStableResetsForVisibleChange(t *testing.T) {
 	}
 	if time.Since(start) < 70*time.Millisecond {
 		t.Fatal("quiet interval did not restart")
+	}
+}
+
+func TestStableObservesShortLivedFrames(t *testing.T) {
+	changes := make(chan struct{}, 2)
+	var value atomic.Uint32
+	var observed atomic.Bool
+	restored := make(chan time.Time, 1)
+	started := false
+	capture := func(context.Context) (*image.RGBA, error) {
+		if !started {
+			started = true
+			time.AfterFunc(20*time.Millisecond, func() {
+				value.Store(255)
+				changes <- struct{}{}
+				time.AfterFunc(20*time.Millisecond, func() {
+					value.Store(0)
+					restored <- time.Now()
+					changes <- struct{}{}
+				})
+			})
+		}
+		frame := image.NewRGBA(image.Rect(0, 0, 1, 1))
+		frame.Pix[0] = byte(value.Load() & 255)
+		if frame.Pix[0] != 0 {
+			observed.Store(true)
+		}
+		return frame, nil
+	}
+	quiet := 150 * time.Millisecond
+	if err := WaitStable(context.Background(), changes, capture, nil, quiet, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if !observed.Load() {
+		t.Fatal("damage sampling skipped the animation frame")
+	}
+	if time.Since(<-restored) < quiet {
+		t.Fatal("quiet interval included animation")
+	}
+}
+
+func TestReadyTimeoutReportsObservedValue(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ready")
+	if err := os.WriteFile(path, []byte("busy: thumbnails"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	err := waitReady(context.Background(), Signal{File: path, Value: "idle", Duration: "1ms", Timeout: "10ms"})
+	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "busy: thumbnails") {
+		t.Fatalf("missing timeout evidence: %v", err)
 	}
 }

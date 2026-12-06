@@ -117,3 +117,38 @@ func TestAwaitFocusRequiresCompositorAndXFocus(t *testing.T) {
 		t.Fatal("unfocused window accepted")
 	}
 }
+
+func TestDamageLayout(t *testing.T) {
+	first := &xproto.QueryExtensionReply{Present: true, FirstEvent: 90, FirstError: 150, MajorOpcode: 140}
+	if err := compatibleDamage(nil, first); err != nil {
+		t.Fatal(err)
+	}
+	otherOpcode := *first
+	otherOpcode.MajorOpcode++
+	if err := compatibleDamage(first, &otherOpcode); err != nil {
+		t.Fatal(err)
+	}
+	for _, current := range []xproto.QueryExtensionReply{
+		{},
+		{Present: true, FirstEvent: 91, FirstError: 150},
+		{Present: true, FirstEvent: 90, FirstError: 151},
+	} {
+		if compatibleDamage(first, &current) == nil {
+			t.Fatalf("incompatible decoder layout accepted: %+v", current)
+		}
+	}
+}
+
+func TestDisplayReadinessNames(t *testing.T) {
+	for _, tc := range []struct{ log, display, wayland string }{
+		{"", "", ""},
+		{"xwayland is running on display :4", ":4", ""},
+		{"WAYLAND_DISPLAY=wayland-2", "", "wayland-2"},
+		{"xwayland is running on display :4\nWAYLAND_DISPLAY=wayland-2", ":4", "wayland-2"},
+	} {
+		display, wayland := displayNames(tc.log)
+		if display != tc.display || wayland != tc.wayland {
+			t.Fatal(display, wayland, tc)
+		}
+	}
+}

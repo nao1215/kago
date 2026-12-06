@@ -121,23 +121,49 @@ func verifyPixels(t *testing.T, dir string) {
 	t.Helper()
 	expected := map[string]color.RGBA{"initial": {R: 0x18, G: 0x30, B: 0x46, A: 255}, "key": {R: 0xd3, G: 0x54, A: 255}, "click": {R: 0x29, G: 0x80, B: 0xb9, A: 255}, "drag": {R: 0x16, G: 0xa0, B: 0x85, A: 255}, "animation-finished": {R: 0x34, G: 0x49, B: 0x5e, A: 255}}
 	for name, want := range expected {
-		// #nosec G304 -- Paths are fixtures and artifacts inside the test-owned temporary directory.
-		f, err := os.Open(filepath.Join(dir, name+".png"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		img, err := engine.DecodePNG(f)
-		if closeErr := f.Close(); closeErr != nil {
-			t.Fatal(closeErr)
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := img.RGBAAt(100, 100); got != want {
-			t.Fatalf("%s pixel = %v want %v", name, got, want)
-		}
+		verifyPixel(t, filepath.Join(dir, name+".png"), want)
 	}
 }
+func verifyPixel(t *testing.T, path string, want color.RGBA) {
+	t.Helper()
+	// #nosec G304 -- The path selects a test-owned captured image.
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := engine.DecodePNG(f)
+	if closeErr := f.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := img.RGBAAt(100, 100); got != want {
+		t.Fatalf("%s pixel = %v want %v", path, got, want)
+	}
+}
+
+func TestHeadlessAnimationAfterInput(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "animation.kago.yaml")
+	source := "version: \"1\"\napp:\n  command: " + app + "\n  size: [320, 240]\nsettling: {quiet: 60ms, timeout: 3s}\nscenarios:\n  - name: animation\n    steps:\n      - key: a\n      - shot: finished\n"
+	// #nosec G304 G703 -- The fixture is inside the test-owned directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+		t.Fatalf("animation exit %d", code)
+	}
+	// The app draws states eight and nine during animation, then state seven.
+	// No ready signal or extra wait can conceal an early automatic settle.
+	verifyPixel(t, filepath.Join(dir, "__screens__", "linux-x11-320x240", "animation", "finished.png"), color.RGBA{R: 0x34, G: 0x49, B: 0x5e, A: 255})
+}
+
 func verifyTrace(t *testing.T, dir string) {
 	t.Helper()
 	// #nosec G304 -- Paths are fixtures and artifacts inside the test-owned temporary directory.

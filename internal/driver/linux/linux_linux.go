@@ -27,6 +27,7 @@ import (
 )
 
 var displayPattern = regexp.MustCompile(`xwayland is running on display (:[0-9]+)`)
+var waylandPattern = regexp.MustCompile(`WAYLAND_DISPLAY=([a-zA-Z0-9_.-]+)`)
 
 type session struct {
 	captureCount     atomic.Uint64
@@ -88,30 +89,36 @@ func (s *session) start(ctx context.Context) error {
 	s.compositor = child
 	timeout, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	display, err := s.waitDisplay(timeout)
+	display, wayland, err := s.waitDisplay(timeout)
 	if err != nil {
 		return err
 	}
-	s.env = environment(s.env, map[string]string{"DISPLAY": display, "WAYLAND_DISPLAY": "wayland-0"})
+	s.env = environment(s.env, map[string]string{"DISPLAY": display, "WAYLAND_DISPLAY": wayland})
 	output, err := process.Run(timeout, "", s.env, "wlr-randr", "--output", "HEADLESS-1", "--custom-mode", fmt.Sprintf("%dx%d", s.width, s.height), "--scale", "1")
 	if err != nil {
 		return fmt.Errorf("output size: %w: %s", err, output)
 	}
-	s.conn, err = xgb.NewConnDisplay(display)
+	s.conn, err = connectDisplay(display)
 	if err != nil {
 		return err
 	}
 	s.root = xproto.Setup(s.conn).DefaultScreen(s.conn).Root
-	if err := xtest.Init(s.conn); err != nil {
-		return err
-	}
-	if err := damage.Init(s.conn); err != nil {
-		return err
-	}
 	if _, err := damage.QueryVersion(s.conn, 1, 1).Reply(); err != nil {
 		return err
 	}
 	if _, err := xtest.GetVersion(s.conn, 2, 2).Reply(); err != nil {
+		return err
+	}
+	if err := s.waitWindowManager(timeout); err != nil {
+		return err
+	}
+	// Initialize XTEST's EI fallback before launch; XWayland can discard the first event.
+	// Reusing the current position leaves the pointer in place and sends no app input.
+	position, err := xproto.QueryPointer(s.conn, s.root).Reply()
+	if err != nil {
+		return err
+	}
+	if err := xtest.FakeInputChecked(s.conn, xproto.MotionNotify, 0, 0, s.root, position.RootX, position.RootY, 0).Check(); err != nil {
 		return err
 	}
 	if err := s.decorate(); err != nil {
@@ -343,17 +350,61 @@ func (s *session) Close() error {
 	return s.closeErr
 }
 
-func (s *session) waitDisplay(ctx context.Context) (string, error) {
+func (s *session) waitDisplay(ctx context.Context) (string, string, error) {
 	for {
 		select {
 		case <-s.log.Changed:
-			if match := displayPattern.FindStringSubmatch(s.log.String()); len(match) > 1 {
-				return match[1], nil
+			display, wayland := displayNames(s.log.String())
+			if display != "" && wayland != "" {
+				return display, wayland, nil
 			}
 		case <-s.compositor.Done():
-			return "", fmt.Errorf("compositor exited: %s", s.log.String())
+			return "", "", fmt.Errorf("compositor exited: %s", s.log.String())
 		case <-ctx.Done():
-			return "", fmt.Errorf("XWayland startup: %w: %s", ctx.Err(), s.log.String())
+			return "", "", fmt.Errorf("display startup: %w: %s", ctx.Err(), s.log.String())
+		}
+	}
+}
+
+func displayNames(log string) (display, wayland string) {
+	if match := displayPattern.FindStringSubmatch(log); len(match) > 1 {
+		display = match[1]
+	}
+	if match := waylandPattern.FindStringSubmatch(log); len(match) > 1 {
+		wayland = match[1]
+	}
+	return display, wayland
+}
+
+func (s *session) waitWindowManager(ctx context.Context) error {
+	atom, err := s.atom("_NET_SUPPORTING_WM_CHECK")
+	if err != nil {
+		return err
+	}
+	ticker := time.NewTicker(2 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		property, err := xproto.GetProperty(s.conn, false, s.root, atom, xproto.AtomWindow, 0, 1024).Reply()
+		if err != nil {
+			return err
+		}
+		for offset := 0; offset+4 <= len(property.Value); offset += 4 {
+			window := xproto.Window(xgb.Get32(property.Value[offset:]))
+			if window == 0 {
+				continue
+			}
+			attributes, err := xproto.GetWindowAttributes(s.conn, s.root).Reply()
+			if err != nil {
+				return err
+			}
+			if attributes.AllEventMasks&xproto.EventMaskSubstructureRedirect != 0 {
+				return nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("X11 window manager readiness: %w", ctx.Err())
+		case <-ticker.C:
 		}
 	}
 }
@@ -485,4 +536,59 @@ func awaitFocus(ctx context.Context, window xproto.Window, query func() (xproto.
 		case <-ticker.C:
 		}
 	}
+}
+
+var displays struct {
+	sync.Mutex
+	damage *xproto.QueryExtensionReply
+}
+
+func connectDisplay(display string) (*xgb.Conn, error) {
+	// xgb registers extension decoders in process-wide maps without locking readers.
+	// Register before subscribing to events, and never rewrite those maps for later workers.
+	displays.Lock()
+	defer displays.Unlock()
+	conn, err := xgb.NewConnDisplay(display)
+	if err != nil {
+		return nil, err
+	}
+	if err := initializeExtensions(conn); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return conn, nil
+}
+
+func initializeExtensions(conn *xgb.Conn) error {
+	if err := xtest.Init(conn); err != nil {
+		return err
+	}
+	reply, err := xproto.QueryExtension(conn, 6, "DAMAGE").Reply()
+	if err != nil {
+		return err
+	}
+	if err := compatibleDamage(displays.damage, reply); err != nil {
+		return err
+	}
+	if displays.damage == nil {
+		if err := damage.Init(conn); err != nil {
+			return err
+		}
+		displays.damage = reply
+		return nil
+	}
+	conn.ExtLock.Lock()
+	conn.Extensions["DAMAGE"] = reply.MajorOpcode
+	conn.ExtLock.Unlock()
+	return nil
+}
+
+func compatibleDamage(registered, current *xproto.QueryExtensionReply) error {
+	if !current.Present {
+		return fmt.Errorf("X11 display does not support DAMAGE")
+	}
+	if registered != nil && (registered.FirstEvent != current.FirstEvent || registered.FirstError != current.FirstError) {
+		return fmt.Errorf("X11 DAMAGE event/error layout differs across worker displays")
+	}
+	return nil
 }

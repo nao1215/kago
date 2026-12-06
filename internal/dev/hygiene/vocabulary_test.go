@@ -3,10 +3,14 @@ package hygiene
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/fstest"
+
+	"pgregory.net/rapid"
 
 	"github.com/nao1215/kago/internal/cli"
 	"github.com/nao1215/kago/internal/engine"
@@ -133,5 +137,78 @@ func TestSpecDiagnosticsGuard(t *testing.T) {
 		if CheckSpecDiagnostics(data, fstest.MapFS{"error.txt": {Data: []byte(text)}}) == nil {
 			t.Fatal("invalid diagnostic snapshot accepted", text)
 		}
+	}
+}
+
+const formatFixture = `version: "1"
+app: {command: app, size: [320, 240]}
+scenarios:
+  - name: test
+    steps:
+      - shot: initial
+`
+
+func TestFormatProperties(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		spec, err := engine.Parse("property.kago.yaml", []byte(formatFixture))
+		if err != nil {
+			t.Fatal(err)
+		}
+		spec.App.Files = map[string]string{"notes.txt": rapid.String().Draw(t, "file text")}
+		spec.App.Env = map[string]string{"VALUE": rapid.String().Draw(t, "environment text")}
+		s := &spec.Scenarios[0]
+		for range rapid.IntRange(1, 12).Draw(t, "steps") {
+			point := []int{rapid.IntRange(0, 319).Draw(t, "x"), rapid.IntRange(0, 239).Draw(t, "y")}
+			switch rapid.IntRange(0, 7).Draw(t, "kind") {
+			case 0:
+				s.Steps = append(s.Steps, engine.Step{Click: point, Count: 2, Button: "right"})
+			case 1:
+				text := rapid.String().Draw(t, "text")
+				s.Steps = append(s.Steps, engine.Step{Type: &text})
+			case 2:
+				s.Steps = append(s.Steps, engine.Step{Wait: &engine.Wait{Stable: "10ms", Timeout: "1s", Masks: [][]int{{point[0], point[1], 1, 1}}}})
+			case 3:
+				value := rapid.Bool().Draw(t, "after")
+				s.Steps = append(s.Steps, engine.Step{Move: point, AfterInput: &value})
+			case 4:
+				key := rapid.SampledFrom([]string{"x", "ctrl+b", "shift+Right"}).Draw(t, "key")
+				s.Steps = append(s.Steps, engine.Step{Key: &key})
+			case 5:
+				s.Steps = append(s.Steps, engine.Step{Drag: []int{0, 0, point[0], point[1]}})
+			case 6:
+				s.Steps = append(s.Steps, engine.Step{Wheel: []int{point[0], point[1], rapid.IntRange(-5, 5).Filter(func(n int) bool { return n != 0 }).Draw(t, "notches")}, Modifiers: []string{"ctrl"}})
+			case 7:
+				channel := rapid.IntRange(0, 255).Draw(t, "channel")
+				percent := float64(rapid.IntRange(0, 100).Draw(t, "percent"))
+				s.Steps = append(s.Steps, engine.Step{Shot: &engine.Shot{Name: fmt.Sprintf("shot-%d", len(s.Steps)), Threshold: engine.Threshold{Channel: &channel, Percent: &percent}}})
+			}
+		}
+		if err := CheckFormat(spec, engine.Format); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestFormatPropertiesGuard(t *testing.T) {
+	spec, err := engine.Parse("guard.kago.yaml", []byte(formatFixture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	broken := func(s *engine.Spec) ([]byte, error) {
+		copySpec := *s
+		copySpec.App.Command = "changed"
+		return engine.Format(&copySpec)
+	}
+	if err := CheckFormat(spec, broken); err == nil || !strings.Contains(err.Error(), "changed spec") {
+		t.Fatalf("lossy formatter accepted: %v", err)
+	}
+	calls := 0
+	unstable := func(s *engine.Spec) ([]byte, error) {
+		data, err := engine.Format(s)
+		calls++
+		return append(data, []byte(strings.Repeat("\n", calls))...), err
+	}
+	if err := CheckFormat(spec, unstable); err == nil || !strings.Contains(err.Error(), "fixed point") {
+		t.Fatalf("unstable formatter accepted: %v", err)
 	}
 }

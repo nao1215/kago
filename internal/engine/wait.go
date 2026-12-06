@@ -35,7 +35,7 @@ func waitReady(ctx context.Context, signal Signal) error {
 	for {
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("ready %s: %w", signal.File, ctx.Err())
+			return fmt.Errorf("ready %s: %w (last observed value: %q)", signal.File, ctx.Err(), state.observed)
 		case err, ok := <-watcher.Errors:
 			if !ok {
 				return fmt.Errorf("ready watcher closed")
@@ -80,16 +80,21 @@ func waitDuration(ctx context.Context, d time.Duration) error {
 }
 
 type signalHold struct {
-	signal Signal
-	hold   time.Duration
-	timer  *time.Timer
-	clock  <-chan time.Time
+	observed string
+	signal   Signal
+	hold     time.Duration
+	timer    *time.Timer
+	clock    <-chan time.Time
 }
 
 func (s *signalHold) check() error {
 	data, err := os.ReadFile(s.signal.File)
 	if err != nil && !os.IsNotExist(err) {
 		return err
+	}
+	s.observed = "<missing>"
+	if err == nil {
+		s.observed = string(data[:min(len(data), 256)])
 	}
 	if err == nil && strings.TrimSpace(string(data)) == s.signal.Value {
 		if s.clock == nil {
@@ -126,7 +131,7 @@ func watchSignalParent(watcher *fsnotify.Watcher, path string) error {
 	}
 }
 
-// WaitStable waits for unchanged visible pixels, sampling only after damage or at the quiet deadline.
+// WaitStable requires unchanged visible pixels for quiet, inspecting each received notification.
 func WaitStable(ctx context.Context, changes <-chan struct{}, capture func(context.Context) (*image.RGBA, error), masks [][]int, quiet, timeout time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -136,10 +141,6 @@ func WaitStable(ctx context.Context, changes <-chan struct{}, capture func(conte
 	}
 	quietClock := time.NewTimer(quiet)
 	defer quietClock.Stop()
-	sample := time.NewTimer(min(quiet, 50*time.Millisecond))
-	sample.Stop()
-	defer sample.Stop()
-	pending := false
 	inspect := func() (bool, error) {
 		current, err := capture(ctx)
 		if err != nil {
@@ -157,12 +158,7 @@ func WaitStable(ctx context.Context, changes <-chan struct{}, capture func(conte
 			if !ok {
 				return fmt.Errorf("driver notification stream closed")
 			}
-			if !pending {
-				pending = true
-				sample.Reset(min(quiet, 50*time.Millisecond))
-			}
-		case <-sample.C:
-			pending = false
+			// Delaying this capture can miss a frame that changes and changes back.
 			changed, err := inspect()
 			if err != nil {
 				return err
