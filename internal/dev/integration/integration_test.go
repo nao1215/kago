@@ -1047,3 +1047,33 @@ func TestHeadlessFullSizeSecondWindow(t *testing.T) {
 		t.Fatalf("second window captured at %dx%d, want 320x240", config.Width, config.Height)
 	}
 }
+
+// TestHeadlessActiveWithoutSecondClient checks that window: active, when no
+// client other than the subject becomes active, names the mapped clients.
+func TestHeadlessActiveWithoutSecondClient(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "alone.kago.yaml")
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], timeout: 2s}\nsettling: {quiet: 300ms, timeout: 15s}\nscenarios: [{name: alone, steps: [{key: x}, {shot: missing, window: active}]}]\n", app)
+	// #nosec G703 -- The fixture is written inside the test-owned directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 4 {
+		t.Fatalf("lone subject exit %d", code)
+	}
+	// #nosec G304 -- The report was generated in the test-owned directory.
+	report, err := os.ReadFile(filepath.Join(dir, "trace", "report.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"window: active found no active application client", "subject=", `normal \"kago main\"`} {
+		if !bytes.Contains(report, []byte(want)) {
+			t.Fatalf("missing %q: %s", want, report)
+		}
+	}
+}

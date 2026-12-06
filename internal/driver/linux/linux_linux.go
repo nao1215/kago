@@ -501,10 +501,27 @@ func (s *session) SelectWindow(ctx context.Context, target string) error {
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("window: active found no active application client other than the subject (_NET_ACTIVE_WINDOW=%d): %w", s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW"), ctx.Err())
+			return fmt.Errorf("window: active found no active application client other than the subject (_NET_ACTIVE_WINDOW=%d, subject=%d, clients=%s): %w", s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW"), s.subject, s.describeClients(), ctx.Err())
 		case <-ticker.C:
 		}
 	}
+}
+
+// describeClients lists the mapped application clients with their titles for diagnostics.
+func (s *session) describeClients() string {
+	clients, err := s.clientWindows(s.root, 0)
+	if err != nil {
+		return "unavailable: " + err.Error()
+	}
+	parts := make([]string, 0, len(clients))
+	for _, client := range clients {
+		kind := "normal"
+		if client.override {
+			kind = "override-redirect"
+		}
+		parts = append(parts, fmt.Sprintf("%d %s %q", client.id, kind, s.windowTitle(client.id)))
+	}
+	return "[" + strings.Join(parts, ", ") + "]"
 }
 
 // activeClient returns the active normal application client when it is not the subject.
