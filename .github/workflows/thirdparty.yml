@@ -1,0 +1,173 @@
+name: Third-party applications
+
+# Runs each spec in e2e/thirdparty against the real application on this
+# runner image, one job per application. Failures belong to kago; nothing is
+# reported upstream.
+#
+# Approved images come from this image, not from a workstation: fonts, themes
+# and package versions differ. To approve:
+#   gh workflow run thirdparty.yml -R nao1215/kago --ref <branch> -f approve=true [-f app=<name>]
+# Each passing application uploads "thirdparty-approved-<app>", whose content
+# mirrors the repository (e2e/thirdparty/...): new and changed images, the
+# approval metadata and the spec with its updated "Approved-with" line, plus
+# deleted-files.txt naming baselines the approval dropped. Download and commit:
+#   gh run download <run id> -R nao1215/kago -p 'thirdparty-approved-*' -D /tmp/approved
+#   for dir in /tmp/approved/*/; do cp -R "$dir"e2e .; done
+#   cat /tmp/approved/*/deleted-files.txt | xargs -r git rm   # when present
+#   git add e2e/thirdparty && git commit
+# Look at the images before committing them.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+    inputs:
+      approve:
+        description: Approve new images with --update-snapshots and upload them instead of comparing.
+        type: boolean
+        default: false
+      app:
+        description: Run only this application (spec name without .kago.yaml); empty runs all.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.approve && 'approve' || 'check' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  list:
+    name: list applications
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      apps: ${{ steps.list.outputs.apps }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the runner's offline contracts
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s e2e/thirdparty -p '*_test.py'
+      - name: List the specs
+        id: list
+        env:
+          ONLY: ${{ inputs.app }}
+        run: |
+          apps=$(find e2e/thirdparty -maxdepth 1 -name '*.kago.yaml' -printf '%f\n' | sed 's/\.kago\.yaml$//' | sort)
+          if [ -n "$ONLY" ]; then
+            grep -qx -- "$ONLY" <<< "$apps" || { echo "::error::no spec named $ONLY"; exit 1; }
+            apps=$ONLY
+          fi
+          echo "apps=$(jq -cnR '[inputs]' <<< "$apps")" >> "$GITHUB_OUTPUT"
+
+  app:
+    name: ${{ matrix.app }}
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.list.outputs.apps) }}
+    env:
+      APP: ${{ matrix.app }}
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # code and google-chrome are not in Ubuntu. Their vendors' signed apt
+      # repositories are added with the signing key checked against its
+      # published fingerprint before apt trusts it.
+      - name: Add the vendor apt repository
+        if: matrix.app == 'code' || matrix.app == 'google-chrome'
+        run: |
+          if [ "$APP" = code ]; then
+            url=https://packages.microsoft.com/keys/microsoft.asc
+            fingerprint=BC528686B50D79E339D3721CEB3E94ADBE1229CF
+            repository='https://packages.microsoft.com/repos/code stable main'
+          else
+            url=https://dl.google.com/linux/linux_signing_key.pub
+            fingerprint=EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796
+            repository='https://dl.google.com/linux/chrome/deb/ stable main'
+          fi
+          key="$RUNNER_TEMP/vendor-key"
+          curl -fsSL --proto '=https' -o "$key" "$url"
+          gpg --show-keys --with-colons "$key" | grep -q "^fpr:::::::::$fingerprint:" \
+            || { echo "::error::$url does not carry key $fingerprint"; exit 1; }
+          gpg --dearmor < "$key" > "$RUNNER_TEMP/vendor.gpg"
+          sudo install -m 0644 "$RUNNER_TEMP/vendor.gpg" /usr/share/keyrings/kago-vendor.gpg
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/kago-vendor.gpg] $repository" \
+            | sudo tee /etc/apt/sources.list.d/kago-vendor.list
+
+      # The spec's "# Install:" header names its packages. cargo comes from
+      # rustup below instead, pinned to one toolchain.
+      - name: Read the packages from the spec header
+        id: packages
+        run: |
+          list=$(sed -n 's/^# Install: sudo apt install \([^(]*\).*/\1/p' "e2e/thirdparty/$APP.kago.yaml" | sed 's/\bcargo\b//')
+          [ -n "$list" ] || { echo "::error::$APP.kago.yaml has no Install header"; exit 1; }
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/setup-kago
+        with:
+          gui: "true"
+          packages: ${{ steps.packages.outputs.list }} fonts-noto-cjk python3-yaml pkg-config
+
+      - name: Install the pinned Rust toolchain
+        if: matrix.app == 'egui' || matrix.app == 'iced'
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal --no-self-update
+          echo RUSTUP_TOOLCHAIN=1.100.0 >> "$GITHUB_ENV"
+          echo "CARGO_HOME=$HOME/.cargo" >> "$GITHUB_ENV"
+
+      - name: Cache the Rust fixtures
+        if: matrix.app == 'egui' || matrix.app == 'iced'
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            bin/thirdparty/rust
+          key: thirdparty-rust-1.100.0-${{ hashFiles('e2e/thirdparty/fixtures/rust/**') }}
+
+      - run: make build
+
+      # Scenarios listed in e2e/thirdparty/known_failures.yaml may fail
+      # without failing the job; a listed one that passes fails it.
+      - name: Compare with the approved images
+        id: compare
+        if: ${{ !inputs.approve }}
+        run: |
+          python3 e2e/thirdparty/run.py --app "$APP" --timeout 480
+          if jq -e 'any(.[]; .status != "passed")' plan/verify/thirdparty-*/summary.json > /dev/null; then
+            echo "evidence=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Approve new images
+        if: ${{ inputs.approve }}
+        run: python3 e2e/thirdparty/run.py --app "$APP" --approve --timeout 480
+
+      - name: Upload the approved images
+        if: ${{ inputs.approve }}
+        uses: ./.github/actions/upload-approved
+        with:
+          name: thirdparty-approved-${{ matrix.app }}
+          path: e2e/thirdparty
+
+      - name: Keep failure evidence
+        if: failure() || steps.compare.outputs.evidence == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: thirdparty-evidence-${{ matrix.app }}
+          path: plan/verify/thirdparty-*/
+          retention-days: 7

@@ -1,0 +1,90 @@
+# Translated from rosier scripts/screens/flows/overlays.flow at the commit
+# .github/workflows/rosier.yml pins. Run e2e/rosier/prepare.sh first.
+version: '1'
+suite:
+  name: rosier overlays
+app:
+  command: /tmp/kago-rosier/rosier
+  size:
+  - 1280
+  - 800
+  timeout: 60s
+  env:
+    LANG: en_US.UTF-8
+    LC_ALL: en_US.UTF-8
+    LANGUAGE: en
+    HOME: '{{work}}'
+    XDG_DATA_HOME: '{{work}}/share'
+    XDG_CONFIG_HOME: '{{work}}/config'
+    XDG_CACHE_HOME: '{{work}}/cache'
+    ROSIER_DB: '{{work}}/data/rosier.db'
+    ROSIER_BUSY_FILE: '{{work}}/busy'
+    ROSIER_SERIAL_THUMBS: '1'
+    ROSIER_NO_BACKDROP: '1'
+  files:
+    data/session: '
+
+      '
+    cache/.keep: ''
+    share/.keep: ''
+    config/.keep: ''
+  signal:
+    file: '{{work}}/busy'
+    value: idle
+    duration: 500ms
+    timeout: 60s
+  copy_files:
+    data/rosier.db: /tmp/kago-rosier/rosier.db
+settling:
+  quiet: 350ms
+  timeout: 60s
+scenarios:
+- name: overlays
+  steps:
+  - click:
+    - 900
+    - 12
+  - move:
+    - 905
+    - 14
+  - move:
+    - 900
+    - 12
+  - wait:
+      ready: true
+  - key: question
+  - shot: help
+  - wheel:
+    - 640
+    - 400
+    - 3
+  - shot: help-wheeled
+  - key: Escape
+  - click:
+    - 1169
+    - 18
+    after_input: false
+  - wait:
+      stable: 700ms
+      timeout: 60s
+  - shot: help-from-title-bar
+  - key: Escape
+  - click:
+    - 187
+    - 766
+    after_input: false
+  - wait:
+      stable: 700ms
+      timeout: 60s
+  - shot: sponsor
+  - key: Escape
+  - click:
+    - 223
+    - 766
+  - shot: language-menu
+  - click:
+    - 110
+    - 430
+  - wait:
+      ready: true
+  - shot: japanese

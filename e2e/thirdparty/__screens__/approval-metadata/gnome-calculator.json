@@ -7,5 +7,5 @@
   "qt_style": "Fusion",
   "package": "gnome-calculator 1:50.0-1ubuntu1",
   "spec_sha256": "62346bfd7f1f8ff9df9d70aaf2860a75c8b079bb01a35a8a0ca5de1cc383afa6",
-  "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlabwc 0.9.3-1\nlibgl1-mesa-dri 26.0.8-1ubuntu0.3\nlibgl1-mesa-dri 26.0.8-1ubuntu0.3\nxwayland 2:24.1.10-1"
+  "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlabwc 0.9.3-1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nxwayland 2:24.1.10-1"
 }

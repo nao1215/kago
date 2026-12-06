@@ -1,5 +1,5 @@
 # Toolkit: Tk
-# Install: sudo apt install tk8.6-doc python3-tk
+# Install: sudo apt install tk tk8.6-doc python3-tk
 # Approved-with: pending; installed/reference version 8.6.17
 # Covers: tk-widgets-editing, tk-widgets-cursor, tk-widgets-child-process, tk-widgets-splash, tk-widgets-menu, tk-widgets-dialog, tk-widgets-second-window, tk-widgets-animation, tk-widgets-delayed-redraw
 # Failures are kago's to fix here; nothing is reported upstream.

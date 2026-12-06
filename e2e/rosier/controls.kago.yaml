@@ -1,0 +1,159 @@
+# Translated from rosier scripts/screens/flows/controls.flow at the commit
+# .github/workflows/rosier.yml pins. Run e2e/rosier/prepare.sh first.
+version: '1'
+suite:
+  name: rosier controls
+app:
+  command: /tmp/kago-rosier/rosier
+  size:
+  - 1280
+  - 800
+  timeout: 60s
+  env:
+    LANG: en_US.UTF-8
+    LC_ALL: en_US.UTF-8
+    LANGUAGE: en
+    HOME: '{{work}}'
+    XDG_DATA_HOME: '{{work}}/share'
+    XDG_CONFIG_HOME: '{{work}}/config'
+    XDG_CACHE_HOME: '{{work}}/cache'
+    ROSIER_DB: '{{work}}/data/rosier.db'
+    ROSIER_BUSY_FILE: '{{work}}/busy'
+    ROSIER_SERIAL_THUMBS: '1'
+    ROSIER_NO_BACKDROP: '1'
+  files:
+    data/session: 'player 1
+
+      split 1
+
+      focused 0
+
+      pane-folder /tmp/kago-rosier/library
+
+      file /tmp/kago-rosier/library/clip.webm
+
+      shuffle 0
+
+      interval 5
+
+      volume 100
+
+      speed 1
+
+      '
+    cache/.keep: ''
+    share/.keep: ''
+    config/.keep: ''
+  signal:
+    file: '{{work}}/busy'
+    value: idle
+    duration: 500ms
+    timeout: 60s
+  copy_files:
+    data/rosier.db: /tmp/kago-rosier/rosier.db
+settling:
+  quiet: 350ms
+  timeout: 60s
+  masks:
+  - - 0
+    - 40
+    - 1280
+    - 680
+scenarios:
+- name: controls
+  steps:
+  - click:
+    - 900
+    - 12
+  - move:
+    - 905
+    - 14
+  - move:
+    - 900
+    - 12
+  - wait:
+      ready: true
+  - wait:
+      for: 1000ms
+  - move:
+    - 640
+    - 400
+  - wait:
+      for: 400ms
+  - click:
+    - 500
+    - 759
+  - click:
+    - 860
+    - 759
+  - move:
+    - 891
+    - 759
+  - wait:
+      for: 400ms
+  - click:
+    - 844
+    - 759
+  - drag:
+    - 1050
+    - 759
+    - 1015
+    - 759
+  - wait:
+      for: 400ms
+  - shot: bar
+  - click:
+    - 281
+    - 759
+    after_input: false
+  - wait:
+      for: 600ms
+  - click:
+    - 281
+    - 759
+    after_input: false
+  - key: period
+  - key: comma
+  - key: greater
+  - key: less
+  - key: BackSpace
+  - key: Up
+  - key: Down
+  - key: m
+  - key: m
+  - key: bracketright
+  - key: bracketleft
+  - move:
+    - 640
+    - 400
+  - wait:
+      for: 600ms
+  - shot: keys
+  - wheel:
+    - 500
+    - 759
+    - 1
+  - wheel:
+    - 500
+    - 759
+    - -1
+  - wheel:
+    - 1015
+    - 759
+    - -1
+  - wheel:
+    - 1015
+    - 759
+    - 1
+  - key: Next
+  - key: Prior
+  - key: c
+  - key: a
+  - key: F11
+  - wait:
+      for: 600ms
+  - key: F11
+  - wait:
+      for: 600ms
+  - wait:
+      ready: true

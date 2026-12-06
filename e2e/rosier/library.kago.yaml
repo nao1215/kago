@@ -1,0 +1,161 @@
+# Translated from rosier scripts/screens/flows/library.flow at the commit
+# .github/workflows/rosier.yml pins. Run e2e/rosier/prepare.sh first.
+version: '1'
+suite:
+  name: rosier library
+app:
+  command: /tmp/kago-rosier/rosier
+  size:
+  - 1280
+  - 800
+  timeout: 60s
+  env:
+    LANG: en_US.UTF-8
+    LC_ALL: en_US.UTF-8
+    LANGUAGE: en
+    HOME: '{{work}}'
+    XDG_DATA_HOME: '{{work}}/share'
+    XDG_CONFIG_HOME: '{{work}}/config'
+    XDG_CACHE_HOME: '{{work}}/cache'
+    ROSIER_DB: '{{work}}/data/rosier.db'
+    ROSIER_BUSY_FILE: '{{work}}/busy'
+    ROSIER_SERIAL_THUMBS: '1'
+    ROSIER_NO_BACKDROP: '1'
+  files:
+    data/session: '
+
+      '
+    cache/.keep: ''
+    share/.keep: ''
+    config/.keep: ''
+  signal:
+    file: '{{work}}/busy'
+    value: idle
+    duration: 500ms
+    timeout: 60s
+  copy_files:
+    data/rosier.db: /tmp/kago-rosier/rosier.db
+settling:
+  quiet: 350ms
+  timeout: 60s
+scenarios:
+- name: library
+  steps:
+  - click:
+    - 900
+    - 12
+  - move:
+    - 905
+    - 14
+  - move:
+    - 900
+    - 12
+  - wait:
+      ready: true
+  - shot: grid
+  - key: Right
+  - key: Right
+  - key: Down
+  - wait:
+      ready: true
+  - shot: selection-moved
+  - wheel:
+    - 640
+    - 400
+    - -3
+    modifiers:
+    - ctrl
+    after_input: false
+  - wait:
+      stable: 1500ms
+      timeout: 60s
+  - wait:
+      ready: true
+  - shot: tiles-larger
+  - wheel:
+    - 640
+    - 400
+    - 6
+    modifiers:
+    - ctrl
+    after_input: false
+  - wait:
+      stable: 1500ms
+      timeout: 60s
+  - wait:
+      ready: true
+  - shot: tiles-smaller
+  - wheel:
+    - 640
+    - 400
+    - -3
+    modifiers:
+    - ctrl
+  - wait:
+      ready: true
+  - key: ctrl+b
+  - shot: sidebar-hidden
+  - key: ctrl+b
+  - click:
+    - 188
+    - 70
+  - wait:
+      ready: true
+  - shot: photos-only
+  - click:
+    - 218
+    - 70
+  - wait:
+      ready: true
+  - shot: videos-only
+  - click:
+    - 158
+    - 70
+  - wait:
+      ready: true
+  - click:
+    - 1076
+    - 772
+  - wait:
+      ready: true
+  - shot: sorted-by-size
+  - click:
+    - 945
+    - 772
+  - wait:
+      ready: true
+  - shot: sorted-by-taken
+  - click:
+    - 885
+    - 772
+  - wait:
+      ready: true
+  - key: f
+  - click:
+    - 80
+    - 140
+  - wait:
+      ready: true
+  - shot: favorites
+  - click:
+    - 80
+    - 105
+  - wait:
+      ready: true
+  - key: ctrl+4
+  - key: Right
+  - key: ctrl+5
+  - wait:
+      ready: true
+  - shot: stars
+  - click:
+    - 80
+    - 175
+  - wait:
+      ready: true
+  - shot: rated
+  - click:
+    - 80
+    - 105
+  - wait:
+      ready: true

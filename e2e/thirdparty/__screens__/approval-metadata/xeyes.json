@@ -1,0 +1,11 @@
+{
+  "app": "xeyes",
+  "approved": true,
+  "platform": "linux",
+  "locale": "C.UTF-8",
+  "gtk_theme": "Adwaita:light",
+  "qt_style": "Fusion",
+  "package": "x11-apps 7.7+11build4",
+  "spec_sha256": "15304d13ab1aff51ace7f0f6dda9d965cccc65b7a57618fa89b8e057d8a170c9",
+  "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlabwc 0.9.3-1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nxwayland 2:24.1.10-1"
+}

@@ -1,0 +1,38 @@
+name: Upload approved images
+description: >
+  Uploads the files an approval run added, changed or deleted under one
+  repository directory as an artifact whose content mirrors the repository,
+  so the maintainer can copy it over a checkout and commit it.
+inputs:
+  name:
+    description: Artifact name.
+    required: true
+  path:
+    description: Repository directory the approval wrote to, e.g. e2e/rosier.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Collect the approval
+      shell: bash
+      env:
+        APPROVED: ${{ inputs.path }}
+      run: |
+        out="$RUNNER_TEMP/approved"
+        rm -rf "$out"
+        mkdir -p "$out"
+        # --modified also names deleted files; those go to deleted-files.txt.
+        git ls-files -z --modified --others --exclude-standard -- "$APPROVED" |
+          while IFS= read -r -d '' file; do
+            if [ -e "$file" ]; then cp --parents -- "$file" "$out"; fi
+          done
+        git ls-files --deleted -- "$APPROVED" > "$out/deleted-files.txt"
+        [ -s "$out/deleted-files.txt" ] || rm "$out/deleted-files.txt"
+        find "$out" -type f | sort
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ runner.temp }}/approved
+        # Nothing to upload means the approval matched the committed images.
+        if-no-files-found: warn
+        retention-days: 30

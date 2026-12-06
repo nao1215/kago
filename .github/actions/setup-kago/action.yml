@@ -4,6 +4,9 @@ inputs:
   gui:
     description: Install labwc, Xwayland, wlr-randr and the lavapipe Vulkan driver.
     default: "false"
+  packages:
+    description: More apt packages, space-separated, installed with the compositor when gui is "true".
+    default: ""
   atago:
     description: Install atago for the CLI contract specs.
     default: "false"
@@ -16,8 +19,12 @@ runs:
     - name: Install the compositor
       if: inputs.gui == 'true'
       shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
       run: |
+        # Word splitting turns the space-separated input into apt arguments.
+        read -r -a extra <<< "$PACKAGES"
         sudo apt-get update
-        sudo apt-get install -y --no-install-recommends labwc xwayland wlr-randr mesa-vulkan-drivers
+        sudo apt-get install -y --no-install-recommends labwc xwayland wlr-randr mesa-vulkan-drivers "${extra[@]}"
     - if: inputs.atago == 'true'
       uses: nao1215/setup-atago@e573acee4be10bbfc6089f3319cb406918d566fa # v0.1.6

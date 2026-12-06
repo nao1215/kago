@@ -1,0 +1,158 @@
+name: rosier screens
+
+# Runs the specs in e2e/rosier, kago's translations of rosier's own screen
+# flows (scripts/screens/flows), against a release build of rosier at
+# ROSIER_COMMIT. One job builds rosier; one job per spec runs it.
+#
+# Approved images come from this runner image, not from a workstation. To
+# approve:
+#   gh workflow run rosier.yml -R nao1215/kago --ref <branch> -f approve=true [-f spec=<name>]
+# Each spec uploads "rosier-approved-<spec>", whose content mirrors the
+# repository (e2e/rosier/__screens__/...), plus deleted-files.txt naming
+# baselines the approval dropped. Download and commit:
+#   gh run download <run id> -R nao1215/kago -p 'rosier-approved-*' -D /tmp/approved
+#   for dir in /tmp/approved/*/; do cp -R "$dir"e2e .; done
+#   cat /tmp/approved/*/deleted-files.txt | xargs -r git rm   # when present
+#   git add e2e/rosier && git commit
+# Look at the images before committing them. Moving ROSIER_COMMIT usually
+# needs a new approval.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+    inputs:
+      approve:
+        description: Approve new images with --update-snapshots and upload them instead of comparing.
+        type: boolean
+        default: false
+      spec:
+        description: Run only this spec (name without .kago.yaml); empty runs all.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.approve && 'approve' || 'check' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The one place the tested rosier version is chosen.
+  ROSIER_COMMIT: cdad1d35ce62ea7989478dc0b13e2179012d987a
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: build rosier
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      specs: ${{ steps.list.outputs.specs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: List the specs
+        id: list
+        env:
+          ONLY: ${{ inputs.spec }}
+        run: |
+          specs=$(find e2e/rosier -maxdepth 1 -name '*.kago.yaml' -printf '%f\n' | sed 's/\.kago\.yaml$//' | sort)
+          if [ -n "$ONLY" ]; then
+            grep -qx -- "$ONLY" <<< "$specs" || { echo "::error::no spec named $ONLY"; exit 1; }
+            specs=$ONLY
+          fi
+          echo "specs=$(jq -cnR '[inputs]' <<< "$specs")" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: nao1215/rosier
+          ref: ${{ env.ROSIER_COMMIT }}
+          path: rosier
+          persist-credentials: false
+      # The packages rosier's .github/actions/setup-build installs for gpui.
+      # Without the vendored-turbojpeg feature rosier links the system
+      # libturbojpeg, so its -dev package replaces cmake and nasm.
+      - name: Install the build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libvulkan-dev libfontconfig-dev libfreetype-dev libx11-xcb-dev libturbojpeg0-dev
+      # Only the toolchain rust-toolchain.toml names stays installed, so the
+      # cache key does not change with the image's other toolchains.
+      - name: Install Rust from rust-toolchain.toml
+        working-directory: rosier
+        run: |
+          channel="$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)"
+          rustup toolchain install "$channel" --profile minimal --no-self-update
+          rustup toolchain list | awk '{print $1}' | grep -v "^${channel}-" | while read -r other; do
+            rustup toolchain uninstall "$other"
+          done
+          rustc --version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rosier
+      - name: Build
+        working-directory: rosier
+        run: cargo build --release --locked --features devtools
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rosier-build
+          path: |
+            rosier/target/release/rosier
+            rosier/tests/screens/library
+          if-no-files-found: error
+          retention-days: 3
+
+  spec:
+    name: ${{ matrix.spec }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        spec: ${{ fromJSON(needs.build.outputs.specs) }}
+    env:
+      SPEC: ${{ matrix.spec }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rosier-build
+          path: ${{ runner.temp }}/rosier
+      # rosier's run-time libraries: libmpv2 plays and thumbnails the video,
+      # Noto CJK draws the language menu and the Japanese screen.
+      - uses: ./.github/actions/setup-kago
+        with:
+          gui: "true"
+          packages: libmpv2 libturbojpeg0 libxkbcommon-x11-0 libvulkan1 libfontconfig1 fonts-noto-cjk
+      - run: make build
+      - name: Prepare rosier, its library and its database
+        run: e2e/rosier/prepare.sh "$RUNNER_TEMP/rosier/target/release/rosier" "$RUNNER_TEMP/rosier"
+      - name: Compare with the approved images
+        if: ${{ !inputs.approve }}
+        run: bin/kago run --keep-shots --artifacts-dir "$RUNNER_TEMP/kago" "e2e/rosier/$SPEC.kago.yaml"
+      - name: Approve new images
+        if: ${{ inputs.approve }}
+        run: bin/kago run --update-snapshots --artifacts-dir "$RUNNER_TEMP/kago" "e2e/rosier/$SPEC.kago.yaml"
+      - name: Upload the approved images
+        if: ${{ inputs.approve }}
+        uses: ./.github/actions/upload-approved
+        with:
+          name: rosier-approved-${{ matrix.spec }}
+          path: e2e/rosier
+      - name: Keep failure evidence
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rosier-evidence-${{ matrix.spec }}
+          path: ${{ runner.temp }}/kago
+          retention-days: 7

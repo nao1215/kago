@@ -1,0 +1,120 @@
+# Translated from rosier scripts/screens/flows/pip.flow at the commit
+# .github/workflows/rosier.yml pins. Run e2e/rosier/prepare.sh first.
+version: '1'
+suite:
+  name: rosier pip
+app:
+  command: /tmp/kago-rosier/rosier
+  size:
+  - 1280
+  - 800
+  timeout: 60s
+  env:
+    LANG: en_US.UTF-8
+    LC_ALL: en_US.UTF-8
+    LANGUAGE: en
+    HOME: '{{work}}'
+    XDG_DATA_HOME: '{{work}}/share'
+    XDG_CONFIG_HOME: '{{work}}/config'
+    XDG_CACHE_HOME: '{{work}}/cache'
+    ROSIER_DB: '{{work}}/data/rosier.db'
+    ROSIER_BUSY_FILE: '{{work}}/busy'
+    ROSIER_SERIAL_THUMBS: '1'
+    ROSIER_NO_BACKDROP: '1'
+  files:
+    data/session: '
+
+      '
+    cache/.keep: ''
+    share/.keep: ''
+    config/.keep: ''
+  signal:
+    file: '{{work}}/busy'
+    value: idle
+    duration: 500ms
+    timeout: 60s
+  copy_files:
+    data/rosier.db: /tmp/kago-rosier/rosier.db
+settling:
+  quiet: 350ms
+  timeout: 60s
+scenarios:
+- name: pip
+  steps:
+  - click:
+    - 900
+    - 12
+  - move:
+    - 905
+    - 14
+  - move:
+    - 900
+    - 12
+  - wait:
+      ready: true
+  - key: Right
+  - key: Return
+  - wait:
+      ready: true
+  - key: p
+    after_input: false
+  - wait:
+      stable: 1500ms
+      timeout: 60s
+  - wait:
+      ready: true
+  - shot: open
+  - click:
+    - 216
+    - 44
+    window: active
+    after_input: false
+  - wait:
+      stable: 1000ms
+      timeout: 60s
+  - wait:
+      ready: true
+  - shot: sent
+  - click:
+    - 270
+    - 260
+    window: active
+    after_input: false
+  - wait:
+      stable: 1000ms
+      timeout: 60s
+  - wait:
+      ready: true
+  - shot: next
+  - click:
+    - 238
+    - 260
+    window: active
+  - wait:
+      stable: 300ms
+      timeout: 60s
+  - click:
+    - 238
+    - 260
+    window: active
+  - click:
+    - 206
+    - 260
+    window: active
+    after_input: false
+  - wait:
+      stable: 1000ms
+      timeout: 60s
+  - wait:
+      ready: true
+  - click:
+    - 307
+    - 260
+    window: active
+    after_input: false
+  - wait:
+      stable: 1000ms
+      timeout: 60s
+  - wait:
+      ready: true
+  - shot: library

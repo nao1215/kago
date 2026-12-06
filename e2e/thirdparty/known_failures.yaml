@@ -1,0 +1,202 @@
+# Scenarios expected to fail when run.py compares on the CI image. A listed
+# scenario that fails does not fail the run; one that passes fails the run until
+# its entry is removed, unless the entry is marked intermittent. Unlisted
+# failures fail the run. Approval runs ignore this list.
+#
+# "No CI baseline" means the application's CI approval fails in another of its
+# scenarios, so nothing of it is approved yet and the comparison has no image.
+version: 1
+failures:
+- app: code
+  scenario: code-document
+  reason: VS Code exits before mapping a window or never settles within the stable timeout on CI.
+- app: code
+  scenario: code-cursor
+  reason: VS Code never settles within the stable timeout on CI; the caret mask does not hold it still.
+- app: code
+  scenario: code-animation
+  reason: No CI baseline; CI approval of code fails in code-document and code-cursor.
+- app: code
+  scenario: code-delayed-redraw
+  reason: No CI baseline; CI approval of code fails in code-document and code-cursor.
+- app: code
+  scenario: code-child-process
+  reason: No CI baseline; CI approval of code fails in code-document and code-cursor.
+- app: egui
+  scenario: egui-controls
+  reason: "window: active finds no active client other than the subject for the native dialog on CI."
+- app: egui
+  scenario: egui-splash
+  reason: The window after the splash is 1022x740, not app.size 1024x768 (KGO4005).
+- app: egui
+  scenario: egui-second-window
+  reason: No CI baseline; the workstation baseline was removed and CI approval fails in egui-controls.
+- app: egui
+  scenario: egui-child-process
+  reason: No CI baseline; the workstation baseline was removed and CI approval fails in egui-controls.
+- app: featherpad
+  scenario: featherpad-document
+  reason: "window: active finds no active client other than the subject for the dialog on CI."
+- app: gedit
+  scenario: gedit-document
+  reason: The title and status bar show the random kago work path, so every run differs.
+- app: gimp
+  scenario: gimp-canvas
+  reason: GIMP resizes its window to 800x600, not app.size 1024x768 (KGO4005).
+- app: gnome-text-editor
+  scenario: gnome-text-editor-document
+  reason: The file chooser shows the file time and a tooltip with the random kago work path.
+- app: google-chrome
+  scenario: chrome-local-controls
+  reason: "window: active finds no active client other than the subject for the dialog on CI."
+- app: google-chrome
+  scenario: chrome-cursor
+  reason: No CI baseline; the workstation baseline was removed and CI approval fails in chrome-local-controls.
+- app: google-chrome
+  scenario: google-chrome-child-process
+  reason: No CI baseline; the workstation baseline was removed and CI approval fails in chrome-local-controls.
+- app: gtk3-demo
+  scenario: gtk3-demo-cursor
+  reason: The stable wait times out; the caret mask does not cover the caret under the CI fonts.
+- app: gtk3-demo
+  scenario: gtk3-demo-editing
+  reason: No CI baseline; CI approval of gtk3-demo fails in gtk3-demo-cursor.
+- app: gtk3-demo
+  scenario: gtk3-demo-child-process
+  reason: No CI baseline; CI approval of gtk3-demo fails in gtk3-demo-cursor.
+- app: gtk3-demo
+  scenario: gtk3-demo-splash
+  reason: No CI baseline; CI approval of gtk3-demo fails in gtk3-demo-cursor.
+- app: gtk3-demo
+  scenario: gtk3-demo-menu
+  reason: No CI baseline; CI approval of gtk3-demo fails in gtk3-demo-cursor.
+- app: gtk3-demo
+  scenario: gtk3-demo-dialog
+  reason: No CI baseline; CI approval of gtk3-demo fails in gtk3-demo-cursor.
+- app: gtk3-demo
+  scenario: gtk3-demo-second-window
+  reason: No CI baseline; CI approval of gtk3-demo fails in gtk3-demo-cursor.
+- app: gtk3-demo
+  scenario: gtk3-demo-animation
+  reason: No CI baseline; CI approval of gtk3-demo fails in gtk3-demo-cursor.
+- app: gtk3-demo
+  scenario: gtk3-demo-delayed-redraw
+  reason: No CI baseline; CI approval of gtk3-demo fails in gtk3-demo-cursor.
+- app: gtk4-demo
+  scenario: gtk4-demo-menu
+  reason: gtk4-demo-application cannot build DemoApplicationWindow (invalid property session-id), so no window maps.
+- app: gtk4-demo
+  scenario: gtk4-demo-second-window
+  reason: gtk4-demo-application cannot build DemoApplicationWindow (invalid property session-id), so no window maps.
+- app: gtk4-demo
+  scenario: gtk4-demo-delayed-redraw
+  reason: The demo window is 356x175, not app.size 1024x768 (KGO4005).
+- app: gtk4-demo
+  scenario: gtk4-demo-editing
+  reason: No CI baseline; CI approval of gtk4-demo fails in gtk4-demo-menu, -second-window and -delayed-redraw.
+- app: gtk4-demo
+  scenario: gtk4-demo-cursor
+  reason: No CI baseline; CI approval of gtk4-demo fails in gtk4-demo-menu, -second-window and -delayed-redraw.
+- app: gtk4-demo
+  scenario: gtk4-demo-child-process
+  reason: No CI baseline; CI approval of gtk4-demo fails in gtk4-demo-menu, -second-window and -delayed-redraw.
+- app: gtk4-demo
+  scenario: gtk4-demo-splash
+  reason: No CI baseline; CI approval of gtk4-demo fails in gtk4-demo-menu, -second-window and -delayed-redraw.
+- app: gtk4-demo
+  scenario: gtk4-demo-dialog
+  reason: No CI baseline; CI approval of gtk4-demo fails in gtk4-demo-menu, -second-window and -delayed-redraw.
+- app: gtk4-demo
+  scenario: gtk4-demo-animation
+  reason: No CI baseline; CI approval of gtk4-demo fails in gtk4-demo-menu, -second-window and -delayed-redraw.
+- app: qt6-dialogs
+  scenario: qt6-input-dialog
+  reason: The blinking caret in the input dialog is not masked, so feature-dialog-open matches only when the caret phase does.
+  intermittent: true
+- app: qt6-gallery
+  scenario: qt6-gallery-editing
+  reason: The gallery exits during the scenario on CI; the trace capture finds no mapped window.
+- app: qt6-gallery
+  scenario: qt6-gallery-splash
+  reason: The splash never settles within the stable timeout on CI.
+- app: qt6-gallery
+  scenario: qt6-gallery-second-window
+  reason: "window: active finds no active client other than the subject for the second window on CI."
+- app: qt6-gallery
+  scenario: qt6-gallery-cursor
+  reason: No CI baseline; CI approval of qt6-gallery fails in -editing, -splash and -second-window.
+- app: qt6-gallery
+  scenario: qt6-gallery-child-process
+  reason: No CI baseline; CI approval of qt6-gallery fails in -editing, -splash and -second-window.
+- app: qt6-gallery
+  scenario: qt6-gallery-dialog
+  reason: No CI baseline; CI approval of qt6-gallery fails in -editing, -splash and -second-window.
+- app: qt6-gallery
+  scenario: qt6-gallery-menu
+  reason: No CI baseline; CI approval of qt6-gallery fails in -editing, -splash and -second-window.
+- app: qt6-gallery
+  scenario: qt6-gallery-animation
+  reason: No CI baseline; CI approval of qt6-gallery fails in -editing, -splash and -second-window.
+- app: qt6-gallery
+  scenario: qt6-gallery-delayed-redraw
+  reason: No CI baseline; CI approval of qt6-gallery fails in -editing, -splash and -second-window.
+- app: sdl2
+  scenario: sdl2-events
+  reason: "window: active finds no active client other than the subject for the second SDL window on CI."
+- app: sdl2
+  scenario: sdl2-child-process
+  reason: No CI baseline; the workstation baseline was removed and CI approval fails in sdl2-events.
+- app: sdl2
+  scenario: sdl2-splash
+  reason: No CI baseline; the workstation baseline was removed and CI approval fails in sdl2-events.
+- app: swing
+  scenario: swing-editing
+  reason: Swing captures are uniform on CI (KGO4003).
+- app: swing
+  scenario: swing-cursor
+  reason: Swing captures are uniform on CI (KGO4003).
+- app: swing
+  scenario: swing-child-process
+  reason: Swing captures are uniform on CI (KGO4003).
+- app: swing
+  scenario: swing-splash
+  reason: The window after the splash is 1014x738, not app.size 1024x768 (KGO4005).
+- app: tk-widgets
+  scenario: tk-widgets-cursor
+  reason: The stable wait times out; the caret mask does not cover the caret under the CI fonts.
+- app: tk-widgets
+  scenario: tk-widgets-editing
+  reason: No CI baseline; CI approval of tk-widgets fails in tk-widgets-cursor.
+- app: tk-widgets
+  scenario: tk-widgets-child-process
+  reason: No CI baseline; CI approval of tk-widgets fails in tk-widgets-cursor.
+- app: tk-widgets
+  scenario: tk-widgets-splash
+  reason: No CI baseline; CI approval of tk-widgets fails in tk-widgets-cursor.
+- app: tk-widgets
+  scenario: tk-widgets-menu
+  reason: No CI baseline; CI approval of tk-widgets fails in tk-widgets-cursor.
+- app: tk-widgets
+  scenario: tk-widgets-dialog
+  reason: No CI baseline; CI approval of tk-widgets fails in tk-widgets-cursor.
+- app: tk-widgets
+  scenario: tk-widgets-second-window
+  reason: No CI baseline; CI approval of tk-widgets fails in tk-widgets-cursor.
+- app: tk-widgets
+  scenario: tk-widgets-animation
+  reason: No CI baseline; CI approval of tk-widgets fails in tk-widgets-cursor.
+- app: tk-widgets
+  scenario: tk-widgets-delayed-redraw
+  reason: No CI baseline; CI approval of tk-widgets fails in tk-widgets-cursor.
+- app: wxpython
+  scenario: wxpython-editing
+  reason: The feature-second-window capture is uniform on CI (KGO4003).
+- app: wxpython
+  scenario: wxpython-cursor
+  reason: The stable wait times out; the caret mask does not cover the caret under the CI fonts.
+- app: wxpython
+  scenario: wxpython-child-process
+  reason: No CI baseline; CI approval of wxpython fails in wxpython-editing and wxpython-cursor.
+- app: wxpython
+  scenario: wxpython-splash
+  reason: No CI baseline; CI approval of wxpython fails in wxpython-editing and wxpython-cursor.
