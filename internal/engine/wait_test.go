@@ -263,19 +263,21 @@ func TestReadyEndpointUsesSuccessfulHoldStart(t *testing.T) {
 
 func TestStableTreatsResizeAsChange(t *testing.T) {
 	changes := make(chan struct{}, 1)
-	var size atomic.Int32
-	size.Store(2)
-	timer := time.AfterFunc(20*time.Millisecond, func() { size.Store(1); changes <- struct{}{} })
-	defer timer.Stop()
+	changes <- struct{}{}
+	calls := 0
 	capture := func(context.Context) (*image.RGBA, error) {
-		n := int(size.Load())
+		calls++
+		n := 1
+		if calls == 1 {
+			n = 2
+		}
 		return image.NewRGBA(image.Rect(0, 0, n, n)), nil
 	}
-	start := time.Now()
-	if err := WaitStable(context.Background(), changes, capture, nil, 50*time.Millisecond, time.Second); err != nil {
+	if err := WaitStable(context.Background(), changes, capture, nil, 20*time.Millisecond, time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	if time.Since(start) < 70*time.Millisecond {
-		t.Fatal("quiet interval did not restart after the resize")
+	// Initial frame, the resized frame after the notification, and the quiet confirmation.
+	if calls < 3 {
+		t.Fatalf("settled after %d captures", calls)
 	}
 }

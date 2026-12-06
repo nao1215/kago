@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -14,6 +15,9 @@ func TestThirdpartyMatrix(t *testing.T) {
 		t.Fatal(issues)
 	}
 }
+
+var shortReason = regexp.MustCompile(`(?m)^(      )reason: .*\n(?:        .*\n)*`)
+
 func TestThirdpartyMatrixGuard(t *testing.T) {
 	original := os.DirFS(filepath.Join(repository(t), "e2e/thirdparty"))
 	for _, change := range []string{"input", "shot", "toolkit", "reason", "waiver", "mask"} {
@@ -40,7 +44,8 @@ func TestThirdpartyMatrixGuard(t *testing.T) {
 				case "toolkit":
 					text = strings.ReplaceAll(text, "# Toolkit: Tk", "# Toolkit: Unknown")
 				case "reason":
-					text = strings.ReplaceAll(text, "reason:", "explanation:")
+					// Shorten every multi-line applicability reason below the minimum length.
+					text = shortReason.ReplaceAllString(text, "${1}reason: too short\n")
 				case "waiver":
 					if path == "matrix.yaml" {
 						text = strings.Replace(text, "status: required", "status: not applicable\n      reason: This cell is deliberately waived in the guard fixture.", 1)
@@ -50,8 +55,12 @@ func TestThirdpartyMatrixGuard(t *testing.T) {
 				}
 				fixture[path] = &fstest.MapFile{Data: []byte(text)}
 			}
-			if len(CheckThirdparty(fixture)) == 0 {
+			issues := CheckThirdparty(fixture)
+			if len(issues) == 0 {
 				t.Fatal("coverage violation accepted", change)
+			}
+			if change == "reason" && !strings.Contains(strings.Join(issues, "\n"), "missing applicability reason") {
+				t.Fatal("short reason was not reported by the length rule", issues)
 			}
 		})
 	}
