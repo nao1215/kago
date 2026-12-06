@@ -1,0 +1,79 @@
+package engine
+
+import (
+	"strings"
+	"testing"
+
+	"pgregory.net/rapid"
+)
+
+const minimalSpec = `version: "1"
+app: {command: app, size: [320, 240]}
+scenarios:
+  - name: test
+    steps:
+      - shot: initial
+`
+
+func TestStrictSpec(t *testing.T) {
+	if _, err := Parse("valid.kago.yaml", []byte(minimalSpec)); err != nil {
+		t.Fatal(err)
+	}
+	for name, source := range map[string]string{
+		"unknown":             strings.Replace(minimalSpec, "command:", "comand:", 1),
+		"wrong command type":  strings.Replace(minimalSpec, "command: app", "command: [app]", 1),
+		"numeric command":     strings.Replace(minimalSpec, "command: app", "command: 42", 1),
+		"oversized frame":     strings.Replace(minimalSpec, "320, 240", "8192, 8192", 1),
+		"wrong dimension":     strings.Replace(minimalSpec, "320, 240", "320, false", 1),
+		"unknown nested shot": strings.Replace(minimalSpec, "shot: initial", "shot: {name: initial, surprise: true}", 1),
+		"multiple actions":    strings.Replace(minimalSpec, "shot: initial", "shot: initial\n        key: x", 1),
+		"invalid wait":        strings.Replace(minimalSpec, "shot: initial", "wait: -1s", 1),
+		"invalid coordinate":  strings.Replace(minimalSpec, "shot: initial", "click: [320, 0]", 1),
+		"invalid mask":        strings.Replace(minimalSpec, "shot: initial", "shot: {name: initial, masks: [[0, 0, -1, 2]]}", 1),
+		"unsafe name":         strings.Replace(minimalSpec, "shot: initial", "shot: ../escape", 1),
+		"invalid threshold":   strings.Replace(minimalSpec, "shot: initial", "shot: {name: initial, threshold: {percent: .nan}}", 1),
+		"duplicate key":       strings.Replace(minimalSpec, "command: app", "command: app, command: bad", 1),
+		"second document":     minimalSpec + "---\nunknown: key\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := Parse("bad.kago.yaml", []byte(source))
+			if err == nil {
+				t.Fatal("invalid spec accepted")
+			}
+			if !strings.Contains(err.Error(), "bad.kago.yaml:") {
+				t.Fatal("missing source location", err)
+			}
+		})
+	}
+}
+func TestSpecProperties(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		name := rapid.StringMatching(`[a-z][a-z0-9]{0,20}`).Draw(t, "name")
+		source := strings.Replace(minimalSpec, "shot: initial", "shot: "+name, 1)
+		spec, err := Parse("generated.kago.yaml", []byte(source))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if spec.Scenarios[0].Steps[0].Shot.Name != name {
+			t.Fatal("shot changed")
+		}
+	})
+}
+func FuzzParse(f *testing.F) {
+	f.Add([]byte(minimalSpec))
+	f.Add([]byte("version: [1]"))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		spec, err := Parse("fuzz.kago.yaml", data)
+		if err == nil && (spec == nil || len(spec.Scenarios) == 0) {
+			t.Fatal("empty spec accepted")
+		}
+	})
+}
+
+func TestWaitChoiceLocation(t *testing.T) {
+	source := strings.Replace(minimalSpec, "shot: initial", "wait: {for: 1s, stable: 1s}", 1)
+	_, err := Parse("choice.kago.yaml", []byte(source))
+	if err == nil || !strings.Contains(err.Error(), "choice.kago.yaml:6:") {
+		t.Fatalf("missing wait source line: %v", err)
+	}
+}

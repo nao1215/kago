@@ -1,0 +1,36 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestExitCodes(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		code int
+	}{{nil, 0}, {[]string{"help"}, 0}, {[]string{"version"}, 0}, {[]string{"unknown"}, 3}, {[]string{"snapshot"}, 3}, {[]string{"run", "--parallel", "0"}, 3}, {[]string{"run", "--bad"}, 3}, {[]string{"run", "--help"}, 0}, {[]string{"run", t.TempDir()}, 3}} {
+		var out bytes.Buffer
+		if got := Run(context.Background(), tc.args, &out, &out); got != tc.code {
+			t.Fatalf("%v: %d want %d: %s", tc.args, got, tc.code, out.String())
+		}
+	}
+}
+func TestDiscovery(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"b.kago.yaml", "a.kago.yaml", "unrelated.yaml"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("bad"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	paths, err := discover([]string{dir, filepath.Join(dir, "a.kago.yaml")})
+	if err != nil || len(paths) != 2 || filepath.Base(paths[0]) != "a.kago.yaml" {
+		t.Fatal(paths, err)
+	}
+	if _, err := loadJobs([]string{dir}); err == nil {
+		t.Fatal("invalid spec accepted")
+	}
+}

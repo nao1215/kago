@@ -1,0 +1,40 @@
+version | Spec | version | required: Spec | choice: false | Schema version, currently 1.
+suite | Spec | Suite | required:  | choice: false | Suite report label.
+app | Scenario, Spec | App | required:  | choice: false | Application launch configuration.
+settling | Spec | Stability | required:  | choice: false | Automatic visual settling after launch and input.
+threshold | Shot, Spec | Threshold | required:  | choice: false | Allowed channel delta and changed-pixel percentage.
+scenarios | Spec | Scenario[] | required: Spec | choice: false | Isolated scenarios to execute.
+name | Scenario, Shot, Suite | string | required: Scenario, Shot, Suite | choice: false | Identifier used to label the object.
+command | App | string | required: App | choice: false | Executable to launch without a shell.
+args | App | string[] | required:  | choice: false | Literal application arguments.
+env | App | strings | required:  | choice: false | Application environment overrides.
+cwd | App | string | required:  | choice: false | Application working directory, relative to the spec.
+size | App | point | required: App | choice: false | Logical client width and height.
+signal | App | Signal | required:  | choice: false | Application readiness file contract.
+copy_files | App | strings | required:  | choice: false | Work destinations mapped to source filenames.
+files | App | strings | required:  | choice: false | Work destinations mapped to text contents.
+file | Signal | string | required: Signal | choice: false | Signal filename, relative to the application working directory.
+value | Signal | string | required: Signal | choice: false | Expected signal content after trimming whitespace.
+duration | Signal | duration | required:  | choice: false | Minimum continuous signal hold interval.
+timeout | Signal, Stability, Wait | duration | required:  | choice: false | Maximum time allowed for the condition.
+quiet | Stability | duration | required:  | choice: false | Minimum interval without visible changes.
+after_input | Stability, Step | boolean | required:  | choice: false | Whether input is followed by automatic settling.
+masks | Shot, Stability, Wait | rectangles | required:  | choice: false | Client rectangles excluded from visual changes.
+channel | Threshold | channel | required:  | choice: false | Largest permitted RGB channel delta, 0 through 255.
+percent | Threshold | percentage | required:  | choice: false | Largest permitted changed-pixel percentage, 0 through 100.
+steps | Scenario | Step[] | required: Scenario | choice: false | Ordered scenario actions.
+key | Step | string | required:  | choice: true | Named key or chord to send.
+type | Step | string | required:  | choice: true | Literal text to type.
+click | Step | point | required:  | choice: true | Client position to click.
+button | Step | button | required:  | choice: false | Click button: left, right or middle.
+count | Step | count | required:  | choice: false | Number of clicks, 1 or 2.
+move | Step | point | required:  | choice: true | Client position to move the pointer to.
+drag | Step | drag | required:  | choice: true | Client start and end coordinates [x1,y1,x2,y2].
+wheel | Step | wheel | required:  | choice: true | Client coordinates and signed wheel notches [x,y,notches].
+modifiers | Step | string[] | required:  | choice: false | Keys held during the input action.
+wait | Step | Wait | required:  | choice: true | One waiting condition.
+shot | Step | Shot | required:  | choice: true | Approved image comparison or update.
+for | Wait | duration | required:  | choice: true | Explicit wait duration.
+stable | Wait | duration | required:  | choice: true | Required visual quiet interval.
+ready | Wait | true | required:  | choice: true | Wait for the configured application signal.
+screen | Wait | string | required:  | choice: true | Approved image name to wait for.

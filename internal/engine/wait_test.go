@@ -1,0 +1,178 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"image"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestReadyTransitions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ready")
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	result := make(chan error, 1)
+	go func() {
+		result <- waitReady(ctx, Signal{File: path, Value: "idle", Duration: "30ms", Timeout: "500ms"})
+	}()
+	if err := os.WriteFile(path, []byte("busy"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	timer := time.AfterFunc(40*time.Millisecond, func() {
+		resultErr := os.WriteFile(path, []byte("idle\n"), 0600)
+		if resultErr != nil {
+			cancel()
+		}
+	})
+	defer timer.Stop()
+	start := time.Now()
+	if err := <-result; err != nil {
+		t.Fatal(err)
+	}
+	if time.Since(start) < 60*time.Millisecond {
+		t.Fatal("ready hold duration not honored")
+	}
+	if err := waitReady(ctx, Signal{File: path, Value: "busy", Timeout: "40ms", Duration: "10ms"}); err == nil {
+		t.Fatal("wrong file content accepted")
+	}
+}
+
+func TestReadyCreatesParentAndRenamesFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "nested", "signal")
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	writes := make(chan error, 1)
+	timer := time.AfterFunc(30*time.Millisecond, func() {
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			writes <- err
+			return
+		}
+		if err := os.WriteFile(path+".tmp", []byte("idle"), 0600); err != nil {
+			writes <- err
+			return
+		}
+		writes <- os.Rename(path+".tmp", path)
+	})
+	defer timer.Stop()
+	if err := waitReady(ctx, Signal{File: path, Value: "idle", Duration: "20ms", Timeout: "500ms"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-writes; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestMaskedStableContinuousDamage(t *testing.T) {
+	for _, visible := range []bool{false, true} {
+		t.Run(fmt.Sprint(visible), func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			changes := make(chan struct{}, 1)
+			go func() {
+				ticker := time.NewTicker(time.Millisecond)
+				defer ticker.Stop()
+				for {
+					select {
+					case <-ctx.Done():
+						return
+					case <-ticker.C:
+						select {
+						case changes <- struct{}{}:
+						default:
+						}
+					}
+				}
+			}()
+			captures := 0
+			capture := func(context.Context) (*image.RGBA, error) {
+				captures++
+				frame := image.NewRGBA(image.Rect(0, 0, 2, 1))
+				offset := 0
+				if visible {
+					offset = 4
+				}
+				// #nosec G115 -- Modulo two is always zero or one.
+				frame.Pix[offset] = byte(captures % 2)
+				return frame, nil
+			}
+			err := WaitStable(ctx, changes, capture, [][]int{{0, 0, 1, 1}}, 40*time.Millisecond, 160*time.Millisecond)
+			if visible != errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("visible=%v err=%v", visible, err)
+			}
+			if !visible && err != nil {
+				t.Fatal(err)
+			}
+			if captures > 18 {
+				t.Fatalf("damage was not coalesced: %d captures", captures)
+			}
+		})
+	}
+}
+func TestMaskedStableErrors(t *testing.T) {
+	boom := errors.New("capture failed")
+	capture := func(context.Context) (*image.RGBA, error) { return nil, boom }
+	if err := WaitStable(context.Background(), nil, capture, nil, time.Millisecond, time.Second); !errors.Is(err, boom) {
+		t.Fatal(err)
+	}
+	changes := make(chan struct{})
+	close(changes)
+	capture = func(context.Context) (*image.RGBA, error) { return image.NewRGBA(image.Rect(0, 0, 1, 1)), nil }
+	if err := WaitStable(context.Background(), changes, capture, nil, time.Second, time.Second); err == nil {
+		t.Fatal("closed stream accepted")
+	}
+}
+
+func TestStableIgnoresIdenticalDamage(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	changes := make(chan struct{}, 1)
+	go func() {
+		ticker := time.NewTicker(time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				select {
+				case changes <- struct{}{}:
+				default:
+				}
+			}
+		}
+	}()
+	var calls atomic.Int32
+	capture := func(context.Context) (*image.RGBA, error) {
+		calls.Add(1)
+		return image.NewRGBA(image.Rect(0, 0, 2, 2)), nil
+	}
+	if err := WaitStable(ctx, changes, capture, nil, 30*time.Millisecond, 200*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() > 5 {
+		t.Fatal("captures were not coalesced", calls.Load())
+	}
+}
+func TestStableResetsForVisibleChange(t *testing.T) {
+	changes := make(chan struct{}, 1)
+	var value atomic.Uint32
+	timer := time.AfterFunc(20*time.Millisecond, func() { value.Store(255); changes <- struct{}{} })
+	defer timer.Stop()
+	capture := func(context.Context) (*image.RGBA, error) {
+		frame := image.NewRGBA(image.Rect(0, 0, 1, 1))
+		frame.Pix[0] = byte(value.Load() & 255)
+		return frame, nil
+	}
+	start := time.Now()
+	if err := WaitStable(context.Background(), changes, capture, nil, 50*time.Millisecond, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if time.Since(start) < 70*time.Millisecond {
+		t.Fatal("quiet interval did not restart")
+	}
+}

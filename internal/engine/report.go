@@ -1,0 +1,71 @@
+package engine
+
+import (
+	"encoding/json"
+	"fmt"
+	"html/template"
+	"image"
+	"image/jpeg"
+	"os"
+	"path/filepath"
+)
+
+func (e *execution) thumbnail(index int, phase string, img *image.RGBA) (string, error) {
+	width := 240
+	height := max(1, img.Rect.Dy()*width/img.Rect.Dx())
+	thumb := image.NewRGBA(image.Rect(0, 0, width, height))
+	for y := range height {
+		for x := range width {
+			thumb.Set(x, y, img.At(img.Rect.Min.X+x*img.Rect.Dx()/width, img.Rect.Min.Y+y*img.Rect.Dy()/height))
+		}
+	}
+	name := fmt.Sprintf("%03d-%s.jpg", index+1, phase)
+	if err := os.MkdirAll(e.artifacts, 0700); err != nil {
+		return "", err
+	}
+	// #nosec G304 -- The caller supplies a local spec, baseline or artifact path to this file operation.
+	f, err := os.Create(filepath.Join(e.artifacts, name))
+	if err != nil {
+		return "", err
+	}
+	err = jpeg.Encode(f, thumb, &jpeg.Options{Quality: 75})
+	closeErr := f.Close()
+	if err != nil {
+		return "", err
+	}
+	if closeErr != nil {
+		return "", closeErr
+	}
+	return filepath.Join(e.scenario.Name, name), nil
+}
+
+// WriteReport writes deterministic JSON and an offline HTML trace.
+func WriteReport(dir string, results []Result) error {
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(results, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "report.json"), data, 0600); err != nil {
+		return err
+	}
+	page, err := template.New("trace").Funcs(template.FuncMap{"input": func(s Step) string { data, _ := json.Marshal(s); return string(data) }}).Parse(reportTemplate)
+	if err != nil {
+		return err
+	}
+	// #nosec G304 -- The caller supplies a local spec, baseline or artifact path to this file operation.
+	f, err := os.Create(filepath.Join(dir, "report.html"))
+	if err != nil {
+		return err
+	}
+	err = page.Execute(f, results)
+	closeErr := f.Close()
+	if err != nil {
+		return err
+	}
+	return closeErr
+}
+
+const reportTemplate = `<!doctype html><html lang="en"><meta charset="utf-8"><title>kago trace</title><style>body{font:16px system-ui;margin:2rem;background:#15181c;color:#eee}article{border-top:1px solid #666;padding:1rem}img{max-width:240px}pre{white-space:pre-wrap}a{color:#8bcaff}.error{color:#ff9b9b}</style><h1>kago trace</h1>{{range .}}<section><h2>{{.Name}}</h2><p>{{.Spec}} · {{.Duration}}</p><p class="error">{{.Error}}</p>{{range .Steps}}<article><pre>{{input .Step}}</pre><p>{{.Reason}} · {{.Duration}}; input {{.InputDuration}}, wait {{.WaitDuration}}, capture {{.CaptureDuration}}</p><p class="error">{{.Error}}</p>{{if .Before}}<img alt="Before" src="{{.Before}}">{{end}}{{if .After}}<img alt="After" src="{{.After}}">{{end}}<p>{{if .DebugBefore}}<a href="{{.DebugBefore}}">Full before</a> {{end}}{{if .DebugAfter}}<a href="{{.DebugAfter}}">Full after</a> {{end}}{{if .Actual}}<a href="{{.Actual}}">Actual</a> {{end}}{{if .Approved}}<a href="{{.Approved}}">Approved</a> {{end}}{{if .Diff}}<a href="{{.Diff}}"><img alt="Difference" src="{{.Diff}}"></a>{{end}}</p></article>{{end}}</section>{{end}}</html>`

@@ -1,0 +1,145 @@
+package engine
+
+import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/png"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"pgregory.net/rapid"
+)
+
+func solid(width, height int, c color.RGBA) *image.RGBA {
+	img := image.NewRGBA(image.Rect(0, 0, width, height))
+	for y := range height {
+		for x := range width {
+			img.SetRGBA(x, y, c)
+		}
+	}
+	return img
+}
+func TestComparisonBoundaries(t *testing.T) {
+	a := solid(2000, 1, color.RGBA{A: 255})
+	b := solid(2000, 1, color.RGBA{A: 255})
+	b.SetRGBA(0, 0, color.RGBA{R: 40, A: 255})
+	c, err := Compare(a, b, nil, 40, 0)
+	if err != nil || !c.Match {
+		t.Fatalf("delta boundary: %+v %v", c, err)
+	}
+	b.SetRGBA(0, 0, color.RGBA{R: 41, A: 255})
+	c, err = Compare(a, b, nil, 40, 0.05)
+	if err != nil || !c.Match || c.Changed != 1 {
+		t.Fatalf("share boundary: %+v %v", c, err)
+	}
+	b.SetRGBA(1, 0, color.RGBA{G: 41, A: 255})
+	c, err = Compare(a, b, nil, 40, 0.05)
+	if err != nil || c.Match {
+		t.Fatalf("share exceeded: %+v %v", c, err)
+	}
+	diff := difference(a, b, nil, 40)
+	if diff.RGBAAt(0, 0) != (color.RGBA{R: 255, B: 255, A: 255}) {
+		t.Fatal("missing magenta diff")
+	}
+}
+func TestComparisonProperties(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		w := rapid.IntRange(1, 20).Draw(t, "width")
+		h := rapid.IntRange(1, 20).Draw(t, "height")
+		channel := rapid.IntRange(0, 255).Draw(t, "channel")
+		x := rapid.IntRange(0, w-1).Draw(t, "x")
+		y := rapid.IntRange(0, h-1).Draw(t, "y")
+		delta := rapid.IntRange(0, 255).Draw(t, "delta")
+		a := solid(w, h, color.RGBA{A: 255})
+		b := solid(w, h, color.RGBA{A: 255})
+		// #nosec G115 -- The generator restricts delta to 0..255.
+		b.SetRGBA(x, y, color.RGBA{R: uint8(delta), A: 255})
+		same, err := Compare(a, a, nil, channel, 0)
+		if err != nil || !same.Exact || !same.Match {
+			t.Fatal("identity", same, err)
+		}
+		ab, err := Compare(a, b, nil, channel, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ba, err := Compare(b, a, nil, channel, 0)
+		if err != nil || ab != ba {
+			t.Fatal("symmetry", ab, ba, err)
+		}
+		want := 0
+		if delta > channel {
+			want = 1
+		}
+		if ab.Changed != want {
+			t.Fatalf("delta %d threshold %d: %+v", delta, channel, ab)
+		}
+		masked, err := Compare(a, b, [][]int{{x, y, 1, 1}}, channel, 0)
+		if err != nil || !masked.Match || masked.Changed != 0 || masked.Total != w*h-1 {
+			t.Fatal("mask", masked, err)
+		}
+		relaxed, err := Compare(a, b, nil, 255, 100)
+		if err != nil || !relaxed.Match {
+			t.Fatal("threshold monotonicity")
+		}
+	})
+}
+func TestSubimagesAndMasks(t *testing.T) {
+	a := solid(8, 8, color.RGBA{R: 3, A: 255})
+	b := solid(2, 2, color.RGBA{R: 3, A: 255})
+	sub := a.SubImage(image.Rect(3, 3, 5, 5)).(*image.RGBA)
+	c, err := Compare(sub, b, nil, 0, 0)
+	if err != nil || !c.Exact {
+		t.Fatal(c, err)
+	}
+	c, err = Compare(sub, b, [][]int{{0, 0, 100, 100}, {0, 0, 1, 1}}, 0, 0)
+	if err != nil || !c.Match || c.Total != 0 {
+		t.Fatal(c, err)
+	}
+	if _, err := Compare(a, b, nil, 40, 0.05); err == nil {
+		t.Fatal("size mismatch accepted")
+	}
+	if _, err := Compare(a, a, [][]int{{0, 0, -1, 1}}, 40, 0.05); err == nil {
+		t.Fatal("invalid mask accepted")
+	}
+}
+func TestPNGIO(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "shot.png")
+	img := solid(3, 2, color.RGBA{R: 123, A: 255})
+	if err := savePNG(path, img); err != nil {
+		t.Fatal(err)
+	}
+	got, err := loadPNG(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := Compare(img, got, nil, 0, 0)
+	if err != nil || !result.Exact {
+		t.Fatal(result, err)
+	}
+	if err := savePNG(filepath.Join(path, "child.png"), img); err == nil {
+		t.Fatal("failed I/O accepted")
+	}
+	if err := os.WriteFile(path, []byte("broken"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadPNG(path); err == nil {
+		t.Fatal("invalid PNG accepted")
+	}
+}
+func FuzzDecodePNG(f *testing.F) {
+	var seed bytes.Buffer
+	if err := png.Encode(&seed, solid(2, 2, color.RGBA{A: 255})); err != nil {
+		f.Fatal(err)
+	}
+	f.Add(seed.Bytes())
+	f.Add([]byte("bad"))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		img, err := DecodePNG(bytes.NewReader(data))
+		if err == nil && (img == nil || img.Rect.Empty()) {
+			t.Fatal("empty accepted image")
+		}
+	})
+}
