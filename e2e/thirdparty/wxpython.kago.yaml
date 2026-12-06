@@ -1,4 +1,4 @@
-# Mask justification: the empty caret occupies [28,78,3,22] in the supplied host entry-focus image; no typed text is masked.
+# Mask justification: wxpython-cursor blinks the empty entry caret on purpose; it was measured at [29,78,1,19] and is masked at [27,75,4,26] for font differences; no typed text is masked.
 # Toolkit: wxWidgets
 # Install: sudo apt install python3-wxgtk4.0
 # Approved-with: pending; installed/reference version 4.2.4 / wxWidgets 3.2.9
@@ -194,10 +194,10 @@ scenarios:
     quiet: 800ms
     timeout: 5s
     masks:
-    - - 50
-      - 50
-      - 3
-      - 24
+    - - 27
+      - 75
+      - 4
+      - 26
   steps:
   - click:
     - 50
@@ -205,10 +205,10 @@ scenarios:
   - shot:
       name: feature-blinking-cursor
       masks:
-      - - 50
-        - 50
-        - 3
-        - 24
+      - - 27
+        - 75
+        - 4
+        - 26
 - name: wxpython-child-process
   app:
     command: /usr/bin/python3
