@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/jezek/xgb"
+	"github.com/jezek/xgb/composite"
 	"github.com/jezek/xgb/damage"
 	"github.com/jezek/xgb/xproto"
 	"github.com/jezek/xgb/xtest"
@@ -33,12 +34,15 @@ type session struct {
 	captureCount     atomic.Uint64
 	captureNanos     atomic.Int64
 	appLog           *process.Log
-	pidAtom          xproto.Atom
+	preexisting      map[xproto.Window]bool
+	configured       map[xproto.Window]bool
+	unicodeKeys      map[uint32]xproto.Keycode
 	watched          map[xproto.Window]bool
 	damageEvents     atomic.Uint64
 	keymapEpoch      atomic.Uint64
 	keymapGeneration uint64
 	keymap           *xproto.GetKeyboardMappingReply
+	icd              string
 	runtime          string
 	env              []string
 	compositor       *process.Child
@@ -46,6 +50,11 @@ type session struct {
 	conn             *xgb.Conn
 	root             xproto.Window
 	window           xproto.Window
+	subject          xproto.Window
+	titlePattern     *regexp.Regexp
+	explicitWindow   bool
+	capturedWindow   xproto.Window
+	capturedTitle    string
 	changes          chan struct{}
 	eventsDone       chan struct{}
 	log              *process.Log
@@ -59,11 +68,18 @@ func New(ctx context.Context, width, height int) (driver.Driver, error) {
 	if width < 1 || height < 1 || width > 8192 || height > 8192 {
 		return nil, fmt.Errorf("invalid client dimensions")
 	}
+	paths, err := filepath.Glob("/usr/share/vulkan/icd.d/lvp_icd*.json")
+	if err != nil {
+		return nil, err
+	}
+	if err := checkDependencies(process.CheckExecutable, paths); err != nil {
+		return nil, err
+	}
 	dir, err := socketDirectory([]string{os.TempDir(), os.Getenv("XDG_RUNTIME_DIR"), "/tmp"})
 	if err != nil {
 		return nil, err
 	}
-	s := &session{watched: map[xproto.Window]bool{}, runtime: dir, width: width, height: height, changes: make(chan struct{}, 1), log: process.NewLog(), appLog: process.NewLog()}
+	s := &session{icd: paths[0], watched: map[xproto.Window]bool{}, runtime: dir, width: width, height: height, changes: make(chan struct{}, 1), log: process.NewLog(), appLog: process.NewLog()}
 	if err := s.start(ctx); err != nil {
 		_ = s.Close()
 		return nil, err
@@ -87,7 +103,7 @@ func (s *session) start(ctx context.Context) error {
 		return err
 	}
 	s.compositor = child
-	timeout, cancel := context.WithTimeout(ctx, 15*time.Second)
+	timeout, cancel := context.WithTimeout(ctx, driver.OperationTimeout(ctx))
 	defer cancel()
 	display, wayland, err := s.waitDisplay(timeout)
 	if err != nil {
@@ -103,6 +119,12 @@ func (s *session) start(ctx context.Context) error {
 		return err
 	}
 	s.root = xproto.Setup(s.conn).DefaultScreen(s.conn).Root
+	if _, err := composite.QueryVersion(s.conn, 0, 4).Reply(); err != nil {
+		return err
+	}
+	if err := composite.RedirectSubwindowsChecked(s.conn, s.root, composite.RedirectAutomatic).Check(); err != nil {
+		return err
+	}
 	if _, err := damage.QueryVersion(s.conn, 1, 1).Reply(); err != nil {
 		return err
 	}
@@ -124,7 +146,7 @@ func (s *session) start(ctx context.Context) error {
 	if err := s.decorate(); err != nil {
 		return err
 	}
-	if err := xproto.ChangeWindowAttributesChecked(s.conn, s.root, xproto.CwEventMask, []uint32{xproto.EventMaskSubstructureNotify}).Check(); err != nil {
+	if err := xproto.ChangeWindowAttributesChecked(s.conn, s.root, xproto.CwEventMask, []uint32{xproto.EventMaskSubstructureNotify | xproto.EventMaskPropertyChange}).Check(); err != nil {
 		return err
 	}
 	s.eventsDone = make(chan struct{})
@@ -195,7 +217,7 @@ func (s *session) events() {
 		switch event.(type) {
 		case damage.NotifyEvent:
 			s.damageEvents.Add(1)
-		case xproto.MapNotifyEvent, xproto.UnmapNotifyEvent, xproto.DestroyNotifyEvent, xproto.ConfigureNotifyEvent:
+		case xproto.MapNotifyEvent, xproto.UnmapNotifyEvent, xproto.DestroyNotifyEvent, xproto.ConfigureNotifyEvent, xproto.PropertyNotifyEvent:
 		default:
 			continue
 		}
@@ -206,92 +228,236 @@ func (s *session) events() {
 	}
 }
 
-// Launch discovers a mapped window owned by the launched process.
+// Launch discovers new client windows on the exclusively owned display.
 func (s *session) Launch(ctx context.Context, app driver.App) error {
-	paths, err := filepath.Glob("/usr/share/vulkan/icd.d/lvp_icd*.json")
+	pattern, err := regexp.Compile(app.WindowTitle)
 	if err != nil {
 		return err
 	}
-	if len(paths) == 0 {
-		return fmt.Errorf("mesa lavapipe ICD not found")
+	if app.WindowTitle != "" {
+		s.titlePattern = pattern
 	}
 	env := environment(s.env, app.Env)
 	// Display routing cannot be overridden by application environment entries.
-	isolated := map[string]string{"WAYLAND_DISPLAY": "", "XDG_RUNTIME_DIR": s.runtime, "VK_ICD_FILENAMES": paths[0], "GDK_BACKEND": "x11", "QT_QPA_PLATFORM": "xcb"}
+	isolated := map[string]string{"WAYLAND_DISPLAY": "", "XDG_RUNTIME_DIR": s.runtime, "VK_ICD_FILENAMES": s.icd, "GDK_BACKEND": "x11", "QT_QPA_PLATFORM": "xcb"}
 	for _, entry := range s.env {
 		if strings.HasPrefix(entry, "DISPLAY=") {
 			isolated["DISPLAY"] = strings.TrimPrefix(entry, "DISPLAY=")
 		}
 	}
 	env = environment(env, isolated)
+	s.preexisting = map[xproto.Window]bool{}
+	if err := s.excludeExisting(s.root); err != nil {
+		return err
+	}
+	s.configured = map[xproto.Window]bool{}
 	child, err := process.Start(ctx, app.Command, app.Args, env, app.Dir, s.appLog, ownedProcess())
 	if err != nil {
 		return err
 	}
 	s.app = child
-	timeout, cancel := context.WithTimeout(ctx, 15*time.Second)
+	timeout, cancel := context.WithTimeout(ctx, driver.OperationTimeout(ctx))
 	defer cancel()
-	pidAtom, err := s.atom("_NET_WM_PID")
+	if err := s.refreshTarget(timeout); err != nil {
+		return fmt.Errorf("window discovery: %w; application output: %s", err, s.appLog.String())
+	}
+	return nil
+}
+
+type clientWindow struct {
+	id       xproto.Window
+	override bool
+}
+
+func (s *session) excludeExisting(parent xproto.Window) error {
+	tree, err := xproto.QueryTree(s.conn, parent).Reply()
 	if err != nil {
 		return err
 	}
-	s.pidAtom = pidAtom
-	ticker := time.NewTicker(20 * time.Millisecond)
+	for _, window := range tree.Children {
+		s.preexisting[window] = true
+		if err := s.excludeExisting(window); err != nil && !vanishedWindow(err) {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *session) propertyWindow(window xproto.Window, name string) xproto.Window {
+	atom, err := s.atom(name)
+	if err != nil {
+		return 0
+	}
+	property, err := xproto.GetProperty(s.conn, false, window, atom, xproto.GetPropertyTypeAny, 0, 1).Reply()
+	if err != nil || len(property.Value) != 4 {
+		return 0
+	}
+	return xproto.Window(xgb.Get32(property.Value))
+}
+
+func (s *session) clientWindows(parent xproto.Window, depth int) ([]clientWindow, error) {
+	if depth > 16 {
+		return nil, fmt.Errorf("X11 client tree exceeds sixteen levels")
+	}
+	tree, err := xproto.QueryTree(s.conn, parent).Reply()
+	if err != nil {
+		return nil, err
+	}
+	var clients []clientWindow
+	for _, window := range tree.Children {
+		attrs, err := xproto.GetWindowAttributes(s.conn, window).Reply()
+		if err != nil || attrs.MapState != xproto.MapStateViewable || attrs.Class != xproto.WindowClassInputOutput {
+			continue
+		}
+		if s.preexisting[window] {
+			continue
+		}
+		pid := s.propertyWindow(window, "_NET_WM_PID")
+		state := s.propertyWindow(window, "WM_STATE")
+		if parent == s.root || state != 0 || pid != 0 {
+			clients = append(clients, clientWindow{id: window, override: attrs.OverrideRedirect})
+			continue
+		}
+		children, err := s.clientWindows(window, depth+1)
+		if err != nil && !vanishedWindow(err) {
+			return nil, err
+		}
+		clients = append(clients, children...)
+	}
+	return clients, nil
+}
+
+func chooseClient(clients []clientWindow, current xproto.Window, exists bool) xproto.Window {
+	if exists {
+		return current
+	}
+	for _, client := range clients {
+		if !client.override {
+			return client.id
+		}
+	}
+	return 0
+}
+
+func (s *session) windowState(window xproto.Window) (exists, mapped bool, err error) {
+	if window == 0 {
+		return false, false, nil
+	}
+	attrs, err := xproto.GetWindowAttributes(s.conn, window).Reply()
+	if _, gone := err.(xproto.WindowError); gone {
+		return false, false, nil
+	}
+	if err != nil {
+		return false, false, err
+	}
+	return true, attrs.MapState == xproto.MapStateViewable, nil
+}
+
+func (s *session) refreshTarget(ctx context.Context) error {
+	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
 	for {
-		// #nosec G115 -- Atom names are fixed constants and process IDs are positive OS identifiers.
-		window, err := s.find(s.root, pidAtom, uint32(child.PID()))
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("waiting for the scenario subject or selected client: %w", err)
+		}
+		mapped, err := s.refreshIdentity()
 		if err != nil {
 			return err
 		}
-		if window != 0 {
-			s.window = window
-			break
+		if mapped {
+			if err := s.configureTarget(ctx); err == nil {
+				return nil
+			} else if !vanishedWindow(err) {
+				return err
+			}
 		}
 		select {
-		case <-timeout.Done():
-			return fmt.Errorf("window discovery: %w: %s", timeout.Err(), s.log.String())
-		case <-child.Done():
-			return fmt.Errorf("application exited before its window: %s", s.appLog.String())
+		case <-ctx.Done():
 		case <-ticker.C:
 		}
 	}
-	if err := s.Resize(ctx, app.Width, app.Height); err != nil {
-		return err
-	}
-	if err := s.watchDamage(s.window); err != nil {
-		return err
-	}
-	return s.activate(ctx)
 }
-func (s *session) find(root xproto.Window, pidAtom xproto.Atom, pid uint32) (xproto.Window, error) {
-	tree, err := xproto.QueryTree(s.conn, root).Reply()
+
+func (s *session) refreshIdentity() (bool, error) {
+	exists, _, err := s.windowState(s.subject)
 	if err != nil {
-		return 0, err
+		return false, err
 	}
-	for _, w := range tree.Children {
-		prop, err := xproto.GetProperty(s.conn, false, w, pidAtom, xproto.AtomCardinal, 0, 1).Reply()
+	var clients []clientWindow
+	if !exists {
+		clients, err = s.clientWindows(s.root, 0)
 		if err != nil {
-			continue
+			return false, err
 		}
-		if len(prop.Value) == 4 && xgb.Get32(prop.Value) == pid {
-			attrs, err := xproto.GetWindowAttributes(s.conn, w).Reply()
-			if err == nil && attrs.MapState == xproto.MapStateViewable {
-				return w, nil
+		if s.titlePattern != nil {
+			eligible := clients[:0]
+			for _, client := range clients {
+				if s.titlePattern.MatchString(s.windowTitle(client.id)) {
+					eligible = append(eligible, client)
+				}
 			}
-		}
-		found, err := s.find(w, pidAtom, pid)
-		if err == nil && found != 0 {
-			return found, nil
+			clients = eligible
 		}
 	}
-	return 0, nil
+	s.subject = chooseClient(clients, s.subject, exists)
+	if s.explicitWindow {
+		exists, _, err = s.windowState(s.window)
+		if err != nil {
+			return false, err
+		}
+		if !exists {
+			s.explicitWindow = false
+		}
+	}
+	if !s.explicitWindow {
+		s.window = s.subject
+	}
+	_, mapped, err := s.windowState(s.window)
+	return mapped, err
+}
+
+// SelectWindow freezes the subject or active application client for one engine step.
+func (s *session) SelectWindow(ctx context.Context, target string) error {
+	s.explicitWindow = false
+	ctx, cancel := context.WithTimeout(ctx, driver.OperationTimeout(ctx))
+	defer cancel()
+	if target == "" || target == "subject" {
+		return s.refreshTarget(ctx)
+	}
+	if target != "active" {
+		return fmt.Errorf("unknown window selection %q", target)
+	}
+	clients, err := s.clientWindows(s.root, 0)
+	if err != nil {
+		return err
+	}
+	active := s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW")
+	for _, client := range clients {
+		if client.id == active && !client.override {
+			s.window, s.explicitWindow = active, true
+			return s.refreshTarget(ctx)
+		}
+	}
+	return fmt.Errorf("no active application client for window: active")
+}
+
+func (s *session) configureTarget(ctx context.Context) error {
+	if s.window == s.subject && !s.configured[s.window] {
+		if err := s.Resize(ctx, s.width, s.height); err != nil {
+			return err
+		}
+		s.configured[s.window] = true
+	}
+	return s.watchDamage(s.window)
 }
 
 // Resize fixes the client dimensions and waits for geometry confirmation.
 func (s *session) Resize(ctx context.Context, width, height int) error {
 	if width < 1 || height < 1 || width > 8192 || height > 8192 {
 		return fmt.Errorf("invalid client dimensions")
+	}
+	if _, err := s.sizeObservation(width, height); err != nil {
+		return err
 	}
 	motif, err := s.atom("_MOTIF_WM_HINTS")
 	if err != nil {
@@ -305,26 +471,64 @@ func (s *session) Resize(ctx context.Context, width, height int) error {
 	if err := xproto.ConfigureWindowChecked(s.conn, s.window, xproto.ConfigWindowX|xproto.ConfigWindowY|xproto.ConfigWindowWidth|xproto.ConfigWindowHeight, []uint32{0, 0, uint32(width), uint32(height)}).Check(); err != nil {
 		return err
 	}
-	timeout, cancel := context.WithTimeout(ctx, 3*time.Second)
+	timeout, cancel := context.WithTimeout(ctx, driver.OperationTimeout(ctx))
 	defer cancel()
+	if err := awaitSize(timeout, width, height, func() (*xproto.GetGeometryReply, error) {
+		return s.sizeObservation(width, height)
+	}); err != nil {
+		return err
+	}
+	s.width, s.height = width, height
+	return nil
+}
+
+func awaitSize(ctx context.Context, width, height int, query func() (*xproto.GetGeometryReply, error)) error {
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
 	for {
-		geometry, err := xproto.GetGeometry(s.conn, xproto.Drawable(s.window)).Reply()
+		geometry, err := query()
 		if err != nil {
 			return err
 		}
 		if int(geometry.Width) == width && int(geometry.Height) == height {
-			s.width = width
-			s.height = height
 			return nil
 		}
 		select {
-		case <-timeout.Done():
-			return fmt.Errorf("window size did not settle: %w", timeout.Err())
+		case <-ctx.Done():
+			return diag.WindowSize.Errorf("window size did not settle: got %dx%d, want %dx%d; raise app.size to at least [%d, %d] or check application sizing constraints (kago explain KGO4005): %w", geometry.Width, geometry.Height, width, height, max(width, int(geometry.Width)), max(height, int(geometry.Height)), ctx.Err())
 		case <-ticker.C:
 		}
 	}
+}
+
+func (s *session) sizeObservation(width, height int) (*xproto.GetGeometryReply, error) {
+	geometry, err := xproto.GetGeometry(s.conn, xproto.Drawable(s.window)).Reply()
+	if err != nil {
+		return nil, err
+	}
+	hints, err := xproto.GetProperty(s.conn, false, s.window, xproto.AtomWmNormalHints, xproto.AtomWmSizeHints, 0, 18).Reply()
+	if err != nil {
+		return nil, err
+	}
+	return geometry, checkMinimum(width, height, geometry, minimumSize(hints))
+}
+
+func minimumSize(hints *xproto.GetPropertyReply) [2]int {
+	if hints == nil || hints.Type != xproto.AtomWmSizeHints || hints.Format != 32 || len(hints.Value) < 28 || xgb.Get32(hints.Value)&16 == 0 {
+		return [2]int{}
+	}
+	w, h := xgb.Get32(hints.Value[20:]), xgb.Get32(hints.Value[24:])
+	if w > 0x7fffffff || h > 0x7fffffff {
+		return [2]int{}
+	}
+	return [2]int{int(w), int(h)}
+}
+
+func checkMinimum(width, height int, actual *xproto.GetGeometryReply, minimum [2]int) error {
+	if width >= minimum[0] && height >= minimum[1] {
+		return nil
+	}
+	return diag.WindowSize.Errorf("requested %dx%d, observed client %dx%d; WM_NORMAL_HINTS minimum %dx%d; raise app.size to at least [%d, %d] (kago explain KGO4005)", width, height, actual.Width, actual.Height, minimum[0], minimum[1], max(width, minimum[0]), max(height, minimum[1]))
 }
 
 // Changes reports XDamage notifications for the application window.
@@ -428,6 +632,9 @@ func (s *session) Inspect(ctx context.Context) (map[string]any, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if err := s.refreshTarget(ctx); err != nil {
+		return nil, err
+	}
 	pointer, err := xproto.QueryPointer(s.conn, s.window).Reply()
 	if err != nil {
 		return nil, err
@@ -452,7 +659,25 @@ func (s *session) Inspect(ctx context.Context) (map[string]any, error) {
 	if len(property.Value) == 4 {
 		activeWindow = xgb.Get32(property.Value)
 	}
-	return map[string]any{"application_log": s.appLog.String(), "runtime_directory": s.runtime, "window": uint32(s.window), "root": uint32(s.root), "origin": []int16{origin.DstX, origin.DstY}, "size": []int{s.width, s.height}, "pointer_root": []int16{pointer.RootX, pointer.RootY}, "pointer_client": []int16{pointer.WinX, pointer.WinY}, "input_focus": uint32(focus.Focus), "active_window": activeWindow, "damage_events": s.damageEvents.Load(), "capture_count": s.captureCount.Load(), "capture_duration_ns": s.captureNanos.Load()}, nil
+	geometry, err := xproto.GetGeometry(s.conn, xproto.Drawable(s.window)).Reply()
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"application_log": s.appLog.String(), "capture_rule": "pinned subject with overlapping clients; explicit selection is step-local", "subject_window": uint32(s.subject), "client_size": []uint16{geometry.Width, geometry.Height}, "window_title": s.windowTitle(s.window), "captured_window": uint32(s.capturedWindow), "captured_window_title": s.capturedTitle, "runtime_directory": s.runtime, "window": uint32(s.window), "root": uint32(s.root), "origin": []int16{origin.DstX, origin.DstY}, "size": []int{s.width, s.height}, "pointer_root": []int16{pointer.RootX, pointer.RootY}, "pointer_client": []int16{pointer.WinX, pointer.WinY}, "input_focus": uint32(focus.Focus), "active_window": activeWindow, "damage_events": s.damageEvents.Load(), "capture_count": s.captureCount.Load(), "capture_duration_ns": s.captureNanos.Load()}, nil
+}
+
+func (s *session) windowTitle(window xproto.Window) string {
+	for _, name := range []string{"_NET_WM_NAME", "WM_NAME"} {
+		atom, err := s.atom(name)
+		if err != nil {
+			continue
+		}
+		property, err := xproto.GetProperty(s.conn, false, window, atom, xproto.GetPropertyTypeAny, 0, 1024).Reply()
+		if err == nil && len(property.Value) > 0 {
+			return string(property.Value)
+		}
+	}
+	return ""
 }
 
 const socketPathLimit = 108
@@ -492,16 +717,22 @@ func socketDirectory(parents []string) (string, error) {
 
 func init() { xgb.Logger.SetOutput(io.Discard) }
 
-func (s *session) activate(ctx context.Context) error {
+func (s *session) activate(ctx context.Context, keyboard bool) error {
+	if !keyboard {
+		return s.raise(ctx)
+	}
+	focus, err := xproto.GetInputFocus(s.conn).Reply()
+	if err != nil {
+		return err
+	}
+	if s.focusAnchor(focus.Focus) == s.window && s.focusAnchor(s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW")) == s.window {
+		return nil
+	}
 	atom, err := s.atom("_NET_ACTIVE_WINDOW")
 	if err != nil {
 		return err
 	}
-	event := xproto.ClientMessageEvent{Format: 32, Window: s.window, Type: atom, Data: xproto.ClientMessageDataUnionData32New([]uint32{2, 0, 0, 0, 0})}
-	if err := xproto.SendEventChecked(s.conn, false, s.root, xproto.EventMaskSubstructureRedirect|xproto.EventMaskSubstructureNotify, string(event.Bytes())).Check(); err != nil {
-		return err
-	}
-	return awaitFocus(ctx, s.window, func() (xproto.Window, xproto.Window, error) {
+	return awaitFocus(ctx, s.window, s.requestActivation, func() (xproto.Window, xproto.Window, error) {
 		active, err := xproto.GetProperty(s.conn, false, s.root, atom, xproto.AtomWindow, 0, 1).Reply()
 		if err != nil {
 			return 0, 0, err
@@ -514,15 +745,42 @@ func (s *session) activate(ctx context.Context) error {
 		if len(active.Value) == 4 {
 			window = xproto.Window(xgb.Get32(active.Value))
 		}
-		return window, focus.Focus, nil
+		return s.focusAnchor(window), s.focusAnchor(focus.Focus), nil
 	})
 }
-func awaitFocus(ctx context.Context, window xproto.Window, query func() (xproto.Window, xproto.Window, error)) error {
-	ctx, cancel := context.WithTimeout(ctx, time.Second)
-	defer cancel()
+func (s *session) focusAnchor(window xproto.Window) xproto.Window {
+	for range 32 {
+		if window == s.window || window == 0 || window == s.root {
+			return window
+		}
+		tree, err := xproto.QueryTree(s.conn, window).Reply()
+		if err != nil {
+			return window
+		}
+		if tree.Parent == s.root {
+			return window
+		}
+		window = tree.Parent
+	}
+	return 0
+}
+
+// requestInterval spaces repeated window manager requests. The window manager can
+// drop an activation or restack request for a client it has not finished mapping,
+// which lags the X11 map on a busy machine, so one request is not enough.
+const requestInterval = 100 * time.Millisecond
+
+func awaitFocus(ctx context.Context, window xproto.Window, request func() error, query func() (xproto.Window, xproto.Window, error)) error {
 	ticker := time.NewTicker(2 * time.Millisecond)
 	defer ticker.Stop()
+	var sent time.Time
 	for {
+		if time.Since(sent) >= requestInterval {
+			if err := request(); err != nil {
+				return err
+			}
+			sent = time.Now()
+		}
 		active, focus, err := query()
 		if err != nil {
 			return err
@@ -560,6 +818,9 @@ func connectDisplay(display string) (*xgb.Conn, error) {
 }
 
 func initializeExtensions(conn *xgb.Conn) error {
+	if err := composite.Init(conn); err != nil {
+		return err
+	}
 	if err := xtest.Init(conn); err != nil {
 		return err
 	}
@@ -591,4 +852,65 @@ func compatibleDamage(registered, current *xproto.QueryExtensionReply) error {
 		return fmt.Errorf("X11 DAMAGE event/error layout differs across worker displays")
 	}
 	return nil
+}
+
+func checkDependencies(find func(string) error, icds []string) error {
+	var missing []string
+	for _, name := range []string{"labwc", "Xwayland", "wlr-randr"} {
+		if err := find(name); err != nil {
+			missing = append(missing, name)
+		}
+	}
+	if len(icds) == 0 {
+		missing = append(missing, "Mesa lavapipe ICD (mesa-vulkan-drivers)")
+	}
+	if len(missing) != 0 {
+		return diag.Dependencies.Errorf("missing: %s; Debian/Ubuntu: sudo apt install labwc xwayland wlr-randr mesa-vulkan-drivers; run kago explain KGO4004", strings.Join(missing, ", "))
+	}
+	return nil
+}
+
+// requestActivation asks the window manager to activate and raise the selected client.
+func (s *session) requestActivation() error {
+	atom, err := s.atom("_NET_ACTIVE_WINDOW")
+	if err != nil {
+		return err
+	}
+	event := xproto.ClientMessageEvent{Format: 32, Window: s.window, Type: atom, Data: xproto.ClientMessageDataUnionData32New([]uint32{2, 0, 0, 0, 0})}
+	return xproto.SendEventChecked(s.conn, false, s.root, xproto.EventMaskSubstructureRedirect|xproto.EventMaskSubstructureNotify, string(event.Bytes())).Check()
+}
+
+// raise brings the selected client to the top of the stack for pointer input.
+// The window manager receives a client's ConfigureWindow stacking as a request
+// and labwc ignores its stack mode, so raising goes through activation.
+func (s *session) raise(ctx context.Context) error {
+	ticker := time.NewTicker(2 * time.Millisecond)
+	defer ticker.Stop()
+	var sent time.Time
+	for {
+		if time.Since(sent) >= requestInterval {
+			if err := s.requestActivation(); err != nil {
+				return err
+			}
+			sent = time.Now()
+		}
+		clients, err := s.clientWindows(s.root, 0)
+		if err != nil {
+			return err
+		}
+		var top xproto.Window
+		for _, client := range clients {
+			if !client.override {
+				top = client.id
+			}
+		}
+		if top == s.window {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("window %d was not raised (top=%d): %w", s.window, top, ctx.Err())
+		case <-ticker.C:
+		}
+	}
 }

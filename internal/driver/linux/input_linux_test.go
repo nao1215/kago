@@ -44,3 +44,46 @@ func TestPointerAcknowledgement(t *testing.T) {
 		t.Fatalf("stuck pointer accepted: %v", err)
 	}
 }
+
+func TestUnicodeKeyAllocation(t *testing.T) {
+	mapping := &xproto.GetKeyboardMappingReply{KeysymsPerKeycode: 2, Keysyms: []xproto.Keysym{97, 65, 0, 0, 0, 0}}
+	for _, want := range []xproto.Keycode{10, 9} {
+		code, err := unusedKey(mapping, 8)
+		if err != nil || code != want {
+			t.Fatal(code, err, want)
+		}
+		mapping.Keysyms[int(code-8)*2] = 0x010065e5
+	}
+	if _, err := unusedKey(mapping, 8); err == nil {
+		t.Fatal("live keycode reused")
+	}
+	if _, err := unusedKey(&xproto.GetKeyboardMappingReply{}, 8); err == nil {
+		t.Fatal("empty map accepted")
+	}
+}
+
+func TestButtonAcknowledgement(t *testing.T) {
+	for _, down := range []bool{true, false} {
+		calls := 0
+		err := awaitButton(context.Background(), 1, down, func() (*xproto.QueryPointerReply, error) {
+			calls++
+			pressed := down
+			if calls < 3 {
+				pressed = !down
+			}
+			mask := uint16(0)
+			if pressed {
+				mask = xproto.ButtonMask1
+			}
+			return &xproto.QueryPointerReply{Mask: mask}, nil
+		})
+		if err != nil || calls != 3 {
+			t.Fatal("unacknowledged button", calls, err)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := awaitButton(ctx, 1, true, func() (*xproto.QueryPointerReply, error) { return &xproto.QueryPointerReply{}, nil }); err == nil {
+		t.Fatal("missing button accepted")
+	}
+}

@@ -85,3 +85,24 @@ func TestResidentCurrentProcess(t *testing.T) {
 		t.Fatal("live proc RSS", rss, err)
 	}
 }
+
+func TestResidentGroupAfterLauncherExit(t *testing.T) {
+	root := t.TempDir()
+	procFixture(t, root, 11, 1, 3)
+	procFixture(t, root, 12, 11, 5)
+	procFixture(t, root, 20, 1, 90)
+	path := filepath.Join(root, "11", "stat")
+	// #nosec G304 -- The stat file is inside the test-owned proc fixture.
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// #nosec G703 -- The stat path is inside the test-owned proc fixture.
+	if err := os.WriteFile(path, []byte(strings.Replace(string(data), ") S 1 0", ") S 1 10", 1)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	rss, err := residentTree(context.Background(), root, 10, 4096)
+	if err != nil || rss != 8*4096 {
+		t.Fatalf("orphaned group RSS %d: %v", rss, err)
+	}
+}

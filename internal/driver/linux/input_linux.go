@@ -18,7 +18,12 @@ var keyNames = map[string]uint32{"ctrl": 0xffe3, "control": 0xffe3, "shift": 0xf
 
 // Input injects events into the private display.
 func (s *session) Input(ctx context.Context, in driver.Input) (err error) {
+	ctx, cancel := context.WithTimeout(ctx, driver.OperationTimeout(ctx))
+	defer cancel()
 	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := s.prepareInput(ctx, in.Kind == "key" || in.Kind == "type"); err != nil {
 		return err
 	}
 	var held []string
@@ -148,6 +153,15 @@ func (s *session) chord(text string) (err error) {
 	return nil
 }
 func (s *session) move(ctx context.Context, x, y int) error {
+	if s.explicitWindow {
+		geometry, err := xproto.GetGeometry(s.conn, xproto.Drawable(s.window)).Reply()
+		if err != nil {
+			return err
+		}
+		if x < 0 || y < 0 || x >= int(geometry.Width) || y >= int(geometry.Height) {
+			return fmt.Errorf("pointer (%d, %d) is outside selected client %dx%d", x, y, geometry.Width, geometry.Height)
+		}
+	}
 	// #nosec G115 -- Values come from the X11 keycode range or validated client coordinates.
 	translated, err := xproto.TranslateCoordinates(s.conn, s.window, s.root, int16(x), int16(y)).Reply()
 	if err != nil {
@@ -158,12 +172,19 @@ func (s *session) move(ctx context.Context, x, y int) error {
 	}
 	return awaitPointer(ctx, translated.DstX, translated.DstY, func() (*xproto.QueryPointerReply, error) { return xproto.QueryPointer(s.conn, s.root).Reply() })
 }
-func (s *session) button(button byte, down bool) error {
+func (s *session) button(ctx context.Context, button byte, down bool) error {
 	kind := byte(xproto.ButtonRelease)
 	if down {
 		kind = xproto.ButtonPress
 	}
-	return xtest.FakeInputChecked(s.conn, kind, button, 0, s.root, 0, 0, 0).Check()
+	if err := xtest.FakeInputChecked(s.conn, kind, button, 0, s.root, 0, 0, 0).Check(); err != nil {
+		return err
+	}
+	// Scroll buttons can be synthesized as an atomic press/release pair.
+	if button > 3 {
+		return nil
+	}
+	return awaitButton(ctx, button, down, func() (*xproto.QueryPointerReply, error) { return xproto.QueryPointer(s.conn, s.root).Reply() })
 }
 func (s *session) pointer(ctx context.Context, in driver.Input) (err error) {
 	p := in.Points
@@ -180,10 +201,10 @@ func (s *session) pointer(ctx context.Context, in driver.Input) (err error) {
 		if len(p) != 4 {
 			return fmt.Errorf("drag needs four coordinates")
 		}
-		if err := s.button(1, true); err != nil {
+		if err := s.button(ctx, 1, true); err != nil {
 			return err
 		}
-		defer func() { err = errors.Join(err, s.button(1, false)) }()
+		defer func() { err = errors.Join(err, s.button(ctx, 1, false)) }()
 		for i := 1; i <= 5; i++ {
 			if err := s.move(ctx, p[0]+(p[2]-p[0])*i/5, p[1]+(p[3]-p[1])*i/5); err != nil {
 				return err
@@ -223,17 +244,35 @@ func (s *session) clicks(ctx context.Context, in driver.Input) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := s.button(button, true); err != nil {
+		if err := s.button(ctx, button, true); err != nil {
 			return err
 		}
-		if err := s.button(button, false); err != nil {
+		if err := s.button(ctx, button, false); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (s *session) typeRune(r rune) (err error) {
+func (s *session) prepareInput(ctx context.Context, keyboard bool) error {
+	ctx, cancel := context.WithTimeout(ctx, driver.OperationTimeout(ctx))
+	defer cancel()
+	for {
+		if err := s.refreshTarget(ctx); err != nil {
+			return err
+		}
+		if err := s.activate(ctx, keyboard); err == nil {
+			return nil
+		} else if !vanishedWindow(err) {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("application focus did not settle after a window transition: %w", err)
+		}
+	}
+}
+
+func (s *session) typeRune(r rune) error {
 	sym, err := symbol(string(r))
 	if err != nil {
 		return err
@@ -241,33 +280,64 @@ func (s *session) typeRune(r rune) (err error) {
 	if _, _, err := s.mapping(sym); err == nil {
 		return s.chord(string(r))
 	}
-	code := xproto.Setup(s.conn).MaxKeycode
-	original, err := xproto.GetKeyboardMapping(s.conn, code, 1).Reply()
+	code, err := s.unicodeKey(sym)
 	if err != nil {
 		return err
 	}
-	replacement := make([]xproto.Keysym, original.KeysymsPerKeycode)
-	for i := range replacement {
-		replacement[i] = xproto.Keysym(sym)
-	}
-	if err := xproto.ChangeKeyboardMappingChecked(s.conn, 1, code, original.KeysymsPerKeycode, replacement).Check(); err != nil {
-		return err
-	}
-	defer func() {
-		restore := xproto.ChangeKeyboardMappingChecked(s.conn, 1, code, original.KeysymsPerKeycode, original.Keysyms).Check()
-		if err == nil {
-			err = restore
-		}
-	}()
 	if err := xtest.FakeInputChecked(s.conn, xproto.KeyPress, byte(code), 0, s.root, 0, 0, 0).Check(); err != nil {
 		return err
 	}
 	return xtest.FakeInputChecked(s.conn, xproto.KeyRelease, byte(code), 0, s.root, 0, 0, 0).Check()
 }
 
+func (s *session) unicodeKey(sym uint32) (xproto.Keycode, error) {
+	if code := s.unicodeKeys[sym]; code != 0 {
+		return code, nil
+	}
+	setup := xproto.Setup(s.conn)
+	mapping, err := xproto.GetKeyboardMapping(s.conn, setup.MinKeycode, byte(setup.MaxKeycode-setup.MinKeycode+1)).Reply()
+	if err != nil {
+		return 0, err
+	}
+	code, err := unusedKey(mapping, setup.MinKeycode)
+	if err != nil {
+		return 0, err
+	}
+	replacement := make([]xproto.Keysym, mapping.KeysymsPerKeycode)
+	for i := range replacement {
+		replacement[i] = xproto.Keysym(sym)
+	}
+	if err := xproto.ChangeKeyboardMappingChecked(s.conn, 1, code, mapping.KeysymsPerKeycode, replacement).Check(); err != nil {
+		return 0, err
+	}
+	if s.unicodeKeys == nil {
+		s.unicodeKeys = map[uint32]xproto.Keycode{}
+	}
+	// Keep assignments for the private display lifetime: clients decode key events asynchronously.
+	s.unicodeKeys[sym] = code
+	s.keymap = nil
+	return code, nil
+}
+
+func unusedKey(mapping *xproto.GetKeyboardMappingReply, first xproto.Keycode) (xproto.Keycode, error) {
+	width := int(mapping.KeysymsPerKeycode)
+	if width == 0 {
+		return 0, fmt.Errorf("empty X11 keymap")
+	}
+	for offset := len(mapping.Keysyms) - width; offset >= 0; offset -= width {
+		empty := true
+		for _, sym := range mapping.Keysyms[offset : offset+width] {
+			empty = empty && sym == 0
+		}
+		if empty {
+			// #nosec G115 -- The index is bounded by the server keymap keycode range.
+			return first + xproto.Keycode(offset/width), nil
+		}
+	}
+	return 0, fmt.Errorf("private X11 keymap has no unused keycode for another Unicode character")
+}
+
 func awaitPointer(ctx context.Context, x, y int16, query func() (*xproto.QueryPointerReply, error)) error {
-	ctx, cancel := context.WithTimeout(ctx, time.Second)
-	defer cancel()
 	ticker := time.NewTicker(2 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -281,6 +351,26 @@ func awaitPointer(ctx context.Context, x, y int16, query func() (*xproto.QueryPo
 		select {
 		case <-ctx.Done():
 			return fmt.Errorf("pointer did not reach (%d,%d), remained at (%d,%d): %w", x, y, pointer.RootX, pointer.RootY, ctx.Err())
+		case <-ticker.C:
+		}
+	}
+}
+
+func awaitButton(ctx context.Context, button byte, down bool, query func() (*xproto.QueryPointerReply, error)) error {
+	mask := uint16(1) << (button + 7)
+	ticker := time.NewTicker(2 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		pointer, err := query()
+		if err != nil {
+			return err
+		}
+		if (pointer.Mask&mask != 0) == down {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("button %d down=%t was not acknowledged: %w", button, down, ctx.Err())
 		case <-ticker.C:
 		}
 	}

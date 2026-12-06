@@ -28,7 +28,7 @@ func TestCompositeOwnedWindows(t *testing.T) {
 	draw.Draw(frame, frame.Bounds(), image.NewUniform(color.RGBA{B: 255, A: 255}), image.Point{}, draw.Src)
 	overlay := image.NewRGBA(image.Rect(0, 0, 3, 2))
 	draw.Draw(overlay, overlay.Bounds(), image.NewUniform(color.RGBA{R: 128, A: 128}), image.Point{}, draw.Src)
-	composite(frame, overlay, image.Pt(-1, 1))
+	blend(frame, overlay, image.Pt(-1, 1))
 	if got := frame.RGBAAt(0, 1); got != (color.RGBA{R: 128, B: 127, A: 255}) {
 		t.Fatal("alpha or clipping", got)
 	}
@@ -37,7 +37,7 @@ func TestCompositeOwnedWindows(t *testing.T) {
 	}
 	top := image.NewRGBA(image.Rect(0, 0, 1, 1))
 	top.SetRGBA(0, 0, color.RGBA{G: 255, A: 255})
-	composite(frame, top, image.Pt(0, 1))
+	blend(frame, top, image.Pt(0, 1))
 	if got := frame.RGBAAt(0, 1); got != (color.RGBA{G: 255, A: 255}) {
 		t.Fatal("stack order", got)
 	}
@@ -80,6 +80,22 @@ func TestBGRAPacking(t *testing.T) {
 					t.Fatalf("pixel (%d,%d): %v want %v", x, y, got, want)
 				}
 			}
+		}
+	})
+}
+
+func TestOpaqueFrame(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		pixel := color.RGBA{R: rapid.Byte().Draw(t, "r"), G: rapid.Byte().Draw(t, "g"), B: rapid.Byte().Draw(t, "b"), A: rapid.Byte().Draw(t, "a")}
+		frame := image.NewRGBA(image.Rect(0, 0, 2, 1))
+		frame.SetRGBA(0, 0, pixel)
+		opaque(frame)
+		// Premultiplied pixels over black keep their colour and become opaque.
+		if got, want := frame.RGBAAt(0, 0), (color.RGBA{R: pixel.R, G: pixel.G, B: pixel.B, A: 255}); got != want {
+			t.Fatalf("%v became %v, want %v", pixel, got, want)
+		}
+		if got := frame.RGBAAt(1, 0); got != (color.RGBA{A: 255}) {
+			t.Fatalf("transparent pixel became %v", got)
 		}
 	})
 }
