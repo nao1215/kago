@@ -5,7 +5,7 @@
 # Failures are kago's to fix here; nothing is reported upstream.
 # Host approval and five checks are required; no sandbox GUI result is claimed.
 # Mask justification: the local page hides its caret except the explicit F8 cursor scenario; only the empty input caret is masked there.
-# Host verification pending: the launch subject stays pinned; dialog input selects window: active explicitly.
+# The launch subject stays pinned; the dialog is an in-page <dialog>, and only the window.open popup uses window: active.
 version: '1'
 suite:
   name: google-chrome third-party contracts
@@ -126,8 +126,8 @@ scenarios:
     - 850
     - 65
   - shot: feature-dialog-open
+  # The dialog is the page's <dialog> element, drawn inside the subject.
   - key: Escape
-    window: active
   - shot: feature-dialog-closed
   - click:
     - 850
