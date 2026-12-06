@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"image"
-	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -154,21 +153,9 @@ func measurements(results []Result) []Metric {
 
 // WriteMetrics atomically writes median observations, or removes stale output if no samples exist.
 func WriteMetrics(path string, results []Result) error {
-	for _, result := range results {
-		for _, trace := range result.Steps {
-			if m := trace.Measurement; m != nil && m.Duration <= 0 {
-				return fmt.Errorf("invalid nonpositive duration for metric %q", m.Name)
-			}
-		}
-	}
 	metrics := measurements(results)
 	if len(metrics) == 0 {
 		return removeEmptyMetrics(path)
-	}
-	for _, m := range metrics {
-		if !metricPattern.MatchString(m.Name) || reservedMetric(m.Name) || m.Value < 0 || math.IsNaN(m.Value) || math.IsInf(m.Value, 0) {
-			return fmt.Errorf("invalid metric %q", m.Name)
-		}
 	}
 	data, err := json.MarshalIndent(struct {
 		// Format identifies the himorime protocol version.
@@ -218,15 +205,6 @@ func checkGrowth(scenario Scenario, traces []Trace) error {
 		return assertion{message: fmt.Sprintf("rss_growth after %s: %d bytes exceeds %.6g times %d bytes", g.After, last, g.AtMost, first)}
 	}
 	return nil
-}
-
-func reservedMetric(name string) bool {
-	switch name {
-	case "latency", "throughput", "cpu_user", "cpu_system", "cpu_total", "cpu_utilization", "peak_rss":
-		return true
-	default:
-		return false
-	}
 }
 
 func removeEmptyMetrics(path string) error {

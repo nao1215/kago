@@ -15,18 +15,12 @@ import (
 
 const maxFramePixels = 32_000_000
 
-// Comparison records changed pixels after masking.
+// Comparison records the changed share of unmasked pixels.
 type Comparison struct {
-	// Changed counts unmasked pixels over the channel threshold.
-	Changed int
-	// Total counts unmasked pixels.
-	Total int
-	// Percent is Changed as a percentage of Total.
+	// Percent is the share of unmasked pixels over the channel threshold.
 	Percent float64
 	// Match indicates that the percentage is within tolerance.
 	Match bool
-	// Exact indicates equal raw pixels without a per-pixel comparison.
-	Exact bool
 }
 
 func thresholds(base, override Threshold) (int, float64) {
@@ -68,31 +62,38 @@ func Compare(old, cur *image.RGBA, masks [][]int, channel int, maxPercent float6
 	if err := errors.Join(checkChannel(channel), checkPercent(maxPercent), validateMasks(masks)); err != nil {
 		return Comparison{}, err
 	}
-	result := Comparison{Match: true}
-	a, b := packed(old), packed(cur)
-	if len(masks) == 0 && sha256.Sum256(a) == sha256.Sum256(b) {
-		result.Exact = true
-		result.Total = cur.Rect.Dx() * cur.Rect.Dy()
-		return result, nil
+	if len(masks) == 0 && sha256.Sum256(packed(old)) == sha256.Sum256(packed(cur)) {
+		return Comparison{Match: true}, nil
 	}
-	width, height := cur.Rect.Dx(), cur.Rect.Dy()
-	for y := 0; y < height; y++ {
-		for x := 0; x < width; x++ {
-			if masked(x, y, masks) {
-				continue
-			}
-			result.Total++
-			i := (y*width + x) * 4
-			if changed(a[i:i+3], b[i:i+3], channel) {
-				result.Changed++
-			}
+	total, count := 0, 0
+	eachChanged(old, cur, masks, channel, func(_, _ int, changed bool) {
+		total++
+		if changed {
+			count++
 		}
-	}
-	if result.Total > 0 {
-		result.Percent = 100 * float64(result.Changed) / float64(result.Total)
+	})
+	result := Comparison{}
+	if total > 0 {
+		result.Percent = 100 * float64(count) / float64(total)
 	}
 	result.Match = result.Percent <= maxPercent
 	return result, nil
+}
+
+// eachChanged visits every unmasked pixel of two equally sized frames and reports
+// whether any RGB channel differs by more than channel.
+func eachChanged(old, cur *image.RGBA, masks [][]int, channel int, visit func(x, y int, changed bool)) {
+	a, b := packed(old), packed(cur)
+	width, height := cur.Rect.Dx(), cur.Rect.Dy()
+	for y := range height {
+		for x := range width {
+			if masked(x, y, masks) {
+				continue
+			}
+			i := (y*width + x) * 4
+			visit(x, y, changed(a[i:i+3], b[i:i+3], channel))
+		}
+	}
 }
 
 func masked(x, y int, masks [][]int) bool {
@@ -119,15 +120,11 @@ func difference(old, cur *image.RGBA, masks [][]int, channel int) *image.RGBA {
 		draw.Draw(diff, diff.Bounds(), image.NewUniform(color.RGBA{R: 255, B: 255, A: 255}), image.Point{}, draw.Src)
 		return diff
 	}
-	a, b := packed(old), packed(cur)
-	for y := 0; y < diff.Rect.Dy(); y++ {
-		for x := 0; x < diff.Rect.Dx(); x++ {
-			i := (y*diff.Rect.Dx() + x) * 4
-			if !masked(x, y, masks) && changed(a[i:i+3], b[i:i+3], channel) {
-				diff.SetRGBA(x, y, color.RGBA{R: 255, B: 255, A: 255})
-			}
+	eachChanged(old, cur, masks, channel, func(x, y int, changed bool) {
+		if changed {
+			diff.SetRGBA(x, y, color.RGBA{R: 255, B: 255, A: 255})
 		}
-	}
+	})
 	return diff
 }
 

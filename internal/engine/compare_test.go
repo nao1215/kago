@@ -31,7 +31,7 @@ func TestComparisonBoundaries(t *testing.T) {
 	}
 	b.SetRGBA(0, 0, color.RGBA{R: 41, A: 255})
 	c, err = Compare(a, b, nil, 40, 0.05)
-	if err != nil || !c.Match || c.Changed != 1 {
+	if err != nil || !c.Match || c.Percent != 0.05 {
 		t.Fatalf("share boundary: %+v %v", c, err)
 	}
 	b.SetRGBA(1, 0, color.RGBA{G: 41, A: 255})
@@ -57,7 +57,7 @@ func TestComparisonProperties(t *testing.T) {
 		// #nosec G115 -- The generator restricts delta to 0..255.
 		b.SetRGBA(x, y, color.RGBA{R: uint8(delta), A: 255})
 		same, err := Compare(a, a, nil, channel, 0)
-		if err != nil || !same.Exact || !same.Match {
+		if err != nil || same.Percent != 0 || !same.Match {
 			t.Fatal("identity", same, err)
 		}
 		ab, err := Compare(a, b, nil, channel, 0)
@@ -68,15 +68,15 @@ func TestComparisonProperties(t *testing.T) {
 		if err != nil || ab != ba {
 			t.Fatal("symmetry", ab, ba, err)
 		}
-		want := 0
+		want := 0.0
 		if delta > channel {
-			want = 1
+			want = 100 / float64(w*h)
 		}
-		if ab.Changed != want {
+		if ab.Percent != want {
 			t.Fatalf("delta %d threshold %d: %+v", delta, channel, ab)
 		}
 		masked, err := Compare(a, b, [][]int{{x, y, 1, 1}}, channel, 0)
-		if err != nil || !masked.Match || masked.Changed != 0 || masked.Total != w*h-1 {
+		if err != nil || !masked.Match || masked.Percent != 0 {
 			t.Fatal("mask", masked, err)
 		}
 		relaxed, err := Compare(a, b, nil, 255, 100)
@@ -90,11 +90,11 @@ func TestSubimagesAndMasks(t *testing.T) {
 	b := solid(2, 2, color.RGBA{R: 3, A: 255})
 	sub := a.SubImage(image.Rect(3, 3, 5, 5)).(*image.RGBA)
 	c, err := Compare(sub, b, nil, 0, 0)
-	if err != nil || !c.Exact {
+	if err != nil || !c.Match || c.Percent != 0 {
 		t.Fatal(c, err)
 	}
 	c, err = Compare(sub, b, [][]int{{0, 0, 100, 100}, {0, 0, 1, 1}}, 0, 0)
-	if err != nil || !c.Match || c.Total != 0 {
+	if err != nil || !c.Match || c.Percent != 0 {
 		t.Fatal(c, err)
 	}
 	if _, err := Compare(a, b, nil, 40, 0.05); err == nil {
@@ -116,7 +116,7 @@ func TestPNGIO(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := Compare(img, got, nil, 0, 0)
-	if err != nil || !result.Exact {
+	if err != nil || !result.Match || result.Percent != 0 {
 		t.Fatal(result, err)
 	}
 	if err := savePNG(filepath.Join(path, "child.png"), img); err == nil {

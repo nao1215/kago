@@ -21,73 +21,73 @@ import (
 // Spec is one versioned YAML suite.
 type Spec struct {
 	// Version selects the schema.
-	Version string `json:"version,omitempty"`
+	Version string
 	// Suite labels the suite.
-	Suite Suite `json:"suite,omitempty"`
+	Suite Suite
 	// App supplies the default launch configuration.
-	App App `json:"app,omitempty"`
+	App App
 	// Stable configures automatic waits following input.
-	Stable Stability `json:"settling,omitempty"`
+	Stable Stability
 	// Compare supplies default comparison thresholds.
-	Compare Threshold `json:"threshold,omitempty"`
+	Compare Threshold
 	// Scenarios lists isolated executions.
-	Scenarios []Scenario `json:"scenarios,omitempty"`
+	Scenarios []Scenario
 	// Path identifies the source file.
-	Path string `json:"-"`
+	Path string
 }
 
 // Suite labels a set of scenarios.
 type Suite struct {
 	// Name is the report label.
-	Name string `json:"name,omitempty"`
+	Name string
 }
 
 // App configures one application launch.
 type App struct {
 	// WindowTitle filters initial and replacement subjects by a Go regular expression.
-	WindowTitle string `json:"window_title,omitempty"`
+	WindowTitle string
 	// Timeout bounds each driver startup, window, input and capture operation.
-	Timeout Duration `json:"timeout,omitzero"`
+	Timeout Duration
 	// Command names an executable without shell expansion.
-	Command string `json:"command,omitempty"`
+	Command string
 	// Args contains literal arguments.
-	Args []string `json:"args,omitempty"`
+	Args []string
 	// Env overrides environment entries.
-	Env map[string]string `json:"env,omitempty"`
+	Env map[string]string
 	// Cwd is relative to the spec directory unless absolute.
-	Cwd string `json:"cwd,omitempty"`
+	Cwd string
 	// Size is the logical client width and height.
-	Size []int `json:"size,omitempty"`
+	Size []int
 	// Ready is an optional application signal before steps begin.
-	Ready *Signal `json:"signal,omitempty"`
+	Ready *Signal
 	// CopyFiles maps work-relative destinations to source files relative to the spec.
-	CopyFiles map[string]string `json:"copy_files,omitempty"`
+	CopyFiles map[string]string
 	// Files creates text files within the scenario work directory.
-	Files map[string]string `json:"files,omitempty"`
+	Files map[string]string
 }
 
 // Signal describes a file whose complete content must remain equal to Value.
 type Signal struct {
 	// File locates the application signal.
-	File string `json:"file,omitempty"`
+	File string
 	// Value is compared after trimming surrounding whitespace.
-	Value string `json:"value,omitempty"`
+	Value string
 	// Duration is the uninterrupted hold time.
-	Duration Duration `json:"duration,omitzero"`
+	Duration Duration
 	// Timeout bounds the wait.
-	Timeout Duration `json:"timeout,omitzero"`
+	Timeout Duration
 }
 
 // Stability configures the quiet interval and deadline.
 type Stability struct {
 	// Masks ignores changes within client rectangles during stabilization.
-	Masks [][]int `json:"masks,omitempty"`
+	Masks [][]int
 	// Quiet is the minimum interval without unmasked pixel changes.
-	Quiet Duration `json:"quiet,omitzero"`
+	Quiet Duration
 	// Timeout bounds an unstable application.
-	Timeout Duration `json:"timeout,omitzero"`
+	Timeout Duration
 	// AfterInput disables automatic waiting only when explicitly false.
-	AfterInput *bool `json:"after_input,omitempty"`
+	AfterInput *bool
 }
 
 // Threshold uses an absolute channel delta and a changed-pixel percentage.
@@ -109,29 +109,29 @@ type Repeat struct {
 // Expect contains machine-independent scenario assertions.
 type Expect struct {
 	// RSSGrowth compares the first and last samples of one repeated measurement.
-	RSSGrowth *RSSGrowth `json:"rss_growth,omitempty"`
+	RSSGrowth *RSSGrowth
 }
 
 // RSSGrowth bounds relative resident memory growth.
 type RSSGrowth struct {
 	// After identifies a repeated measurement.
-	After string `json:"after"`
+	After string
 	// AtMost is the maximum last-to-first RSS ratio.
-	AtMost float64 `json:"at_most"`
+	AtMost float64
 }
 
 // Scenario runs its steps in a fresh work directory and display.
 type Scenario struct {
 	// Stable replaces suite settling when this scenario needs a different visual condition.
-	Stable *Stability `json:"settling,omitempty"`
+	Stable *Stability
 	// Expect holds relative assertions evaluated after the steps.
-	Expect *Expect `json:"expect,omitempty"`
+	Expect *Expect
 	// Name is a unique filesystem-safe identifier within the suite.
-	Name string `json:"name,omitempty"`
+	Name string
 	// App replaces the suite launch configuration when present.
-	App *App `json:"app,omitempty"`
+	App *App
 	// Steps contains ordered actions.
-	Steps []Step `json:"steps,omitempty"`
+	Steps []Step
 }
 
 // Step holds exactly one action plus optional input modifiers.
