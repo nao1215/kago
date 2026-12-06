@@ -779,6 +779,41 @@ scenarios:
 	}
 }
 
+// TestHeadlessSubjectWrapped checks that the subject follows its window into the
+// top-level the window manager manages. Tk creates every toplevel as a child of
+// the root and later moves it into a wrapper; on CI kago picked the inner window,
+// which labwc never activates, and keyboard input timed out.
+func TestHeadlessSubjectWrapped(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "wrapped.kago.yaml")
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], timeout: 5s, env: {KAGO_WRAP: '1'}}\nsettling: {stable_for: 600ms, timeout: 15s}\nscenarios: [{name: wrapped, steps: [{key: x}, {shot: typed}]}]\n", app)
+	// #nosec G703 -- The fixture is written inside the test-owned directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+		t.Fatalf("wrapped subject exit %d", code)
+	}
+	verifyPixel(t, filepath.Join(dir, "__screens__", "linux-x11-320x240", "wrapped", "typed.png"), color.RGBA{R: 0xd3, G: 0x54, A: 255})
+	// #nosec G304 -- The report was generated in the test-owned directory.
+	data, err := os.ReadFile(filepath.Join(dir, "trace", "report.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var results []engine.Result
+	if err := json.Unmarshal(data, &results); err != nil {
+		t.Fatal(err)
+	}
+	if title := results[0].Steps[1].AfterState["captured_window_title"]; title != "kago wrapper" {
+		t.Fatalf("captured window %q, want the wrapper", title)
+	}
+}
+
 func TestHeadlessSelectedWindowBounds(t *testing.T) {
 	app := os.Getenv("KAGO_TESTAPP")
 	if app == "" {

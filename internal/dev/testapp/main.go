@@ -25,6 +25,7 @@ type application struct {
 	text                      string
 	startupTicks              int
 	minimumTicks              int
+	wrapTicks                 int
 	decoyOpened               bool
 	secondaryTicks            int
 	secondaryExposed          bool
@@ -94,6 +95,9 @@ func run() error {
 	}
 	if os.Getenv("KAGO_SPLASH") == "1" {
 		a.startupTicks = 15
+	}
+	if os.Getenv("KAGO_WRAP") == "1" {
+		a.wrapTicks = 10
 	}
 	if os.Getenv("KAGO_DECOY") == "1" {
 		if err := a.openDecoy(); err != nil {
@@ -472,6 +476,12 @@ func (a *application) tick() error {
 			return a.replaceWindow()
 		}
 	}
+	if a.wrapTicks > 0 {
+		a.wrapTicks--
+		if a.wrapTicks == 0 {
+			return a.wrap()
+		}
+	}
 	if a.markerAnimation {
 		a.marker = !a.marker
 		if err := a.draw(); err != nil {
@@ -599,6 +609,32 @@ func (a *application) togglePopup() error {
 	}
 	a.popup = window
 	return xproto.MapWindowChecked(a.c, window).Check()
+}
+
+// wrap moves the mapped main window into a new top-level wrapper and maps the
+// wrapper, as Tk does with every toplevel: the window kago saw first as a
+// top-level becomes a child of the client the window manager manages.
+func (a *application) wrap() error {
+	screen := xproto.Setup(a.c).DefaultScreen(a.c)
+	wrapper, err := xproto.NewWindowId(a.c)
+	if err != nil {
+		return err
+	}
+	if err := xproto.CreateWindowChecked(a.c, screen.RootDepth, wrapper, screen.Root, 0, 0, a.width, a.height, 0, xproto.WindowClassInputOutput, screen.RootVisual, xproto.CwEventMask, []uint32{xproto.EventMaskKeyPress}).Check(); err != nil {
+		return err
+	}
+	if err := a.supportPing(wrapper); err != nil {
+		return err
+	}
+	name := "kago wrapper"
+	// #nosec G115 -- The title is a short constant.
+	if err := xproto.ChangePropertyChecked(a.c, xproto.PropModeReplace, wrapper, xproto.AtomWmName, xproto.AtomString, 8, uint32(len(name)), []byte(name)).Check(); err != nil {
+		return err
+	}
+	if err := xproto.ReparentWindowChecked(a.c, a.window, wrapper, 0, 0).Check(); err != nil {
+		return err
+	}
+	return xproto.MapWindowChecked(a.c, wrapper).Check()
 }
 
 func (a *application) replaceWindow() error {

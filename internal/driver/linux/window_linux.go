@@ -85,6 +85,50 @@ func chooseClient(clients []clientWindow, current xproto.Window, exists bool) xp
 	return 0
 }
 
+// preferClient moves the client whose id is preferred to the front, keeping
+// the order of the others.
+func preferClient(clients []clientWindow, preferred xproto.Window) []clientWindow {
+	for i, client := range clients {
+		if client.id == preferred && i > 0 {
+			reordered := append([]clientWindow{client}, clients[:i]...)
+			return append(reordered, clients[i+1:]...)
+		}
+	}
+	return clients
+}
+
+// eligibleClients lists the mapped application clients whose title matches the
+// app's window_title, or all of them without one.
+func (s *session) eligibleClients() ([]clientWindow, error) {
+	clients, err := s.clientWindows(s.root, 0)
+	if err != nil || s.titlePattern == nil {
+		return clients, err
+	}
+	eligible := clients[:0]
+	for _, client := range clients {
+		if s.titlePattern.MatchString(s.windowTitle(client.id)) {
+			eligible = append(eligible, client)
+		}
+	}
+	return eligible, nil
+}
+
+// topLevel returns the child of the root that contains window, window itself
+// when it is one, or 0 when window no longer exists.
+func (s *session) topLevel(window xproto.Window) (xproto.Window, error) {
+	for range 32 {
+		tree, err := xproto.QueryTree(s.conn, window).Reply()
+		if err != nil {
+			return 0, ignoreVanished(err)
+		}
+		if tree.Parent == s.root || tree.Parent == 0 {
+			return window, nil
+		}
+		window = tree.Parent
+	}
+	return 0, fmt.Errorf("X11 window tree exceeds 32 levels")
+}
+
 func (s *session) windowState(window xproto.Window) (exists, mapped bool, err error) {
 	if window == 0 {
 		return false, false, nil
@@ -130,21 +174,24 @@ func (s *session) refreshIdentity() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	var clients []clientWindow
-	if !exists {
-		clients, err = s.clientWindows(s.root, 0)
+	var top xproto.Window
+	if exists {
+		top, err = s.topLevel(s.subject)
 		if err != nil {
 			return false, err
 		}
-		if s.titlePattern != nil {
-			eligible := clients[:0]
-			for _, client := range clients {
-				if s.titlePattern.MatchString(s.windowTitle(client.id)) {
-					eligible = append(eligible, client)
-				}
-			}
-			clients = eligible
+		// A subject moved below another window is no longer a client: Tk
+		// creates each toplevel as a child of the root and then reparents it
+		// into the wrapper the window manager manages.
+		exists = top == s.subject
+	}
+	var clients []clientWindow
+	if !exists {
+		clients, err = s.eligibleClients()
+		if err != nil {
+			return false, err
 		}
+		clients = preferClient(clients, top)
 	}
 	s.subject = chooseClient(clients, s.subject, exists)
 	if s.explicitWindow {
