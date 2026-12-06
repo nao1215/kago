@@ -19,7 +19,7 @@ name: Third-party applications
 
 on:
   push:
-    branches: [main, ci/gui-suites] # TEMPORARY: registers the workflow for workflow_dispatch
+    branches: [main]
   pull_request:
     branches: [main]
   schedule:
