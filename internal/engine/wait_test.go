@@ -236,7 +236,7 @@ func TestReadyEndpointUsesSuccessfulHoldStart(t *testing.T) {
 	failures := make(chan error, 1)
 	go func() {
 		for _, value := range []string{"idle", "busy", "idle"} {
-			time.Sleep(30 * time.Millisecond)
+			<-time.After(30 * time.Millisecond)
 			if err := os.WriteFile(path, []byte(value), 0600); err != nil {
 				failures <- err
 				return
