@@ -429,7 +429,10 @@ func (e *execution) action(ctx context.Context, s Step, t *Trace, completion *Tr
 		if e.settling.after(s) {
 			t.Reason = "stable after input"
 			waitStart := time.Now()
-			err := e.stable(ctx, e.settling)
+			err := e.inputRead(ctx)
+			if err == nil {
+				err = e.stable(ctx, e.settling)
+			}
 			t.WaitDuration = time.Since(waitStart)
 			return err
 		}
@@ -445,6 +448,20 @@ func (e *execution) action(ctx context.Context, s Step, t *Trace, completion *Tr
 		return e.shot(ctx, *s.Shot, t, s.Window != driver.Active)
 	}
 	return fmt.Errorf("missing action")
+}
+
+// inputRead waits, up to the settling timeout, until the application has read
+// the delivered input, so the quiet interval starts after the application
+// could react. A busy application read a click later than the quiet interval
+// on CI and the shot showed the frame from before it.
+func (e *execution) inputRead(ctx context.Context) error {
+	fence, ok := e.device.(driver.InputFence)
+	if !ok {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, e.settling.timeout)
+	defer cancel()
+	return fence.AwaitInputRead(ctx)
 }
 
 // deliver sends the step's input and returns when delivery started.

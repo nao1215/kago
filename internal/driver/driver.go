@@ -221,6 +221,16 @@ type Inspector interface {
 	Inspect(context.Context) (map[string]any, error)
 }
 
+// InputFence tells when the application has read the input delivered so far.
+// A busy application can read input later than the quiet interval of a
+// settling wait, which then accepts the frame from before the input.
+type InputFence interface {
+	// AwaitInputRead returns once the application has read every input event
+	// delivered before the call, or at once when the driver cannot tell for
+	// this application.
+	AwaitInputRead(context.Context) error
+}
+
 // WindowSelector supports explicit step-local client selection without changing the scenario subject.
 type WindowSelector interface {
 	// SelectWindow selects subject (also the empty default) or the currently active application client.

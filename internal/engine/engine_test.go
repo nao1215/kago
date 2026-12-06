@@ -303,6 +303,40 @@ func TestStepWindowSelectionDoesNotLeak(t *testing.T) {
 	}
 }
 
+// lateReader is an application that reads its input only when the driver's
+// fence waits for it, later than the quiet interval of the settling wait.
+type lateReader struct {
+	*fakeDriver
+	fenced bool
+}
+
+func (l *lateReader) Input(context.Context, driver.Input) error { return nil }
+
+func (l *lateReader) AwaitInputRead(context.Context) error {
+	l.fenced = true
+	l.frame = painted(color.RGBA{R: 255, A: 255})
+	return nil
+}
+
+func TestSettlingAfterInputWaitsForTheApplicationToReadIt(t *testing.T) {
+	spec, options := makeSpec(t)
+	options.Update = true
+	key := "x"
+	spec.Scenarios[0].Steps = []Step{{Key: &key}, {Shot: &Shot{Name: "typed"}}}
+	device := &lateReader{fakeDriver: newFake()}
+	result := Run(context.Background(), spec, spec.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+	if result.Error != "" {
+		t.Fatal(result.Error)
+	}
+	frame, err := loadPNG(filepath.Join(filepath.Dir(spec.Path), "__screens__", "test-8x8", spec.Scenarios[0].Name, "typed.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !device.fenced || frame.RGBAAt(1, 1).R != 255 {
+		t.Fatal("the shot after input was taken before the application read the input")
+	}
+}
+
 func TestBlankApprovalRejected(t *testing.T) {
 	for _, pixel := range []color.RGBA{{}, {R: 12, G: 24, B: 36, A: 255}} {
 		spec, options := makeSpec(t)

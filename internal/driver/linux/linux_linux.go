@@ -37,6 +37,7 @@ var waylandPattern = regexp.MustCompile(`WAYLAND_DISPLAY=([a-zA-Z0-9_.-]+)`)
 var (
 	_ driver.WindowSelector = (*session)(nil)
 	_ driver.Inspector      = (*session)(nil)
+	_ driver.InputFence     = (*session)(nil)
 )
 
 type session struct {

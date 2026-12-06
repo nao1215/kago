@@ -481,7 +481,7 @@ func (s *session) reuseKey(ctx context.Context, sym uint32) (xproto.Keycode, err
 	if code, ok := s.unicode.evict(); ok {
 		return code, nil
 	}
-	if err := s.ping(ctx); err != nil {
+	if err := s.ping(ctx, s.window); err != nil {
 		return 0, fmt.Errorf("no spare keycode for U+%04X: the client may still be decoding the %d remapped keycodes and %w; split the type step", sym&0xffffff, len(s.unicode.syms), err)
 	}
 	s.unicode.fence()
@@ -491,10 +491,46 @@ func (s *session) reuseKey(ctx context.Context, sym uint32) (xproto.Keycode, err
 	return 0, fmt.Errorf("private X11 keymap has no spare keycode for U+%04X", sym&0xffffff)
 }
 
-// ping sends _NET_WM_PING to the selected client and waits for its reply. A
-// client answers after reading every event queued before the ping.
-func (s *session) ping(ctx context.Context) error {
-	protocols, err := s.property(s.window, "WM_PROTOCOLS", xproto.AtomAtom, 64)
+// answered drains the received _NET_WM_PING replies and reports whether one
+// carried serial.
+func (s *session) answered(serial uint32) bool {
+	for {
+		select {
+		case answered := <-s.pongs:
+			if answered == serial {
+				return true
+			}
+		default:
+			return false
+		}
+	}
+}
+
+// errNoPing reports a client that does not advertise _NET_WM_PING.
+var errNoPing = errors.New("it does not support _NET_WM_PING")
+
+// AwaitInputRead pings the selected client, or the subject when the selected
+// client is gone, and waits for its answer. Its toolkit answers while reading
+// its events, so the answer follows every input event delivered before the
+// ping. A client without _NET_WM_PING (Xt applications such as xeyes) returns
+// at once.
+func (s *session) AwaitInputRead(ctx context.Context) error {
+	for _, window := range []xproto.Window{s.window, s.subject} {
+		err := s.ping(ctx, window)
+		if err == nil || errors.Is(err, errNoPing) {
+			return nil
+		}
+		if !vanishedWindow(err) {
+			return fmt.Errorf("application did not read its input: client %d %w", window, err)
+		}
+	}
+	return nil
+}
+
+// ping sends _NET_WM_PING to window and waits for its reply. A client answers
+// after reading every event queued before the ping.
+func (s *session) ping(ctx context.Context, window xproto.Window) error {
+	protocols, err := s.property(window, "WM_PROTOCOLS", xproto.AtomAtom, 64)
 	if err != nil {
 		return err
 	}
@@ -503,24 +539,26 @@ func (s *session) ping(ctx context.Context) error {
 		supported = supported || xproto.Atom(protocol) == s.netWmPing
 	}
 	if !supported {
-		return fmt.Errorf("it does not support _NET_WM_PING")
+		return errNoPing
 	}
 	s.pingSerial++
 	serial := s.pingSerial
-	event := xproto.ClientMessageEvent{Format: 32, Window: s.window, Type: s.wmProtocols, Data: xproto.ClientMessageDataUnionData32New([]uint32{uint32(s.netWmPing), serial, uint32(s.window), 0, 0})}
-	if err := xproto.SendEventChecked(s.conn, false, s.window, xproto.EventMaskNoEvent, string(event.Bytes())).Check(); err != nil {
+	event := xproto.ClientMessageEvent{Format: 32, Window: window, Type: s.wmProtocols, Data: xproto.ClientMessageDataUnionData32New([]uint32{uint32(s.netWmPing), serial, uint32(window), 0, 0})}
+	if err := xproto.SendEventChecked(s.conn, false, window, xproto.EventMaskNoEvent, string(event.Bytes())).Check(); err != nil {
 		return err
 	}
-	for {
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("it did not answer _NET_WM_PING: %w", ctx.Err())
-		case answered := <-s.pongs:
-			if answered == serial {
-				return nil
-			}
+	// A toolkit can drop the ping of a window it destroyed while reading the
+	// events before it, so a vanished window ends the wait.
+	return poll(ctx, windowPoll, func() (bool, error) {
+		if s.answered(serial) {
+			return true, nil
 		}
-	}
+		exists, _, err := s.windowState(window)
+		if err == nil && !exists {
+			err = xproto.WindowError{BadValue: uint32(window)}
+		}
+		return false, err
+	}, func(err error) error { return fmt.Errorf("it did not answer _NET_WM_PING: %w", err) })
 }
 
 func unusedKey(mapping *xproto.GetKeyboardMappingReply, first xproto.Keycode) (xproto.Keycode, error) {

@@ -420,6 +420,11 @@ func (a *application) key(code xproto.Keycode, target xproto.Window) error {
 			return err
 		}
 		a.state = 1
+	case 'b':
+		// Stay busy without reading events, like a toolkit loading a document
+		// or compiling shaders; input sent meanwhile is read late.
+		<-time.After(1200 * time.Millisecond)
+		return nil
 	case 'p':
 		return a.togglePopup()
 	case 'q':
