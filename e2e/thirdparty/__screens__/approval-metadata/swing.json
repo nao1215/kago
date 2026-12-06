@@ -1,0 +1,12 @@
+{
+  "app": "swing",
+  "approved": true,
+  "platform": "linux",
+  "locale": "C.UTF-8",
+  "gtk_theme": "Adwaita:light",
+  "qt_style": "Fusion",
+  "package": "default-jdk 2:1.25-77",
+  "compiler": "javac 25.0.5.1",
+  "spec_sha256": "1960ae41048ecbef30f6e0fd87d6f870b7121ca1efe52f1d4cd4ac9fa5c22dc6",
+  "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlabwc 0.9.3-1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nxwayland 2:24.1.10-1"
+}

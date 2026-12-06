@@ -28,15 +28,3 @@ failures:
 - app: gnome-text-editor
   scenario: gnome-text-editor-document
   reason: The file chooser shows the file time and a tooltip with the random kago work path.
-- app: swing
-  scenario: swing-editing
-  reason: Swing captures are uniform on CI (KGO4003).
-- app: swing
-  scenario: swing-cursor
-  reason: Swing captures are uniform on CI (KGO4003).
-- app: swing
-  scenario: swing-child-process
-  reason: Swing captures are uniform on CI (KGO4003).
-- app: swing
-  scenario: swing-splash
-  reason: The window after the splash is 1014x738, not app.size 1024x768 (KGO4005).
