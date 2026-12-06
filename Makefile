@@ -15,7 +15,7 @@ e2e: build
 	$(GO) build -o bin/kago-testapp ./internal/dev/testapp
 	KAGO_E2E_ARTIFACTS=$(E2E_ARTIFACTS) KAGO_BIN=$(CURDIR)/bin/kago KAGO_TESTAPP=$(CURDIR)/bin/kago-testapp $(GO) test -tags=e2e -count=1 -timeout=5m ./internal/dev/integration
 lint: arch deadcode complexity
-	$(GO) tool kagodev lint
+	KAGO_LINT_TOOLS=1 $(GO) tool kagodev lint
 	$(GO) tool kagodev scan-shots
 	$(GOLANGCI_LINT) run ./...
 	$(GOLANGCI_LINT) fmt --diff

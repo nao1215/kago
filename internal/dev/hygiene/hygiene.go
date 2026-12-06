@@ -41,9 +41,8 @@ var Decisions = []Decision{
 	{"K010", "vocabulary-meaning", "Reused keys retain their value contract", "Use one type and meaning in every scope", "TestVocabularyMeaning/TestVocabularyMeaningGuard"},
 	{"K011", "vocabulary-coverage", "Every key has an example and an E2E fixture", "Exercise the key in both spec collections", "TestVocabularyCoverage/TestVocabularyCoverageGuard"},
 	{"K012", "vocabulary-golden", "Vocabulary changes must be reviewable", "Regenerate and review schema/vocabulary.txt", "TestVocabularyGolden/TestVocabularyGoldenGuard"},
-	{"K001", "dependencies", "Dependencies point toward contracts", "Move wiring to internal/cli", "TestDependencies/TestDependenciesGuard/TestArchitectureContract"},
+	{"K001", "dependencies", "Application code is parseable and lives under internal; package edges are checked only by go-arch-lint and external bans only by depguard", "Fix the syntax or move the package under internal; change edges in .go-arch-lint.yml and bans in .golangci.yml", "TestDependencies/TestDependenciesGuard/TestArchitectureContract/TestDepguardContract"},
 	{"K002", "sleep", "Engine waits must observe events, and the Linux driver polls in one place", "Use notifications, or poll in internal/driver/linux/poll_linux.go", "TestSleep/TestSleepGuard"},
-	{"K003", "exec", "One owner reaps launched processes", "Use internal/process", "TestExec/TestExecGuard"},
 	{"K004", "cgo", "Only the Darwin adapter needs cgo", "Move cgo into a Darwin driver file", "TestCGO/TestCGOGuard"},
 	{"K005", "comments", "Comments use direct English", "Remove filler, stock phrases, non-English text and emoji", "TestComments/TestCommentsGuard"},
 	{"K006", "test-names", "Tests belong to their implementation", "Extend the matching implementation test file", "TestNames/TestNamesGuard"},
@@ -91,14 +90,8 @@ func checkImports(path string, f *ast.File, add func(string, string)) {
 			alias = imp.Name.Name
 		}
 		aliases[alias] = name
-		if name == "os/exec" && !strings.HasPrefix(path, "internal/process/") {
-			add("K003", "os/exec outside process owner")
-		}
 		if name == "C" && (!strings.HasPrefix(path, "internal/driver/darwin/") || !strings.HasSuffix(path, "_darwin.go")) {
 			add("K004", "cgo outside Darwin driver")
-		}
-		if strings.HasPrefix(name, "github.com/nao1215/kago/") && !allowed(path, strings.TrimPrefix(name, "github.com/nao1215/kago/")) {
-			add("K001", "forbidden dependency "+name)
 		}
 	}
 	checkWaits(path, aliases, f, add)
@@ -138,34 +131,6 @@ func checkWaits(path string, aliases map[string]string, f *ast.File, add func(st
 		}
 		return true
 	})
-}
-
-func allowed(path, dep string) bool {
-	if strings.HasPrefix(path, "internal/dev/") || strings.HasPrefix(path, "cmd/internal/kagodev/") {
-		return true
-	}
-	owner := ""
-	for _, p := range []string{"cmd/kago", "internal/cli", "internal/engine", "internal/driver/linux", "internal/driver", "internal/process", "internal/diag"} {
-		if strings.HasPrefix(path, p+"/") {
-			owner = p
-			break
-		}
-	}
-	edges := map[string][]string{
-		"cmd/kago":              {"internal/cli"},
-		"internal/cli":          {"internal/engine", "internal/driver", "internal/driver/linux", "internal/diag"},
-		"internal/engine":       {"internal/driver", "internal/diag"},
-		"internal/driver/linux": {"internal/driver", "internal/process", "internal/diag"},
-	}
-	if dep == owner {
-		return true
-	}
-	for _, p := range edges[owner] {
-		if dep == p {
-			return true
-		}
-	}
-	return false
 }
 
 func checkComments(f *ast.File, add func(string, string)) {
