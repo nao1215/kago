@@ -1431,7 +1431,9 @@ func TestHeadlessBorderRemovedAfterPresent(t *testing.T) {
 }
 
 // presentedPixel launches app with a border and Present and returns a pixel
-// of the first painted frame, or of the last frame when none was painted.
+// of the frame shown once the window has been quiet for half a second. The
+// window turns black only after the window manager removed the border, so an
+// early frame proves nothing.
 func presentedPixel(t *testing.T, app string) color.RGBA {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -1448,22 +1450,21 @@ func presentedPixel(t *testing.T, app string) color.RGBA {
 	if err := session.Launch(ctx, driver.App{Command: app, Env: map[string]string{"KAGO_BORDER": "1"}}); err != nil {
 		t.Fatal(err)
 	}
-	// Ample for a frame painted on the first exposure; a lost frame stays black for good.
-	deadline := time.After(3 * time.Second)
-	for {
-		frame, err := session.Capture(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		pixel := frame.RGBAAt(5, 5)
-		if !engine.BlankFrame(frame) {
-			return pixel
-		}
+	quiet := time.NewTimer(500 * time.Millisecond)
+	defer quiet.Stop()
+	for waiting := true; waiting; {
 		select {
-		case <-deadline:
-			return pixel
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
 		case <-session.Changes():
-		case <-time.After(100 * time.Millisecond):
+			quiet.Reset(500 * time.Millisecond)
+		case <-quiet.C:
+			waiting = false
 		}
 	}
+	frame, err := session.Capture(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return frame.RGBAAt(5, 5)
 }
