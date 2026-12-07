@@ -134,12 +134,15 @@ func run() error {
 				a.hidden = false
 			}
 			a.state = state
+			process.DebugMark("app changes received state=%d", state)
 			if err := a.signal("idle"); err != nil {
 				return err
 			}
+			process.DebugMark("app idle written")
 			if err := a.draw(); err != nil {
 				return err
 			}
+			process.DebugMark("app drawn state=%d", state)
 		case <-ticker.C:
 			// KAGO_QUIT names a file whose creation asks for a clean exit, as rosier's quit file does.
 			if _, err := os.Stat(a.quit); a.quit != "" && err == nil {
@@ -253,6 +256,7 @@ func (a *application) event(event xgb.Event) error {
 		a.state = 9
 		return a.draw()
 	case xproto.KeyPressEvent:
+		process.DebugMark("app keypress detail=%d time=%d", e.Detail, e.Time)
 		if err := logEvent("key"); err != nil {
 			return err
 		}
@@ -329,7 +333,8 @@ func (a *application) key(code xproto.Keycode, target xproto.Window) error {
 		if err := a.signal("busy"); err != nil {
 			return err
 		}
-		time.AfterFunc(250*time.Millisecond, func() { a.changes <- 1 })
+		process.DebugMark("app busy written, timer armed")
+		time.AfterFunc(250*time.Millisecond, func() { process.DebugMark("app timer fired"); a.changes <- 1 })
 		return nil
 	case 'a':
 		a.animation = 12

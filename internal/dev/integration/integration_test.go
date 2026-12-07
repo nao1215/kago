@@ -472,7 +472,10 @@ func TestHeadlessMeasuredAnimation(t *testing.T) {
 				t.Fatal(err)
 			}
 			artifacts := filepath.Join(dir, "trace")
+			timing := filepath.Join(dir, "timing")
+			t.Setenv("KAGO_DEBUG_TIMING", timing)
 			for _, kago := range []func(*testing.T, string, string, ...string) int{approve, invoke} {
+				_ = os.Remove(timing)
 				if code := kago(t, path, artifacts); code != 0 {
 					t.Fatalf("measured animation exit %d", code)
 				}
@@ -488,6 +491,10 @@ func TestHeadlessMeasuredAnimation(t *testing.T) {
 			}
 			steps := results[0].Steps
 			m := steps[3].Measurement
+			if m != nil {
+				marks, _ := os.ReadFile(timing)
+				fmt.Printf("MEASURED %s %d\n%s\nENDMEASURED\n", name, m.Duration.Milliseconds(), marks)
+			}
 			if len(steps) != 6 || m == nil || m.RSS == 0 || m.Duration < 200*time.Millisecond || m.Duration > 350*time.Millisecond {
 				t.Fatalf("animation completion measurement: %+v", m)
 			}

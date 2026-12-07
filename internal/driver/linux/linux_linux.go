@@ -273,6 +273,7 @@ func (s *session) events() {
 			delete(borders, e.Window)
 		case damage.NotifyEvent:
 			s.damageEvents.Add(1)
+			process.DebugMark("kago damage")
 		case xproto.MapNotifyEvent, xproto.UnmapNotifyEvent, xproto.PropertyNotifyEvent:
 		default:
 			continue

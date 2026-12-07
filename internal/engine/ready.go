@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/fsnotify/fsnotify"
+	"github.com/nao1215/kago/internal/process"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -90,6 +91,7 @@ func (r *fileWait) wait(ctx context.Context) (time.Time, error) {
 }
 
 func (r *fileWait) observe(event fsnotify.Event) error {
+	process.DebugMark("kago fsnotify %s", event)
 	if !fileEvent(event.Name, r.state.probe.Path) {
 		return nil
 	}

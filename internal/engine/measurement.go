@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/nao1215/kago/internal/process"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -47,12 +48,15 @@ func (e *execution) measuredInput(ctx context.Context, pair measuredPair, trace 
 	if file != nil {
 		defer file.close()
 	}
+	process.DebugMark("kago measure-before-deliver")
 	start, err := e.deliver(ctx, s, trace)
 	if err != nil {
 		return err
 	}
+	process.DebugMark("kago measure-delivered start=%d", start.UnixNano())
 	waitStart := time.Now()
 	last, err := e.measurementEnd(ctx, pair, before, start, file)
+	process.DebugMark("kago measure-end last=%d dur=%s err=%v", last.UnixNano(), last.Sub(start), err)
 	trace.WaitDuration = time.Since(waitStart)
 	trace.Reason = "measured stable after input"
 	if completion != nil {
