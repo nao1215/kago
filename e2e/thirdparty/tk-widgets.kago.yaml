@@ -459,10 +459,7 @@ scenarios:
   - click:
     - 850
     - 130
-    after_input: false
-  - wait:
-      stable_for: 600ms
-      timeout: 8s
+    stable_for: 600ms
   - shot: feature-second-window
     window: active
 - name: tk-widgets-animation
@@ -514,10 +511,7 @@ scenarios:
   - click:
     - 120
     - 220
-    after_input: false
-  - wait:
-      stable_for: 600ms
-      timeout: 8s
+    stable_for: 600ms
   - shot: feature-animation
 - name: tk-widgets-delayed-redraw
   app:
@@ -566,8 +560,5 @@ scenarios:
     timeout: 60s
   steps:
   - key: alt-n
-    after_input: false
-  - wait:
-      stable_for: 800ms
-      timeout: 8s
+    stable_for: 800ms
   - shot: feature-delayed-redraw

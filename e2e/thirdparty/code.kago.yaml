@@ -224,10 +224,7 @@ scenarios:
       stable_for: 2s
       timeout: 30s
   - key: ctrl-b
-    after_input: false
-  - wait:
-      stable_for: 1s
-      timeout: 15s
+    stable_for: 1s
   - shot: feature-animation
 - name: code-delayed-redraw
   steps:
@@ -238,10 +235,7 @@ scenarios:
   # The Explorer view fills in after the shortcut; the Search view would focus
   # an input whose caret blinks regardless of editor.cursorBlinking.
   - key: ctrl-shift-e
-    after_input: false
-  - wait:
-      stable_for: 1s
-      timeout: 15s
+    stable_for: 1s
   - shot: feature-delayed-redraw
 - name: code-cursor
   app:

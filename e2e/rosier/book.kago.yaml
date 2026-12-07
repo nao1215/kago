@@ -38,7 +38,7 @@ app:
     file: busy.quit
     timeout: 10s
 settling:
-  stable_for: 350ms
+  stable_for: 400ms
   timeout: 60s
 scenarios:
 - name: book
@@ -58,40 +58,18 @@ scenarios:
       stable_for: 500ms
       timeout: 60s
   - key: end
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - shot: tile
   - key: enter
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - shot: cover
   - key: right
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - shot: spread
   - move:
     - 640
     - 400
-    after_input: false
-  - wait:
-      stable_for: 400ms
-      timeout: 60s
   - click:
     - 674
     - 66
-    after_input: false
-  - wait:
-      stable_for: 500ms
-      timeout: 60s
+    stable_for: 500ms
   - shot: menu
   - click:
     - 674
@@ -101,27 +79,15 @@ scenarios:
     - 12
   - key: b
   - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
-  - wait:
       delay: 3000ms
   - shot: one-page
   - move:
     - 640
     - 400
-    after_input: false
-  - wait:
-      stable_for: 400ms
-      timeout: 60s
   - click:
     - 674
     - 66
-    after_input: false
-  - wait:
-      stable_for: 500ms
-      timeout: 60s
+    stable_for: 500ms
   - click:
     - 680
     - 213

@@ -401,11 +401,7 @@ scenarios:
   - click:
     - 100
     - 65
-    after_input: false
-  - wait:
-      stable_for: 600ms
-      timeout: 8s
-      masks: []
+    stable_for: 600ms
   - shot: feature-animation
   app:
     command: ../../bin/thirdparty/qt6-probe --timing
@@ -460,11 +456,7 @@ scenarios:
   - click:
     - 380
     - 65
-    after_input: false
-  - wait:
-      stable_for: 600ms
-      timeout: 8s
-      masks: []
+    stable_for: 600ms
   - shot: feature-delayed-redraw
   app:
     command: ../../bin/thirdparty/qt6-probe --timing

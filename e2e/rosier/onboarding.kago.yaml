@@ -36,7 +36,7 @@ app:
     file: busy.quit
     timeout: 10s
 settling:
-  stable_for: 350ms
+  stable_for: 400ms
   timeout: 60s
 scenarios:
 - name: onboarding
@@ -50,8 +50,5 @@ scenarios:
   - move:
     - 900
     - 12
-    after_input: false
-  - wait:
-      stable_for: 500ms
-      timeout: 60s
+    stable_for: 500ms
   - shot: first-screen

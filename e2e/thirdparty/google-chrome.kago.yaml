@@ -86,10 +86,7 @@ scenarios:
     - 85
     - 35
     button: right
-    after_input: false
-  - wait:
-      stable_for: 1s
-      timeout: 15s
+    stable_for: 1s
   - shot: context-menu
   - key: esc
   - shot: context-dismissed
@@ -122,18 +119,12 @@ scenarios:
   - click:
     - 850
     - 260
-    after_input: false
-  - wait:
-      stable_for: 600ms
-      timeout: 5s
+    stable_for: 600ms
   - shot: feature-animation
   - click:
     - 850
     - 195
-    after_input: false
-  - wait:
-      stable_for: 600ms
-      timeout: 5s
+    stable_for: 600ms
   - shot: feature-delayed-redraw
   - click:
     - 850

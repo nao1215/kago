@@ -127,7 +127,9 @@ func TestHeadlessContracts(t *testing.T) {
 }
 func verifyPixels(t *testing.T, dir string) {
 	t.Helper()
-	expected := map[string]color.RGBA{"initial": {R: 0x18, G: 0x30, B: 0x46, A: 255}, "key": {R: 0xd3, G: 0x54, A: 255}, "click": {R: 0x29, G: 0x80, B: 0xb9, A: 255}, "drag": {R: 0x16, G: 0xa0, B: 0x85, A: 255}, "animation-finished": {R: 0x34, G: 0x49, B: 0x5e, A: 255}}
+	// delayed is the redraw the application finishes 250 ms after the key, while
+	// its ready file says busy; the spec has no wait before that shot.
+	expected := map[string]color.RGBA{"initial": {R: 0x18, G: 0x30, B: 0x46, A: 255}, "key": {R: 0xd3, G: 0x54, A: 255}, "click": {R: 0x29, G: 0x80, B: 0xb9, A: 255}, "drag": {R: 0x16, G: 0xa0, B: 0x85, A: 255}, "delayed": {R: 0xd3, G: 0x54, A: 255}, "animation-finished": {R: 0x34, G: 0x49, B: 0x5e, A: 255}}
 	for name, want := range expected {
 		verifyPixel(t, filepath.Join(dir, name+".png"), want)
 	}

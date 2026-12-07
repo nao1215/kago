@@ -38,7 +38,7 @@ app:
     file: busy.quit
     timeout: 10s
 settling:
-  stable_for: 350ms
+  stable_for: 400ms
   timeout: 60s
 scenarios:
 - name: overlays
@@ -68,19 +68,13 @@ scenarios:
   - click:
     - 1169
     - 18
-    after_input: false
-  - wait:
-      stable_for: 700ms
-      timeout: 60s
+    stable_for: 700ms
   - shot: help-from-title-bar
   - key: esc
   - click:
     - 187
     - 766
-    after_input: false
-  - wait:
-      stable_for: 700ms
-      timeout: 60s
+    stable_for: 700ms
   - shot: sponsor
   - key: esc
   - click:
@@ -90,9 +84,4 @@ scenarios:
   - click:
     - 110
     - 430
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - shot: japanese
