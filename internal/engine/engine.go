@@ -517,9 +517,53 @@ func (e *execution) action(ctx context.Context, s Step, t *Trace, completion *Tr
 		t.WaitDuration = time.Since(start)
 		return err
 	case s.Shot != nil:
+		start := time.Now()
+		err := e.awaitReady(ctx, t)
+		t.WaitDuration = time.Since(start)
+		if err != nil {
+			return err
+		}
 		return e.shot(ctx, *s.Shot, t, s.Window != driver.Active)
 	}
 	return fmt.Errorf("missing action")
+}
+
+// awaitReady holds a shot until app.ready holds again, so an application that
+// reports readiness is never captured while it reports being busy. The file
+// must hold for its stable_for, and when it did not hold or was written while
+// kago watched, the screen settles and the file is checked again, so the
+// capture follows the repaint that ended the busy period. Earlier input is
+// already read and settled, so a value left from before the input is the
+// application's current state. The whole wait is bounded by app.ready's timeout.
+func (e *execution) awaitReady(ctx context.Context, t *Trace) error {
+	if e.ready == nil {
+		return nil
+	}
+	p, err := e.resolveProbe(*e.ready)
+	if err != nil {
+		return err
+	}
+	t.Reason = "app.ready"
+	ctx, cancel := context.WithTimeout(ctx, p.timeout)
+	defer cancel()
+	for {
+		w, err := newFileWait(p, false)
+		if err != nil {
+			return err
+		}
+		_, err = w.wait(ctx)
+		changed := w.state.changed
+		w.close()
+		if err != nil {
+			return fmt.Errorf("shot: %w", err)
+		}
+		if !changed {
+			return nil
+		}
+		if err := e.stable(ctx, e.settling); err != nil {
+			return err
+		}
+	}
 }
 
 // activationRounds bounds how often settling after input starts again because

@@ -216,6 +216,27 @@ var kagoOnly = map[string]string{
 	"shot":         "atago snapshots text; a GUI checkpoint captures the window as a PNG and compares it with an approved image under masks and thresholds",
 }
 
+// kagoBehaviours lists, for a key that keeps atago's kind and meaning, the
+// behaviour kago adds to it and why a GUI test needs that behaviour.
+var kagoBehaviours = map[string]string{
+	"ready": "atago gates only the start of the run steps on readiness; a GUI that reports readiness keeps working after input (rosier loads and decodes a picture off the event loop), so kago also holds every shot until the file holds again, because an application that reports readiness must not be captured while it reports being busy",
+}
+
+// AtagoTables records how each kago key relates to atago's vocabulary.
+type AtagoTables struct {
+	// Counterparts maps a key to the atago scope with the same kind and meaning.
+	Counterparts map[string]string
+	// Exceptions maps a key atago spells with another kind or meaning to the reason.
+	Exceptions map[string]string
+	// Only maps a key atago lacks to the reason a GUI test needs it.
+	Only map[string]string
+	// Behaviours maps a counterpart key to the behaviour kago adds and its reason.
+	Behaviours map[string]string
+}
+
+// atagoTables are the repository's tables.
+var atagoTables = AtagoTables{Counterparts: atagoCounterparts, Exceptions: atagoExceptions, Only: kagoOnly, Behaviours: kagoBehaviours}
+
 // vagueReasons are phrases that state a difference without its cause.
 var vagueReasons = regexp.MustCompile(`(?i)kago[- ]specific|kago only|not in atago|specific to kago|gui only`)
 
@@ -232,9 +253,10 @@ func checkReason(key, reason string) []string {
 
 // CheckAtagoAlignment requires every key spelled by both tools to have an atago
 // counterpart of the same kind or an exception with a reason, every other key
-// a reason why atago's vocabulary does not cover it, and no meaning to name
-// atago; it rejects stale entries.
-func CheckAtagoAlignment(words []engine.Word, kinds []engine.Kind, atago AtagoVocabulary, counterparts, exceptions, only map[string]string) []string {
+// a reason why atago's vocabulary does not cover it, every behaviour kago adds
+// to a counterpart a reason, and no meaning to name atago; it rejects stale entries.
+func CheckAtagoAlignment(words []engine.Word, kinds []engine.Kind, atago AtagoVocabulary, tables AtagoTables) []string {
+	counterparts, exceptions, only := tables.Counterparts, tables.Exceptions, tables.Only
 	jsonKind := map[string]string{}
 	for _, k := range kinds {
 		jsonKind[k.Name] = k.JSON
@@ -274,12 +296,18 @@ func CheckAtagoAlignment(words []engine.Word, kinds []engine.Kind, atago AtagoVo
 			issues = append(issues, w.Key+": atago does not declare it; record in kagoOnly why a GUI test needs it")
 		}
 	}
-	for _, table := range []map[string]string{counterparts, exceptions, only} {
+	for _, table := range []map[string]string{counterparts, exceptions, only, tables.Behaviours} {
 		for key := range table {
 			if !kago[key] {
 				issues = append(issues, key+": listed for atago but kago has no such key")
 			}
 		}
+	}
+	for key, reason := range tables.Behaviours {
+		if _, paired := counterparts[key]; !paired && kago[key] {
+			issues = append(issues, key+": a behaviour is recorded only for an atago counterpart; write the difference into its exception or kago-only reason")
+		}
+		issues = append(issues, checkReason(key, reason)...)
 	}
 	sort.Strings(issues)
 	return issues
@@ -320,7 +348,7 @@ func scanAtago(root string) []string {
 	if err != nil {
 		return []string{err.Error()}
 	}
-	issues := CheckAtagoAlignment(engine.Vocabulary(), engine.Kinds(), snapshot, atagoCounterparts, atagoExceptions, kagoOnly)
+	issues := CheckAtagoAlignment(engine.Vocabulary(), engine.Kinds(), snapshot, atagoTables)
 	issues = append(issues, CheckAtagoKeys(snapshot, driver.ParseChord)...)
 	// #nosec G304 -- The reviewed alignment is inside the repository being checked.
 	got, err := os.ReadFile(filepath.Join(root, AlignmentPath))
@@ -337,8 +365,8 @@ func scanAtago(root string) []string {
 const AlignmentPath = "schema/atago-alignment.txt"
 
 // AtagoAlignment lists every kago key with its meaning beside the atago
-// counterpart's scope and meaning, or the reason kago differs, so a change in
-// either meaning shows up in review.
+// counterpart's scope and meaning and any behaviour kago adds, or the reason
+// kago differs, so a change in either meaning shows up in review.
 func AtagoAlignment(words []engine.Word, atago AtagoVocabulary) []byte {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# kago key | kago meaning | atago %s counterpart, or why kago differs\n", atago.Atago)
@@ -354,6 +382,9 @@ func AtagoAlignment(words []engine.Word, atago AtagoVocabulary) []byte {
 					other += k.Meaning
 					break
 				}
+			}
+			if added, ok := kagoBehaviours[w.Key]; ok {
+				other += " kago adds: " + added
 			}
 		}
 		fmt.Fprintf(&b, "%s | %s | %s\n", w.Key, w.Meaning, other)

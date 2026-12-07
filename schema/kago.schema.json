@@ -32,7 +32,7 @@
         },
         "ready": {
           "$ref": "#/$defs/Ready",
-          "description": "Readiness probe on a file: the steps start once the file exists and is non-empty, or equals the given text."
+          "description": "Readiness probe on a file: the steps start once the file exists and is non-empty, or equals the given text, and every shot waits for it to hold again."
         },
         "shell": {
           "default": false,
@@ -559,7 +559,7 @@
         },
         "shot": {
           "$ref": "#/$defs/Shot",
-          "description": "Approved image comparison or update."
+          "description": "Approved image comparison or update. With app.ready, the capture waits for the ready file to hold, and settles the screen again after a busy period."
         },
         "times": {
           "default": 1,

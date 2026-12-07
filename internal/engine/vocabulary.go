@@ -54,7 +54,7 @@ var vocabulary = []Word{
 	{"cwd", map[string]string{"App": "Cwd"}, "dir", "Application working directory: an absolute directory, or a directory inside the scenario workdir.", nil, nil, nil, true},
 	{"window_title", map[string]string{"App": "WindowTitle"}, "regexp", "Go regular expression filtering eligible initial or replacement subject titles. Omission accepts any title; focus changes never replace a live subject.", nil, nil, nil, false},
 	{"size", map[string]string{"App": "Size"}, "size", "Logical client width and height.", nil, nil, nil, false},
-	{"ready", map[string]string{"App": "Ready"}, "Ready", "Readiness probe on a file: the steps start once the file exists and is non-empty, or equals the given text.", nil, nil, nil, false},
+	{"ready", map[string]string{"App": "Ready"}, "Ready", "Readiness probe on a file: the steps start once the file exists and is non-empty, or equals the given text, and every shot waits for it to hold again.", nil, nil, nil, false},
 	{"quit", map[string]string{"App": "Quit"}, "Quit", "Clean exit protocol: when the scenario ends kago creates the file and waits up to timeout for the application to exit. Without it kago sends WM_DELETE_WINDOW and waits one second, then SIGTERM, then SIGKILL after one second.", nil, nil, nil, false},
 	{"fixtures", map[string]string{"App": "Fixtures"}, "Fixture[]", "Files written into the scenario workdir before launch, each from inline content or copied from a file beside the spec.", nil, nil, nil, false},
 	{"path", map[string]string{"Fixture": "Path"}, "workdir_file", "The file to create in the scenario workdir.", []string{"Fixture"}, nil, nil, true},
@@ -87,7 +87,7 @@ var vocabulary = []Word{
 	{"mods", map[string]string{"Step": "Mods"}, "modifiers", "Modifier keys held during a click, move, drag or wheel: ctrl, alt, shift or super. A key holds its modifiers in its chord.", nil, nil, nil, false},
 	{"wait", map[string]string{"Step": "Wait"}, "Wait", "One waiting condition: delay, stable_for, screen or file.", nil, step, nil, false},
 	{"allow_blank", map[string]string{"Shot": "AllowBlank"}, "boolean", "Explicitly permit a uniform checkpoint or an entirely transparent approved image; ignores masks when checking for blank frames.", nil, nil, nil, false},
-	{"shot", map[string]string{"Step": "Shot"}, "Shot", "Approved image comparison or update.", nil, step, nil, false},
+	{"shot", map[string]string{"Step": "Shot"}, "Shot", "Approved image comparison or update. With app.ready, the capture waits for the ready file to hold, and settles the screen again after a busy period.", nil, step, nil, false},
 	{"delay", map[string]string{"Wait": "Delay"}, "duration", "Fixed wait, for when no observable condition exists.", nil, wait, nil, false},
 	{"screen", map[string]string{"Wait": "Screen"}, "identifier", "Approved image name to wait for.", nil, wait, nil, false},
 }
