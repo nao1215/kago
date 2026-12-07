@@ -26,7 +26,7 @@ workflows:
         - 'gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e'
     '.github/workflows/gosec.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'securego/gosec@244f1f6f4d1d0d14f89e79a73dab1219eabb5228'
+        - 'securego/gosec@f9d10b5c8edb2590a10683c8d1e72520491621aa'
     '.github/workflows/govulncheck.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
@@ -36,16 +36,16 @@ workflows:
     '.github/workflows/release-smoke.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
-        - 'anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c'
+        - 'anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56'
         - 'goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de'
         - 'nao1215/setup-atago@e573acee4be10bbfc6089f3319cb406918d566fa'
     '.github/workflows/release.yml':
         - 'actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8'
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
-        - 'anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c'
+        - 'anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56'
         - 'goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de'
-        - 'sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532'
+        - 'sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab'
         - 'slsa-framework/slsa-verifier@ea584f4502babc6f60d9bc799dbbb13c1caa9ee6'
     '.github/workflows/reviewdog.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
@@ -64,7 +64,7 @@ workflows:
         - 'github/codeql-action@915412ff23e8b7659517e607487dbeae018f2934'
         - 'ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5'
     '.github/workflows/thirdparty.yml':
-        - 'actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae'
+        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
@@ -95,19 +95,24 @@ dependencies:
         commit: 'sha1-27d5ce7f107fe9357f9df03efb73ab90386fccae'
         owner_id: 44036562
         repo_id: 215566462
+    'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9':
+        ref: 'v6.1.0'
+        commit: 'sha1-55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
+        owner_id: 44036562
+        repo_id: 215566462
     'actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb':
         ref: 'v5.0.1'
         commit: 'sha1-9255dc7a253b0ccc959486e2bca901246202afeb'
         owner_id: 44036562
         repo_id: 215566462
-    'actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8':
-        ref: 'v6.0.1'
-        commit: 'sha1-8e8c483db84b4bee98b60c0593521ed34d9990e8'
-        owner_id: 44036562
-        repo_id: 197814629
     'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1':
         ref: 'v7.0.1'
         commit: 'sha1-3d3c42e5aac5ba805825da76410c181273ba90b1'
+        owner_id: 44036562
+        repo_id: 197814629
+    'actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8':
+        ref: 'v6.0.1'
+        commit: 'sha1-8e8c483db84b4bee98b60c0593521ed34d9990e8'
         owner_id: 44036562
         repo_id: 197814629
     'actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346':
@@ -147,9 +152,9 @@ dependencies:
         repo_id: 496012378
         uses:
             - 'actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f'
-    'anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c':
-        ref: 'v0.24.3'
-        commit: 'sha1-66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c'
+    'anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56':
+        ref: 'v0.24.4'
+        commit: 'sha1-dfcb83b97731532d72be422cbc51ee64adb6fd56'
         owner_id: 16208487
         repo_id: 399925381
     'aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514':
@@ -216,14 +221,14 @@ dependencies:
         commit: 'sha1-ebdfc4655a67997a255a63b9e4b71abf32c98e6b'
         owner_id: 48765237
         repo_id: 208637003
-    'securego/gosec@244f1f6f4d1d0d14f89e79a73dab1219eabb5228':
+    'securego/gosec@f9d10b5c8edb2590a10683c8d1e72520491621aa':
         ref: 'master'
-        commit: 'sha1-244f1f6f4d1d0d14f89e79a73dab1219eabb5228'
+        commit: 'sha1-f9d10b5c8edb2590a10683c8d1e72520491621aa'
         owner_id: 23195997
         repo_id: 63625434
-    'sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532':
-        ref: 'v4.1.3'
-        commit: 'sha1-756fe2d284c7292c4e9b62c8a28f1e5629c59532'
+    'sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab':
+        ref: 'v4.1.4'
+        commit: 'sha1-881c63bd87e38389154debd8331404ce7ca8a3ab'
         owner_id: 71096353
         repo_id: 351211695
     'slsa-framework/slsa-verifier@ea584f4502babc6f60d9bc799dbbb13c1caa9ee6':
