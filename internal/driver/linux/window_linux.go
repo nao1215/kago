@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -605,4 +606,30 @@ func (s *session) raise(ctx context.Context) error {
 		return fmt.Errorf("window %d was not raised (top=%d): %w", s.window, top, err)
 	}
 	return err
+}
+
+// closeWindows sends WM_DELETE_WINDOW to every application client that lists
+// it in WM_PROTOCOLS, as a window manager does when the user closes a window,
+// and returns how many received it. Clients that vanish meanwhile are skipped.
+func (s *session) closeWindows() (int, error) {
+	clients, err := s.clientWindows(s.root, 0)
+	if err != nil {
+		return 0, ignoreVanished(err)
+	}
+	deleteWindow, err := s.atom("WM_DELETE_WINDOW")
+	if err != nil {
+		return 0, err
+	}
+	sent := 0
+	for _, client := range clients {
+		protocols, err := s.property(client.id, "WM_PROTOCOLS", xproto.AtomAtom, 64)
+		if client.override || err != nil || !slices.Contains(card32s(protocols.Value), uint32(deleteWindow)) {
+			continue
+		}
+		event := xproto.ClientMessageEvent{Format: 32, Window: client.id, Type: s.wmProtocols, Data: xproto.ClientMessageDataUnionData32New([]uint32{uint32(deleteWindow), xproto.TimeCurrentTime, 0, 0, 0})}
+		if err := xproto.SendEventChecked(s.conn, false, client.id, xproto.EventMaskNoEvent, string(event.Bytes())).Check(); err == nil {
+			sent++
+		}
+	}
+	return sent, nil
 }
