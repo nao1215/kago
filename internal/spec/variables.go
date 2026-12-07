@@ -173,14 +173,16 @@ const shellPath = "/bin/sh"
 
 // CommandLine resolves the program and arguments of an expanded command the
 // way atago's run and service steps do: through the shell when shell is set,
-// and otherwise tokenized by go-shellwords and executed directly.
+// and otherwise tokenized by go-shellwords and executed directly. Its errors
+// never quote the command, which can hold expanded secret values; callers
+// name the command as written.
 func CommandLine(command string, shell bool) (string, []string, error) {
 	if shell {
 		return shellPath, []string{"-c", command}, nil
 	}
 	fields, err := shellwords.Parse(command)
 	if err != nil {
-		return "", nil, fmt.Errorf("cannot parse command %q: %w", command, err)
+		return "", nil, fmt.Errorf("cannot parse command: %w", err)
 	}
 	if len(fields) == 0 {
 		return "", nil, fmt.Errorf("empty command")
@@ -198,8 +200,10 @@ func checkCommand(command string, shell bool) error {
 	if op := shellMetachar(command); op != "" {
 		return fmt.Errorf("app.command contains the shell metacharacter %q but shell is not enabled; set shell: true to run it through a shell", op)
 	}
-	_, _, err := CommandLine(command, false)
-	return err
+	if _, _, err := CommandLine(command, false); err != nil {
+		return fmt.Errorf("app.command %q: %w", command, err)
+	}
+	return nil
 }
 
 // shellMetachar returns the first shell operator outside quotes in command, or

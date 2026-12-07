@@ -100,7 +100,8 @@ func (e *execution) launch(ctx context.Context) error {
 	}
 	command, args, err := spec.CommandLine(e.expandField("command", e.app.Cmd()), e.app.RunsInShell())
 	if err != nil {
-		return err
+		// The command as written: the expanded one can hold secret values.
+		return fmt.Errorf("app.command %q does not tokenize after expanding its references: %w", e.app.Cmd(), err)
 	}
 	dir, err := e.resolvePath("app.cwd", "dir", e.expandField("cwd", e.app.Dir()))
 	if err != nil {
