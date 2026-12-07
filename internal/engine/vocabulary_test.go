@@ -84,27 +84,25 @@ func TestCaptureAndStartupVocabulary(t *testing.T) {
 	}
 }
 
-// TestMigratedSpellings rejects every spelling the atago alignment replaced
-// with a diagnostic naming the replacement, as the key chord migration does.
-func TestMigratedSpellings(t *testing.T) {
-	for patch, want := range map[string]string{
-		"app: {command: app, args: [x], size: [320, 240]}":                      "write the arguments in command",
-		"app: {command: app, signal: {file: r, value: idle}, size: [320, 240]}": "write ready:",
-		"app: {command: app, files: {a: b}, size: [320, 240]}":                  "write fixtures:",
-		"app: {command: app, copy_files: {a: b}, size: [320, 240]}":             "from:",
-		"app: {command: app, env: {HOME: '{{work}}/home'}, size: [320, 240]}":   "replaced by atago's ${workdir}",
-		"app: {command: app, ready: {file: r, value: idle}, size: [320, 240]}":  `unknown key "value"`,
+// TestRetiredSpellings rejects keys kago spelled differently before release as
+// any unknown key, and reads {{work}} as ordinary text.
+func TestRetiredSpellings(t *testing.T) {
+	for _, patch := range []string{
+		"app: {command: app, args: [x], size: [320, 240]}",
+		"app: {command: app, signal: {file: r, value: idle}, size: [320, 240]}",
+		"app: {command: app, files: {a: b}, size: [320, 240]}",
+		"app: {command: app, copy_files: {a: b}, size: [320, 240]}",
 	} {
 		source := strings.Replace(minimalSpec, "app: {command: app, size: [320, 240]}", patch, 1)
-		_, err := Parse("migrated.kago.yaml", []byte(source))
-		if code, _ := diag.Of(err); code != diag.Spec || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "migrated.kago.yaml:") {
+		_, err := Parse("retired.kago.yaml", []byte(source))
+		if code, _ := diag.Of(err); code != diag.Spec || !strings.Contains(err.Error(), "unknown key") {
 			t.Errorf("%s: %v", patch, err)
 		}
 	}
-	source := strings.Replace(minimalSpec, "app: {command: app, size: [320, 240]}", "app: {command: app, size: [320, 240], ready: {file: r}}", 1)
-	source = strings.Replace(source, "shot: initial", "wait: {ready: true}", 1)
-	if _, err := Parse("migrated.kago.yaml", []byte(source)); err == nil || !strings.Contains(err.Error(), "write app_ready: true") {
-		t.Errorf("wait.ready: %v", err)
+	source := strings.Replace(minimalSpec, "app: {command: app, size: [320, 240]}", "app: {command: app, size: [320, 240], env: {HOME: '{{work}}/home'}}", 1)
+	spec, err := Parse("work.kago.yaml", []byte(source))
+	if err != nil || spec.App.Env["HOME"] != "{{work}}/home" {
+		t.Fatal(spec, err)
 	}
 }
 

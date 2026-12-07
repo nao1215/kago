@@ -208,9 +208,6 @@ func decodeObject(node ast.Node, dst reflect.Value) error {
 			return nodeError(it.Key(), "expected string key")
 		}
 		word, ok := fields[key.Value]
-		if hint, removed := removedKeys[scope][key.Value]; !ok && removed {
-			return nodeError(key, "%s.%s was removed; %s", strings.ToLower(scope), key.Value, hint)
-		}
 		if !ok {
 			return nodeError(key, "unknown key %q in %s", key.Value, scope)
 		}
@@ -286,21 +283,6 @@ func decodeMap(node ast.Node, dst reflect.Value) error {
 	return nil
 }
 
-// removedKeys names, by scope, the keys kago spelled differently before it
-// adopted atago's spelling, and what to write instead.
-var removedKeys = map[string]map[string]string{
-	"App": {
-		"args":       "write the arguments in command, which is tokenized as atago tokenizes run.command",
-		"signal":     "write ready: {file: ..., equals: ...} as atago's service ready",
-		"files":      "write fixtures: [{path: ..., content: ...}] as atago's fixture",
-		"copy_files": "write fixtures: [{path: ..., from: ...}] as atago's fixture",
-	},
-	"Wait": {"ready": "write app_ready: true"},
-}
-
-// oldWorkVariable is the spelling ${workdir} replaced.
-const oldWorkVariable = "{{work}}"
-
 func decodeScalar(node ast.Node, dst reflect.Value) error {
 	good := false
 	switch dst.Kind() {
@@ -316,13 +298,7 @@ func decodeScalar(node ast.Node, dst reflect.Value) error {
 	if !good {
 		return nodeError(node, "expected %s", dst.Kind())
 	}
-	if err := yaml.NodeToValue(node, dst.Addr().Interface()); err != nil {
-		return err
-	}
-	if dst.Kind() == reflect.String && strings.Contains(dst.String(), oldWorkVariable) {
-		return nodeError(node, "%s was replaced by atago's ${workdir}", oldWorkVariable)
-	}
-	return nil
+	return yaml.NodeToValue(node, dst.Addr().Interface())
 }
 
 // Format prints the canonical mapping form using vocabulary order.
