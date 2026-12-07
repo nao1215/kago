@@ -66,7 +66,7 @@ func painted(c color.RGBA) *image.RGBA {
 
 // blankFake shows a uniform window; launch waits for its short settling timeout.
 func blankFake(spec *Spec, c color.RGBA) *fakeDriver {
-	spec.Stable.Timeout = dur("50ms")
+	spec.Settling.Timeout = dur("50ms")
 	f := newFake()
 	f.frame = solid(8, 8, c)
 	return f
@@ -78,7 +78,7 @@ func makeSpec(t *testing.T) (*Spec, Options) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	spec.Stable = Stability{StableFor: dur("1ms"), Timeout: dur("1s")}
+	spec.Settling = Settling{StableFor: dur("1ms"), Timeout: dur("1s")}
 	spec.Scenarios[0].Steps[0].Shot.AllowBlank = true
 	return spec, Options{Platform: "test", Artifacts: filepath.Join(dir, "artifacts")}
 }
@@ -437,7 +437,7 @@ func TestDriverOperationTimeout(t *testing.T) {
 
 func TestStartupFailureRetainsLastFrame(t *testing.T) {
 	spec, options := makeSpec(t)
-	spec.Stable = Stability{StableFor: dur("1s"), Timeout: dur("5ms")}
+	spec.Settling = Settling{StableFor: dur("1s"), Timeout: dur("5ms")}
 	result := runFake(t, spec, options, newFake())
 	if !strings.Contains(result.Error, "unstable-actual.png") {
 		t.Fatal(result.Error)
@@ -480,7 +480,7 @@ func (p *paintingDriver) Capture(context.Context) (*image.RGBA, error) {
 
 func TestLaunchWaitsForFirstPaint(t *testing.T) {
 	spec, options := makeSpec(t)
-	spec.Stable = Stability{StableFor: dur("10ms"), Timeout: dur("30s")}
+	spec.Settling = Settling{StableFor: dur("10ms"), Timeout: dur("30s")}
 	spec.Scenarios[0].Steps[0].Shot.AllowBlank = false
 	options.Update = true
 	p := &paintingDriver{fakeDriver: fakeDriver{changes: make(chan struct{}, 1)}}
@@ -493,7 +493,7 @@ func TestLaunchWaitsForFirstPaint(t *testing.T) {
 func TestLaunchSkipsPaintWaitForAllowedBlankStart(t *testing.T) {
 	spec, options := makeSpec(t)
 	f := blankFake(spec, color.RGBA{A: 255})
-	spec.Stable.Timeout = dur("30s")
+	spec.Settling.Timeout = dur("30s")
 	options.Update = true
 	start := time.Now()
 	if r := runFake(t, spec, options, f); r.Error != "" {
@@ -522,7 +522,7 @@ func (f *failingAtDeadline) Capture(ctx context.Context) (*image.RGBA, error) {
 
 func TestLaunchPaintWaitKeepsCaptureErrors(t *testing.T) {
 	spec, options := makeSpec(t)
-	spec.Stable.Timeout = dur("20ms")
+	spec.Settling.Timeout = dur("20ms")
 	f := &failingAtDeadline{fakeDriver: *newFake()}
 	result := Run(context.Background(), spec, spec.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return f, nil }, options)
 	if !strings.Contains(result.Error, "display connection lost") {
@@ -598,13 +598,13 @@ func TestLaunchResolvesCommandAndCwd(t *testing.T) {
 		}
 	}
 	spec, options := makeSpec(t)
-	spec.App.Command, spec.App.Shell = "app | tee ${workdir}/log", true
+	spec.App.Command, spec.App.Shell = "app | tee ${workdir}/log", new(true)
 	f := newFake()
 	runFake(t, spec, options, f)
 	if f.launched.Command != "/bin/sh" || f.launched.Args[0] != "-c" || !strings.HasPrefix(f.launched.Args[1], "app | tee /") {
 		t.Fatalf("shell launch %s %q", f.launched.Command, f.launched.Args)
 	}
-	spec.App.Command, spec.App.Shell = "app ${env:KAGO_TEST_UNSET_X}", false
+	spec.App.Command, spec.App.Shell = "app ${env:KAGO_TEST_UNSET_X}", nil
 	if r := runFake(t, spec, options, newFake()); !strings.Contains(r.Error, "KAGO_TEST_UNSET_X is not set") {
 		t.Fatal(r.Error)
 	}
@@ -709,7 +709,6 @@ func TestStop(t *testing.T) {
 // the artifacts directory in the layout of approved images.
 func TestScreensLayout(t *testing.T) {
 	spec, options := makeSpec(t)
-	options.Screens = true
 	shot := filepath.Join(options.Artifacts, "__screens__", "test-8x8", "test", "initial.png")
 	approved := filepath.Join(filepath.Dir(spec.Path), "__screens__", "test-8x8", "test", "initial.png")
 	if r := runFake(t, spec, options, newFake()); r.Error == "" {
@@ -737,13 +736,5 @@ func TestScreensLayout(t *testing.T) {
 	// #nosec G304 -- Both images lie in the test-owned temporary directory.
 	if want, _ := os.ReadFile(approved); string(written) != string(want) {
 		t.Fatal("written capture differs from the approved image of the same frame")
-	}
-	options.Screens = false
-	if err := os.Remove(shot); err != nil {
-		t.Fatal(err)
-	}
-	runFake(t, spec, options, newFake())
-	if _, err := os.Stat(shot); !os.IsNotExist(err) {
-		t.Fatal("capture written without Screens")
 	}
 }

@@ -84,14 +84,17 @@ var Selection = register(3002, "No usable spec input", "The selected paths canno
 // Platform identifies an operating system kago has no driver for yet.
 var Platform = register(3003, "Unsupported operating system", "kago drives applications through a private headless labwc and Xwayland display, and only that Linux driver exists so far. On other systems kago run and kago snapshot update stop before loading specs; fmt, explain, help and version work everywhere.", "Run the scenarios on Linux, for example in a CI runner or container with labwc, Xwayland, wlr-randr and mesa-vulkan-drivers installed.")
 
+// UnsetEnvironment identifies a guarded ${env:NAME} reference to a variable kago's environment lacks.
+var UnsetEnvironment = register(3004, "Unset environment variable", "app.command, app.cwd or a type step references ${env:NAME}, and NAME is not set in kago's environment. kago refuses to hand the literal text to the application, and checks this before any scenario starts.", "Set the variable before running kago, or write $${env:NAME} for the literal text.")
+
 // RuntimeDirectory identifies the lack of a private, short socket directory.
 var RuntimeDirectory = register(4001, "Cannot allocate a socket runtime directory", "The driver needs a private directory whose Unix socket paths fit the platform limit.", "Provide a writable, short TMPDIR or XDG_RUNTIME_DIR, or make /tmp writable.")
 
 // Execution identifies an application, display or wait operation that could not complete.
-var Execution = register(4002, "GUI execution failed", "Launching, input, capture, a signal wait or cleanup could not complete.", "Inspect the scenario trace, application command, display dependencies and timeout settings.")
+var Execution = register(4002, "GUI execution failed", "Launching, input, capture, waiting for app.ready or a wait, asking the application to quit through app.quit, or cleanup could not complete.", "Inspect the scenario trace, application command, display dependencies and timeout settings.")
 
 // BlankCapture identifies suspicious pixels that require an explicit expectation.
-var BlankCapture = register(4003, "Suspicious blank screenshot", "A captured image is uniform, or an approved image is uniform or entirely transparent. Launch waits up to the settling timeout for a first non-blank frame, so the application usually has not presented a frame yet (GTK's GL renderer can take seconds with a cold shader cache) or draws nothing at that checkpoint.", "Inspect the actual image and driver state; wait for an application signal, raise settling.timeout, or use a longer stable interval. Use shot.allow_blank: true only when a blank image is the intended checkpoint, then approve it explicitly.")
+var BlankCapture = register(4003, "Suspicious blank screenshot", "A captured image is uniform, or an approved image is uniform or entirely transparent. Launch waits up to the settling timeout for a first non-blank frame, so the application usually has not presented a frame yet (GTK's GL renderer can take seconds with a cold shader cache) or draws nothing at that checkpoint.", "Inspect the actual image and driver state; wait for app.ready or a file wait, raise settling.timeout, or use a longer stable interval. Use shot.allow_blank: true only when a blank image is the intended checkpoint, then approve it explicitly.")
 
 // Dependencies identifies missing programs or rendering support before starting a display.
 var Dependencies = register(4004, "Missing Linux display dependencies", "The Linux driver requires labwc, Xwayland, wlr-randr and a Mesa lavapipe Vulkan ICD. Startup checks all of them before launching any process.", "On Debian/Ubuntu install: sudo apt install labwc xwayland wlr-randr mesa-vulkan-drivers. Ensure the executables are on PATH and the lavapipe ICD is installed under /usr/share/vulkan/icd.d/.")

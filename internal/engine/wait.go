@@ -12,41 +12,46 @@ import (
 	"github.com/fsnotify/fsnotify"
 )
 
-func waitReady(ctx context.Context, signal readiness) (time.Time, error) {
-	ready, err := newReadyWait(signal, false)
+// waitFile waits until the probe's file holds for its stable_for.
+func waitFile(ctx context.Context, p probe) (time.Time, error) {
+	w, err := newFileWait(p, false)
 	if err != nil {
 		return time.Time{}, err
 	}
-	defer ready.close()
-	return ready.wait(ctx)
+	defer w.close()
+	return w.wait(ctx)
 }
 
-type readyWait struct {
+// fileWait watches one probe file. Created before a measured input, it
+// requires a write to the file, or a read of it not holding, before it accepts
+// the file holding, so a value left from before the input cannot end the wait.
+type fileWait struct {
 	watcher *fsnotify.Watcher
-	state   signalHold
+	state   fileHold
 }
 
-func newReadyWait(signal readiness, requireChange bool) (*readyWait, error) {
+func newFileWait(p probe, requireChange bool) (*fileWait, error) {
 	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
 		return nil, err
 	}
-	if err := watchSignalParent(watcher, signal.file); err != nil {
+	if err := watchParent(watcher, p.file); err != nil {
 		_ = watcher.Close()
-		return nil, fmt.Errorf("ready directory: %w", err)
+		return nil, fmt.Errorf("%s.file directory: %w", p.scope, err)
 	}
-	timer := time.NewTimer(signal.stableFor)
+	timer := time.NewTimer(p.stableFor)
 	timer.Stop()
-	return &readyWait{watcher: watcher, state: signalHold{signal: signal, timer: timer, requireChange: requireChange}}, nil
+	return &fileWait{watcher: watcher, state: fileHold{probe: p, timer: timer, requireChange: requireChange}}, nil
 }
 
-func (r *readyWait) close() {
+func (r *fileWait) close() {
 	r.state.timer.Stop()
 	_ = r.watcher.Close()
 }
 
-func (r *readyWait) wait(ctx context.Context) (time.Time, error) {
-	ctx, cancel := context.WithTimeout(ctx, r.state.signal.timeout)
+func (r *fileWait) wait(ctx context.Context) (time.Time, error) {
+	p := r.state.probe
+	ctx, cancel := context.WithTimeout(ctx, p.timeout)
 	defer cancel()
 	if err := r.state.check(); err != nil {
 		return time.Time{}, err
@@ -55,17 +60,17 @@ func (r *readyWait) wait(ctx context.Context) (time.Time, error) {
 		select {
 		case <-ctx.Done():
 			if r.state.requireChange && !r.state.changed {
-				return time.Time{}, fmt.Errorf("ready %s: no signal change after input: %w", r.state.signal.file, ctx.Err())
+				return time.Time{}, fmt.Errorf("%s.file %s: the file did not change after the input: %w", p.scope, p.file, ctx.Err())
 			}
-			return time.Time{}, fmt.Errorf("ready %s: %w (last observed value: %q)", r.state.signal.file, ctx.Err(), r.state.observed)
+			return time.Time{}, fmt.Errorf("%s.file %s: %w (last observed value: %q)", p.scope, p.file, ctx.Err(), r.state.observed)
 		case err, ok := <-r.watcher.Errors:
 			if !ok {
-				return time.Time{}, fmt.Errorf("ready watcher closed")
+				return time.Time{}, fmt.Errorf("%s.file watcher closed", p.scope)
 			}
 			return time.Time{}, err
 		case event, ok := <-r.watcher.Events:
 			if !ok {
-				return time.Time{}, fmt.Errorf("ready watcher closed")
+				return time.Time{}, fmt.Errorf("%s.file watcher closed", p.scope)
 			}
 			if err := r.observe(event); err != nil {
 				return time.Time{}, err
@@ -76,7 +81,7 @@ func (r *readyWait) wait(ctx context.Context) (time.Time, error) {
 			}
 			if r.state.clock != nil {
 				if r.state.requireChange && !r.state.changed {
-					return time.Time{}, fmt.Errorf("no signal change after input: ready value was already present")
+					return time.Time{}, fmt.Errorf("%s.file %s: the file already held the value before the input and did not change", p.scope, p.file)
 				}
 				return r.state.since, nil
 			}
@@ -84,14 +89,15 @@ func (r *readyWait) wait(ctx context.Context) (time.Time, error) {
 	}
 }
 
-func (r *readyWait) observe(event fsnotify.Event) error {
-	if !signalEvent(event.Name, r.state.signal.file) {
+func (r *fileWait) observe(event fsnotify.Event) error {
+	if !fileEvent(event.Name, r.state.probe.file) {
 		return nil
 	}
-	if err := watchSignalParent(r.watcher, r.state.signal.file); err != nil {
+	if err := watchParent(r.watcher, r.state.probe.file); err != nil {
 		return err
 	}
 	// Any intervening write invalidates continuity even if the final text agrees.
+	r.state.changed = true
 	r.state.timer.Stop()
 	r.state.clock = nil
 	return r.state.check()
@@ -108,17 +114,19 @@ func waitDuration(ctx context.Context, d time.Duration) error {
 	}
 }
 
-type signalHold struct {
+// fileHold tracks how long the probe file has held without interruption, and
+// whether it was written or read not holding since the watch started.
+type fileHold struct {
 	since                  time.Time
 	requireChange, changed bool
 	observed               string
-	signal                 readiness
+	probe                  probe
 	timer                  *time.Timer
 	clock                  <-chan time.Time
 }
 
-func (s *signalHold) check() error {
-	data, err := os.ReadFile(s.signal.file)
+func (s *fileHold) check() error {
+	data, err := os.ReadFile(s.probe.file)
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
@@ -126,10 +134,10 @@ func (s *signalHold) check() error {
 	if err == nil {
 		s.observed = string(data[:min(len(data), 256)])
 	}
-	if err == nil && s.signal.holds(string(data)) {
+	if err == nil && s.probe.holds(string(data)) {
 		if s.clock == nil {
 			s.since = time.Now()
-			s.timer.Reset(s.signal.stableFor)
+			s.timer.Reset(s.probe.stableFor)
 			s.clock = s.timer.C
 		}
 	} else {
@@ -140,22 +148,25 @@ func (s *signalHold) check() error {
 	return nil
 }
 
-// holds reports whether content makes the probe ready: equal to equals with
-// atago's equals normalization, or non-empty when equals is empty.
-func (r readiness) holds(content string) bool {
-	if r.equals == "" {
+// holds reports whether content satisfies the probe: equal to equals with
+// CRLF read as LF and one trailing newline ignored, or non-empty when equals is empty.
+func (p probe) holds(content string) bool {
+	if p.equals == "" {
 		return content != ""
 	}
 	fold := func(s string) string { return strings.TrimSuffix(strings.ReplaceAll(s, "\r\n", "\n"), "\n") }
-	return fold(content) == fold(r.equals)
+	return fold(content) == fold(p.equals)
 }
 
-func signalEvent(event, path string) bool {
+// fileEvent reports whether an event names the file or one of its parents.
+func fileEvent(event, path string) bool {
 	event = filepath.Clean(event)
 	path = filepath.Clean(path)
 	return event == path || strings.HasPrefix(path, event+string(filepath.Separator))
 }
-func watchSignalParent(watcher *fsnotify.Watcher, path string) error {
+
+// watchParent watches the nearest existing directory above path.
+func watchParent(watcher *fsnotify.Watcher, path string) error {
 	dir := filepath.Dir(path)
 	for {
 		err := watcher.Add(dir)

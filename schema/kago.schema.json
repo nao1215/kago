@@ -4,22 +4,22 @@
       "additionalProperties": false,
       "properties": {
         "command": {
-          "description": "Program to launch: tokenized and executed directly as atago's run.command, quoting included, unless shell is true; ${name} references expand first.",
+          "description": "Program to launch: split into words with shell quoting and executed directly, unless shell is true. ${name} references expand.",
           "type": "string"
         },
         "cwd": {
-          "description": "Application working directory, relative to the scenario workdir unless absolute.",
+          "description": "Application working directory: an absolute directory, or a directory inside the scenario workdir. ${name} references expand.",
           "type": "string"
         },
         "env": {
           "additionalProperties": {
             "type": "string"
           },
-          "description": "Application environment overrides; values expand ${name} references.",
+          "description": "Application environment overrides. ${name} references expand.",
           "type": "object"
         },
         "fixtures": {
-          "description": "Files written into the scenario workdir before launch, each in atago's fixture shape.",
+          "description": "Files written into the scenario workdir before launch, each from inline content or copied from a file beside the spec.",
           "items": {
             "$ref": "#/$defs/Fixture"
           },
@@ -32,11 +32,11 @@
         },
         "ready": {
           "$ref": "#/$defs/Ready",
-          "description": "Readiness probe, atago's service ready on a file: the steps start once the file exists and is non-empty, or equals the given text."
+          "description": "Readiness probe on a file: the steps start once the file exists and is non-empty, or equals the given text."
         },
         "shell": {
           "default": false,
-          "description": "Runs command through /bin/sh -c, as atago's shell: true does, for pipes, redirects and shell expansion.",
+          "description": "Runs command through /bin/sh -c, for pipes, redirects and shell expansion.",
           "type": "boolean"
         },
         "size": {
@@ -60,7 +60,7 @@
         },
         "timeout": {
           "default": "30s",
-          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime.",
+          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for stable_for and screen and to 5s for file; delay takes none.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -73,10 +73,6 @@
           "type": "string"
         }
       },
-      "required": [
-        "command",
-        "size"
-      ],
       "type": "object"
     },
     "Assert": {
@@ -96,15 +92,15 @@
       "additionalProperties": false,
       "properties": {
         "content": {
-          "description": "Inline text content of the file; ${name} references expand.",
+          "description": "Inline text content of the file. ${name} references expand.",
           "type": "string"
         },
         "from": {
-          "description": "Copies an existing file, resolved relative to the spec file's directory unless absolute.",
+          "description": "Copies an existing file, resolved relative to the spec file's directory unless absolute. ${name} references expand.",
           "type": "string"
         },
         "path": {
-          "description": "The file to create, relative to the scenario workdir.",
+          "description": "The file to create in the scenario workdir. ${name} references expand.",
           "type": "string"
         }
       },
@@ -117,12 +113,12 @@
       "additionalProperties": false,
       "properties": {
         "file": {
-          "description": "File relative to the scenario workdir: the readiness file kago reads, or the file kago creates to ask the application to quit.",
+          "description": "File in the scenario workdir. app.ready and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit. ${name} references expand.",
           "type": "string"
         },
         "timeout": {
           "default": "10s",
-          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime.",
+          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for stable_for and screen and to 5s for file; delay takes none.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -138,19 +134,19 @@
     "RSSGrowth": {
       "additionalProperties": false,
       "properties": {
-        "after": {
-          "description": "Repeated measurement whose first and last RSS samples are compared.",
-          "pattern": "^[a-z0-9][a-z0-9_.-]*$",
-          "type": "string"
-        },
         "at_most": {
           "description": "Maximum last-to-first resident memory ratio.",
           "exclusiveMinimum": 0,
           "type": "number"
+        },
+        "measure": {
+          "description": "Scenario-local metric label without the scenario prefix: an input step records its latency and resident memory under it, and rss_growth compares the first and last memory samples recorded under it. Completion is the following condition wait, or automatic settling, observed after the input: the pixels change, the approved image appears only after the input, or the file is written, or read not holding, after the input before it holds for stable_for.",
+          "pattern": "^[a-z0-9][a-z0-9_.-]*$",
+          "type": "string"
         }
       },
       "required": [
-        "after",
+        "measure",
         "at_most"
       ],
       "type": "object"
@@ -159,15 +155,15 @@
       "additionalProperties": false,
       "properties": {
         "equals": {
-          "description": "Text the readiness file must equal, with CRLF read as LF and one trailing newline ignored on both sides.",
+          "description": "Text the file must equal, with CRLF read as LF and one trailing newline ignored on both sides. ${name} references expand.",
           "type": "string"
         },
         "file": {
-          "description": "File relative to the scenario workdir: the readiness file kago reads, or the file kago creates to ask the application to quit.",
+          "description": "File in the scenario workdir. app.ready and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit. ${name} references expand.",
           "type": "string"
         },
         "stable_for": {
-          "description": "How long the observed state must hold without interruption: the readiness file, or the unmasked pixels.",
+          "description": "How long the observed state must hold without interruption: the file of app.ready or a file wait, or else the unmasked pixels. In a wait, stable_for alone is the visual condition; beside file it is how long the file must hold.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -176,7 +172,7 @@
         },
         "timeout": {
           "default": "5s",
-          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime.",
+          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for stable_for and screen and to 5s for file; delay takes none.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -218,7 +214,7 @@
       "properties": {
         "app": {
           "$ref": "#/$defs/App",
-          "description": "Application launch configuration."
+          "description": "Application launch configuration. A scenario's app overrides the suite's key by key; a written list, map or object replaces the suite's whole value. command and size are required once merged."
         },
         "assert": {
           "$ref": "#/$defs/Assert",
@@ -230,8 +226,8 @@
           "type": "string"
         },
         "settling": {
-          "$ref": "#/$defs/Stability",
-          "description": "Automatic visual settling after launch and input."
+          "$ref": "#/$defs/Settling",
+          "description": "Automatic visual settling after launch and input. A scenario's settling overrides the suite's key by key."
         },
         "steps": {
           "description": "Ordered scenario actions.",
@@ -246,6 +242,65 @@
         "name",
         "steps"
       ],
+      "type": "object"
+    },
+    "Settling": {
+      "additionalProperties": false,
+      "properties": {
+        "after_input": {
+          "default": true,
+          "description": "Whether input is followed by automatic settling.",
+          "type": "boolean"
+        },
+        "masks": {
+          "description": "Client rectangles excluded from visual changes.",
+          "items": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "minimum": 1,
+                "type": "integer"
+              }
+            ],
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "stable_for": {
+          "default": "100ms",
+          "description": "How long the observed state must hold without interruption: the file of app.ready or a file wait, or else the unmasked pixels. In a wait, stable_for alone is the visual condition; beside file it is how long the file must hold.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
+          "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
+          "type": "string"
+        },
+        "timeout": {
+          "default": "10s",
+          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for stable_for and screen and to 5s for file; delay takes none.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
+          "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
+          "type": "string"
+        }
+      },
       "type": "object"
     },
     "Shot": {
@@ -314,7 +369,7 @@
       "properties": {
         "app": {
           "$ref": "#/$defs/App",
-          "description": "Application launch configuration."
+          "description": "Application launch configuration. A scenario's app overrides the suite's key by key; a written list, map or object replaces the suite's whole value. command and size are required once merged."
         },
         "scenarios": {
           "description": "Isolated scenarios to execute.",
@@ -325,8 +380,8 @@
           "type": "array"
         },
         "settling": {
-          "$ref": "#/$defs/Stability",
-          "description": "Automatic visual settling after launch and input."
+          "$ref": "#/$defs/Settling",
+          "description": "Automatic visual settling after launch and input. A scenario's settling overrides the suite's key by key."
         },
         "suite": {
           "$ref": "#/$defs/Suite",
@@ -345,65 +400,6 @@
         "version",
         "scenarios"
       ],
-      "type": "object"
-    },
-    "Stability": {
-      "additionalProperties": false,
-      "properties": {
-        "after_input": {
-          "default": true,
-          "description": "Whether input is followed by automatic settling.",
-          "type": "boolean"
-        },
-        "masks": {
-          "description": "Client rectangles excluded from visual changes.",
-          "items": {
-            "items": {
-              "type": "integer"
-            },
-            "maxItems": 4,
-            "minItems": 4,
-            "prefixItems": [
-              {
-                "minimum": 0,
-                "type": "integer"
-              },
-              {
-                "minimum": 0,
-                "type": "integer"
-              },
-              {
-                "minimum": 1,
-                "type": "integer"
-              },
-              {
-                "minimum": 1,
-                "type": "integer"
-              }
-            ],
-            "type": "array"
-          },
-          "type": "array"
-        },
-        "stable_for": {
-          "default": "100ms",
-          "description": "How long the observed state must hold without interruption: the readiness file, or the unmasked pixels.",
-          "not": {
-            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
-          },
-          "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
-          "type": "string"
-        },
-        "timeout": {
-          "default": "10s",
-          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime.",
-          "not": {
-            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
-          },
-          "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
-          "type": "string"
-        }
-      },
       "type": "object"
     },
     "Step": {
@@ -516,20 +512,27 @@
           "type": "array"
         },
         "key": {
-          "description": "Named key or chord to send, keys joined with '-' as in atago (ctrl-a, ctrl-shift-n, f10).",
+          "description": "Named key or chord to send, keys joined with '-' (ctrl-a, ctrl-shift-n, f10).",
           "type": "string"
         },
         "measure": {
-          "description": "Scenario-local metric label without the scenario prefix; completion uses the following condition wait or automatic settling.",
+          "description": "Scenario-local metric label without the scenario prefix: an input step records its latency and resident memory under it, and rss_growth compares the first and last memory samples recorded under it. Completion is the following condition wait, or automatic settling, observed after the input: the pixels change, the approved image appears only after the input, or the file is written, or read not holding, after the input before it holds for stable_for.",
           "pattern": "^[a-z0-9][a-z0-9_.-]*$",
           "type": "string"
         },
         "mods": {
-          "description": "Modifier keys held during the input action.",
+          "description": "Modifier keys held during a click, move, drag or wheel: ctrl, alt, shift or super. A key holds its modifiers in its chord.",
           "items": {
-            "type": "string"
+            "enum": [
+              "ctrl",
+              "alt",
+              "shift",
+              "super"
+            ]
           },
-          "type": "array"
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
         },
         "move": {
           "description": "Client position to move the pointer to.",
@@ -566,12 +569,12 @@
           "type": "integer"
         },
         "type": {
-          "description": "Literal text to type.",
+          "description": "Literal text to type. ${name} references expand.",
           "type": "string"
         },
         "wait": {
           "$ref": "#/$defs/Wait",
-          "description": "One waiting condition."
+          "description": "One waiting condition: delay, stable_for, screen or file."
         },
         "wheel": {
           "description": "Client coordinates and signed wheel notches [x,y,notches].",
@@ -645,6 +648,16 @@
       "oneOf": [
         {
           "required": [
+            "file"
+          ]
+        },
+        {
+          "not": {
+            "required": [
+              "file"
+            ]
+          },
+          "required": [
             "stable_for"
           ]
         },
@@ -655,26 +668,25 @@
         },
         {
           "required": [
-            "app_ready"
-          ]
-        },
-        {
-          "required": [
             "screen"
           ]
         }
       ],
       "properties": {
-        "app_ready": {
-          "const": true,
-          "description": "Wait until app.ready holds again."
-        },
         "delay": {
           "description": "Fixed wait, for when no observable condition exists.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
           "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
+          "type": "string"
+        },
+        "equals": {
+          "description": "Text the file must equal, with CRLF read as LF and one trailing newline ignored on both sides. ${name} references expand.",
+          "type": "string"
+        },
+        "file": {
+          "description": "File in the scenario workdir. app.ready and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit. ${name} references expand.",
           "type": "string"
         },
         "masks": {
@@ -713,7 +725,7 @@
           "type": "string"
         },
         "stable_for": {
-          "description": "How long the observed state must hold without interruption: the readiness file, or the unmasked pixels.",
+          "description": "How long the observed state must hold without interruption: the file of app.ready or a file wait, or else the unmasked pixels. In a wait, stable_for alone is the visual condition; beside file it is how long the file must hold.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -721,7 +733,7 @@
           "type": "string"
         },
         "timeout": {
-          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime.",
+          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for stable_for and screen and to 5s for file; delay takes none.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },

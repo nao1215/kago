@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"maps"
 	"os"
 	"reflect"
 	"regexp"
@@ -24,10 +26,10 @@ type Spec struct {
 	Suite Suite
 	// App supplies the default launch configuration.
 	App App
-	// Stable configures automatic waits following input.
-	Stable Stability
-	// Compare supplies default comparison thresholds.
-	Compare Threshold
+	// Settling configures automatic waits following input.
+	Settling Settling
+	// Threshold supplies default comparison thresholds.
+	Threshold Threshold
 	// Scenarios lists isolated executions.
 	Scenarios []Scenario
 	// Path identifies the source file.
@@ -48,8 +50,8 @@ type App struct {
 	Timeout Duration
 	// Command is tokenized and executed directly, as atago's run.command, unless Shell is set.
 	Command string
-	// Shell runs Command through /bin/sh -c.
-	Shell bool
+	// Shell runs Command through /bin/sh -c when true; nil leaves it to the suite.
+	Shell *bool
 	// Env overrides environment entries.
 	Env map[string]string
 	// Cwd is relative to the scenario workdir unless absolute.
@@ -97,8 +99,8 @@ type Fixture struct {
 	From string `json:"from,omitempty"`
 }
 
-// Stability configures the quiet interval and deadline.
-type Stability struct {
+// Settling configures the quiet interval and deadline.
+type Settling struct {
 	// Masks ignores changes within client rectangles during stabilization.
 	Masks [][]int
 	// StableFor is the minimum interval without unmasked pixel changes.
@@ -133,21 +135,21 @@ type Assert struct {
 
 // RSSGrowth bounds relative resident memory growth.
 type RSSGrowth struct {
-	// After identifies a repeated measurement.
-	After string
+	// Measure names the repeated measurement whose memory samples are compared.
+	Measure string
 	// AtMost is the maximum last-to-first RSS ratio.
 	AtMost float64
 }
 
 // Scenario runs its steps in a fresh work directory and display.
 type Scenario struct {
-	// Stable replaces suite settling when this scenario needs a different visual condition.
-	Stable *Stability
+	// Settling overrides, key by key, the suite settling.
+	Settling *Settling
 	// Assert holds relative assertions evaluated after the steps.
 	Assert *Assert
 	// Name is a unique filesystem-safe identifier within the suite.
 	Name string
-	// App replaces the suite launch configuration when present.
+	// App overrides, key by key, the suite launch configuration.
 	App *App
 	// Steps contains ordered actions.
 	Steps []Step
@@ -180,8 +182,8 @@ type Step struct {
 	Drag []int `json:"drag,omitempty"`
 	// Wheel sends notches at a client point.
 	Wheel []int `json:"wheel,omitempty"`
-	// Mods holds modifier keys during the input action.
-	Mods []string `json:"mods,omitempty"`
+	// Mods holds modifier keys during a pointer action.
+	Mods []driver.Modifier `json:"mods,omitempty"`
 	// Wait selects one waiting contract.
 	Wait *Wait `json:"wait,omitempty"`
 	// Shot compares or approves a frame.
@@ -204,12 +206,14 @@ type Shot struct {
 type Wait struct {
 	// Delay holds for an explicit positive duration.
 	Delay Duration `json:"delay,omitzero"`
-	// StableFor requests an interval without unmasked changes.
+	// StableFor requests an interval without unmasked changes, or beside File how long the file must hold.
 	StableFor Duration `json:"stable_for,omitzero"`
-	// AppReady waits until app.ready holds again.
-	AppReady bool `json:"app_ready,omitempty"`
 	// Screen selects an approved checkpoint to wait for.
 	Screen string `json:"screen,omitempty"`
+	// File waits until a workdir file exists and is non-empty, or equals Equals.
+	File string `json:"file,omitempty"`
+	// Equals is the text File must hold.
+	Equals string `json:"equals,omitempty"`
 	// Timeout bounds the selected condition.
 	Timeout Duration `json:"timeout,omitzero"`
 	// Masks excludes client rectangles from visual waiting.
@@ -233,56 +237,153 @@ const (
 
 // Parse rejects malformed, unknown and invalid fields with source context.
 func Parse(path string, data []byte) (*Spec, error) {
+	spec, _, err := parse(path, data)
+	return spec, err
+}
+
+// parse decodes and validates one spec and returns the source line of every object.
+func parse(path string, data []byte) (*Spec, decoder, error) {
 	var spec Spec
 	tree, err := parser.ParseBytes(data, 0)
 	if err != nil {
-		return nil, diag.Syntax.Errorf("%w", sourceError(path, err))
+		return nil, nil, diag.Syntax.Errorf("%w", sourceError(path, err))
 	}
 	if len(tree.Docs) != 1 || tree.Docs[0].Body == nil {
-		return nil, diag.Syntax.Errorf("%s:1: exactly one YAML document is required", path)
+		return nil, nil, diag.Syntax.Errorf("%s:1: exactly one YAML document is required", path)
 	}
-	if err := decodeNode(tree.Docs[0].Body, reflect.ValueOf(&spec).Elem()); err != nil {
-		return nil, diag.Spec.Errorf("%s:%w", path, err)
+	lines := decoder{}
+	if err := lines.node(tree.Docs[0].Body, reflect.ValueOf(&spec).Elem()); err != nil {
+		return nil, nil, diag.Spec.Errorf("%s:%w", path, err)
 	}
 	spec.Path = path
 	if err := spec.validate(); err != nil {
-		return nil, diag.Spec.Errorf("%s:1: %w", path, err)
+		return nil, nil, diag.Spec.Errorf("%s:%d: %w", path, lines.line(err), err)
 	}
-	return &spec, nil
+	return &spec, lines, nil
 }
 
-// Load reads and parses one spec.
+// Load reads and parses one spec and checks that every fixture source beside it can be read.
 func Load(path string) (*Spec, error) {
 	// #nosec G304 -- The caller supplies a local spec, baseline or artifact path to this file operation.
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	return Parse(path, data)
+	spec, lines, err := parse(path, data)
+	if err != nil {
+		return nil, err
+	}
+	if err := spec.checkSources(); err != nil {
+		return nil, diag.Spec.Errorf("%s:%d: %w", path, lines.line(err), err)
+	}
+	return spec, nil
+}
+
+// located attaches the decoded object an error is about, so the error can
+// name the object's source line.
+type located struct {
+	object uintptr
+	err    error
+}
+
+// Error returns the cause.
+func (l located) Error() string { return l.err.Error() }
+
+// Unwrap returns the cause.
+func (l located) Unwrap() error { return l.err }
+
+// at locates err at the decoded object that pointer addresses.
+func at(pointer any, err error) error {
+	if err == nil {
+		return nil
+	}
+	return located{object: reflect.ValueOf(pointer).Pointer(), err: err}
+}
+
+// line returns the source line of the innermost object err is located at, or 1.
+func (d decoder) line(err error) int {
+	line := 1
+	var l located
+	for errors.As(err, &l) {
+		if n, ok := d[l.object]; ok {
+			line = n
+		}
+		err = l.err
+	}
+	return line
+}
+
+// checkSources rejects a fixture whose from cannot be read, resolved beside the spec.
+func (s *Spec) checkSources() error {
+	specdir := newVariables("", s.Path, "")[builtinSpecdir]
+	for _, scenario := range s.Scenarios {
+		vars := variables{builtinSpecdir: specdir, builtinScenario: scenario.Name}
+		app := s.resolve(scenario).app
+		for i := range app.Fixtures {
+			f := &app.Fixtures[i]
+			if f.From == "" || len(vars.unresolved(f.From)) > 0 {
+				continue
+			}
+			from, err := resolvers["spec_file"](specdir, vars.expand(f.From))
+			if err == nil {
+				err = readable(from)
+			}
+			if err != nil {
+				return at(f, fmt.Errorf("%s: fixtures[].from %q beside the spec: %w", scenario.Name, f.From, err))
+			}
+		}
+	}
+	return nil
+}
+
+// readable rejects a path that is not a readable regular file; the error
+// names the reason without the path.
+func readable(path string) error {
+	// #nosec G304 -- The spec names the fixture source to copy.
+	file, err := os.Open(path)
+	var failed *fs.PathError
+	if errors.As(err, &failed) {
+		return failed.Err
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = file.Close() }()
+	info, err := file.Stat()
+	if err == nil && !info.Mode().IsRegular() {
+		err = errors.New("is not a regular file")
+	}
+	return err
 }
 
 // validate checks rules relating two or more fields; single values were checked by their kind while decoding.
 func (s *Spec) validate() error {
-	if err := validateStability(s.Stable); err != nil {
-		return err
+	if err := validateSettling(s.Settling); err != nil {
+		return at(&s.Settling, err)
 	}
 	names := map[string]bool{}
-	for _, scenario := range s.Scenarios {
+	for i := range s.Scenarios {
+		scenario := &s.Scenarios[i]
 		if names[scenario.Name] {
-			return fmt.Errorf("duplicate scenario name %q", scenario.Name)
+			return at(scenario, fmt.Errorf("duplicate scenario name %q", scenario.Name))
 		}
 		names[scenario.Name] = true
-		r := s.resolve(scenario)
+		r := s.resolve(*scenario)
+		app, settling := any(&s.App), any(&s.Settling)
+		if scenario.App != nil {
+			app = scenario.App
+		}
+		if scenario.Settling != nil {
+			settling = scenario.Settling
+		}
 		if err := validateApp(r.app); err != nil {
-			return fmt.Errorf("%s: %w", scenario.Name, err)
+			return fmt.Errorf("%s: %w", scenario.Name, at(app, err))
 		}
-		if scenario.Stable != nil {
-			if err := validateStability(*scenario.Stable); err != nil {
-				return err
-			}
+		if err := checkHold("settling", r.settling.stableFor, r.settling.timeout); err != nil {
+			return fmt.Errorf("%s: %w", scenario.Name, at(settling, err))
 		}
-		if err := validateScenarioSteps(scenario, r.app, r.settling); err != nil {
-			return fmt.Errorf("%s: %w", scenario.Name, err)
+		if err := validateScenarioSteps(*scenario, r.app, r.settling); err != nil {
+			return fmt.Errorf("%s: %w", scenario.Name, at(scenario, err))
 		}
 	}
 	return nil
@@ -292,33 +393,36 @@ func validateApp(a App) error {
 	if a.Command == "" {
 		return fmt.Errorf("app.command is required")
 	}
-	if err := checkCommand(a.Command, a.Shell); err != nil {
-		return err
+	if a.Size == nil {
+		return fmt.Errorf("app.size is required")
 	}
-	if err := checkReferences("app.cwd", a.Cwd, false); err != nil {
+	if err := checkCommand(a.Command, a.shell()); err != nil {
 		return err
 	}
 	if a.Ready != nil {
-		if r := readinessOf(*a.Ready); r.stableFor > r.timeout {
-			return fmt.Errorf("ready stable_for exceeds timeout")
+		p := probeOf(*a.Ready)
+		if err := checkHold("app.ready", p.stableFor, p.timeout); err != nil {
+			return at(a.Ready, err)
 		}
 	}
-	for _, f := range a.Fixtures {
-		if f.Content != "" && f.From != "" {
-			return fmt.Errorf("fixture %s sets both content and from; set exactly one source", f.Path)
+	for i := range a.Fixtures {
+		if f := &a.Fixtures[i]; f.Content != "" && f.From != "" {
+			return at(f, fmt.Errorf("fixture %s sets both content and from; set exactly one source", f.Path))
 		}
 	}
 	return nil
 }
 
-func validateStability(s Stability) error {
-	if r := settlingOf(s); r.stableFor > r.timeout {
-		return fmt.Errorf("stable_for exceeds timeout")
-	}
-	return nil
+func validateSettling(s Settling) error {
+	r := settleRuleOf(s)
+	return checkHold("settling", r.stableFor, r.timeout)
 }
 
-func validateStep(s Step, app App) error {
+func validateStep(step *Step, app App) error {
+	return at(step, validateStepFields(*step, app))
+}
+
+func validateStepFields(s Step, app App) error {
 	if s.Repeat != nil && s.Window != "" {
 		return fmt.Errorf("window belongs on individual repeated steps")
 	}
@@ -326,8 +430,11 @@ func validateStep(s Step, app App) error {
 	if s.Measure != "" && input.Kind == "" {
 		return fmt.Errorf("measure requires input")
 	}
-	if (len(s.Mods) > 0 || s.AfterInput != nil) && input.Kind == "" {
-		return fmt.Errorf("mods and after_input require input")
+	if s.AfterInput != nil && input.Kind == "" {
+		return fmt.Errorf("after_input requires input")
+	}
+	if len(s.Mods) > 0 && !input.Kind.Pointer() {
+		return fmt.Errorf("mods require click, move, drag or wheel; hold modifiers of a key in its chord, as in key: ctrl-a")
 	}
 	if input.Kind.Pointer() {
 		if err := validatePoints(input.Points, app); err != nil {
@@ -337,13 +444,8 @@ func validateStep(s Step, app App) error {
 	if (s.Button != "" || s.Times != 0) && s.Click == nil {
 		return fmt.Errorf("button and times require click")
 	}
-	if s.Type != nil {
-		if err := checkReferences("type", *s.Type, false); err != nil {
-			return err
-		}
-	}
 	if s.Wait != nil {
-		return validateWait(*s.Wait, app)
+		return at(s.Wait, validateWait(*s.Wait))
 	}
 	return nil
 }
@@ -379,32 +481,80 @@ func validateMasks(masks [][]int) error {
 	return nil
 }
 
-func validateWait(w Wait, app App) error {
-	if w.AppReady && app.Ready == nil {
-		return fmt.Errorf("wait.app_ready requires app.ready")
+func validateWait(w Wait) error {
+	c := w.condition()
+	if w.Equals != "" && c != conditionFile {
+		return fmt.Errorf("wait.equals requires wait.file")
 	}
-	if len(w.Masks) > 0 && w.StableFor.IsZero() && w.Screen == "" {
-		return fmt.Errorf("masks require stable_for or screen")
+	if len(w.Masks) > 0 && c != conditionStable && c != conditionScreen {
+		return fmt.Errorf("wait.masks require wait.stable_for alone or wait.screen")
 	}
-	if !w.StableFor.IsZero() {
-		if r := waitSettling(w); r.stableFor > r.timeout {
-			return fmt.Errorf("stable_for exceeds timeout")
+	switch c {
+	case conditionDelay:
+		if !w.Timeout.IsZero() {
+			return fmt.Errorf("wait.delay takes no wait.timeout; a fixed wait cannot time out")
 		}
+	case conditionFile:
+		p := w.probe()
+		return checkHold("wait", p.stableFor, p.timeout)
+	case conditionStable:
+		r := waitSettling(w)
+		return checkHold("wait", r.stableFor, r.timeout)
 	}
 	return nil
+}
+
+// checkHold rejects a hold longer than the deadline of the same scope.
+func checkHold(scope string, stableFor, timeout time.Duration) error {
+	if stableFor > timeout {
+		return fmt.Errorf("%s.stable_for exceeds %s.timeout", scope, scope)
+	}
+	return nil
+}
+
+// condition names the one condition a wait selects.
+type condition string
+
+// The conditions of a wait.
+const (
+	conditionDelay  condition = "delay"
+	conditionStable condition = "stable_for"
+	conditionScreen condition = "screen"
+	conditionFile   condition = "file"
+)
+
+// condition returns the condition the wait selects; decoding guarantees
+// exactly one, and stable_for beside file qualifies the file.
+func (w Wait) condition() condition {
+	switch {
+	case w.File != "":
+		return conditionFile
+	case w.Screen != "":
+		return conditionScreen
+	case !w.Delay.IsZero():
+		return conditionDelay
+	default:
+		return conditionStable
+	}
+}
+
+// reason labels the condition in the trace.
+func (c condition) reason() string {
+	switch c {
+	case conditionFile:
+		return "file"
+	case conditionScreen:
+		return "approved image"
+	case conditionDelay:
+		return "explicit wait"
+	default:
+		return "stable"
+	}
 }
 
 func checkIdentifier(v reflect.Value) error {
 	if !safeName.MatchString(v.String()) {
 		return fmt.Errorf("invalid name %q", v.String())
-	}
-	return nil
-}
-
-// checkWorkdirPath rejects a relative path that walks out of the scenario workdir.
-func checkWorkdirPath(v reflect.Value) error {
-	if escapesWorkdir(v.String()) {
-		return fmt.Errorf("%q escapes the scenario workdir (no ../ traversal)", v.String())
 	}
 	return nil
 }
@@ -442,16 +592,16 @@ func checkPercent(percent float64) error {
 }
 
 // validateScenarioSteps checks rules spanning steps: repeat bounds, unique shots, measurement namespaces and completions.
-func validateScenarioSteps(s Scenario, app App, settling settling) error {
+func validateScenarioSteps(s Scenario, app App, settling settleRule) error {
 	measures := map[string]int{}
 	shots := map[string]bool{}
-	err := walkSteps(s.Steps, func(step Step, times int) error {
+	err := walkSteps(s.Steps, func(step *Step, times int) error {
 		if err := validateStep(step, app); err != nil {
 			return err
 		}
 		if step.Shot != nil {
 			if shots[step.Shot.Name] {
-				return fmt.Errorf("duplicate shot %s", step.Shot.Name)
+				return at(step, fmt.Errorf("duplicate shot %s", step.Shot.Name))
 			}
 			shots[step.Shot.Name] = true
 		}
@@ -469,19 +619,20 @@ func validateScenarioSteps(s Scenario, app App, settling settling) error {
 	if _, err := metricNames(s); err != nil {
 		return err
 	}
-	if s.Assert != nil && (s.Assert.RSSGrowth == nil || measures[s.Assert.RSSGrowth.After] < 2) {
-		return fmt.Errorf("rss_growth requires an after measurement repeated at least twice")
+	if s.Assert != nil && (s.Assert.RSSGrowth == nil || measures[s.Assert.RSSGrowth.Measure] < 2) {
+		return at(s.Assert, fmt.Errorf("rss_growth.measure must name a measure that runs at least twice"))
 	}
 	return nil
 }
 
 // walkSteps visits every authored step once with the number of times it executes,
 // enforcing repeat nesting and the expanded step limit.
-func walkSteps(steps []Step, visit func(Step, int) error) error {
+func walkSteps(steps []Step, visit func(*Step, int) error) error {
 	total := 0
 	var walk func([]Step, int, int) error
 	walk = func(steps []Step, times, depth int) error {
-		for _, step := range steps {
+		for i := range steps {
+			step := &steps[i]
 			if err := visit(step, times); err != nil {
 				return err
 			}
@@ -489,12 +640,12 @@ func walkSteps(steps []Step, visit func(Step, int) error) error {
 			if r == nil {
 				total += times
 				if total > maxExpanded {
-					return fmt.Errorf("more than %d expanded steps", maxExpanded)
+					return at(step, fmt.Errorf("more than %d expanded steps", maxExpanded))
 				}
 				continue
 			}
 			if depth >= maxDepth || times > maxExpanded/r.Count {
-				return fmt.Errorf("repeat requires depth <= %d and <= %d expanded steps", maxDepth, maxExpanded)
+				return at(step, fmt.Errorf("repeat requires depth <= %d and <= %d expanded steps", maxDepth, maxExpanded))
 			}
 			if err := walk(r.Steps, times*r.Count, depth+1); err != nil {
 				return err
@@ -507,14 +658,25 @@ func walkSteps(steps []Step, visit func(Step, int) error) error {
 
 // expandedSteps lists the steps in execution order with every repeat unrolled.
 func expandedSteps(steps []Step) []Step {
-	var result []Step
-	for _, step := range steps {
+	refs := expandedRefs(steps)
+	result := make([]Step, len(refs))
+	for i, step := range refs {
+		result[i] = *step
+	}
+	return result
+}
+
+// expandedRefs lists the authored steps in execution order with every repeat unrolled.
+func expandedRefs(steps []Step) []*Step {
+	var result []*Step
+	for i := range steps {
+		step := &steps[i]
 		if step.Repeat == nil {
 			result = append(result, step)
 			continue
 		}
 		for range step.Repeat.Count {
-			result = append(result, expandedSteps(step.Repeat.Steps)...)
+			result = append(result, expandedRefs(step.Repeat.Steps)...)
 		}
 	}
 	return result
@@ -524,21 +686,22 @@ func expandedSteps(steps []Step) []Step {
 func followingWait(steps []Step, index int) *Wait {
 	if index+1 < len(steps) {
 		w := steps[index+1].Wait
-		if w != nil && w.Delay.IsZero() {
+		if w != nil && w.condition() != conditionDelay {
 			return w
 		}
 	}
 	return nil
 }
 
-func validateMeasurementWaits(steps []Step, settling settling) error {
-	steps = expandedSteps(steps)
+func validateMeasurementWaits(authored []Step, settling settleRule) error {
+	refs := expandedRefs(authored)
+	steps := expandedSteps(authored)
 	for i, step := range steps {
 		if step.Measure != "" && followingWait(steps, i) != nil && (step.Window == driver.Active) != (steps[i+1].Window == driver.Active) {
-			return fmt.Errorf("measured input and its completion wait must select the same window")
+			return at(refs[i], fmt.Errorf("measured input and its completion wait must select the same window"))
 		}
 		if step.Measure != "" && followingWait(steps, i) == nil && !settling.after(step) {
-			return fmt.Errorf("measure requires a following condition wait or automatic settling")
+			return at(refs[i], fmt.Errorf("measure requires a following condition wait or automatic settling"))
 		}
 	}
 	return nil
@@ -561,10 +724,19 @@ var defaults = map[string]map[string]any{
 	"App":       {"timeout": defaultTimeout, "shell": false},
 	"Ready":     {"timeout": defaultReadyTimeout},
 	"Quit":      {"timeout": defaultQuitTimeout},
-	"Stability": {"stable_for": defaultStableFor, "timeout": defaultSettleTimeout, "after_input": true},
+	"Settling":  {"stable_for": defaultStableFor, "timeout": defaultSettleTimeout, "after_input": true},
 	"Threshold": {"channel": defaultChannel, "percent": defaultPercent},
 	"Step":      {"button": "left", "times": 1},
 	"Shot":      {"allow_blank": false},
+}
+
+// Defaults returns the schema default of each omitted key, by scope and key.
+func Defaults() map[string]map[string]any {
+	out := map[string]map[string]any{}
+	for scope, keys := range defaults {
+		out[scope] = maps.Clone(keys)
+	}
+	return out
 }
 
 // Duration is a positive Go duration as written in a spec; the zero value means omitted.
@@ -615,19 +787,19 @@ func (d *Duration) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// settling is automatic settling with every default applied.
-type settling struct {
+// settleRule is automatic settleRule with every default applied.
+type settleRule struct {
 	stableFor, timeout time.Duration
 	masks              [][]int
 	afterInput         bool
 }
 
-func settlingOf(s Stability) settling {
-	return settling{stableFor: s.StableFor.Or(defaultStableFor), timeout: s.Timeout.Or(defaultSettleTimeout), masks: s.Masks, afterInput: s.AfterInput == nil || *s.AfterInput}
+func settleRuleOf(s Settling) settleRule {
+	return settleRule{stableFor: s.StableFor.Or(defaultStableFor), timeout: s.Timeout.Or(defaultSettleTimeout), masks: s.Masks, afterInput: s.AfterInput == nil || *s.AfterInput}
 }
 
 // after reports whether the step's input is followed by automatic settling.
-func (s settling) after(step Step) bool {
+func (s settleRule) after(step Step) bool {
 	if step.AfterInput != nil {
 		return *step.AfterInput
 	}
@@ -635,52 +807,93 @@ func (s settling) after(step Step) bool {
 }
 
 // waitSettling is the visual condition of a stable wait.
-func waitSettling(w Wait) settling {
-	return settling{stableFor: w.StableFor.Or(defaultStableFor), timeout: w.Timeout.Or(defaultSettleTimeout), masks: w.Masks}
+func waitSettling(w Wait) settleRule {
+	return settleRule{stableFor: w.StableFor.Or(defaultStableFor), timeout: w.Timeout.Or(defaultSettleTimeout), masks: w.Masks}
 }
 
-// readiness is a readiness probe with every default applied; an empty
-// equals accepts any non-empty content, as atago's ready.file does.
-type readiness struct {
-	file, equals       string
-	stableFor, timeout time.Duration
+// probe is a file condition with every default applied: app.ready or a file
+// wait. An empty equals accepts any non-empty content.
+type probe struct {
+	scope, file, equals string
+	stableFor, timeout  time.Duration
 }
 
-func readinessOf(r Ready) readiness {
-	return readiness{file: r.File, equals: r.Equals, stableFor: r.StableFor.Or(0), timeout: r.Timeout.Or(defaultReadyTimeout)}
+func probeOf(r Ready) probe {
+	return probe{scope: "app.ready", file: r.File, equals: r.Equals, stableFor: r.StableFor.Or(0), timeout: r.Timeout.Or(defaultReadyTimeout)}
 }
 
-// resolved is one scenario's effective launch, settling and readiness.
+// probe is the file condition of a file wait.
+func (w Wait) probe() probe {
+	return probe{scope: "wait", file: w.File, equals: w.Equals, stableFor: w.StableFor.Or(0), timeout: w.Timeout.Or(defaultReadyTimeout)}
+}
+
+// resolved is one scenario's effective launch, settling and readiness probe.
 type resolved struct {
 	app      App
 	timeout  time.Duration
-	settling settling
-	signal   *readiness
+	settling settleRule
+	probe    *probe
 }
 
-// resolve applies scenario overrides and defaults; validation guarantees an app with a command.
+// resolve applies scenario overrides and defaults; validation guarantees an
+// app with a command and a size.
 func (s *Spec) resolve(scenario Scenario) resolved {
-	r := resolved{app: s.App, settling: settlingOf(s.Stable)}
-	if scenario.App != nil {
-		r.app = *scenario.App
-	}
-	if scenario.Stable != nil {
-		r.settling = settlingOf(*scenario.Stable)
-	}
+	r := resolved{app: overlay(s.App, scenario.App), settling: settleRuleOf(overlay(s.Settling, scenario.Settling))}
 	r.timeout = r.app.Timeout.Or(defaultTimeout)
 	if r.app.Ready != nil {
-		signal := readinessOf(*r.app.Ready)
-		r.signal = &signal
+		p := probeOf(*r.app.Ready)
+		r.probe = &p
 	}
 	return r
 }
 
-// CheckRun rejects scenario names and metric names that repeat across the specs of one run.
+// checkEnvironment checks the guarded fields of one scenario: app.command
+// unless it runs through the shell, app.cwd and every type step.
+func (s *Spec) checkEnvironment(scenario Scenario) error {
+	app := s.resolve(scenario).app
+	if err := checkEnvironment("app.command", app.Command, app.shell()); err != nil {
+		return err
+	}
+	if err := checkEnvironment("app.cwd", app.Cwd, false); err != nil {
+		return err
+	}
+	return walkSteps(scenario.Steps, func(step *Step, _ int) error {
+		if step.Type == nil {
+			return nil
+		}
+		return checkEnvironment("type", *step.Type, false)
+	})
+}
+
+// overlay returns base with every key the override wrote replaced; a written
+// list, map or object replaces the suite's whole value.
+func overlay[object App | Settling](base object, override *object) object {
+	if override == nil {
+		return base
+	}
+	out := reflect.ValueOf(&base).Elem()
+	over := reflect.ValueOf(override).Elem()
+	for i := range over.NumField() {
+		if !over.Field(i).IsZero() {
+			out.Field(i).Set(over.Field(i))
+		}
+	}
+	return base
+}
+
+// shell reports whether the command runs through the shell.
+func (a App) shell() bool { return a.Shell != nil && *a.Shell }
+
+// CheckRun rejects scenario names and metric names that repeat across the
+// specs of one run, and guarded ${env:NAME} references to unset variables.
 func CheckRun(specs []*Spec) error {
 	names := map[string]bool{}
 	metrics := map[string]bool{}
 	for _, spec := range specs {
 		for _, s := range spec.Scenarios {
+			if err := spec.checkEnvironment(s); err != nil {
+				return diag.UnsetEnvironment.Errorf("%s: %s: %w", spec.Path, s.Name, err)
+			}
 			if names[s.Name] {
 				return diag.Spec.Errorf("%s:1: scenario names must be unique across this run: %s", spec.Path, s.Name)
 			}

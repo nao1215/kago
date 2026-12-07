@@ -53,16 +53,25 @@ scenarios:
     - 900
     - 12
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - key: right
   - key: right
   - key: right
   - key: enter
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - key: '2'
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - move:
     - 640
     - 560

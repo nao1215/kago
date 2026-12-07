@@ -58,18 +58,27 @@ scenarios:
     - 900
     - 12
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - key: right
   - key: right
   - key: right
   - key: enter
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - move:
     - 640
     - 400
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - wait:
       stable_for: 400ms
       timeout: 60s
@@ -118,7 +127,10 @@ scenarios:
     - 516
     - 692
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - shot: clicked
   - move:
     - 1100
@@ -141,12 +153,18 @@ scenarios:
   - shot: recentred
   - key: esc
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - key: end
   - key: left
   - key: enter
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - key: i
     after_input: false
   - wait:
@@ -160,5 +178,8 @@ scenarios:
   - shot: last-of-folder
   - key: right
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - shot: next-folder

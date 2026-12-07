@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -35,6 +36,9 @@ func TestStrictSpec(t *testing.T) {
 		"invalid threshold":   strings.Replace(minimalSpec, "shot: initial", "shot: {name: initial, threshold: {percent: .nan}}", 1),
 		"duplicate key":       strings.Replace(minimalSpec, "command: app", "command: app, command: bad", 1),
 		"second document":     minimalSpec + "---\nunknown: key\n",
+		"mods on a key":       strings.Replace(minimalSpec, "shot: initial", "key: a\n        mods: [ctrl]", 1),
+		"mods on text":        strings.Replace(minimalSpec, "shot: initial", "type: a\n        mods: [shift]", 1),
+		"unknown modifier":    strings.Replace(minimalSpec, "shot: initial", "click: [1, 1]\n        mods: [banana]", 1),
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := Parse("bad.kago.yaml", []byte(source))
@@ -109,5 +113,112 @@ func TestCheckRun(t *testing.T) {
 		if code, _ := diag.Of(err); code != diag.Spec || !strings.Contains(err.Error(), want) {
 			t.Fatalf("want %q, got %v", want, err)
 		}
+	}
+}
+
+// TestWaitConditions pins which keys select a wait's condition and which qualify it.
+func TestWaitConditions(t *testing.T) {
+	for wait, want := range map[string]string{
+		"{file: busy}": "",
+		"{file: busy, equals: idle, stable_for: 1s}": "",
+		"{stable_for: 1s, masks: [[0, 0, 1, 1]]}":    "",
+		"{screen: initial, masks: [[0, 0, 1, 1]]}":   "",
+		"{delay: 1s}":                               "",
+		"{equals: idle}":                            "exactly one",
+		"{stable_for: 1s, equals: idle}":            "wait.equals requires wait.file",
+		"{file: busy, masks: [[0, 0, 1, 1]]}":       "wait.masks require",
+		"{file: busy, screen: initial}":             "exactly one",
+		"{delay: 1s, stable_for: 1s}":               "exactly one",
+		"{delay: 1s, timeout: 2s}":                  "wait.delay takes no wait.timeout",
+		"{file: busy, stable_for: 2s, timeout: 1s}": "wait.stable_for exceeds wait.timeout",
+		"{stable_for: 2s, timeout: 1s}":             "wait.stable_for exceeds wait.timeout",
+		"{file: busy, stable_for: 6s}":              "wait.stable_for exceeds wait.timeout",
+		"{timeout: 1s}":                             "exactly one",
+	} {
+		source := strings.Replace(minimalSpec, "- shot: initial", "- shot: initial\n      - wait: "+wait, 1)
+		_, err := Parse("wait.kago.yaml", []byte(source))
+		if (err == nil) != (want == "") || err != nil && !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: want %q, got %v", wait, want, err)
+		}
+	}
+}
+
+// TestScenarioOverridesKeyByKey writes each app and settling key alone in a
+// scenario and requires every other key to keep the suite's value.
+func TestScenarioOverridesKeyByKey(t *testing.T) {
+	values := map[string]map[string][2]string{
+		"App": {
+			"window_title": {"a", "b"}, "timeout": {"1s", "2s"}, "command": {"a", "b"}, "shell": {"true", "false"},
+			"env": {"{A: a}", "{B: b}"}, "cwd": {"x", "y"}, "size": {"[320, 240]", "[100, 100]"},
+			"ready": {"{file: r}", "{file: s}"}, "quit": {"{file: q}", "{file: p}"}, "fixtures": {"[{path: a}]", "[{path: b}]"},
+		},
+		"Settling": {"masks": {"[[0, 0, 1, 1]]", "[]"}, "stable_for": {"1s", "2s"}, "timeout": {"10s", "20s"}, "after_input": {"true", "false"}},
+	}
+	block := func(scope string, override string, which int) string {
+		var items []string
+		for _, w := range scopeWords(scope) {
+			v := values[scope][w.Key][0]
+			if w.Key == override {
+				v = values[scope][w.Key][which]
+			}
+			items = append(items, w.Key+": "+v)
+		}
+		return "{" + strings.Join(items, ", ") + "}"
+	}
+	for scope, key := range map[string]string{"App": "app", "Settling": "settling"} {
+		for _, w := range scopeWords(scope) {
+			pair, ok := values[scope][w.Key]
+			if !ok {
+				t.Fatalf("add suite and scenario values for %s.%s", key, w.Key)
+			}
+			document := func(suite, scenario string) string {
+				out := "version: '1'\n" + key + ": " + suite + "\n"
+				if key == "settling" {
+					out += "app: {command: app, size: [320, 240]}\n"
+				}
+				return out + "scenarios: [{name: s, " + scenario + "steps: [{key: x}]}]\n"
+			}
+			source := document(block(scope, "", 0), key+": {"+w.Key+": "+pair[1]+"}, ")
+			want := document(block(scope, w.Key, 1), "")
+			got, err := Parse("override.kago.yaml", []byte(source))
+			if err != nil {
+				t.Fatal(w.Key, err)
+			}
+			expected, err := Parse("expected.kago.yaml", []byte(want))
+			if err != nil {
+				t.Fatal(w.Key, err)
+			}
+			r, e := got.resolve(got.Scenarios[0]), expected.resolve(expected.Scenarios[0])
+			if !reflect.DeepEqual(r.app, e.app) || !reflect.DeepEqual(r.settling, e.settling) {
+				t.Errorf("%s.%s: scenario override changed other keys\n got %+v %+v\nwant %+v %+v", key, w.Key, r.app, r.settling, e.app, e.settling)
+			}
+		}
+	}
+}
+
+// TestCheckRunUnsetEnvironment fails a run before any scenario when a guarded
+// field references an unset variable, and leaves shell commands to the shell.
+func TestCheckRunUnsetEnvironment(t *testing.T) {
+	for patch, want := range map[string]bool{
+		"command: 'app ${env:KAGO_TEST_UNSET_RUN}'":              true,
+		"command: app, cwd: '${env:KAGO_TEST_UNSET_RUN}'":        true,
+		"command: 'app ${env:KAGO_TEST_UNSET_RUN}', shell: true": false,
+		"command: 'app $${env:KAGO_TEST_UNSET_RUN}'":             false,
+	} {
+		spec, err := Parse("env.kago.yaml", []byte(strings.Replace(minimalSpec, "command: app", patch, 1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = CheckRun([]*Spec{spec})
+		if code, _ := diag.Of(err); (code == diag.UnsetEnvironment) != want {
+			t.Errorf("%s: %v", patch, err)
+		}
+	}
+	spec, err := Parse("env.kago.yaml", []byte(strings.Replace(minimalSpec, "shot: initial", "type: '${env:KAGO_TEST_UNSET_RUN}'", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := diag.Of(CheckRun([]*Spec{spec})); code != diag.UnsetEnvironment {
+		t.Fatal("type step with an unset variable accepted")
 	}
 }

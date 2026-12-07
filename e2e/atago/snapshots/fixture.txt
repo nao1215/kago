@@ -1,0 +1,1 @@
+KGO2002: failure.kago.yaml:5: failure: fixtures[].from "missing.txt" beside the spec: no such file or directory

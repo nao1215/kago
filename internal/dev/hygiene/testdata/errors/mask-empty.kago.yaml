@@ -1,0 +1,6 @@
+version: '1'
+app: {command: app, size: [320, 240]}
+scenarios:
+  - name: s
+    steps:
+      - shot: {name: a, masks: [[0, 0, 0, 1]]}

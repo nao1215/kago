@@ -39,12 +39,12 @@ type Metric struct {
 // metricNames returns the complete namespace and rejects normalization collisions.
 func metricNames(scenario Scenario) ([]string, error) {
 	names := []string{metricName(scenario.Name, "rss_end")}
-	err := walkSteps(scenario.Steps, func(step Step, _ int) error {
+	err := walkSteps(scenario.Steps, func(step *Step, _ int) error {
 		if step.Measure == "" {
 			return nil
 		}
 		if strings.HasPrefix(step.Measure, strings.ToLower(scenario.Name)) {
-			return fmt.Errorf("measure %q must not start with its scenario name %q", step.Measure, scenario.Name)
+			return at(step, fmt.Errorf("measure %q must not start with its scenario name %q", step.Measure, scenario.Name))
 		}
 		names = append(names, metricName(scenario.Name, step.Measure), metricName(scenario.Name, step.Measure)+".rss")
 		return nil
@@ -70,19 +70,19 @@ func (e *execution) measuredInput(ctx context.Context, s Step, trace *Trace, com
 	if err != nil {
 		return err
 	}
-	ready, err := e.measuredReady(completion)
+	file, err := e.measuredFile(completion)
 	if err != nil {
 		return err
 	}
-	if ready != nil {
-		defer ready.close()
+	if file != nil {
+		defer file.close()
 	}
 	start, err := e.deliver(ctx, s, trace)
 	if err != nil {
 		return err
 	}
 	waitStart := time.Now()
-	last, err := e.measurementEnd(ctx, before, start, completion, ready)
+	last, err := e.measurementEnd(ctx, before, start, completion, file)
 	trace.WaitDuration = time.Since(waitStart)
 	trace.Reason = "measured stable after input"
 	if completion != nil {
@@ -171,7 +171,7 @@ func checkGrowth(scenario Scenario, traces []Trace) error {
 		return nil
 	}
 	g := scenario.Assert.RSSGrowth
-	name := metricName(scenario.Name, g.After)
+	name := metricName(scenario.Name, g.Measure)
 	var samples []uint64
 	for _, trace := range traces {
 		if m := trace.Measurement; m != nil && m.Name == name {
@@ -183,7 +183,7 @@ func checkGrowth(scenario Scenario, traces []Trace) error {
 	}
 	first, last := samples[0], samples[len(samples)-1]
 	if float64(last) > float64(first)*g.AtMost {
-		return assertion{message: fmt.Sprintf("rss_growth after %s: %d bytes exceeds %.6g times %d bytes", g.After, last, g.AtMost, first)}
+		return assertion{message: fmt.Sprintf("rss_growth %s: %d bytes exceeds %.6g times %d bytes", g.Measure, last, g.AtMost, first)}
 	}
 	return nil
 }
@@ -204,33 +204,34 @@ func removeEmptyMetrics(path string) error {
 	return os.Remove(path)
 }
 
-func (e *execution) measurementEnd(ctx context.Context, before *image.RGBA, start time.Time, completion *Trace, ready *readyWait) (time.Time, error) {
+func (e *execution) measurementEnd(ctx context.Context, before *image.RGBA, start time.Time, completion *Trace, file *fileWait) (time.Time, error) {
 	stability := e.settling
 	if completion != nil {
 		w := *completion.Step.Wait
-		if ready != nil {
-			completion.Reason = "ready"
-			return ready.wait(ctx)
-		}
-		if w.Screen != "" {
-			completion.Reason = "approved image"
-			err := e.until(ctx, w, before)
+		c := w.condition()
+		completion.Reason = c.reason()
+		switch c {
+		case conditionFile:
+			return file.wait(ctx)
+		case conditionScreen:
+			err := e.awaitScreen(ctx, w, before)
 			return time.Now(), err
+		default:
+			stability = waitSettling(w)
 		}
-		completion.Reason = "stable"
-		stability = waitSettling(w)
 	}
 	return settle(ctx, e.device.Changes(), e.device.Capture, stability.masks, stability.stableFor, stability.timeout, before, start)
 }
 
-func (e *execution) measuredReady(completion *Trace) (*readyWait, error) {
-	if completion == nil || !completion.Step.Wait.AppReady {
+// measuredFile starts watching the file of a following file wait before the
+// measured input is delivered, so no write after the input is missed.
+func (e *execution) measuredFile(completion *Trace) (*fileWait, error) {
+	if completion == nil || completion.Step.Wait.condition() != conditionFile {
 		return nil, nil
 	}
-	ready, err := e.readiness()
+	p, err := e.resolveProbe(completion.Step.Wait.probe())
 	if err != nil {
 		return nil, err
 	}
-	ready.timeout = completion.Step.Wait.Timeout.Or(ready.timeout)
-	return newReadyWait(ready, true)
+	return newFileWait(p, true)
 }

@@ -1,0 +1,26 @@
+after-input-without-input.kago.yaml KGO2002: after-input-without-input.kago.yaml:7: s: after_input requires input
+button-without-click.kago.yaml KGO2002: button-without-click.kago.yaml:6: s: button and times require click
+channel-range.kago.yaml KGO2002: channel-range.kago.yaml:6: channel: must be in 0..255
+command-metacharacter.kago.yaml KGO2002: command-metacharacter.kago.yaml:2: s: app.command contains the shell metacharacter "|" but shell is not enabled; set shell: true to run it through a shell
+command-missing.kago.yaml KGO2002: command-missing.kago.yaml:2: s: app.command is required
+coordinate-outside.kago.yaml KGO2002: coordinate-outside.kago.yaml:6: s: input coordinate outside client area
+delay-timeout.kago.yaml KGO2002: delay-timeout.kago.yaml:6: s: wait.delay takes no wait.timeout; a fixed wait cannot time out
+duplicate-scenario.kago.yaml KGO2002: duplicate-scenario.kago.yaml:6: duplicate scenario name "s"
+duplicate-shot.kago.yaml KGO2002: duplicate-shot.kago.yaml:8: s: duplicate shot a
+equals-without-file.kago.yaml KGO2002: equals-without-file.kago.yaml:6: s: wait.equals requires wait.file
+fixture-from-missing.kago.yaml KGO2002: fixture-from-missing.kago.yaml:6: s: fixtures[].from "missing.txt" beside the spec: no such file or directory
+fixture-two-sources.kago.yaml KGO2002: fixture-two-sources.kago.yaml:6: s: fixture a sets both content and from; set exactly one source
+invalid-name.kago.yaml KGO2002: invalid-name.kago.yaml:6: name: invalid name ".hidden"
+mask-empty.kago.yaml KGO2002: mask-empty.kago.yaml:6: masks: mask requires nonnegative x,y and positive width,height
+masks-on-file.kago.yaml KGO2002: masks-on-file.kago.yaml:6: s: wait.masks require wait.stable_for alone or wait.screen
+measure-window-mismatch.kago.yaml KGO2002: measure-window-mismatch.kago.yaml:6: s: measured input and its completion wait must select the same window
+measure-without-completion.kago.yaml KGO2002: measure-without-completion.kago.yaml:6: s: measure requires a following condition wait or automatic settling
+measure-without-input.kago.yaml KGO2002: measure-without-input.kago.yaml:6: s: measure requires input
+mods-on-key.kago.yaml KGO2002: mods-on-key.kago.yaml:6: s: mods require click, move, drag or wheel; hold modifiers of a key in its chord, as in key: ctrl-a
+percent-range.kago.yaml KGO2002: percent-range.kago.yaml:6: percent: must be in 0..100
+rss-growth-once.kago.yaml KGO2002: rss-growth-once.kago.yaml:5: s: rss_growth.measure must name a measure that runs at least twice
+settling-hold.kago.yaml KGO2002: settling-hold.kago.yaml:3: settling.stable_for exceeds settling.timeout
+size-missing.kago.yaml KGO2002: size-missing.kago.yaml:2: s: app.size is required
+size-too-large.kago.yaml KGO2002: size-too-large.kago.yaml:2: size: app.size requires dimensions in 1..8192 and at most 32000000 pixels
+wheel-notches.kago.yaml KGO2002: wheel-notches.kago.yaml:6: wheel: wheel notches exceed 1000
+window-on-repeat.kago.yaml KGO2002: window-on-repeat.kago.yaml:6: s: window belongs on individual repeated steps

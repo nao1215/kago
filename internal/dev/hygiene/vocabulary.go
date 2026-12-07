@@ -3,6 +3,7 @@ package hygiene
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"os"
@@ -67,6 +68,82 @@ func CheckVocabulary(words []engine.Word, kinds []engine.Kind) map[string][]stri
 		}
 	}
 	return findings
+}
+
+// singleValues lists keys whose kind accepts one value, and why.
+var singleValues = map[string]string{"version": "the schema version gains a value with each new version"}
+
+// CheckSingleValue rejects a key whose schema accepts exactly one value, a
+// const or a one-element enum: a condition is chosen by a key, not by a flag
+// that can only be true.
+func CheckSingleValue(schema []byte, allowed map[string]string) []string {
+	var doc struct {
+		Defs map[string]struct {
+			Properties map[string]map[string]any `json:"properties"`
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal(schema, &doc); err != nil {
+		return []string{err.Error()}
+	}
+	var issues []string
+	for scope, def := range doc.Defs {
+		for key, shape := range def.Properties {
+			enum, _ := shape["enum"].([]any)
+			if _, single := shape["const"]; (single || len(enum) == 1) && allowed[key] == "" {
+				issues = append(issues, fmt.Sprintf("%s.%s accepts a single value", scope, key))
+			}
+		}
+	}
+	sort.Strings(issues)
+	return issues
+}
+
+// uncheckedKinds lists the value kinds decoding checks by YAML type alone, and why that is enough.
+var uncheckedKinds = map[string]string{
+	"string":    "free text: typed text, file content, equals and commands; command is checked with shell in validateApp",
+	"strings":   "environment values are free text",
+	"boolean":   "the decoder accepts only YAML booleans",
+	"duration":  "the decoder parses every duration with ParseDuration",
+	"spec_file": "the source must exist where the spec is loaded, so Load checks it beside the spec, not the kind",
+}
+
+// CheckCheckedKinds rejects a value kind without a check unless it is listed
+// as free text with a reason, so no unchecked value reaches a driver. Object
+// kinds are checked key by key.
+func CheckCheckedKinds(kinds []engine.Kind, allowed map[string]string) []string {
+	var issues []string
+	for _, k := range kinds {
+		if k.Checked || objectKind(k) {
+			if allowed[k.Name] != "" {
+				issues = append(issues, "kind "+k.Name+" is checked; remove it from the unchecked list")
+			}
+			continue
+		}
+		if strings.TrimSpace(allowed[k.Name]) == "" {
+			issues = append(issues, "kind "+k.Name+" has no check; add one to the kind table or list it with a reason")
+		}
+	}
+	sort.Strings(issues)
+	return issues
+}
+
+// CheckDefaults requires every default to belong to a key the vocabulary binds
+// in that scope, so renaming a key cannot silently drop its schema default.
+func CheckDefaults(words []engine.Word, defaults map[string]map[string]any) []string {
+	var issues []string
+	for scope, keys := range defaults {
+		for key := range keys {
+			bound := false
+			for _, w := range words {
+				bound = bound || w.Key == key && w.Bindings[scope] != ""
+			}
+			if !bound {
+				issues = append(issues, fmt.Sprintf("default %s.%s has no vocabulary binding", scope, key))
+			}
+		}
+	}
+	sort.Strings(issues)
+	return issues
 }
 
 // CheckCoverage requires every key to occur in the supplied spec collection.
@@ -144,6 +221,66 @@ func checkGenerated(root string) error {
 	return nil
 }
 
+// acronyms spell a key word in capitals inside Go names.
+var acronyms = map[string]string{"rss": "RSS"}
+
+// camel is the Go name of a key: each underscore-separated word capitalized.
+func camel(key string) string {
+	var b strings.Builder
+	for _, part := range strings.Split(key, "_") {
+		if a, ok := acronyms[part]; ok {
+			b.WriteString(a)
+			continue
+		}
+		if part != "" {
+			b.WriteString(strings.ToUpper(part[:1]) + part[1:])
+		}
+	}
+	return b.String()
+}
+
+// objectKind reports a kind holding an object or a list of objects, which are checked key by key.
+func objectKind(k engine.Kind) bool {
+	t := k.Type
+	if t != nil && t.Kind() == reflect.Slice {
+		t = t.Elem()
+	}
+	return t != nil && t.Kind() == reflect.Struct && (k.JSON == "object" || k.JSON == "array")
+}
+
+// CheckNames requires every bound field to be named after its key, and every
+// object kind after the key holding it: Settling for settling, Fixture[] for fixtures.
+func CheckNames(words []engine.Word, kinds []engine.Kind) []string {
+	objects := map[string]bool{}
+	for _, k := range kinds {
+		objects[k.Name] = objectKind(k)
+	}
+	var issues []string
+	for _, w := range words {
+		for scope, field := range w.Bindings {
+			if field != camel(w.Key) {
+				issues = append(issues, fmt.Sprintf("%s.%s binds key %s; name the field %s", scope, field, w.Key, camel(w.Key)))
+			}
+		}
+		if !objects[w.Kind] {
+			continue
+		}
+		want := camel(w.Key)
+		if elem, ok := strings.CutSuffix(w.Kind, "[]"); ok {
+			want = strings.TrimSuffix(want, "s")
+			if elem != want {
+				issues = append(issues, fmt.Sprintf("kind %s is held by %s; name it %s[]", w.Kind, w.Key, want))
+			}
+			continue
+		}
+		if w.Kind != want {
+			issues = append(issues, fmt.Sprintf("kind %s is held by %s; name it %s", w.Kind, w.Key, want))
+		}
+	}
+	sort.Strings(issues)
+	return issues
+}
+
 // CheckReportKeys requires a bound field's JSON tag to equal its key, and every
 // bound field of a serialized type (one with any JSON tag) to carry one.
 func CheckReportKeys(words []engine.Word, types map[string]reflect.Type) []string {
@@ -199,7 +336,21 @@ func CheckDiagnostic(exit int, output string) error {
 func scanVocabulary(root string) map[string][]string {
 	words := engine.Vocabulary()
 	findings := CheckVocabulary(words, engine.Kinds())
-	if issues := CheckBindingEquivalence(words, engine.Kinds(), engine.Parse); len(issues) > 0 {
+	schema, err := engine.JSONSchema()
+	single := []string{fmt.Sprint(err)}
+	if err == nil {
+		single = CheckSingleValue(schema, singleValues)
+	}
+	if len(single) > 0 {
+		findings["K010"] = append(findings["K010"], single...)
+	}
+	if issues := CheckDefaults(words, engine.Defaults()); len(issues) > 0 {
+		findings["K017"] = issues
+	}
+	if issues := CheckCheckedKinds(engine.Kinds(), uncheckedKinds); len(issues) > 0 {
+		findings["K029"] = issues
+	}
+	if issues := append(CheckBindingEquivalence(words, engine.Kinds(), engine.Parse), CheckResolve(words, engine.Kinds(), engine.Parse)...); len(issues) > 0 {
 		findings["K016"] = issues
 	}
 	for _, dir := range []string{"examples", "e2e"} {
@@ -229,7 +380,7 @@ func scanVocabulary(root string) map[string][]string {
 			findings["K011"] = append(findings["K011"], dir+": missing "+key)
 		}
 	}
-	if issues := CheckReportKeys(words, scopeTypes(engine.Kinds())); len(issues) > 0 {
+	if issues := append(CheckReportKeys(words, scopeTypes(engine.Kinds())), CheckNames(words, engine.Kinds())...); len(issues) > 0 {
 		findings["K021"] = issues
 	}
 	if err := checkGenerated(root); err != nil {
@@ -409,23 +560,34 @@ func bindingSpec(scope, key, value string) (string, func(*engine.Spec) reflect.V
 	case "Quit":
 		app = app.set("quit", pairs{{"file", "quit"}}.set(key, value).String())
 		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(s.App.Quit).Elem() }
-	case "Stability":
+	case "Fixture":
+		app = app.set("fixtures", "["+pairs{{"path", "a"}}.set(key, value).String()+"]")
+		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.App.Fixtures[0]).Elem() }
+	case "Settling":
 		top = top.set("settling", pairs{{"timeout", "1h"}, {"stable_for", "1ns"}}.set(key, value).String())
-		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.Stable).Elem() }
+		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.Settling).Elem() }
 	case "Threshold":
 		top = top.set("threshold", pairs{}.set(key, value).String())
-		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.Compare).Elem() }
+		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.Threshold).Elem() }
 	case "Scenario":
 		scenario = scenario.set(key, value)
 		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.Scenarios[0]).Elem() }
 	case "Step":
 		stepValue = pairs{{"click", "[1, 1]"}}.set(key, value).String()
 		locate = first
+	case "RSSGrowth":
+		scenario = scenario.set("assert", pairs{{"rss_growth", pairs{{"at_most", "1.5"}}.set(key, value).String()}}.String())
+		stepValue = pairs{{"repeat", pairs{{"count", "2"}, {"steps", "[" + pairs{{"key", "x"}, {"measure", value}}.String() + "]"}}.String()}}.String()
+		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(s.Scenarios[0].Assert.RSSGrowth).Elem() }
 	case "Repeat":
 		stepValue = pairs{{"repeat", pairs{{"count", "1"}, {"steps", "[{key: x}]"}}.set(key, value).String()}}.String()
 		locate = func(s *engine.Spec) reflect.Value { return first(s).FieldByName("Repeat").Elem() }
 	case "Wait":
-		stepValue = pairs{{"wait", pairs{{"stable_for", "1ns"}, {"timeout", "1h"}}.set(key, value).String()}}.String()
+		wait := pairs{{"stable_for", "1ns"}, {"timeout", "1h"}}
+		if key == "equals" {
+			wait = wait.set("file", "ready")
+		}
+		stepValue = pairs{{"wait", wait.set(key, value).String()}}.String()
 		locate = func(s *engine.Spec) reflect.Value { return first(s).FieldByName("Wait").Elem() }
 	case "Shot":
 		stepValue = pairs{{"shot", pairs{{"name", "initial"}}.set(key, value).String()}}.String()
@@ -481,6 +643,45 @@ func CheckBindingEquivalence(words []engine.Word, kinds []engine.Kind, parse fun
 			}
 		}
 	}
+	return issues
+}
+
+// sampleWorkdir stands for the scenario workdir when path samples are resolved.
+const sampleWorkdir = "/kago-sample-workdir"
+
+// CheckResolve requires every path sample a scope accepts while parsing to
+// resolve at run time with its kind's resolver, so parsing never accepts a
+// path that running must refuse.
+func CheckResolve(words []engine.Word, kinds []engine.Kind, parse func(string, []byte) (*engine.Spec, error)) []string {
+	table := map[string]engine.Kind{}
+	for _, k := range kinds {
+		table[k.Name] = k
+	}
+	var issues []string
+	for _, w := range words {
+		k := table[w.Kind]
+		if k.Resolve == nil {
+			continue
+		}
+		for scope, field := range w.Bindings {
+			for _, sample := range k.Samples {
+				source, locate, ok := bindingSpec(scope, w.Key, sample)
+				if !ok {
+					issues = append(issues, fmt.Sprintf("%s: no binding template for scope %s", w.Key, scope))
+					continue
+				}
+				spec, err := parse("binding.kago.yaml", []byte(source))
+				if err != nil {
+					continue
+				}
+				value := strings.ReplaceAll(locate(spec).FieldByName(field).String(), "${workdir}", sampleWorkdir)
+				if _, err := k.Resolve(sampleWorkdir, value); err != nil {
+					issues = append(issues, fmt.Sprintf("%s.%s accepts %s while parsing, but running refuses it: %v", scope, w.Key, sample, err))
+				}
+			}
+		}
+	}
+	sort.Strings(issues)
 	return issues
 }
 

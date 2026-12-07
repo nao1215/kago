@@ -53,7 +53,10 @@ scenarios:
     - 900
     - 12
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - key: question
   - shot: help
   - wheel:
@@ -88,5 +91,8 @@ scenarios:
     - 110
     - 430
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - shot: japanese

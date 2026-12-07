@@ -11,10 +11,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode"
 
+	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/engine"
 )
 
@@ -23,20 +25,25 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K027", "key-references", "Diagnostics, meanings and engine messages that name a key as scope.key must name a key that exists, so a rename cannot leave users searching for a key", "Write the current scope and key, or drop the reference", "TestKeyReferences/TestKeyReferencesGuard"},
+	{"K026", "retired-vocabulary", "kago is unreleased, so words it no longer spells must not survive in identifiers, messages or documents, and no table may map old keys to new ones", "Use the current key; delete the old word, the alias or the migration table", "TestRetiredVocabulary/TestRetiredVocabularyGuard"},
+	{"K030", "expansion-table", "Word.Expands is the one list of fields whose ${name} references expand, so parsing checks exactly the fields running expands", "Expand through execution.expandField with the key as a literal, and set Expands on that word", "TestExpansionTable/TestExpansionTableGuard"},
+	{"K029", "checked-kinds", "Every value reaching a driver was checked while parsing, so a typo fails at load time and not inside a driver", "Give the kind a check in the kind table, or list it in uncheckedKinds with the reason free text is enough", "TestCheckedKinds/TestCheckedKindsGuard"},
+	{"K028", "wait-condition", "Which condition a wait selects is decided in one place, so execution and measurement cannot disagree", "Branch on Wait.condition() instead of the Wait fields delay, stable_for, screen and file", "TestWaitCondition/TestWaitConditionGuard"},
 	{"K025", "platform-wiring", "Only Linux builds import the Linux driver, so kago still builds for other systems", "Import internal/driver/linux from a _linux.go file or a file whose build constraint requires linux", "TestPlatformWiring/TestPlatformWiringGuard"},
 	{"K024", "size-limits", "The client and frame size limits are named once in the driver contract", "Use driver.MaxSide, driver.MaxPixels or driver.CheckSize", "TestSizeLimits/TestSizeLimitsGuard"},
-	{"K023", "atago-alignment", "A key kago shares with atago keeps atago's kind and meaning unless an exception says why", "Rename the key to atago's word, or record the atago counterpart or exception in atago.go", "TestAtagoAlignment/TestAtagoAlignmentGuard/TestAtagoKeysGuard/TestAtagoSnapshot"},
+	{"K023", "atago-alignment", "A key kago shares with atago keeps atago's kind and meaning unless an exception says why, a key atago lacks records why a GUI test needs it, meanings do not name atago, and schema/atago-alignment.txt shows both meanings for review", "Rename the key to atago's word, or record the counterpart, exception or kago-only reason in atago.go, then run go tool kagodev generate", "TestAtagoAlignment/TestAtagoAlignmentGuard/TestAtagoKeysGuard/TestAtagoSnapshot"},
 	{"K022", "decision-tests", "Every decision names test functions that exist", "Correct the Tests list of the decision", "TestDecisionTests/TestDecisionTestsGuard"},
-	{"K021", "report-keys", "Serialized steps use the spec's own keys", "Make the JSON tag of a bound field equal its vocabulary key", "TestReportKeys/TestReportKeysGuard"},
+	{"K021", "report-keys", "Serialized steps use the spec's own keys, and Go names follow the keys they bind", "Make the JSON tag of a bound field equal its vocabulary key, and name the field and its object kind after the key in CamelCase", "TestReportKeys/TestReportKeysGuard"},
 	{"K020", "value-rules", "A single field's value rule lives in its kind, so every scope applies it", "Move the range or enum check into the kind table", "TestValueRules/TestValueRulesGuard"},
 	{"K019", "explain-hint", "The explain hint is appended by the diagnostic itself, so it cannot drift from the code", "Remove the hand-written hint; diag appends it", "TestExplainHint/TestExplainHintGuard"},
 	{"K018", "atomic-output", "Engine outputs are replaced atomically and privately in one place", "Write through writeFile or writeBytes", "TestAtomicOutput/TestAtomicOutputGuard"},
-	{"K017", "engine-defaults", "Engine defaults are named once so the schema and the runtime cannot disagree", "Add a constant to the engine defaults block and use it", "TestEngineDefaults/TestEngineDefaultsGuard"},
-	{"K016", "binding-equivalence", "A key bound in several scopes accepts and means the same values in each", "Split the key or move its value rule into its kind", "TestBindingEquivalence/TestBindingEquivalenceGuard"},
+	{"K017", "engine-defaults", "Engine defaults are named once and bound to vocabulary keys, so the schema and the runtime cannot disagree", "Add a constant to the engine defaults block and use it", "TestEngineDefaults/TestEngineDefaultsGuard"},
+	{"K016", "binding-equivalence", "A key bound in several scopes accepts and means the same values in each, and a path kind accepts while parsing exactly what its resolver accepts while running", "Split the key or move its value rule into its kind; resolve paths with execution.resolvePath, never by joining the workdir", "TestBindingEquivalence/TestBindingEquivalenceGuard/TestResolveGuard"},
 	{"K015", "thirdparty-matrix", "Required toolkit features need input and checkpoint evidence", "Add a concrete spec probe for every missing matrix cell", "TestThirdpartyMatrix/TestThirdpartyMatrixGuard"},
 	{"K014", "measure-names", "Metric labels are local to a scenario", "Remove the scenario prefix from measure labels", "TestVocabularyMeasureNames/TestVocabularyMeasureNamesGuard"},
 	{"K013", "format-round-trip", "Canonical formatting preserves the spec and reaches a fixed point", "Preserve every value and emit deterministic YAML", "TestFormatProperties/TestFormatPropertiesGuard"},
-	{"K008", "diagnostics", "User errors carry registered repair guidance", "Report a registered diagnostic matching the exit code", "TestDiagnostics/TestDiagnosticsGuard/TestSpecDiagnostics/TestSpecDiagnosticsGuard"},
+	{"K008", "diagnostics", "User errors carry registered repair guidance", "Report a registered diagnostic matching the exit code", "TestDiagnostics/TestDiagnosticsGuard/TestSpecDiagnostics/TestSpecDiagnosticsGuard/TestErrorGolden/TestErrorGoldenGuard"},
 	{"K009", "vocabulary-names", "Each concept has one spelling", "Remove duplicate or synonymous keys", "TestVocabularyNames/TestVocabularyNamesGuard"},
 	{"K010", "vocabulary-meaning", "Reused keys retain their value contract", "Use one type and meaning in every scope", "TestVocabularyMeaning/TestVocabularyMeaningGuard"},
 	{"K011", "vocabulary-coverage", "Every key has an example and an E2E fixture", "Exercise the key in both spec collections", "TestVocabularyCoverage/TestVocabularyCoverageGuard"},
@@ -70,6 +77,9 @@ func Check(root, path string, data []byte) map[string][]string {
 	checkExplainHints(path, f, add)
 	checkValueRules(path, f, add)
 	checkSizeLimits(path, f, add)
+	checkWaitCondition(path, f, add)
+	checkWorkdirJoins(path, f, add)
+	checkRetiredCode(path, f, add)
 	if strings.HasSuffix(path, "_test.go") {
 		impl := strings.TrimSuffix(path, "_test.go") + ".go"
 		if _, err := os.Stat(filepath.Join(root, impl)); err != nil || badTest.MatchString(path) {
@@ -181,6 +191,18 @@ func Scan(root string) (map[string][]string, error) {
 	}
 	if issues := CheckThirdparty(os.DirFS(filepath.Join(root, "e2e/thirdparty"))); len(issues) > 0 {
 		all["K015"] = issues
+	}
+	if issues := scanKeyReferences(root); len(issues) > 0 {
+		all["K027"] = issues
+	}
+	if issues := CheckRetiredDocuments(os.DirFS(root)); len(issues) > 0 {
+		all["K026"] = append(all["K026"], issues...)
+	}
+	if issues := CheckErrorGolden(filepath.Join(root, ErrorFixtures), os.DirFS(filepath.Join(root, "internal/engine"))); len(issues) > 0 {
+		all["K008"] = append(all["K008"], issues...)
+	}
+	if issues := CheckExpansionTable(os.DirFS(filepath.Join(root, "internal/engine")), engine.Vocabulary()); len(issues) > 0 {
+		all["K030"] = issues
 	}
 	confined, err := os.OpenRoot(root)
 	if err != nil {
@@ -502,4 +524,452 @@ func linuxOnly(f *ast.File) bool {
 		}
 	}
 	return false
+}
+
+// conditionFields are the Wait fields that select its condition.
+var conditionFields = map[string]bool{"Delay": true, "StableFor": true, "Screen": true, "File": true}
+
+// conditionUsers are the engine functions that must branch on Wait.condition().
+var conditionUsers = []string{"wait", "measurementEnd"}
+
+// checkWaitCondition rejects engine branches on the condition fields outside
+// Wait.condition, and requires wait and measurementEnd to call it.
+func checkWaitCondition(path string, f *ast.File, add func(string, string)) {
+	if !strings.HasPrefix(path, "internal/engine/") || strings.HasSuffix(path, "_test.go") {
+		return
+	}
+	for _, decl := range f.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Name.Name == "condition" && fn.Recv != nil {
+			continue
+		}
+		calls := false
+		ast.Inspect(fn, func(n ast.Node) bool {
+			var conds []ast.Expr
+			switch v := n.(type) {
+			case *ast.IfStmt:
+				conds = append(conds, v.Cond)
+			case *ast.CaseClause:
+				conds = append(conds, v.List...)
+			case *ast.SelectorExpr:
+				calls = calls || v.Sel.Name == "condition"
+			}
+			for _, c := range conds {
+				if field := conditionField(c); field != "" {
+					add("K028", fn.Name.Name+" branches on the wait field "+field)
+				}
+			}
+			return true
+		})
+		if in(conditionUsers, fn.Name.Name) && receiver(fn) == "execution" && !calls {
+			add("K028", fn.Name.Name+" does not branch on Wait.condition()")
+		}
+	}
+}
+
+// conditionField returns the first condition field an expression reads.
+func conditionField(e ast.Expr) string {
+	found := ""
+	ast.Inspect(e, func(n ast.Node) bool {
+		if s, ok := n.(*ast.SelectorExpr); ok && found == "" && conditionFields[s.Sel.Name] {
+			found = s.Sel.Name
+		}
+		return found == ""
+	})
+	return found
+}
+
+// receiver names the type of a method's receiver, or "" for a function.
+func receiver(fn *ast.FuncDecl) string {
+	if fn.Recv == nil || len(fn.Recv.List) == 0 {
+		return ""
+	}
+	t := fn.Recv.List[0].Type
+	if star, ok := t.(*ast.StarExpr); ok {
+		t = star.X
+	}
+	if ident, ok := t.(*ast.Ident); ok {
+		return ident.Name
+	}
+	return ""
+}
+
+// checkWorkdirJoins rejects engine code that joins a path onto the scenario
+// workdir instead of resolving it through its kind's resolver.
+func checkWorkdirJoins(path string, f *ast.File, add func(string, string)) {
+	if !strings.HasPrefix(path, "internal/engine/") || strings.HasSuffix(path, "_test.go") {
+		return
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok || len(call.Args) == 0 {
+			return true
+		}
+		fun, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || fun.Sel.Name != "Join" {
+			return true
+		}
+		if pkg, ok := fun.X.(*ast.Ident); !ok || pkg.Name != "filepath" {
+			return true
+		}
+		if arg, ok := call.Args[0].(*ast.SelectorExpr); ok && arg.Sel.Name == "work" {
+			add("K016", "joins a path onto the workdir; resolve it with execution.resolvePath")
+		}
+		return true
+	})
+}
+
+// loadExpansions lists the functions that expand references while a spec
+// loads, before any scenario defines ${workdir}, and why.
+var loadExpansions = map[string]string{"checkSources": "loading reads each fixture source with ${specdir} and ${scenario} expanded, to report a missing source before a run"}
+
+// CheckExpansionTable requires the engine to expand references only through
+// expandField with a literal key, and the keys it expands to be exactly the
+// words whose Expands is set.
+func CheckExpansionTable(engineDir fs.FS, words []engine.Word) []string {
+	paths, err := fs.Glob(engineDir, "*.go")
+	if err != nil {
+		return []string{err.Error()}
+	}
+	expanded := map[string]bool{}
+	var issues []string
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		data, err := fs.ReadFile(engineDir, path)
+		if err != nil {
+			return []string{err.Error()}
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), path, data, 0)
+		if err != nil {
+			return []string{err.Error()}
+		}
+		issues = append(issues, expansionCalls(path, f, expanded)...)
+	}
+	for _, w := range words {
+		if w.Expands && !expanded[w.Key] {
+			issues = append(issues, w.Key+" is marked Expands but the engine never expands it")
+		}
+		if !w.Expands && expanded[w.Key] {
+			issues = append(issues, w.Key+" is expanded by the engine but not marked Expands")
+		}
+		delete(expanded, w.Key)
+	}
+	for key := range expanded {
+		if key != "" {
+			issues = append(issues, "expandField names "+key+", which is not a vocabulary key")
+		}
+	}
+	return issues
+}
+
+// expansionCalls records the keys a file passes to expandField and reports
+// expansions outside it.
+func expansionCalls(path string, f *ast.File, expanded map[string]bool) []string {
+	var issues []string
+	for _, decl := range f.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok {
+			continue
+		}
+		ast.Inspect(fn, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			switch {
+			case !ok:
+			case sel.Sel.Name == "expand" && fn.Name.Name != "expandField" && loadExpansions[fn.Name.Name] == "":
+				issues = append(issues, path+": "+fn.Name.Name+" expands references outside expandField")
+			case sel.Sel.Name == "expandField":
+				lit, ok := call.Args[0].(*ast.BasicLit)
+				key, _ := strconv.Unquote(litValue(lit, ok))
+				if key == "" {
+					issues = append(issues, path+": "+fn.Name.Name+" calls expandField without a literal key")
+				}
+				expanded[key] = true
+			}
+			return true
+		})
+	}
+	return issues
+}
+
+// litValue returns the source text of a string literal, or "" for any other expression.
+func litValue(lit *ast.BasicLit, ok bool) string {
+	if !ok || lit.Kind != token.STRING {
+		return ""
+	}
+	return lit.Value
+}
+
+// ErrorFixtures is the repository directory of specs that each fail loading
+// with one error, and of errors.golden, the first line each one prints.
+const ErrorFixtures = "internal/dev/hygiene/testdata/errors"
+
+// specSources are the engine files that load and validate specs.
+var specSources = []string{"spec.go", "vocabulary.go", "variables.go"}
+
+// verb matches one fmt verb of a format string.
+var verb = regexp.MustCompile(`%[-+# 0-9.]*[a-zA-Z]`)
+
+// CheckErrorGolden loads every error fixture and compares its first line with
+// errors.golden, and requires every message format of a validate or check
+// function in the spec sources to occur in some golden line, so each spec
+// error is shown with its code and source line.
+func CheckErrorGolden(dir string, engineDir fs.FS) []string {
+	// #nosec G304 -- The golden file is inside the repository being checked.
+	data, err := os.ReadFile(filepath.Join(dir, "errors.golden"))
+	if err != nil {
+		return []string{err.Error()}
+	}
+	golden := map[string]string{}
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		name, message, _ := strings.Cut(line, " ")
+		golden[name] = message
+	}
+	paths, err := filepath.Glob(filepath.Join(dir, "*.kago.yaml"))
+	if err != nil {
+		return []string{err.Error()}
+	}
+	var issues []string
+	for _, path := range paths {
+		name := filepath.Base(path)
+		_, err := engine.Load(path)
+		if err == nil {
+			issues = append(issues, name+" loads without an error")
+			continue
+		}
+		got, _, _ := strings.Cut(strings.ReplaceAll(err.Error(), dir+string(filepath.Separator), ""), "\n")
+		if golden[name] != got {
+			issues = append(issues, fmt.Sprintf("%s prints %q; errors.golden has %q", name, got, golden[name]))
+		}
+		delete(golden, name)
+	}
+	for name := range golden {
+		issues = append(issues, "errors.golden lists "+name+", which does not exist")
+	}
+	messages := strings.Split(string(data), "\n")
+	for _, format := range specFormats(engineDir) {
+		pattern := regexp.MustCompile(verb.ReplaceAllString(regexp.QuoteMeta(format), ".*"))
+		found := false
+		for _, m := range messages {
+			found = found || pattern.MatchString(m)
+		}
+		if !found {
+			issues = append(issues, fmt.Sprintf("no error fixture shows %q", format))
+		}
+	}
+	sort.Strings(issues)
+	return issues
+}
+
+// specFormats collects the message formats of fmt.Errorf in the validate and
+// check functions of the spec sources; a format of verbs alone is skipped.
+func specFormats(engineDir fs.FS) []string {
+	var formats []string
+	for _, name := range specSources {
+		data, err := fs.ReadFile(engineDir, name)
+		if err != nil {
+			return []string{err.Error()}
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), name, data, 0)
+		if err != nil {
+			return []string{err.Error()}
+		}
+		for _, decl := range f.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || !strings.HasPrefix(fn.Name.Name, "validate") && !strings.HasPrefix(fn.Name.Name, "check") {
+				continue
+			}
+			ast.Inspect(fn, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok || len(call.Args) == 0 {
+					return true
+				}
+				sel, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok || sel.Sel.Name != "Errorf" {
+					return true
+				}
+				lit, ok := call.Args[0].(*ast.BasicLit)
+				format, _ := strconv.Unquote(litValue(lit, ok))
+				if strings.ContainsFunc(verb.ReplaceAllString(format, ""), unicode.IsLetter) {
+					formats = append(formats, format)
+				}
+				return true
+			})
+		}
+	}
+	return formats
+}
+
+// retiredText matches, as whole words, spellings kago used before release:
+// the keys signal, until, app_ready, copy_files, args and files (as keys),
+// and the variable {{work}}.
+var retiredText = regexp.MustCompile(`(?i)(^|[^a-z0-9_.])(signal|until|app_ready|copy_files)([^a-z0-9_]|$)|\b(args|files):|\{\{work\}\}`)
+
+// retiredIdentifier matches the words of a declared engine or diag identifier
+// that name a retired key or a migration from old spellings.
+var retiredIdentifier = regexp.MustCompile(`(?i)signal|until|appready|removed|retired|legacy|deprecated|renamed|migrat`)
+
+// retiredPackages are the packages whose identifiers and strings users read in messages.
+var retiredPackages = []string{"internal/engine/", "internal/diag/"}
+
+// checkRetiredCode rejects retired words in the identifiers declared and the
+// string literals written in the engine and diag packages.
+func checkRetiredCode(path string, f *ast.File, add func(string, string)) {
+	owned := false
+	for _, prefix := range retiredPackages {
+		owned = owned || strings.HasPrefix(path, prefix)
+	}
+	if !owned || strings.HasSuffix(path, "_test.go") {
+		return
+	}
+	declare := func(ids ...*ast.Ident) {
+		for _, id := range ids {
+			if id != nil && retiredIdentifier.MatchString(id.Name) {
+				add("K026", "identifier "+id.Name+" names a retired word")
+			}
+		}
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch v := n.(type) {
+		case *ast.FuncDecl:
+			declare(v.Name)
+		case *ast.TypeSpec:
+			declare(v.Name)
+		case *ast.ValueSpec:
+			declare(v.Names...)
+		case *ast.Field:
+			declare(v.Names...)
+		case *ast.AssignStmt:
+			if v.Tok == token.DEFINE {
+				for _, lhs := range v.Lhs {
+					if id, ok := lhs.(*ast.Ident); ok {
+						declare(id)
+					}
+				}
+			}
+		case *ast.BasicLit:
+			if text, err := strconv.Unquote(v.Value); err == nil && v.Kind == token.STRING && retiredText.MatchString(text) {
+				add("K026", "string "+v.Value+" names a retired word")
+			}
+		}
+		return true
+	})
+}
+
+// retiredDocuments are the documents and specs users and contributors read;
+// schema/atago-alignment.txt is left out because it quotes atago's own meanings.
+var retiredDocuments = []string{"AGENTS.md", "schema/vocabulary.txt", "schema/kago.schema.json", "examples/*.kago.yaml", "e2e/*.kago.yaml", "e2e/*/*.kago.yaml", "e2e/atago/snapshots/*.txt"}
+
+// CheckRetiredDocuments rejects retired words in the repository's documents and specs.
+func CheckRetiredDocuments(repo fs.FS) []string {
+	var issues []string
+	for _, pattern := range retiredDocuments {
+		paths, err := fs.Glob(repo, pattern)
+		if err != nil {
+			return []string{err.Error()}
+		}
+		for _, path := range paths {
+			data, err := fs.ReadFile(repo, path)
+			if err != nil {
+				return []string{err.Error()}
+			}
+			for i, line := range strings.Split(string(data), "\n") {
+				if retiredText.MatchString(line) {
+					issues = append(issues, fmt.Sprintf("%s:%d names a retired word: %s", path, i+1, strings.TrimSpace(line)))
+				}
+			}
+		}
+	}
+	return issues
+}
+
+// keyReference matches a dotted key path such as app.ready.file or fixtures[].path.
+var keyReference = regexp.MustCompile(`[a-z_]+(\[\])?(\.[a-z_]+(\[\])?)+`)
+
+// CheckKeyReferences requires every dotted key path in texts that starts with
+// an object key to continue with keys bound in that object's scope.
+func CheckKeyReferences(words []engine.Word, kinds []engine.Kind, texts []string) []string {
+	objects := map[string]string{}
+	for _, k := range kinds {
+		if objectKind(k) {
+			objects[k.Name] = strings.TrimSuffix(k.Name, "[]")
+		}
+	}
+	scopeOf := map[string]string{}
+	bound := map[[2]string]string{}
+	for _, w := range words {
+		for scope := range w.Bindings {
+			bound[[2]string{scope, w.Key}] = objects[w.Kind]
+			if objects[w.Kind] != "" {
+				scopeOf[w.Key] = objects[w.Kind]
+			}
+		}
+	}
+	var issues []string
+	for _, text := range texts {
+		for _, match := range keyReference.FindAllStringIndex(text, -1) {
+			if match[0] > 0 && strings.ContainsAny(text[match[0]-1:match[0]], "%./-$") {
+				continue
+			}
+			parts := strings.Split(strings.ReplaceAll(text[match[0]:match[1]], "[]", ""), ".")
+			scope := scopeOf[parts[0]]
+			for _, key := range parts[1:] {
+				if scope == "" {
+					break
+				}
+				next, ok := bound[[2]string{scope, key}]
+				if !ok {
+					issues = append(issues, fmt.Sprintf("%q names %s.%s, which the vocabulary does not bind", text[match[0]:match[1]], parts[0], key))
+					break
+				}
+				scope = next
+			}
+		}
+	}
+	sort.Strings(issues)
+	return issues
+}
+
+// scanKeyReferences checks the diagnostics, the vocabulary meanings and the
+// string literals of the engine.
+func scanKeyReferences(root string) []string {
+	var texts []string
+	for _, e := range diag.All() {
+		texts = append(texts, e.Summary, e.Detail, e.Fix)
+	}
+	for _, w := range engine.Vocabulary() {
+		texts = append(texts, w.Meaning)
+	}
+	paths, err := filepath.Glob(filepath.Join(root, "internal/engine/*.go"))
+	if err != nil {
+		return []string{err.Error()}
+	}
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		// #nosec G304 -- The glob enumerates the repository's engine sources.
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return []string{err.Error()}
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), path, data, 0)
+		if err != nil {
+			return []string{err.Error()}
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+				if text, err := strconv.Unquote(lit.Value); err == nil {
+					texts = append(texts, text)
+				}
+			}
+			return true
+		})
+	}
+	return CheckKeyReferences(engine.Vocabulary(), engine.Kinds(), texts)
 }

@@ -271,6 +271,8 @@ scenarios:
 - name: gtk3-demo-menu
   app:
     command: gtk3-demo-application
+    # The suite selects the Entry Buffer demo by title; this application has its own titles.
+    window_title: '.*'
     cwd: ${specdir}
     size:
     - 1024
@@ -380,6 +382,8 @@ scenarios:
 - name: gtk3-demo-second-window
   app:
     command: gtk3-demo-application
+    # The suite selects the Entry Buffer demo by title; this application has its own titles.
+    window_title: '.*'
     cwd: ${specdir}
     size:
     - 1024

@@ -4,11 +4,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"sort"
 	"strings"
 
 	"github.com/mattn/go-shellwords"
+	"github.com/nao1215/kago/internal/diag"
 )
 
 // varRef matches atago's variable references: an optional escaping `$`
@@ -70,15 +72,24 @@ func (v variables) expand(in string) string {
 	})
 }
 
+// references names the live references in text: ${name} and ${env:NAME}, not
+// the escaped $${name}.
+func references(text string) []string {
+	var names []string
+	for _, m := range varRef.FindAllStringSubmatch(text, -1) {
+		if m[1] == "" {
+			names = append(names, m[2])
+		}
+	}
+	return names
+}
+
 // unresolved names the live references in in that nothing resolves.
 func (v variables) unresolved(in string) []string {
 	var names []string
-	for _, m := range varRef.FindAllStringSubmatch(in, -1) {
-		if m[1] != "" {
-			continue
-		}
-		if _, ok := v.resolve(m[2]); !ok {
-			names = append(names, m[2])
+	for _, name := range references(in) {
+		if _, ok := v.resolve(name); !ok {
+			names = append(names, name)
 		}
 	}
 	return names
@@ -88,18 +99,9 @@ func (v variables) unresolved(in string) []string {
 // expansion of in; single-pass expansion leaves them verbatim.
 func (v variables) leaked(in string) []string {
 	var names []string
-	for _, m := range varRef.FindAllStringSubmatch(in, -1) {
-		if m[1] != "" {
-			continue
-		}
-		value, ok := v.resolve(m[2])
-		if !ok {
-			continue
-		}
-		for _, inner := range varRef.FindAllStringSubmatch(value, -1) {
-			if inner[1] == "" {
-				names = append(names, inner[2])
-			}
+	for _, name := range references(in) {
+		if value, ok := v.resolve(name); ok {
+			names = append(names, references(value)...)
 		}
 	}
 	return names
@@ -111,7 +113,7 @@ func (v variables) leaked(in string) []string {
 func (v variables) guard(field, text string, shell bool) error {
 	for _, name := range v.unresolved(text) {
 		if env, ok := strings.CutPrefix(name, envPrefix); ok {
-			return fmt.Errorf("%s references ${env:%s}, but the environment variable %s is not set; set it or write $${env:%s} for the literal text", field, env, env, env)
+			return diag.UnsetEnvironment.Errorf("%w", unsetEnvironment(field, env))
 		}
 		if !shell {
 			return unknownVariable(field, name)
@@ -126,23 +128,41 @@ func (v variables) guard(field, text string, shell bool) error {
 	return nil
 }
 
+// unsetEnvironment explains a guarded reference to an unset environment variable.
+func unsetEnvironment(field, name string) error {
+	return fmt.Errorf("%s references ${env:%s}, but the environment variable %s is not set; set it or write $${env:%s} for the literal text", field, name, name, name)
+}
+
+// checkEnvironment rejects a guarded field whose ${env:NAME} reference names
+// a variable kago's environment lacks.
+func checkEnvironment(field, text string, shell bool) error {
+	if shell {
+		return nil
+	}
+	for _, name := range references(text) {
+		if env, ok := strings.CutPrefix(name, envPrefix); ok {
+			if _, set := os.LookupEnv(env); !set {
+				return unsetEnvironment(field, env)
+			}
+		}
+	}
+	return nil
+}
+
 // unknownVariable explains a reference to a variable kago never defines.
 func unknownVariable(field, name string) error {
 	return fmt.Errorf("%s references ${%s}, but no variable with that name is defined (%s, env:NAME); write $${%s} for the literal text", field, name, strings.Join(builtins, ", "), name)
 }
 
-// checkReferences rejects, while parsing, a reference in a guarded field to a
-// name that is neither built in nor an env: name; nothing could ever define it.
-func checkReferences(field, text string, shell bool) error {
-	if shell {
-		return nil
-	}
-	for _, m := range varRef.FindAllStringSubmatch(text, -1) {
-		if m[1] != "" || strings.HasPrefix(m[2], envPrefix) {
+// checkReferences rejects, while parsing, a reference to a name that is
+// neither built in nor an env: name; nothing could ever define it.
+func checkReferences(field, text string) error {
+	for _, name := range references(text) {
+		if strings.HasPrefix(name, envPrefix) {
 			continue
 		}
-		if i := sort.SearchStrings(builtins, m[2]); i == len(builtins) || builtins[i] != m[2] {
-			return unknownVariable(field, m[2])
+		if i := sort.SearchStrings(builtins, name); i == len(builtins) || builtins[i] != name {
+			return unknownVariable(field, name)
 		}
 	}
 	return nil
@@ -172,9 +192,6 @@ func commandLine(command string, shell bool) (string, []string, error) {
 // could never tokenize: without shell a shell operator would reach the
 // application as a literal argument.
 func checkCommand(command string, shell bool) error {
-	if err := checkReferences("app.command", command, shell); err != nil {
-		return err
-	}
 	if shell {
 		return nil
 	}
@@ -235,45 +252,59 @@ func metacharAt(runes []rune, i int) string {
 	return ""
 }
 
-// escapesWorkdir reports whether a relative path walks out of the scenario
-// workdir. An absolute path is explicit and is checked after expansion.
-func escapesWorkdir(path string) bool {
-	if path == "" || strings.HasPrefix(path, "/") || filepath.IsAbs(path) {
-		return false
-	}
-	return !filepath.IsLocal(path) && filepath.Clean(path) != "."
-}
-
-// workdirPath resolves an expanded path against the scenario workdir and
-// rejects a result outside it, as atago resolves fixture paths and ready files.
-func workdirPath(field, workdir, path string) (string, error) {
+// confine resolves an expanded path against the scenario workdir and rejects
+// a result outside it. It is the only workdir confinement: parsing applies it
+// with ${workdir} standing for a placeholder directory, and running applies it
+// to the expanded path.
+func confine(workdir, path string) (string, error) {
 	dest := path
 	if !filepath.IsAbs(dest) {
 		dest = filepath.Join(workdir, dest)
 	}
 	dest = filepath.Clean(dest)
 	if rel, err := filepath.Rel(workdir, dest); err != nil || !filepath.IsLocal(rel) && rel != "." {
-		return "", fmt.Errorf("%s %q escapes the scenario workdir", field, path)
+		return "", fmt.Errorf("%q escapes the scenario workdir", path)
 	}
 	return dest, nil
 }
 
-// directory resolves an expanded cwd as atago does: relative to the scenario
-// workdir, an absolute path as given, and the workdir when empty.
-func directory(workdir, cwd string) string {
-	if cwd == "" || cwd == "." {
-		return workdir
-	}
-	if filepath.IsAbs(cwd) {
-		return cwd
-	}
-	return filepath.Join(workdir, cwd)
+// placeholderWorkdir stands for ${workdir} while a spec is parsed.
+const placeholderWorkdir = "/kago-workdir"
+
+// resolvers resolve the expanded value of each path kind against the
+// directory pathBases names: workdir_file stays inside the scenario workdir,
+// dir is absolute or inside it, and spec_file is absolute or beside the spec.
+var resolvers = map[string]func(base, path string) (string, error){
+	"workdir_file": confine,
+	"dir": func(workdir, path string) (string, error) {
+		if filepath.IsAbs(path) {
+			return filepath.Clean(path), nil
+		}
+		return confine(workdir, path)
+	},
+	"spec_file": func(specdir, path string) (string, error) {
+		if filepath.IsAbs(path) {
+			return filepath.Clean(path), nil
+		}
+		return filepath.Join(specdir, path), nil
+	},
 }
 
-// specPath resolves a fixture source relative to the spec directory.
-func specPath(specdir, path string) string {
-	if filepath.IsAbs(path) {
-		return path
+// pathBases names, for each path kind, the built-in directory it resolves against.
+var pathBases = map[string]string{"workdir_file": builtinWorkdir, "dir": builtinWorkdir, "spec_file": builtinSpecdir}
+
+// checkPath applies a path kind's resolver while parsing, with ${workdir}
+// replaced by a placeholder directory, so parsing accepts exactly the paths
+// running accepts.
+func checkPath(kind string) func(reflect.Value) error {
+	return func(v reflect.Value) error {
+		text := varRef.ReplaceAllStringFunc(v.String(), func(m string) string {
+			if sub := varRef.FindStringSubmatch(m); sub[1] == "" && sub[2] == builtinWorkdir {
+				return placeholderWorkdir
+			}
+			return m
+		})
+		_, err := resolvers[kind](placeholderWorkdir, text)
+		return err
 	}
-	return filepath.Join(specdir, path)
 }

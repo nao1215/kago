@@ -444,12 +444,12 @@ func TestHeadlessMeasuredAnimation(t *testing.T) {
 	if app == "" {
 		t.Fatal("KAGO_TESTAPP must identify the built test application")
 	}
-	for _, wait := range []string{
-		"{app_ready: true}",
-		"{stable_for: 350ms, timeout: 2s, masks: [[290, 210, 30, 30]]}",
-		"{screen: target, timeout: 2s, masks: [[290, 210, 30, 30]]}",
+	for name, wait := range map[string]string{
+		"file":       "{file: ready, equals: idle, stable_for: 450ms, timeout: 2s}",
+		"stable_for": "{stable_for: 350ms, timeout: 2s, masks: [[290, 210, 30, 30]]}",
+		"screen":     "{screen: target, timeout: 2s, masks: [[290, 210, 30, 30]]}",
 	} {
-		t.Run(wait, func(t *testing.T) {
+		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			retainFailure(t, dir)
 			path := filepath.Join(dir, "animation.kago.yaml")
@@ -478,8 +478,8 @@ func TestHeadlessMeasuredAnimation(t *testing.T) {
 			if len(steps) != 6 || m == nil || m.RSS == 0 || m.Duration < 200*time.Millisecond || m.Duration > 350*time.Millisecond {
 				t.Fatalf("animation completion measurement: %+v", m)
 			}
-			if wait == "{app_ready: true}" && steps[4].WaitDuration+steps[3].InputDuration-m.Duration < 450*time.Millisecond {
-				t.Fatal("ready hold was added to measured latency or not confirmed")
+			if name == "file" && steps[4].WaitDuration+steps[3].InputDuration-m.Duration < 450*time.Millisecond {
+				t.Fatal("file hold was added to measured latency or not confirmed")
 			}
 			if steps[3].WaitDuration != 0 || steps[4].WaitDuration == 0 {
 				t.Fatal("completion wait was duplicated or omitted")

@@ -26,10 +26,9 @@ type Options struct {
 	DebugSteps bool
 	// KeepShots retains passing full-resolution captures.
 	KeepShots bool
-	// Screens writes every admissible capture to Artifacts/__screens__ in the
-	// layout of approved images, so the directory can be copied over them.
-	Screens bool
-	// Artifacts is the trace output directory.
+	// Artifacts is the trace output directory. Every admissible capture is
+	// also written to Artifacts/__screens__ in the layout of approved images,
+	// so the directory can be copied over them.
 	Artifacts string
 }
 
@@ -101,8 +100,8 @@ type execution struct {
 	spec      *Spec
 	scenario  Scenario
 	app       App
-	settling  settling
-	ready     *readiness
+	settling  settleRule
+	ready     *probe
 	options   Options
 	device    driver.Driver
 	work      string
@@ -119,7 +118,7 @@ func Run(ctx context.Context, spec *Spec, scenario Scenario, factory driver.Fact
 	result = Result{Name: scenario.Name, Spec: spec.Path}
 	defer func() { result.Duration = time.Since(start) }()
 	plan := spec.resolve(scenario)
-	e := execution{spec: spec, scenario: scenario, app: plan.app, settling: plan.settling, ready: plan.signal, options: options, seen: map[string]bool{}}
+	e := execution{spec: spec, scenario: scenario, app: plan.app, settling: plan.settling, ready: plan.probe, options: options, seen: map[string]bool{}}
 	defer func() {
 		if e.work != "" {
 			if err := os.RemoveAll(e.work); err != nil {
@@ -228,47 +227,57 @@ func (e *execution) prepare() error {
 // fixture writes one fixture into the workdir as atago's fixture step does:
 // the path is confined to the workdir and from is read beside the spec.
 func (e *execution) fixture(f Fixture) error {
-	path, err := workdirPath("fixture path", e.work, e.vars.expand(f.Path))
+	path, err := e.resolvePath("fixtures[].path", "workdir_file", e.expandField("path", f.Path))
 	if err != nil {
 		return err
 	}
-	data := []byte(e.vars.expand(f.Content))
+	data := []byte(e.expandField("content", f.Content))
 	if f.From != "" {
-		from := e.vars.expand(f.From)
+		from, err := e.resolvePath("fixtures[].from", "spec_file", e.expandField("from", f.From))
+		if err != nil {
+			return err
+		}
 		// #nosec G304 -- The spec names the fixture source to copy.
-		data, err = os.ReadFile(specPath(e.vars[builtinSpecdir], from))
+		data, err = os.ReadFile(from)
 		if err != nil {
 			return fmt.Errorf("fixture %q: copy from %q: %w", f.Path, f.From, err)
 		}
 	}
-	return writeBytes(path, data)
+	if err := writeBytes(path, data); err != nil {
+		return fmt.Errorf("fixture %q: %w", f.Path, err)
+	}
+	return nil
 }
 
 func (e *execution) launch(ctx context.Context) error {
 	env := map[string]string{}
 	for k, v := range e.app.Env {
-		env[k] = e.vars.expand(v)
+		env[k] = e.expandField("env", v)
 	}
-	if err := e.vars.guard("app.command", e.app.Command, e.app.Shell); err != nil {
+	if err := e.vars.guard("app.command", e.app.Command, e.app.shell()); err != nil {
 		return err
 	}
 	if err := e.vars.guard("app.cwd", e.app.Cwd, false); err != nil {
 		return err
 	}
-	command, args, err := commandLine(e.vars.expand(e.app.Command), e.app.Shell)
+	command, args, err := commandLine(e.expandField("command", e.app.Command), e.app.shell())
 	if err != nil {
 		return err
 	}
-	app := driver.App{WindowTitle: e.app.WindowTitle, Command: command, Args: args, Env: env, Dir: directory(e.work, e.vars.expand(e.app.Cwd))}
+	dir, err := e.resolvePath("app.cwd", "dir", e.expandField("cwd", e.app.Cwd))
+	if err != nil {
+		return err
+	}
+	app := driver.App{WindowTitle: e.app.WindowTitle, Command: command, Args: args, Env: env, Dir: dir}
 	if err := e.device.Launch(ctx, app); err != nil {
 		return err
 	}
 	if e.ready != nil {
-		ready, err := e.readiness()
+		ready, err := e.resolveProbe(*e.ready)
 		if err != nil {
 			return err
 		}
-		if _, err := waitReady(ctx, ready); err != nil {
+		if _, err := waitFile(ctx, ready); err != nil {
 			return err
 		}
 	}
@@ -293,7 +302,7 @@ func (e *execution) stop(ctx context.Context) (string, error) {
 	grace, request := defaultCloseGrace, "WM_DELETE_WINDOW"
 	quit := e.app.Quit
 	if quit != nil {
-		path, err := workdirPath("quit.file", e.work, e.vars.expand(quit.File))
+		path, err := e.resolvePath("app.quit.file", "workdir_file", e.expandField("file", quit.File))
 		if err != nil {
 			return "", err
 		}
@@ -378,7 +387,7 @@ func (s Step) input() driver.Input {
 	}
 	return in
 }
-func (e *execution) stable(ctx context.Context, s settling) error {
+func (e *execution) stable(ctx context.Context, s settleRule) error {
 	var last *image.RGBA
 	err := WaitStable(ctx, e.device.Changes(), func(ctx context.Context) (*image.RGBA, error) {
 		frame, err := e.device.Capture(ctx)
@@ -553,7 +562,7 @@ func (e *execution) deliver(ctx context.Context, s Step, t *Trace) (time.Time, e
 		if err := e.vars.guard("type", in.Text, false); err != nil {
 			return time.Now(), err
 		}
-		in.Text = e.vars.expand(in.Text)
+		in.Text = e.expandField("type", in.Text)
 	}
 	start := time.Now()
 	err := e.device.Input(ctx, in)
@@ -561,7 +570,9 @@ func (e *execution) deliver(ctx context.Context, s Step, t *Trace) (time.Time, e
 	return start, err
 }
 
-func (e *execution) until(ctx context.Context, u Wait, before *image.RGBA) error {
+// awaitScreen waits until the capture matches the approved image wait.screen
+// names. With before, the image must not match before the input.
+func (e *execution) awaitScreen(ctx context.Context, u Wait, before *image.RGBA) error {
 	e.seen[u.Screen] = true
 	old, err := loadPNG(filepath.Join(e.baselines, u.Screen+".png"))
 	if err != nil {
@@ -569,7 +580,7 @@ func (e *execution) until(ctx context.Context, u Wait, before *image.RGBA) error
 	}
 	ctx, cancel := context.WithTimeout(ctx, u.Timeout.Or(defaultSettleTimeout))
 	defer cancel()
-	channel, percent := thresholds(e.spec.Compare, Threshold{})
+	channel, percent := thresholds(e.spec.Threshold, Threshold{})
 	if before != nil {
 		comparison, err := Compare(old, before, u.Masks, channel, percent)
 		if err != nil {
@@ -593,7 +604,7 @@ func (e *execution) until(ctx context.Context, u Wait, before *image.RGBA) error
 		}
 		select {
 		case <-ctx.Done():
-			return assertion{fmt.Sprintf("until %s: %v", u.Screen, ctx.Err())}
+			return assertion{fmt.Sprintf("wait.screen %s: %v", u.Screen, ctx.Err())}
 		case _, ok := <-e.device.Changes():
 			if !ok {
 				return fmt.Errorf("driver stopped")
@@ -631,10 +642,8 @@ func (e *execution) shot(ctx context.Context, s Shot, t *Trace, subject bool) er
 		return err
 	}
 	e.seen[s.Name] = true
-	if e.options.Screens {
-		if err := savePNG(filepath.Join(e.screens, s.Name+".png"), cur); err != nil {
-			return err
-		}
+	if err := savePNG(filepath.Join(e.screens, s.Name+".png"), cur); err != nil {
+		return err
 	}
 	path := filepath.Join(e.baselines, s.Name+".png")
 	if e.options.Update {
@@ -656,7 +665,7 @@ func (e *execution) shot(ctx context.Context, s Shot, t *Trace, subject bool) er
 		}
 		return diag.BlankCapture.Errorf("approved shot %s is uniform or entirely transparent; review and replace the baseline", s.Name)
 	}
-	channel, percent := thresholds(e.spec.Compare, s.Threshold)
+	channel, percent := thresholds(e.spec.Threshold, s.Threshold)
 	var comparison Comparison
 	var compareErr error
 	if loadErr == nil {
@@ -715,43 +724,49 @@ func (e *execution) extraBaselines() error {
 	return nil
 }
 
-// readiness returns the readiness probe with variables expanded and its file
-// resolved in the scenario workdir.
-func (e *execution) readiness() (readiness, error) {
-	r := *e.ready
-	file, err := workdirPath("ready.file", e.work, e.vars.expand(r.file))
+// expandField expands the references in the value of the expanding key. It
+// is the engine's only expansion, so Word.Expands says exactly which values expand.
+func (e *execution) expandField(key, value string) string {
+	_ = key // K030 matches the literal keys of every call against Word.Expands.
+	return e.vars.expand(value)
+}
+
+// resolvePath resolves an expanded path field with its kind's resolver.
+func (e *execution) resolvePath(field, kind, path string) (string, error) {
+	resolved, err := resolvers[kind](e.vars[pathBases[kind]], path)
 	if err != nil {
-		return r, err
+		return "", fmt.Errorf("%s %w", field, err)
 	}
-	r.file = file
-	r.equals = e.vars.expand(r.equals)
-	return r, nil
+	return resolved, nil
+}
+
+// resolveProbe expands the probe's file and text and resolves the file in the scenario workdir.
+func (e *execution) resolveProbe(p probe) (probe, error) {
+	file, err := e.resolvePath(p.scope+".file", "workdir_file", e.expandField("file", p.file))
+	if err != nil {
+		return p, err
+	}
+	p.file = file
+	p.equals = e.expandField("equals", p.equals)
+	return p, nil
 }
 
 func (e *execution) wait(ctx context.Context, w Wait, t *Trace) error {
-	switch {
-	case !w.StableFor.IsZero():
-		t.Reason = "stable"
+	c := w.condition()
+	t.Reason = c.reason()
+	switch c {
+	case conditionStable:
 		return e.stable(ctx, waitSettling(w))
-	case w.AppReady:
-		t.Reason = "app ready"
-		ready, err := e.readiness()
+	case conditionFile:
+		p, err := e.resolveProbe(w.probe())
 		if err != nil {
 			return err
 		}
-		ready.timeout = w.Timeout.Or(ready.timeout)
-		_, err = waitReady(ctx, ready)
+		_, err = waitFile(ctx, p)
 		return err
-	case w.Screen != "":
-		t.Reason = "approved image"
-		return e.until(ctx, w, nil)
+	case conditionScreen:
+		return e.awaitScreen(ctx, w, nil)
 	default:
-		t.Reason = "explicit wait"
-		if !w.Timeout.IsZero() {
-			var cancel context.CancelFunc
-			ctx, cancel = context.WithTimeout(ctx, w.Timeout.value)
-			defer cancel()
-		}
 		return waitDuration(ctx, w.Delay.value)
 	}
 }

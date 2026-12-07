@@ -38,10 +38,10 @@ func (s *session) Input(ctx context.Context, in driver.Input) (err error) {
 		}
 	}()
 	for _, mod := range in.Modifiers {
-		if err := s.key(mod, true); err != nil {
+		if err := s.key(string(mod), true); err != nil {
 			return err
 		}
-		held = append(held, mod)
+		held = append(held, string(mod))
 	}
 	switch in.Kind {
 	case driver.Key:

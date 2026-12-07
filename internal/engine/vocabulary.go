@@ -3,6 +3,7 @@ package engine
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"reflect"
 	"regexp"
@@ -29,62 +30,78 @@ type Word struct {
 	Required []string
 	// Choice lists scopes in which the key is one of mutually exclusive actions or conditions.
 	Choice []string
+	// Qualifies maps a scope to the choice key this key may accompany there;
+	// beside it the key qualifies that condition instead of selecting its own.
+	Qualifies map[string]string
+	// Expands reports that ${name} references in the value expand when the
+	// scenario runs; parsing rejects a name no scenario can define.
+	Expands bool
 }
 
 var step, wait = []string{"Step"}, []string{"Wait"}
 
 var vocabulary = []Word{
-	{"version", map[string]string{"Spec": "Version"}, "version", "Schema version, currently 1.", []string{"Spec"}, nil},
-	{"suite", map[string]string{"Spec": "Suite"}, "Suite", "Suite report label.", nil, nil},
-	{"app", map[string]string{"Spec": "App", "Scenario": "App"}, "App", "Application launch configuration.", nil, nil},
-	{"settling", map[string]string{"Spec": "Stable", "Scenario": "Stable"}, "Stability", "Automatic visual settling after launch and input.", nil, nil},
-	{"threshold", map[string]string{"Spec": "Compare", "Shot": "Threshold"}, "Threshold", "Allowed channel delta and changed-pixel percentage.", nil, nil},
-	{"scenarios", map[string]string{"Spec": "Scenarios"}, "Scenario[]", "Isolated scenarios to execute.", []string{"Spec"}, nil},
-	{"name", map[string]string{"Suite": "Name", "Scenario": "Name", "Shot": "Name"}, "identifier", "Filesystem-safe identifier that labels the object.", []string{"Scenario", "Shot", "Suite"}, nil},
-	{"command", map[string]string{"App": "Command"}, "string", "Program to launch: tokenized and executed directly as atago's run.command, quoting included, unless shell is true; ${name} references expand first.", []string{"App"}, nil},
-	{"shell", map[string]string{"App": "Shell"}, "boolean", "Runs command through /bin/sh -c, as atago's shell: true does, for pipes, redirects and shell expansion.", nil, nil},
-	{"env", map[string]string{"App": "Env"}, "strings", "Application environment overrides; values expand ${name} references.", nil, nil},
-	{"cwd", map[string]string{"App": "Cwd"}, "workdir_path", "Application working directory, relative to the scenario workdir unless absolute.", nil, nil},
-	{"window_title", map[string]string{"App": "WindowTitle"}, "regexp", "Go regular expression filtering eligible initial or replacement subject titles. Omission accepts any title; focus changes never replace a live subject.", nil, nil},
-	{"size", map[string]string{"App": "Size"}, "size", "Logical client width and height.", []string{"App"}, nil},
-	{"ready", map[string]string{"App": "Ready"}, "Ready", "Readiness probe, atago's service ready on a file: the steps start once the file exists and is non-empty, or equals the given text.", nil, nil},
-	{"quit", map[string]string{"App": "Quit"}, "Quit", "Clean exit protocol: when the scenario ends kago creates the file and waits up to timeout for the application to exit. Without it kago sends WM_DELETE_WINDOW and waits one second, then SIGTERM, then SIGKILL after one second.", nil, nil},
-	{"fixtures", map[string]string{"App": "Fixtures"}, "Fixture[]", "Files written into the scenario workdir before launch, each in atago's fixture shape.", nil, nil},
-	{"path", map[string]string{"Fixture": "Path"}, "workdir_path", "The file to create, relative to the scenario workdir.", []string{"Fixture"}, nil},
-	{"content", map[string]string{"Fixture": "Content"}, "string", "Inline text content of the file; ${name} references expand.", nil, nil},
-	{"from", map[string]string{"Fixture": "From"}, "string", "Copies an existing file, resolved relative to the spec file's directory unless absolute.", nil, nil},
-	{"file", map[string]string{"Ready": "File", "Quit": "File"}, "workdir_path", "File relative to the scenario workdir: the readiness file kago reads, or the file kago creates to ask the application to quit.", []string{"Ready", "Quit"}, nil},
-	{"equals", map[string]string{"Ready": "Equals"}, "string", "Text the readiness file must equal, with CRLF read as LF and one trailing newline ignored on both sides.", nil, nil},
-	{"timeout", map[string]string{"App": "Timeout", "Ready": "Timeout", "Quit": "Timeout", "Stability": "Timeout", "Wait": "Timeout"}, "duration", "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime.", nil, nil},
-	{"stable_for", map[string]string{"Ready": "StableFor", "Stability": "StableFor", "Wait": "StableFor"}, "duration", "How long the observed state must hold without interruption: the readiness file, or the unmasked pixels.", nil, wait},
-	{"after_input", map[string]string{"Stability": "AfterInput", "Step": "AfterInput"}, "boolean", "Whether input is followed by automatic settling.", nil, nil},
-	{"masks", map[string]string{"Stability": "Masks", "Wait": "Masks", "Shot": "Masks"}, "rectangles", "Client rectangles excluded from visual changes.", nil, nil},
-	{"channel", map[string]string{"Threshold": "Channel"}, "channel", "Largest permitted RGB channel delta, 0 through 255.", nil, nil},
-	{"percent", map[string]string{"Threshold": "Percent"}, "percentage", "Largest permitted changed-pixel percentage, 0 through 100.", nil, nil},
-	{"steps", map[string]string{"Scenario": "Steps", "Repeat": "Steps"}, "Step[]", "Ordered scenario actions.", []string{"Scenario", "Repeat"}, nil},
-	{"window", map[string]string{"Step": "Window"}, "window", "Step-local subject or active client for input, waits and capture; omission selects the launch subject, replaced only after destruction. Active waits up to app.timeout for the window manager to report an active application client other than the subject; it is not resized, and its shots have its own size, flattened onto opaque black like every capture. A destroyed explicit target returns to the subject.", nil, nil},
-	{"measure", map[string]string{"Step": "Measure"}, "metric_name", "Scenario-local metric label without the scenario prefix; completion uses the following condition wait or automatic settling.", nil, nil},
-	{"repeat", map[string]string{"Step": "Repeat"}, "Repeat", "Repeated action sequence.", nil, step},
-	{"assert", map[string]string{"Scenario": "Assert"}, "Assert", "Machine-independent assertions checked after the steps.", nil, nil},
-	{"rss_growth", map[string]string{"Assert": "RSSGrowth"}, "RSSGrowth", "Relative resident memory growth between repeated samples.", []string{"Assert"}, nil},
-	{"after", map[string]string{"RSSGrowth": "After"}, "metric_name", "Repeated measurement whose first and last RSS samples are compared.", []string{"RSSGrowth"}, nil},
-	{"at_most", map[string]string{"RSSGrowth": "AtMost"}, "ratio", "Maximum last-to-first resident memory ratio.", []string{"RSSGrowth"}, nil},
-	{"key", map[string]string{"Step": "Key"}, "chord", "Named key or chord to send, keys joined with '-' as in atago (ctrl-a, ctrl-shift-n, f10).", nil, step},
-	{"type", map[string]string{"Step": "Type"}, "string", "Literal text to type.", nil, step},
-	{"click", map[string]string{"Step": "Click"}, "point", "Client position to click.", nil, step},
-	{"button", map[string]string{"Step": "Button"}, "button", "Click button: left, right or middle.", nil, nil},
-	{"times", map[string]string{"Step": "Times"}, "clicks", "Presses the click button this many times as one click sequence: 1, or 2 for a double click.", nil, nil},
-	{"count", map[string]string{"Repeat": "Count"}, "iterations", "Number of times the repeated steps run, 1 through 1000.", []string{"Repeat"}, nil},
-	{"move", map[string]string{"Step": "Move"}, "point", "Client position to move the pointer to.", nil, step},
-	{"drag", map[string]string{"Step": "Drag"}, "drag", "Client start and end coordinates [x1,y1,x2,y2].", nil, step},
-	{"wheel", map[string]string{"Step": "Wheel"}, "wheel", "Client coordinates and signed wheel notches [x,y,notches].", nil, step},
-	{"mods", map[string]string{"Step": "Mods"}, "string[]", "Modifier keys held during the input action.", nil, nil},
-	{"wait", map[string]string{"Step": "Wait"}, "Wait", "One waiting condition.", nil, step},
-	{"allow_blank", map[string]string{"Shot": "AllowBlank"}, "boolean", "Explicitly permit a uniform checkpoint or an entirely transparent approved image; ignores masks when checking for blank frames.", nil, nil},
-	{"shot", map[string]string{"Step": "Shot"}, "Shot", "Approved image comparison or update.", nil, step},
-	{"delay", map[string]string{"Wait": "Delay"}, "duration", "Fixed wait, for when no observable condition exists.", nil, wait},
-	{"app_ready", map[string]string{"Wait": "AppReady"}, "true", "Wait until app.ready holds again.", nil, wait},
-	{"screen", map[string]string{"Wait": "Screen"}, "identifier", "Approved image name to wait for.", nil, wait},
+	{"version", map[string]string{"Spec": "Version"}, "version", "Schema version, currently 1.", []string{"Spec"}, nil, nil, false},
+	{"suite", map[string]string{"Spec": "Suite"}, "Suite", "Suite report label.", nil, nil, nil, false},
+	{"app", map[string]string{"Spec": "App", "Scenario": "App"}, "App", "Application launch configuration. A scenario's app overrides the suite's key by key; a written list, map or object replaces the suite's whole value. command and size are required once merged.", nil, nil, nil, false},
+	{"settling", map[string]string{"Spec": "Settling", "Scenario": "Settling"}, "Settling", "Automatic visual settling after launch and input. A scenario's settling overrides the suite's key by key.", nil, nil, nil, false},
+	{"threshold", map[string]string{"Spec": "Threshold", "Shot": "Threshold"}, "Threshold", "Allowed channel delta and changed-pixel percentage.", nil, nil, nil, false},
+	{"scenarios", map[string]string{"Spec": "Scenarios"}, "Scenario[]", "Isolated scenarios to execute.", []string{"Spec"}, nil, nil, false},
+	{"name", map[string]string{"Suite": "Name", "Scenario": "Name", "Shot": "Name"}, "identifier", "Filesystem-safe identifier that labels the object.", []string{"Scenario", "Shot", "Suite"}, nil, nil, false},
+	{"command", map[string]string{"App": "Command"}, "string", "Program to launch: split into words with shell quoting and executed directly, unless shell is true.", nil, nil, nil, true},
+	{"shell", map[string]string{"App": "Shell"}, "boolean", "Runs command through /bin/sh -c, for pipes, redirects and shell expansion.", nil, nil, nil, false},
+	{"env", map[string]string{"App": "Env"}, "strings", "Application environment overrides.", nil, nil, nil, true},
+	{"cwd", map[string]string{"App": "Cwd"}, "dir", "Application working directory: an absolute directory, or a directory inside the scenario workdir.", nil, nil, nil, true},
+	{"window_title", map[string]string{"App": "WindowTitle"}, "regexp", "Go regular expression filtering eligible initial or replacement subject titles. Omission accepts any title; focus changes never replace a live subject.", nil, nil, nil, false},
+	{"size", map[string]string{"App": "Size"}, "size", "Logical client width and height.", nil, nil, nil, false},
+	{"ready", map[string]string{"App": "Ready"}, "Ready", "Readiness probe on a file: the steps start once the file exists and is non-empty, or equals the given text.", nil, nil, nil, false},
+	{"quit", map[string]string{"App": "Quit"}, "Quit", "Clean exit protocol: when the scenario ends kago creates the file and waits up to timeout for the application to exit. Without it kago sends WM_DELETE_WINDOW and waits one second, then SIGTERM, then SIGKILL after one second.", nil, nil, nil, false},
+	{"fixtures", map[string]string{"App": "Fixtures"}, "Fixture[]", "Files written into the scenario workdir before launch, each from inline content or copied from a file beside the spec.", nil, nil, nil, false},
+	{"path", map[string]string{"Fixture": "Path"}, "workdir_file", "The file to create in the scenario workdir.", []string{"Fixture"}, nil, nil, true},
+	{"content", map[string]string{"Fixture": "Content"}, "string", "Inline text content of the file.", nil, nil, nil, true},
+	{"from", map[string]string{"Fixture": "From"}, "spec_file", "Copies an existing file, resolved relative to the spec file's directory unless absolute.", nil, nil, nil, true},
+	{"file", map[string]string{"Ready": "File", "Quit": "File", "Wait": "File"}, "workdir_file", "File in the scenario workdir. app.ready and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit.", []string{"Ready", "Quit"}, wait, nil, true},
+	{"equals", map[string]string{"Ready": "Equals", "Wait": "Equals"}, "string", "Text the file must equal, with CRLF read as LF and one trailing newline ignored on both sides.", nil, nil, nil, true},
+	{"timeout", map[string]string{"App": "Timeout", "Ready": "Timeout", "Quit": "Timeout", "Settling": "Timeout", "Wait": "Timeout"}, "duration", "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for stable_for and screen and to 5s for file; delay takes none.", nil, nil, nil, false},
+	{"stable_for", map[string]string{"Ready": "StableFor", "Settling": "StableFor", "Wait": "StableFor"}, "duration", "How long the observed state must hold without interruption: the file of app.ready or a file wait, or else the unmasked pixels. In a wait, stable_for alone is the visual condition; beside file it is how long the file must hold.", nil, wait, map[string]string{"Wait": "file"}, false},
+	{"after_input", map[string]string{"Settling": "AfterInput", "Step": "AfterInput"}, "boolean", "Whether input is followed by automatic settling.", nil, nil, nil, false},
+	{"masks", map[string]string{"Settling": "Masks", "Wait": "Masks", "Shot": "Masks"}, "rectangles", "Client rectangles excluded from visual changes.", nil, nil, nil, false},
+	{"channel", map[string]string{"Threshold": "Channel"}, "channel", "Largest permitted RGB channel delta, 0 through 255.", nil, nil, nil, false},
+	{"percent", map[string]string{"Threshold": "Percent"}, "percentage", "Largest permitted changed-pixel percentage, 0 through 100.", nil, nil, nil, false},
+	{"steps", map[string]string{"Scenario": "Steps", "Repeat": "Steps"}, "Step[]", "Ordered scenario actions.", []string{"Scenario", "Repeat"}, nil, nil, false},
+	{"window", map[string]string{"Step": "Window"}, "window", "Step-local subject or active client for input, waits and capture; omission selects the launch subject, replaced only after destruction. Active waits up to app.timeout for the window manager to report an active application client other than the subject; it is not resized, and its shots have its own size, flattened onto opaque black like every capture. A destroyed explicit target returns to the subject.", nil, nil, nil, false},
+	{"measure", map[string]string{"Step": "Measure", "RSSGrowth": "Measure"}, "metric_name", "Scenario-local metric label without the scenario prefix: an input step records its latency and resident memory under it, and rss_growth compares the first and last memory samples recorded under it. Completion is the following condition wait, or automatic settling, observed after the input: the pixels change, the approved image appears only after the input, or the file is written, or read not holding, after the input before it holds for stable_for.", []string{"RSSGrowth"}, nil, nil, false},
+	{"repeat", map[string]string{"Step": "Repeat"}, "Repeat", "Repeated action sequence.", nil, step, nil, false},
+	{"assert", map[string]string{"Scenario": "Assert"}, "Assert", "Machine-independent assertions checked after the steps.", nil, nil, nil, false},
+	{"rss_growth", map[string]string{"Assert": "RSSGrowth"}, "RSSGrowth", "Relative resident memory growth between repeated samples.", []string{"Assert"}, nil, nil, false},
+	{"at_most", map[string]string{"RSSGrowth": "AtMost"}, "ratio", "Maximum last-to-first resident memory ratio.", []string{"RSSGrowth"}, nil, nil, false},
+	{"key", map[string]string{"Step": "Key"}, "chord", "Named key or chord to send, keys joined with '-' (ctrl-a, ctrl-shift-n, f10).", nil, step, nil, false},
+	{"type", map[string]string{"Step": "Type"}, "string", "Literal text to type.", nil, step, nil, true},
+	{"click", map[string]string{"Step": "Click"}, "point", "Client position to click.", nil, step, nil, false},
+	{"button", map[string]string{"Step": "Button"}, "button", "Click button: left, right or middle.", nil, nil, nil, false},
+	{"times", map[string]string{"Step": "Times"}, "clicks", "Presses the click button this many times as one click sequence: 1, or 2 for a double click.", nil, nil, nil, false},
+	{"count", map[string]string{"Repeat": "Count"}, "iterations", "Number of times the repeated steps run, 1 through 1000.", []string{"Repeat"}, nil, nil, false},
+	{"move", map[string]string{"Step": "Move"}, "point", "Client position to move the pointer to.", nil, step, nil, false},
+	{"drag", map[string]string{"Step": "Drag"}, "drag", "Client start and end coordinates [x1,y1,x2,y2].", nil, step, nil, false},
+	{"wheel", map[string]string{"Step": "Wheel"}, "wheel", "Client coordinates and signed wheel notches [x,y,notches].", nil, step, nil, false},
+	{"mods", map[string]string{"Step": "Mods"}, "modifiers", "Modifier keys held during a click, move, drag or wheel: ctrl, alt, shift or super. A key holds its modifiers in its chord.", nil, nil, nil, false},
+	{"wait", map[string]string{"Step": "Wait"}, "Wait", "One waiting condition: delay, stable_for, screen or file.", nil, step, nil, false},
+	{"allow_blank", map[string]string{"Shot": "AllowBlank"}, "boolean", "Explicitly permit a uniform checkpoint or an entirely transparent approved image; ignores masks when checking for blank frames.", nil, nil, nil, false},
+	{"shot", map[string]string{"Step": "Shot"}, "Shot", "Approved image comparison or update.", nil, step, nil, false},
+	{"delay", map[string]string{"Wait": "Delay"}, "duration", "Fixed wait, for when no observable condition exists.", nil, wait, nil, false},
+	{"screen", map[string]string{"Wait": "Screen"}, "identifier", "Approved image name to wait for.", nil, wait, nil, false},
+}
+
+// expansionNote ends the meaning of every key whose value expands references.
+const expansionNote = " ${name} references expand."
+
+// meaning is the published meaning: the authored text, plus the expansion
+// note for a key that expands references.
+func (w Word) meaning() string {
+	if w.Expands {
+		return w.Meaning + expansionNote
+	}
+	return w.Meaning
 }
 
 // Vocabulary returns an independent copy of the authoritative key definitions.
@@ -94,6 +111,7 @@ func Vocabulary() []Word {
 		out[i] = w
 		out[i].Required = append([]string(nil), w.Required...)
 		out[i].Choice = append([]string(nil), w.Choice...)
+		out[i].Qualifies = maps.Clone(w.Qualifies)
 		out[i].Bindings = map[string]string{}
 		for scope, field := range w.Bindings {
 			out[i].Bindings[scope] = field
@@ -143,10 +161,14 @@ func shorthand(scope string) *Word {
 func nodeError(node ast.Node, format string, args ...any) error {
 	return fmt.Errorf("%d: %s", node.GetToken().Position.Line, fmt.Sprintf(format, args...))
 }
-func decodeNode(node ast.Node, dst reflect.Value) error {
+
+// decoder records the source line of every decoded object by its address.
+type decoder map[uintptr]int
+
+func (d decoder) node(node ast.Node, dst reflect.Value) error {
 	if dst.Kind() == reflect.Pointer {
 		dst.Set(reflect.New(dst.Type().Elem()))
-		return decodeNode(node, dst.Elem())
+		return d.node(node, dst.Elem())
 	}
 	if dst.Type() == durationType {
 		var text string
@@ -162,7 +184,7 @@ func decodeNode(node ast.Node, dst reflect.Value) error {
 	}
 	switch dst.Kind() {
 	case reflect.Struct:
-		return decodeObject(node, dst)
+		return d.object(node, dst)
 	case reflect.Slice:
 		seq, ok := node.(*ast.SequenceNode)
 		if !ok {
@@ -170,23 +192,24 @@ func decodeNode(node ast.Node, dst reflect.Value) error {
 		}
 		dst.Set(reflect.MakeSlice(dst.Type(), len(seq.Values), len(seq.Values)))
 		for i, v := range seq.Values {
-			if err := decodeNode(v, dst.Index(i)); err != nil {
+			if err := d.node(v, dst.Index(i)); err != nil {
 				return err
 			}
 		}
 		return nil
 	case reflect.Map:
-		return decodeMap(node, dst)
+		return d.stringMap(node, dst)
 	default:
 		return decodeScalar(node, dst)
 	}
 }
-func decodeObject(node ast.Node, dst reflect.Value) error {
+func (d decoder) object(node ast.Node, dst reflect.Value) error {
+	d[dst.Addr().Pointer()] = node.GetToken().Position.Line
 	scope := dst.Type().Name()
 	if node.Type() == ast.StringType {
 		if word := shorthand(scope); word != nil {
 			field := dst.FieldByName(word.Bindings[scope])
-			if err := decodeNode(node, field); err != nil {
+			if err := d.node(node, field); err != nil {
 				return err
 			}
 			return checkValue(*word, node, field)
@@ -201,6 +224,7 @@ func decodeObject(node ast.Node, dst reflect.Value) error {
 		fields[w.Key] = w
 	}
 	seen := map[string]bool{}
+	values := map[string]ast.Node{}
 	it := mapping.MapRange()
 	for it.Next() {
 		key, ok := it.Key().(*ast.StringNode)
@@ -208,9 +232,6 @@ func decodeObject(node ast.Node, dst reflect.Value) error {
 			return nodeError(it.Key(), "expected string key")
 		}
 		word, ok := fields[key.Value]
-		if hint, removed := removedKeys[scope][key.Value]; !ok && removed {
-			return nodeError(key, "%s.%s was removed; %s", strings.ToLower(scope), key.Value, hint)
-		}
 		if !ok {
 			return nodeError(key, "unknown key %q in %s", key.Value, scope)
 		}
@@ -218,15 +239,59 @@ func decodeObject(node ast.Node, dst reflect.Value) error {
 			return nodeError(key, "duplicate key %q", key.Value)
 		}
 		seen[key.Value] = true
+		values[key.Value] = it.Value()
 		field := dst.FieldByName(word.Bindings[scope])
-		if err := decodeNode(it.Value(), field); err != nil {
+		if err := d.node(it.Value(), field); err != nil {
 			return err
 		}
 		if err := checkValue(word, it.Value(), field); err != nil {
 			return err
 		}
 	}
-	return checkPresence(node, scope, seen)
+	if err := checkPresence(node, scope, seen); err != nil {
+		return err
+	}
+	return checkExpansions(scope, dst, values)
+}
+
+// checkExpansions rejects, in every expanding field of one object, a
+// reference to a name no scenario defines. With shell: true a command leaves
+// such a reference to the shell.
+func checkExpansions(scope string, dst reflect.Value, values map[string]ast.Node) error {
+	shell := dst.FieldByName("Shell")
+	for key, node := range values {
+		w := wordOf(key)
+		if !w.Expands || key == "command" && shell.IsValid() && !shell.IsNil() && shell.Elem().Bool() {
+			continue
+		}
+		field := dst.FieldByName(w.Bindings[scope])
+		if field.Kind() == reflect.Pointer {
+			field = field.Elem()
+		}
+		texts := []string{field.String()}
+		if field.Kind() == reflect.Map {
+			texts = texts[:0]
+			for _, k := range field.MapKeys() {
+				texts = append(texts, field.MapIndex(k).String())
+			}
+		}
+		for _, text := range texts {
+			if err := checkReferences(key, text); err != nil {
+				return nodeError(node, "%v", err)
+			}
+		}
+	}
+	return nil
+}
+
+// wordOf returns the word spelled key.
+func wordOf(key string) Word {
+	for _, w := range vocabulary {
+		if w.Key == key {
+			return w
+		}
+	}
+	return Word{}
 }
 
 // checkPresence enforces required keys and the single choice of an action or condition.
@@ -238,7 +303,7 @@ func checkPresence(node ast.Node, scope string, seen map[string]bool) error {
 		}
 		if in(w.Choice, scope) {
 			choices++
-			if seen[w.Key] {
+			if seen[w.Key] && !seen[w.Qualifies[scope]] {
 				selected++
 			}
 		}
@@ -261,7 +326,7 @@ func checkValue(w Word, node ast.Node, value reflect.Value) error {
 	}
 	return nil
 }
-func decodeMap(node ast.Node, dst reflect.Value) error {
+func (d decoder) stringMap(node ast.Node, dst reflect.Value) error {
 	mapping, ok := node.(ast.MapNode)
 	if !ok {
 		return nodeError(node, "expected string mapping")
@@ -278,28 +343,13 @@ func decodeMap(node ast.Node, dst reflect.Value) error {
 			return nodeError(it.Key(), "duplicate key %q", key.Value)
 		}
 		value := reflect.New(dst.Type().Elem()).Elem()
-		if err := decodeNode(it.Value(), value); err != nil {
+		if err := d.node(it.Value(), value); err != nil {
 			return err
 		}
 		dst.SetMapIndex(k, value)
 	}
 	return nil
 }
-
-// removedKeys names, by scope, the keys kago spelled differently before it
-// adopted atago's spelling, and what to write instead.
-var removedKeys = map[string]map[string]string{
-	"App": {
-		"args":       "write the arguments in command, which is tokenized as atago tokenizes run.command",
-		"signal":     "write ready: {file: ..., equals: ...} as atago's service ready",
-		"files":      "write fixtures: [{path: ..., content: ...}] as atago's fixture",
-		"copy_files": "write fixtures: [{path: ..., from: ...}] as atago's fixture",
-	},
-	"Wait": {"ready": "write app_ready: true"},
-}
-
-// oldWorkVariable is the spelling ${workdir} replaced.
-const oldWorkVariable = "{{work}}"
 
 func decodeScalar(node ast.Node, dst reflect.Value) error {
 	good := false
@@ -316,13 +366,7 @@ func decodeScalar(node ast.Node, dst reflect.Value) error {
 	if !good {
 		return nodeError(node, "expected %s", dst.Kind())
 	}
-	if err := yaml.NodeToValue(node, dst.Addr().Interface()); err != nil {
-		return err
-	}
-	if dst.Kind() == reflect.String && strings.Contains(dst.String(), oldWorkVariable) {
-		return nodeError(node, "%s was replaced by atago's ${workdir}", oldWorkVariable)
-	}
-	return nil
+	return yaml.NodeToValue(node, dst.Addr().Interface())
 }
 
 // Format prints the canonical mapping form using vocabulary order.
@@ -368,7 +412,13 @@ func VocabularyReference() []byte {
 			scopes = append(scopes, s)
 		}
 		sort.Strings(scopes)
-		fmt.Fprintf(&b, "%s | %s | %s | required: %s | choice: %s | %s\n", w.Key, strings.Join(scopes, ", "), w.Kind, strings.Join(w.Required, ", "), strings.Join(w.Choice, ", "), w.Meaning)
+		var qualifies []string
+		for _, s := range scopes {
+			if q := w.Qualifies[s]; q != "" {
+				qualifies = append(qualifies, s+"."+q)
+			}
+		}
+		fmt.Fprintf(&b, "%s | %s | %s | required: %s | choice: %s | qualifies: %s | %s\n", w.Key, strings.Join(scopes, ", "), w.Kind, strings.Join(w.Required, ", "), strings.Join(w.Choice, ", "), strings.Join(qualifies, ", "), w.meaning())
 	}
 	return []byte(b.String())
 }
@@ -390,10 +440,10 @@ func JSONSchema() ([]byte, error) {
 func schemaObject(scope string) map[string]any {
 	props := map[string]any{}
 	req := []string{}
-	var choices []string
+	var choices []Word
 	for _, w := range scopeWords(scope) {
 		shape := kinds[w.Kind].schema()
-		shape["description"] = w.Meaning
+		shape["description"] = w.meaning()
 		if value, ok := defaults[scope][w.Key]; ok {
 			if d, isDuration := value.(time.Duration); isDuration {
 				value = d.String()
@@ -405,7 +455,7 @@ func schemaObject(scope string) map[string]any {
 			req = append(req, w.Key)
 		}
 		if in(w.Choice, scope) {
-			choices = append(choices, w.Key)
+			choices = append(choices, w)
 		}
 	}
 	object := map[string]any{"type": "object", "properties": props, "additionalProperties": false}
@@ -414,8 +464,12 @@ func schemaObject(scope string) map[string]any {
 	}
 	if len(choices) > 0 {
 		alternatives := []any{}
-		for _, key := range choices {
-			alternatives = append(alternatives, map[string]any{"required": []string{key}})
+		for _, w := range choices {
+			alternative := map[string]any{"required": []string{w.Key}}
+			if q := w.Qualifies[scope]; q != "" {
+				alternative["not"] = map[string]any{"required": []string{q}}
+			}
+			alternatives = append(alternatives, alternative)
 		}
 		object["oneOf"] = alternatives
 	}
@@ -505,13 +559,17 @@ type Kind struct {
 	Samples []string
 	// JSON is the JSON value class the schema accepts: string, integer, number, boolean, array or object.
 	JSON string
+	// Resolve resolves an expanded path of a path kind against its base directory; nil for other kinds.
+	Resolve func(base, path string) (string, error)
+	// Checked reports whether decoding applies a value check beyond the YAML type.
+	Checked bool
 }
 
 // Kinds returns the value contracts in name order.
 func Kinds() []Kind {
 	out := make([]Kind, 0, len(kinds))
 	for name, k := range kinds {
-		out = append(out, Kind{Name: name, Type: k.goType, Samples: append([]string(nil), k.samples...), JSON: jsonClass(k.schema())})
+		out = append(out, Kind{Name: name, Type: k.goType, Samples: append([]string(nil), k.samples...), JSON: jsonClass(k.schema()), Resolve: resolvers[name], Checked: k.check != nil})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
@@ -524,15 +582,8 @@ func jsonClass(schema map[string]any) string {
 		return schema["type"].(string)
 	case schema["$ref"] != nil:
 		return "object"
-	case schema["enum"] != nil:
-		return "string"
 	}
-	switch schema["const"].(type) {
-	case bool:
-		return "boolean"
-	default:
-		return "string"
-	}
+	return "string"
 }
 
 func shape(fields map[string]any) func() map[string]any {
@@ -568,6 +619,27 @@ func enum[name ~string](values []name, samples ...string) kind {
 		return nil
 	}, samples: samples}
 }
+
+// modifiers accepts a non-empty list of distinct driver modifiers.
+func modifiers(samples ...string) kind {
+	names := make([]string, len(driver.Modifiers))
+	for i, m := range driver.Modifiers {
+		names[i] = string(m)
+	}
+	schema := shape(map[string]any{"type": "array", "minItems": 1, "uniqueItems": true, "items": map[string]any{"enum": names}})
+	return kind{goType: reflect.TypeFor[[]driver.Modifier](), schema: schema, check: func(v reflect.Value) error {
+		seen := map[string]bool{}
+		for i := range v.Len() {
+			name := v.Index(i).String()
+			if !in(names, name) || seen[name] {
+				return fmt.Errorf("expected distinct modifiers from %s", strings.Join(names, ", "))
+			}
+			seen[name] = true
+		}
+		return nonempty(v)
+	}, samples: samples}
+}
+
 func nonempty(v reflect.Value) error {
 	if v.Len() == 0 {
 		return fmt.Errorf("must not be empty")
@@ -622,9 +694,11 @@ var kinds = map[string]kind{
 		_, err := driver.ParseChord(v.String())
 		return err
 	}, []string{`ctrl-a`, `'-'`, `enter`, `A`, `ctrl+a`, `ctrl-`, `Escape`, `''`}},
-	"string[]":     {reflect.TypeFor[[]string](), shape(map[string]any{"type": "array", "items": map[string]any{"type": "string"}}), nil, []string{`[a, b]`, `[]`, `[1]`, `x`}},
+	"modifiers":    modifiers(`[ctrl]`, `[ctrl, shift, alt, super]`, `[banana]`, `[Ctrl]`, `[]`, `[ctrl, ctrl]`, `[1]`, `ctrl`),
 	"strings":      {stringsType, shape(map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}), nil, []string{`{A: b}`, `{}`, `{A: 1}`, `[a]`}},
-	"workdir_path": {stringType, shape(map[string]any{"type": "string"}), checkWorkdirPath, []string{`a.txt`, `'${workdir}/a'`, `../a`, `/abs`, `a/../../b`}},
+	"workdir_file": {stringType, shape(map[string]any{"type": "string"}), checkPath("workdir_file"), []string{`a.txt`, `'${workdir}/a'`, `../a`, `/abs`, `a/../../b`, `'${workdir}/../a'`, `'$${workdir}/a'`}},
+	"spec_file":    {stringType, shape(map[string]any{"type": "string"}), nil, []string{`setup.txt`, `/abs`, `../a`}},
+	"dir":          {stringType, shape(map[string]any{"type": "string"}), checkPath("dir"), []string{`sub`, `/abs`, `../a`, `'${workdir}'`, `'.'`}},
 	"size":         {intsType, shape(integers(2, map[string]any{"minimum": 1, "maximum": driver.MaxSide}, map[string]any{"minimum": 1, "maximum": driver.MaxSide})), checkSize, []string{`[1, 1]`, `[8192, 3906]`, `[0, 1]`, `[8193, 1]`, `[8192, 8192]`, `[1]`}},
 	"point":        {intsType, shape(integers(2, atLeast(0), atLeast(0))), coordinates(2, 2), []string{`[0, 0]`, `[-1, 0]`, `[1]`, `[1, 2, 3]`}},
 	"drag":         {intsType, shape(integers(4, atLeast(0), atLeast(0), atLeast(0), atLeast(0))), coordinates(4, 4), []string{`[0, 0, 1, 1]`, `[0, 0, -1, 1]`, `[0, 0, 1]`}},
@@ -634,12 +708,6 @@ var kinds = map[string]kind{
 	}, []string{`[[0, 0, 1, 1]]`, `[]`, `[[0, 0, 0, 1]]`, `[[-1, 0, 1, 1]]`, `[[0, 0, 1]]`}},
 	"duration": {durationType, shape(map[string]any{"type": "string", "pattern": durationPattern, "not": map[string]any{"pattern": zeroDurationPattern}}), nil, []string{`1ns`, `1s`, `1h`, `0s`, `-1s`, `1`, `x`, `''`}},
 	"boolean":  {boolType, shape(map[string]any{"type": "boolean"}), nil, []string{`true`, `false`, `'true'`, `1`}},
-	"true": {boolType, shape(map[string]any{"const": true}), func(v reflect.Value) error {
-		if !v.Bool() {
-			return fmt.Errorf("must be true")
-		}
-		return nil
-	}, []string{`true`, `false`}},
 	"channel": {reflect.TypeFor[int](), shape(map[string]any{"type": "integer", "minimum": 0, "maximum": 255}), func(v reflect.Value) error {
 		return checkChannel(int(v.Int()))
 	}, []string{`0`, `255`, `-1`, `256`, `1.5`}},
@@ -665,11 +733,11 @@ var kinds = map[string]kind{
 		return nil
 	}, []string{`0`, `1`, `1000`, `1001`}},
 	"Suite":      ref("Suite", reflect.TypeFor[Suite]()),
-	"App":        ref("App", reflect.TypeFor[App](), `{command: app, size: [320, 240]}`, `{command: app}`, `{size: [1, 1]}`, `{}`, `x`),
+	"App":        ref("App", reflect.TypeFor[App](), `{command: app, size: [320, 240]}`, `{command: app, size: [0, 1]}`, `{command: app, size: [1, 1], bogus: 1}`, `x`),
 	"Ready":      ref("Ready", reflect.TypeFor[Ready]()),
 	"Quit":       ref("Quit", reflect.TypeFor[Quit]()),
 	"Fixture[]":  list("Fixture", reflect.TypeFor[[]Fixture](), `[{path: a}]`, `[]`, `x`),
-	"Stability":  ref("Stability", reflect.TypeFor[Stability](), `{}`, `{timeout: 1s}`, `{stable_for: 2s, timeout: 1s}`, `x`),
+	"Settling":   ref("Settling", reflect.TypeFor[Settling](), `{}`, `{timeout: 1s}`, `{stable_for: 2s, timeout: 1s}`, `x`),
 	"Threshold":  ref("Threshold", reflect.TypeFor[Threshold](), `{channel: 1}`, `{}`, `{percent: 101}`, `x`),
 	"Repeat":     ref("Repeat", reflect.TypeFor[Repeat]()),
 	"Assert":     ref("Assert", reflect.TypeFor[Assert]()),

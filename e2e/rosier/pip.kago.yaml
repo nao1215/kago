@@ -53,18 +53,27 @@ scenarios:
     - 900
     - 12
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - key: right
   - key: enter
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - key: p
     after_input: false
   - wait:
       stable_for: 1500ms
       timeout: 60s
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - shot: open
   - click:
     - 216
@@ -75,7 +84,10 @@ scenarios:
       stable_for: 1000ms
       timeout: 60s
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - shot: sent
   - click:
     - 270
@@ -86,7 +98,10 @@ scenarios:
       stable_for: 1000ms
       timeout: 60s
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - shot: next
   - click:
     - 238
@@ -108,7 +123,10 @@ scenarios:
       stable_for: 1000ms
       timeout: 60s
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - click:
     - 307
     - 260
@@ -118,5 +136,8 @@ scenarios:
       stable_for: 1000ms
       timeout: 60s
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - shot: library

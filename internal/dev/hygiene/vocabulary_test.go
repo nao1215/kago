@@ -14,6 +14,7 @@ import (
 	"pgregory.net/rapid"
 
 	"github.com/nao1215/kago/internal/cli"
+	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/engine"
 )
 
@@ -37,6 +38,13 @@ func TestVocabularyMeaning(t *testing.T) {
 	if issues := CheckVocabulary(engine.Vocabulary(), engine.Kinds())["K010"]; len(issues) > 0 {
 		t.Fatal(issues)
 	}
+	schema, err := engine.JSONSchema()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if issues := CheckSingleValue(schema, singleValues); len(issues) > 0 {
+		t.Fatal(issues)
+	}
 }
 func TestVocabularyMeaningGuard(t *testing.T) {
 	badKind := engine.Vocabulary()
@@ -48,6 +56,12 @@ func TestVocabularyMeaningGuard(t *testing.T) {
 	words[0].Bindings["App"] = "Size"
 	if len(CheckVocabulary(words, engine.Kinds())["K010"]) == 0 {
 		t.Fatal("conflicting types accepted")
+	}
+	for _, shape := range []string{`{"const": true}`, `{"enum": ["on"]}`} {
+		schema := []byte(`{"$defs": {"Wait": {"properties": {"ready": ` + shape + `}}}}`)
+		if len(CheckSingleValue(schema, singleValues)) == 0 {
+			t.Fatal("single-value kind accepted", shape)
+		}
 	}
 	unused := append(engine.Kinds(), engine.Kind{Name: "unused", Type: reflect.TypeFor[string]()})
 	if len(CheckVocabulary(engine.Vocabulary(), unused)["K010"]) == 0 {
@@ -117,6 +131,33 @@ func TestDiagnosticsGuard(t *testing.T) {
 	}
 }
 
+func TestErrorGolden(t *testing.T) {
+	root := repository(t)
+	if issues := CheckErrorGolden(filepath.Join(root, ErrorFixtures), os.DirFS(filepath.Join(root, "internal/engine"))); len(issues) > 0 {
+		t.Fatal(strings.Join(issues, "\n"))
+	}
+}
+
+func TestErrorGoldenGuard(t *testing.T) {
+	dir := t.TempDir()
+	for name, data := range map[string]string{
+		"errors.golden":   "bad.kago.yaml KGO2002: bad.kago.yaml:1: wrong\n",
+		"bad.kago.yaml":   "version: '1'\nunknown: x\n",
+		"valid.kago.yaml": "version: '1'\napp: {command: app, size: [1, 1]}\nscenarios: [{name: s, steps: [{key: x}]}]\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	engineDir := fstest.MapFS{"spec.go": {Data: []byte("package engine\nfunc validateX() error { return fmt.Errorf(\"never shown %s\", x) }")}, "vocabulary.go": {Data: []byte("package engine")}, "variables.go": {Data: []byte("package engine")}}
+	issues := strings.Join(CheckErrorGolden(dir, engineDir), "\n")
+	for _, want := range []string{"bad.kago.yaml prints", "valid.kago.yaml loads without an error", `no error fixture shows "never shown %s"`} {
+		if !strings.Contains(issues, want) {
+			t.Fatal("accepted:", want, issues)
+		}
+	}
+}
+
 func TestSpecDiagnostics(t *testing.T) {
 	root := filepath.Join(repository(t), "e2e/atago")
 	// #nosec G304 -- The path selects the repository atago contract fixture.
@@ -177,7 +218,7 @@ func TestFormatProperties(t *testing.T) {
 			case 5:
 				s.Steps = append(s.Steps, engine.Step{Drag: []int{0, 0, point[0], point[1]}})
 			case 6:
-				s.Steps = append(s.Steps, engine.Step{Wheel: []int{point[0], point[1], rapid.IntRange(-5, 5).Filter(func(n int) bool { return n != 0 }).Draw(t, "notches")}, Mods: []string{"ctrl"}})
+				s.Steps = append(s.Steps, engine.Step{Wheel: []int{point[0], point[1], rapid.IntRange(-5, 5).Filter(func(n int) bool { return n != 0 }).Draw(t, "notches")}, Mods: []driver.Modifier{driver.Ctrl}})
 			case 7:
 				channel := rapid.IntRange(0, 255).Draw(t, "channel")
 				percent := float64(rapid.IntRange(0, 100).Draw(t, "percent"))
@@ -232,8 +273,24 @@ func TestVocabularyMeasureNamesGuard(t *testing.T) {
 	}
 }
 
+func TestResolveGuard(t *testing.T) {
+	kinds := engine.Kinds()
+	for i, k := range kinds {
+		if k.Name == "workdir_file" {
+			kinds[i].Resolve = func(string, string) (string, error) { return "", fmt.Errorf("seeded refusal") }
+		}
+	}
+	if len(CheckResolve(engine.Vocabulary(), kinds, engine.Parse)) == 0 {
+		t.Fatal("parse/run path drift accepted")
+	}
+	guard(t, "K016", "internal/engine/engine.go", "package engine\nimport \"path/filepath\"\nfunc (e *execution) quit() string { return filepath.Join(e.work, \"quit\") }")
+}
+
 func TestBindingEquivalence(t *testing.T) {
 	if issues := CheckBindingEquivalence(engine.Vocabulary(), engine.Kinds(), engine.Parse); len(issues) > 0 {
+		t.Fatal(strings.Join(issues, "\n"))
+	}
+	if issues := CheckResolve(engine.Vocabulary(), engine.Kinds(), engine.Parse); len(issues) > 0 {
 		t.Fatal(strings.Join(issues, "\n"))
 	}
 }
@@ -269,8 +326,22 @@ func duration(t *rapid.T, text string) engine.Duration {
 	return d
 }
 
+func TestCheckedKinds(t *testing.T) { rule(t, "K029") }
+func TestCheckedKindsGuard(t *testing.T) {
+	kinds := append(engine.Kinds(), engine.Kind{Name: "names", Type: reflect.TypeFor[[]string](), JSON: "array"})
+	if len(CheckCheckedKinds(kinds, uncheckedKinds)) == 0 {
+		t.Fatal("unchecked kind accepted")
+	}
+	if len(CheckCheckedKinds(engine.Kinds(), map[string]string{"string": "x", "strings": "x", "boolean": "x", "duration": " "})) == 0 {
+		t.Fatal("unchecked kind without a reason accepted")
+	}
+}
+
 func TestReportKeys(t *testing.T) {
 	if issues := CheckReportKeys(engine.Vocabulary(), scopeTypes(engine.Kinds())); len(issues) > 0 {
+		t.Fatal(issues)
+	}
+	if issues := CheckNames(engine.Vocabulary(), engine.Kinds()); len(issues) > 0 {
 		t.Fatal(issues)
 	}
 }
@@ -290,6 +361,17 @@ func TestReportKeysGuard(t *testing.T) {
 	for _, typ := range []reflect.Type{reflect.TypeFor[renamed](), reflect.TypeFor[untagged]()} {
 		if len(CheckReportKeys(words, map[string]reflect.Type{"Step": typ})) == 0 {
 			t.Fatal("report key drift accepted", typ)
+		}
+	}
+	type item struct{}
+	kinds := []engine.Kind{{Name: "Stability", Type: reflect.TypeFor[item](), JSON: "object"}, {Name: "Item[]", Type: reflect.TypeFor[[]item](), JSON: "array"}, {Name: "duration", Type: reflect.TypeFor[string]()}}
+	for _, w := range []engine.Word{
+		{Key: "settling", Kind: "duration", Bindings: map[string]string{"Spec": "Stable"}},
+		{Key: "settling", Kind: "Stability", Bindings: map[string]string{"Spec": "Settling"}},
+		{Key: "fixtures", Kind: "Item[]", Bindings: map[string]string{"App": "Fixtures"}},
+	} {
+		if len(CheckNames([]engine.Word{w}, kinds)) == 0 {
+			t.Fatal("name drift accepted", w)
 		}
 	}
 }

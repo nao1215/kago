@@ -53,13 +53,19 @@ scenarios:
     - 900
     - 12
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - key: right
   - key: right
   - key: right
   - key: enter
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - shot: single
   - move:
     - 640
@@ -101,14 +107,20 @@ scenarios:
     - 12
   - key: '0'
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - wait:
       delay: 3000ms
   - shot: actual-size
   - key: z
   - key: right
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - move:
     - 640
     - 400
@@ -124,17 +136,26 @@ scenarios:
   - key: '0'
   - key: '2'
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - shot: split-2-stacked
   - key: '2'
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - shot: split-2-side
   - click:
     - 960
     - 456
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - shot: picking-for-pane-2
   - click:
     - 888
@@ -143,7 +164,10 @@ scenarios:
     - 900
     - 12
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - wait:
       delay: 3s
   - shot: split-2-filled
@@ -172,17 +196,26 @@ scenarios:
       delay: 3500ms
   - key: '4'
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - shot: split-4
   - key: '1'
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - wheel:
     - 640
     - 400
     - 1
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - wheel:
     - 640
     - 400
@@ -190,15 +223,24 @@ scenarios:
     mods:
     - ctrl
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - shot: wheel-zoom
   - key: esc
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - shot: back-in-library
   - key: enter
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - move:
     - 640
     - 400
@@ -232,4 +274,7 @@ scenarios:
     - 759
   - key: esc
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
