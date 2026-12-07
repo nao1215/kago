@@ -238,6 +238,25 @@ func TestCompareMaskEdges(t *testing.T) {
 	if err != nil || c.Percent != 100*2.0/12 {
 		t.Fatalf("got %+v %v, want 2 of 12 unmasked pixels changed", c, err)
 	}
+	// Left of and above a mask away from the origin.
+	a, b = solid(4, 4, color.RGBA{A: 255}), solid(4, 4, color.RGBA{A: 255})
+	for _, p := range []image.Point{{0, 1}, {1, 0}, {2, 2}} {
+		b.SetRGBA(p.X, p.Y, color.RGBA{R: 255, A: 255})
+	}
+	c, err = Compare(a, b, [][]int{{1, 1, 2, 2}}, 0, 100)
+	if err != nil || c.Percent != 100*2.0/12 {
+		t.Fatalf("offset mask: got %+v %v, want 2 of 12 unmasked pixels changed", c, err)
+	}
+}
+
+// TestCompareMissingFrame rejects a nil frame on either side.
+func TestCompareMissingFrame(t *testing.T) {
+	frame := solid(2, 2, color.RGBA{A: 255})
+	for _, pair := range [][2]*image.RGBA{{nil, frame}, {frame, nil}, {nil, nil}} {
+		if _, err := Compare(pair[0], pair[1], nil, 0, 0); err == nil {
+			t.Fatalf("%v accepted", pair)
+		}
+	}
 }
 
 // TestCompareSubImages compares frames whose rows are not contiguous, as

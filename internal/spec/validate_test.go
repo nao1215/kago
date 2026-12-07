@@ -203,6 +203,8 @@ func TestStepLimits(t *testing.T) {
 		"wheel: [0, 0, 1001]":                        "wheel notches exceed 1000",
 		"wheel: [0, 0, -1001]":                       "wheel notches exceed 1000",
 		"wheel: [320, 0, 1]":                         "outside client area",
+		"key: x, button: right":                      "button and times require click",
+		"key: x, times: 2":                           "button and times require click",
 		"click: [1, 1], times: 1":                    "",
 		"click: [1, 1], times: 2":                    "",
 		"key: x, stable_for: 10s":                    "",

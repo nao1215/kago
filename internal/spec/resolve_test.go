@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestScenarioOverridesKeyByKey writes each app and settling key alone in a
@@ -73,5 +74,16 @@ func TestReadyHolds(t *testing.T) {
 		if got := (Probe{Equals: test.equals}).Holds(test.content); got != test.holds {
 			t.Errorf("equals %q content %q: holds=%t", test.equals, test.content, got)
 		}
+	}
+}
+
+// TestDefaults pins the defaults a spec gets when it leaves the keys out.
+func TestDefaults(t *testing.T) {
+	settle := Settling{}.Settle()
+	if settle.Quiet != 100*time.Millisecond || settle.Timeout != 10*time.Second || !settle.AfterInput {
+		t.Fatalf("settling defaults %+v", settle)
+	}
+	if got := (Quit{}).Deadline(); got != 10*time.Second {
+		t.Fatalf("quit timeout %s", got)
 	}
 }
