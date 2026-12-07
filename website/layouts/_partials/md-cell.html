@@ -1,0 +1,5 @@
+{{- /* Returns text safe inside one Markdown table cell: a pipe would end the
+     cell and a newline the row. */ -}}
+{{- $s := replace (string .) "|" `\|` -}}
+{{- $s = replaceRE `\s*\n\s*` " " $s -}}
+{{- return $s -}}

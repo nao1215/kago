@@ -1,0 +1,12 @@
+{{ define "main" }}
+<div class="hero">
+{{- with resources.Get "imgsrc/kago-logo.png" }}
+{{- $logo := .Resize "800x q90" }}
+<img class="hero-logo" src="{{ $logo.RelPermalink }}" alt="kago" width="{{ $logo.Width }}" height="{{ $logo.Height }}">
+{{- else }}
+<img class="hero-logo" src="{{ relURL "img/kago-logo.png" }}" alt="kago" width="400" height="133">
+{{- end }}
+<h1>{{ site.Params.tagline }}</h1>
+</div>
+{{ .Content }}
+{{ end }}

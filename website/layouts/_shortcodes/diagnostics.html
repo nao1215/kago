@@ -1,0 +1,17 @@
+{{- /* Renders the diagnostic catalogue from schema/diagnostics.json, which
+     `go tool kagodev generate` writes from the registry in internal/diag: an
+     index table, then one section per code with its detail and fix. Use as
+     {{% diagnostics %}} so the output is Markdown and joins the table of
+     contents. */ -}}
+{{- $src := resources.Get "schema/diagnostics.json" -}}
+{{- if not $src }}{{ errorf "diagnostics shortcode: schema/diagnostics.json is not mounted" }}{{ end -}}
+{{- $entries := $src | transform.Unmarshal -}}
+{{- if not $entries }}{{ errorf "diagnostics shortcode: schema/diagnostics.json lists no diagnostics" }}{{ end -}}
+{{- $out := "| Code | Exit code | Summary |\n|---|---|---|\n" -}}
+{{- range $entries -}}
+  {{- $out = printf "%s| [%s](#%s) | %v | %s |\n" $out .code (lower .code) .exit_code (partial "md-cell.html" .summary) -}}
+{{- end -}}
+{{- range $entries -}}
+  {{- $out = printf "%s\n## %s {#%s}\n\n**%s.** Exit code %v.\n\n%s\n\n**Fix:** %s\n" $out .code (lower .code) .summary .exit_code .detail .fix -}}
+{{- end -}}
+{{- $out | safeHTML -}}

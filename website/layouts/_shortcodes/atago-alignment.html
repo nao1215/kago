@@ -1,0 +1,52 @@
+{{- /* Renders how each kago key relates to atago from
+     schema/atago-alignment.txt, which `go tool kagodev generate` writes and
+     the K023 hygiene rule keeps reviewed. Each line is
+       key | kago meaning | atago counterpart, or why kago differs
+     and the third field takes one of three forms:
+       atago CONTEXT: atago meaning[ kago adds: reason]
+       differs from atago: reason
+       kago only: reason
+     Use as {{% atago-alignment %}} so the output is Markdown and joins the
+     table of contents. */ -}}
+{{- $src := resources.Get "schema/atago-alignment.txt" -}}
+{{- if not $src }}{{ errorf "atago-alignment shortcode: schema/atago-alignment.txt is not mounted" }}{{ end -}}
+{{- $version := "" -}}
+{{- with findRESubmatch `atago (v[0-9][^ ]*) counterpart` $src.Content 1 }}{{ $version = index (index . 0) 1 }}{{ end -}}
+{{- $shared := "" -}}
+{{- $differs := "" -}}
+{{- $only := "" -}}
+{{- $counts := dict "shared" 0 "differs" 0 "only" 0 -}}
+{{- range split $src.Content "\n" -}}
+  {{- if and (trim . " ") (not (hasPrefix . "#")) -}}
+    {{- $f := split . " | " -}}
+    {{- if ne (len $f) 3 }}{{ errorf "atago-alignment shortcode: line has %d fields, want 3: %s" (len $f) . }}{{ end -}}
+    {{- $key := index $f 0 -}}
+    {{- $meaning := partial "md-cell.html" (index $f 1) -}}
+    {{- $rel := index $f 2 -}}
+    {{- if hasPrefix $rel "kago only: " -}}
+      {{- $only = printf "%s| `%s` | %s | %s |\n" $only $key $meaning (partial "md-cell.html" (strings.TrimPrefix "kago only: " $rel)) -}}
+      {{- $counts = merge $counts (dict "only" (add $counts.only 1)) -}}
+    {{- else if hasPrefix $rel "differs from atago: " -}}
+      {{- $differs = printf "%s| `%s` | %s | %s |\n" $differs $key $meaning (partial "md-cell.html" (strings.TrimPrefix "differs from atago: " $rel)) -}}
+      {{- $counts = merge $counts (dict "differs" (add $counts.differs 1)) -}}
+    {{- else -}}
+      {{- $m := findRESubmatch `^atago ([^:]+):\s?(.*)$` $rel 1 -}}
+      {{- if not $m }}{{ errorf "atago-alignment shortcode: unknown counterpart form for %s: %s" $key $rel }}{{ end -}}
+      {{- $ctx := index (index $m 0) 1 -}}
+      {{- $atagoMeaning := index (index $m 0) 2 -}}
+      {{- $adds := "" -}}
+      {{- $parts := split $atagoMeaning " kago adds: " -}}
+      {{- if eq (len $parts) 2 }}{{ $atagoMeaning = index $parts 0 }}{{ $adds = index $parts 1 }}{{ end -}}
+      {{- $path := $key -}}
+      {{- if ne $ctx "root" }}{{ $path = printf "%s.%s" $ctx $key }}{{ end -}}
+      {{- $shared = printf "%s| `%s` | `%s` | %s | %s | %s |\n" $shared $key $path $meaning (or (partial "md-cell.html" $atagoMeaning) "-") (or (partial "md-cell.html" $adds) "-") -}}
+      {{- $counts = merge $counts (dict "shared" (add $counts.shared 1)) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $out := "" -}}
+{{- with $version }}{{ $out = printf "Compared with atago %s.\n" . }}{{ end -}}
+{{- $out = printf "%s\n## Keys shared with atago {#shared}\n\n%d keys keep atago's kind and meaning.\n\n| Key | atago counterpart | kago meaning | atago meaning | kago adds |\n|---|---|---|---|---|\n%s" $out $counts.shared $shared -}}
+{{- $out = printf "%s\n## Same key, different meaning {#differs}\n\n%d keys share a name with an atago key but mean something else. atago counterpart: none.\n\n| Key | kago meaning | Why kago differs |\n|---|---|---|\n%s" $out $counts.differs $differs -}}
+{{- $out = printf "%s\n## kago only {#kago-only}\n\n%d keys have no atago counterpart.\n\n| Key | kago meaning | Why a GUI test needs it |\n|---|---|---|\n%s" $out $counts.only $only -}}
+{{- $out | safeHTML -}}
