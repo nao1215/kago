@@ -37,6 +37,38 @@ func TestSetupExpansion(t *testing.T) {
 	}
 }
 
+// TestPrivateHome gives every scenario its own HOME and XDG base
+// directories under the workdir, created before the fixtures are written, and
+// lets app.env replace each of them.
+func TestPrivateHome(t *testing.T) {
+	suite, options := makeSpec(t)
+	options.Update = true
+	suite.App.Fixtures = []spec.Fixture{{Path: "home/.config/app/settings.ini", Content: "seeded"}}
+	want := map[string]string{"HOME": "home", "XDG_CONFIG_HOME": "home/.config", "XDG_DATA_HOME": "home/.local/share", "XDG_CACHE_HOME": "home/.cache", "XDG_STATE_HOME": "home/.local/state"}
+	f := newFake()
+	f.launchHook = func(a driver.App) {
+		for key, rel := range want {
+			if a.Env[key] != filepath.Join(a.Dir, rel) {
+				t.Errorf("%s=%q, want %q", key, a.Env[key], filepath.Join(a.Dir, rel))
+			}
+			if info, err := os.Stat(a.Env[key]); err != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
+				t.Errorf("%s: %v %v", key, info, err)
+			}
+		}
+	}
+	if r := runFake(t, suite, options, f); r.Error != "" {
+		t.Fatal(r)
+	}
+	suite.App.Env = map[string]string{"HOME": "/elsewhere", "XDG_CACHE_HOME": "${workdir}/cache"}
+	f = newFake()
+	if r := runFake(t, suite, options, f); r.Error != "" {
+		t.Fatal(r)
+	}
+	if f.launched.Env["HOME"] != "/elsewhere" || f.launched.Env["XDG_CACHE_HOME"] != filepath.Join(f.launched.Dir, "cache") || f.launched.Env["XDG_CONFIG_HOME"] != filepath.Join(f.launched.Dir, "home/.config") {
+		t.Fatalf("app.env must win over the private defaults: %v", f.launched.Env)
+	}
+}
+
 func TestStartupFailureRetainsLastFrame(t *testing.T) {
 	suite, options := makeSpec(t)
 	suite.Settling = spec.Settling{StableFor: dur("1s"), Timeout: dur("5ms")}
@@ -137,8 +169,8 @@ func TestLaunchPaintWaitKeepsCaptureErrors(t *testing.T) {
 func TestLaunchResolvesCommandAndCwd(t *testing.T) {
 	for cwd, want := range map[string]string{"": "", "sub": "sub", "${workdir}/sub": "sub", "/abs": "/abs"} {
 		suite, options := makeSpec(t)
-		suite.App.Command = `app --title "a b" --dir=${workdir} ${scenario}`
-		suite.App.Cwd = cwd
+		suite.App.Command = new(`app --title "a b" --dir=${workdir} ${scenario}`)
+		suite.App.Cwd = new(cwd)
 		f := newFake()
 		var work string
 		f.launchHook = func(a driver.App) { work = a.Args[2][len("--dir="):] }
@@ -156,13 +188,13 @@ func TestLaunchResolvesCommandAndCwd(t *testing.T) {
 		}
 	}
 	suite, options := makeSpec(t)
-	suite.App.Command, suite.App.Shell = "app | tee ${workdir}/log", new(true)
+	suite.App.Command, suite.App.Shell = new("app | tee ${workdir}/log"), new(true)
 	f := newFake()
 	runFake(t, suite, options, f)
 	if f.launched.Command != "/bin/sh" || f.launched.Args[0] != "-c" || !strings.HasPrefix(f.launched.Args[1], "app | tee /") {
 		t.Fatalf("shell launch %s %q", f.launched.Command, f.launched.Args)
 	}
-	suite.App.Command, suite.App.Shell = "app ${env:KAGO_TEST_UNSET_X}", nil
+	suite.App.Command, suite.App.Shell = new("app ${env:KAGO_TEST_UNSET_X}"), nil
 	if r := runFake(t, suite, options, newFake()); !strings.Contains(r.Error, "KAGO_TEST_UNSET_X is not set") {
 		t.Fatal(r.Error)
 	}
@@ -291,5 +323,52 @@ func TestFixtureFromFIFO(t *testing.T) {
 	}
 	if !r.Execution || !strings.Contains(r.Error, "not a regular file") {
 		t.Fatalf("FIFO fixture accepted: %+v", r)
+	}
+}
+
+// TestWorkdirSymlinkEscape lets the application replace a workdir directory
+// with a symbolic link to a directory outside the workdir: the quit file, the
+// app.ready file and a file wait must not reach through it, and the scenario
+// fails with an error that names the escape.
+func TestWorkdirSymlinkEscape(t *testing.T) {
+	outside := t.TempDir()
+	victim := filepath.Join(outside, "victim")
+	if err := os.WriteFile(victim, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(outside, "ready"), []byte("idle"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	link := func(d *stoppingDriver) {
+		d.launchHook = func(a driver.App) {
+			if err := os.Symlink(outside, filepath.Join(a.Dir, "out")); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	run := func(suite *spec.Spec, options Options) Result {
+		d := &stoppingDriver{fakeDriver: newFake()}
+		link(d)
+		return Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
+	}
+	suite, options := makeSpec(t)
+	options.Update = true
+	suite.App.Quit = &spec.Quit{File: "out/victim", Timeout: dur("1s")}
+	if r := run(suite, options); !r.Execution || !strings.Contains(r.Error, "escapes the scenario workdir through a symbolic link") {
+		t.Fatalf("quit file through a link: %+v", r)
+	}
+	// #nosec G304 -- The file lies in this test's temporary directory.
+	if data, err := os.ReadFile(victim); err != nil || string(data) != "keep" {
+		t.Fatalf("file outside the workdir changed: %q %v", data, err)
+	}
+	suite.App.Quit = nil
+	suite.App.Ready = &spec.Ready{File: "out/ready", Equals: "idle", Timeout: dur("1s")}
+	if r := run(suite, options); !r.Execution || !strings.Contains(r.Error, "escapes the scenario workdir through a symbolic link") {
+		t.Fatalf("app.ready through a link: %+v", r)
+	}
+	suite.App.Ready = nil
+	suite.Scenarios[0].Steps = append([]spec.Step{{Wait: &spec.Wait{File: "out/ready", Equals: "idle", Timeout: dur("1s")}}}, suite.Scenarios[0].Steps...)
+	if r := run(suite, options); !r.Execution || !strings.Contains(r.Error, "escapes the scenario workdir through a symbolic link") {
+		t.Fatalf("wait.file through a link: %+v", r)
 	}
 }

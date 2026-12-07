@@ -14,12 +14,17 @@ import (
 )
 
 func (e *execution) prepare() error {
-	work, err := os.MkdirTemp("", "kago-scenario-")
+	work, err := openWorkdir()
 	if err != nil {
 		return err
 	}
 	e.work = work
-	e.vars = spec.NewVariables(work, e.suite.Path, e.scenario.Name)
+	e.vars = spec.NewVariables(work.dir, e.suite.Path, e.scenario.Name)
+	for _, entry := range privateHome {
+		if err := work.root.MkdirAll(entry.dir, 0700); err != nil {
+			return fmt.Errorf("private %s: %w", entry.key, err)
+		}
+	}
 	screens := filepath.Join("__screens__", fmt.Sprintf("%s-%dx%d", e.options.Platform, e.app.Size[0], e.app.Size[1]), e.scenario.Name)
 	e.baselines = filepath.Join(filepath.Dir(e.suite.Path), screens)
 	e.screens = filepath.Join(e.options.Artifacts, screens)
@@ -50,7 +55,7 @@ func (e *execution) fixture(f spec.Fixture) error {
 			return fmt.Errorf("fixture %q: copy from %q: %w", f.Path, f.From, err)
 		}
 	}
-	if err := writeBytes(path, data); err != nil {
+	if err := e.work.write(path, data); err != nil {
 		return fmt.Errorf("fixture %q: %w", f.Path, err)
 	}
 	return nil
@@ -66,26 +71,42 @@ func readFixture(path string) (data []byte, err error) {
 	return io.ReadAll(file)
 }
 
+// privateHome lists the environment entries that point into the scenario
+// workdir unless app.env sets them, and the directories kago creates for
+// them, so the application neither reads nor changes the user's settings and
+// parallel scenarios do not share state. The XDG directories take the places
+// XDG gives them under HOME, so applications that ignore the variables agree.
+var privateHome = []struct{ key, dir string }{
+	{"HOME", "home"},
+	{"XDG_CONFIG_HOME", "home/.config"},
+	{"XDG_DATA_HOME", "home/.local/share"},
+	{"XDG_CACHE_HOME", "home/.cache"},
+	{"XDG_STATE_HOME", "home/.local/state"},
+}
+
 func (e *execution) launch(ctx context.Context) error {
 	env := map[string]string{}
+	for _, entry := range privateHome {
+		env[entry.key] = filepath.Join(e.work.dir, entry.dir)
+	}
 	for k, v := range e.app.Env {
 		env[k] = e.expandField("env", v)
 	}
-	if err := e.vars.Guard("app.command", e.app.Command, e.app.RunsInShell()); err != nil {
+	if err := e.vars.Guard("app.command", e.app.Cmd(), e.app.RunsInShell()); err != nil {
 		return err
 	}
-	if err := e.vars.Guard("app.cwd", e.app.Cwd, false); err != nil {
+	if err := e.vars.Guard("app.cwd", e.app.Dir(), false); err != nil {
 		return err
 	}
-	command, args, err := spec.CommandLine(e.expandField("command", e.app.Command), e.app.RunsInShell())
+	command, args, err := spec.CommandLine(e.expandField("command", e.app.Cmd()), e.app.RunsInShell())
 	if err != nil {
 		return err
 	}
-	dir, err := e.resolvePath("app.cwd", "dir", e.expandField("cwd", e.app.Cwd))
+	dir, err := e.resolvePath("app.cwd", "dir", e.expandField("cwd", e.app.Dir()))
 	if err != nil {
 		return err
 	}
-	app := driver.App{WindowTitle: e.app.WindowTitle, Command: command, Args: args, Env: env, Dir: dir}
+	app := driver.App{WindowTitle: e.app.Title(), Command: command, Args: args, Env: env, Dir: dir}
 	if err := e.device.Launch(ctx, app); err != nil {
 		return err
 	}
@@ -94,7 +115,7 @@ func (e *execution) launch(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if _, err := waitFile(ctx, ready); err != nil {
+		if _, err := waitFile(ctx, e.work, ready); err != nil {
 			return err
 		}
 	}
@@ -127,8 +148,8 @@ func (e *execution) stop(ctx context.Context) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if err := writeBytes(path, nil); err != nil {
-			return "", err
+		if err := e.work.write(path, nil); err != nil {
+			return "", fmt.Errorf("app.quit.file: %w", err)
 		}
 		grace, request = quit.Deadline(), "kago created the quit file "+path
 	}
@@ -195,4 +216,86 @@ func (e *execution) resolvePath(field, kind, path string) (string, error) {
 		return "", fmt.Errorf("%s %w", field, err)
 	}
 	return resolved, nil
+}
+
+// workdir is the scenario work directory. kago reads and writes every file in
+// it through root, so a symbolic link the application creates there cannot
+// lead a read or write outside it, even when it appears after the path was
+// confined. Paths are those confine resolved: absolute and lexically inside dir.
+type workdir struct {
+	dir  string
+	root *os.Root
+}
+
+// openWorkdir creates a private scenario work directory and opens it as a root.
+func openWorkdir() (*workdir, error) {
+	dir, err := os.MkdirTemp("", "kago-scenario-")
+	if err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, errors.Join(err, os.RemoveAll(dir))
+	}
+	return &workdir{dir: dir, root: root}, nil
+}
+
+// remove closes the root and deletes the directory with its contents.
+func (w *workdir) remove() error {
+	return errors.Join(w.root.Close(), os.RemoveAll(w.dir))
+}
+
+// read reads the regular file at path as spec.ReadRegular does.
+func (w *workdir) read(path string, limit int64) ([]byte, error) {
+	name, err := w.name(path)
+	if err != nil {
+		return nil, err
+	}
+	data, err := spec.ReadRegular(w.root.OpenFile, name, limit)
+	return data, escaped(path, err)
+}
+
+// modTime returns the modification time of the file at path.
+func (w *workdir) modTime(path string) (time.Time, error) {
+	name, err := w.name(path)
+	if err != nil {
+		return time.Time{}, err
+	}
+	info, err := w.root.Stat(name)
+	if err != nil {
+		return time.Time{}, escaped(path, err)
+	}
+	return info.ModTime(), nil
+}
+
+// write atomically replaces the file at path with data, creating its parents.
+func (w *workdir) write(path string, data []byte) error {
+	name, err := w.name(path)
+	if err != nil {
+		return err
+	}
+	return escaped(path, writeIn(w.root, name, func(out io.Writer) error {
+		_, err := out.Write(data)
+		return err
+	}))
+}
+
+// name returns path relative to the work directory.
+func (w *workdir) name(path string) (string, error) {
+	name, err := filepath.Rel(w.dir, path)
+	if err != nil || !filepath.IsLocal(name) {
+		return "", fmt.Errorf("%q escapes the scenario workdir", path)
+	}
+	return name, nil
+}
+
+// escaped names a symbolic link that leads outside the work directory in
+// err, which os.Root reports without an exported error value.
+func escaped(path string, err error) error {
+	for cause := err; cause != nil; cause = errors.Unwrap(cause) {
+		if cause.Error() == "path escapes from parent" {
+			return fmt.Errorf("%s escapes the scenario workdir through a symbolic link; kago follows only relative links that stay inside it", path)
+		}
+	}
+	return err
 }

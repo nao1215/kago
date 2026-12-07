@@ -124,7 +124,7 @@ func (s *session) start(ctx context.Context) error {
 	if err := os.WriteFile(filepath.Join(config, "autostart"), nil, 0600); err != nil {
 		return err
 	}
-	s.env = environment(os.Environ(), map[string]string{"XDG_RUNTIME_DIR": s.runtime, "WLR_BACKENDS": "headless", "WLR_RENDERER": "pixman", "WLR_HEADLESS_OUTPUTS": "1", "WAYLAND_DISPLAY": "", "DISPLAY": "", "XKB_DEFAULT_LAYOUT": "us", "XKB_DEFAULT_VARIANT": ""})
+	s.env = environment(hostEnvironment(os.Environ()), map[string]string{"XDG_RUNTIME_DIR": s.runtime, "WLR_BACKENDS": "headless", "WLR_RENDERER": "pixman", "WLR_HEADLESS_OUTPUTS": "1", "WAYLAND_DISPLAY": "", "DISPLAY": "", "XKB_DEFAULT_LAYOUT": "us", "XKB_DEFAULT_VARIANT": ""})
 	child, err := process.Start(ctx, "labwc", []string{"-d", "-C", config}, s.env, "", s.log, ownedProcess())
 	if err != nil {
 		return err

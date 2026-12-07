@@ -170,6 +170,40 @@ func TestUnknownVariablesRejectedWhileParsing(t *testing.T) {
 	}
 }
 
+// TestCommandReferencesFollowResolvedShell checks app.command against the
+// scenario's effective shell setting: an inherited shell: true leaves ${NAME}
+// to the shell, and a scenario's shell: false rejects the suite command's
+// unknown name on the line of that command.
+func TestCommandReferencesFollowResolvedShell(t *testing.T) {
+	inherited := `version: "1"
+app: {command: app, size: [320, 240], shell: true, env: {TITLE: t}}
+scenarios:
+  - name: test
+    app:
+      command: exec gui --title "${TITLE}"
+    steps:
+      - shot: initial
+`
+	if _, err := Parse("vars.kago.yaml", []byte(inherited)); err != nil {
+		t.Fatalf("inherited shell: %v", err)
+	}
+	turnedOff := `version: "1"
+app:
+  size: [320, 240]
+  shell: true
+  command: exec gui --title "${TITLE}"
+scenarios:
+  - name: test
+    app: {shell: false}
+    steps:
+      - shot: initial
+`
+	_, err := Parse("vars.kago.yaml", []byte(turnedOff))
+	if err == nil || !strings.Contains(err.Error(), "vars.kago.yaml:5:") || !strings.Contains(err.Error(), "${TITLE}") {
+		t.Fatalf("scenario shell: false: %v", err)
+	}
+}
+
 func TestWorkdirPaths(t *testing.T) {
 	for path, want := range map[string]string{"a": "/w/a", "/w/b/../c": "/w/c", "/w": "/w", "": "/w", "/other": "", "/w/../x": "", "../x": "", "a/../../b": ""} {
 		got, err := confine("/w", path)

@@ -122,6 +122,11 @@ func (d decoder) object(node ast.Node, dst reflect.Value) error {
 		if err := checkValue(word, it.Value(), field); err != nil {
 			return err
 		}
+		if key.Value == "command" {
+			// Validation checks the command against the resolved app and
+			// locates its errors at the command's own string.
+			d[field.Pointer()] = it.Value().GetToken().Position.Line
+		}
 	}
 	if err := checkPresence(node, scope, seen); err != nil {
 		return err
@@ -130,13 +135,12 @@ func (d decoder) object(node ast.Node, dst reflect.Value) error {
 }
 
 // checkExpansions rejects, in every expanding field of one object, a
-// reference to a name no scenario defines. With shell: true a command leaves
-// such a reference to the shell.
+// reference to a name no scenario defines. The command is left to validation,
+// which knows whether the resolved app runs it through the shell.
 func checkExpansions(scope string, dst reflect.Value, values map[string]ast.Node) error {
-	shell := dst.FieldByName("Shell")
 	for key, node := range values {
 		w := wordOf(key)
-		if !w.Expands || key == "command" && shell.IsValid() && !shell.IsNil() && shell.Elem().Bool() {
+		if !w.Expands || key == "command" {
 			continue
 		}
 		field := dst.FieldByName(w.Bindings[scope])

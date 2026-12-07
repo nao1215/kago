@@ -232,7 +232,7 @@ func checkpointCoverage(name string, step spec.Step, app spec.App, action, waite
 		if name == "child-process" {
 			flag = "--child"
 		}
-		args, err := shellwords.Parse(app.Command)
+		args, err := shellwords.Parse(app.Cmd())
 		if err == nil && len(args) > 0 && slices.Contains(args[1:], flag) {
 			found[name] = true
 		}

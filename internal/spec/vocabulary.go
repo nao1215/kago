@@ -38,7 +38,7 @@ var vocabulary = []Word{
 	{"name", map[string]string{"Suite": "Name", "Scenario": "Name", "Shot": "Name"}, "identifier", "Filesystem-safe identifier that labels the object.", []string{"Scenario", "Shot", "Suite"}, nil, nil, false},
 	{"command", map[string]string{"App": "Command"}, "string", "Program to launch: split into words with shell quoting and executed directly, unless shell is true.", nil, nil, nil, true},
 	{"shell", map[string]string{"App": "Shell"}, "boolean", "Runs command through /bin/sh -c, for pipes, redirects and shell expansion.", nil, nil, nil, false},
-	{"env", map[string]string{"App": "Env"}, "strings", "Application environment overrides.", nil, nil, nil, true},
+	{"env", map[string]string{"App": "Env"}, "strings", "Application environment overrides. Unless set here, HOME is ${workdir}/home and XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_CACHE_HOME and XDG_STATE_HOME are home/.config, home/.local/share, home/.cache and home/.local/state under it, created empty before the fixtures; DBUS_SESSION_BUS_ADDRESS is not inherited.", nil, nil, nil, true},
 	{"cwd", map[string]string{"App": "Cwd"}, "dir", "Application working directory: an absolute directory, or a directory inside the scenario workdir.", nil, nil, nil, true},
 	{"window_title", map[string]string{"App": "WindowTitle"}, "regexp", "Go regular expression filtering eligible initial or replacement subject titles. Omission accepts any title; focus changes never replace a live subject.", nil, nil, nil, false},
 	{"size", map[string]string{"App": "Size"}, "size", "Logical client width and height.", nil, nil, nil, false},

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -103,6 +104,16 @@ func ownedProcess() process.Options {
 	}, Alive: func(pid int) bool {
 		return syscall.Kill(-pid, 0) != syscall.ESRCH
 	}}
+}
+
+// hostEnvironment is env without the entries that lead to the user's desktop
+// session: DBUS_SESSION_BUS_ADDRESS, through which a single-instance
+// application hands its launch to an instance on the user's desktop. app.env
+// can set it again.
+func hostEnvironment(env []string) []string {
+	return slices.DeleteFunc(slices.Clone(env), func(entry string) bool {
+		return strings.HasPrefix(entry, "DBUS_SESSION_BUS_ADDRESS=")
+	})
 }
 
 func environment(base []string, overrides map[string]string) []string {

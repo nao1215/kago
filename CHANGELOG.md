@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Each scenario gets a private environment by default: `HOME` is `${workdir}/home`, and `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME` and `XDG_STATE_HOME` are `.config`, `.local/share`, `.cache` and `.local/state` under it; kago creates these directories before it writes the fixtures, so a fixture such as `home/.config/app/settings.ini` seeds a setting. `DBUS_SESSION_BUS_ADDRESS` is no longer inherited. Before, the application inherited the user's home, XDG directories and session bus: a single-instance application could hand its launch to an instance on the user's desktop, so no window appeared on kago's display, and applications read and changed the user's settings and shared them between parallel scenarios. A key set in `app.env` still wins; set `HOME` or `DBUS_SESSION_BUS_ADDRESS` there to use the host's.
+
 ### Fixed
 
 - Stopping the application or the display no longer waits for a process that left the application's process group, for example with `setsid`, and still holds the application's standard output or error open; kago stopped there for good before.
@@ -22,6 +26,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Keys and modifiers held during an input are released by the keys that were pressed, also when the application changes the keyboard mapping meanwhile; another key was released before and the pressed key stayed down.
 - A popup with a nonrectangular X SHAPE region, such as rounded corners, is captured with the windows below showing outside its shape, and a change of the shape alone counts as a change for settling; the screenshot covered those parts with the popup's rectangle before.
 - A capture waits for the repaint kago requests after the window manager removes a window's border, and stopping the session waits for it too; a capture could show the window black before the repaint, or the repaint could fail a later step.
+- A scenario's `app.window_title: ""`, `app.cwd: ""` or `app.command: ""` replaces the suite's value, and `kago fmt` keeps it; the empty value was ignored before, so the suite's title filter or working directory stayed in effect. An empty command is reported as missing.
+- A scenario that overrides only `app.command` under a suite with `shell: true` may use `${NAME}` references the shell expands; loading rejected them as unknown kago variables before. A scenario's `shell: false` now has the inherited command checked, with the error on the command's line.
+- Fixtures, the `app.quit` file, `app.ready` and `wait.file` read and write the scenario workdir through a rooted directory handle, so a symbolic link the application creates there, such as `${workdir}/out` pointing to another directory, no longer leads kago to read or replace files outside the workdir; the scenario fails with "escapes the scenario workdir through a symbolic link". Only relative links that stay inside the workdir are followed.
 
 ## [0.1.1] - 2026-12-08
 

@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/nao1215/kago/internal/spec"
@@ -45,7 +44,7 @@ type execution struct {
 	ready     *spec.Probe
 	options   Options
 	device    driver.Driver
-	work      string
+	work      *workdir
 	vars      spec.Variables
 	baselines string
 	screens   string
@@ -67,8 +66,8 @@ func Run(ctx context.Context, suite *spec.Spec, scenario spec.Scenario, factory 
 	e := execution{suite: suite, scenario: scenario, app: plan.App, settling: plan.Settling, ready: plan.Probe, options: options, seen: map[string]bool{}}
 	defer func() { result.SnapshotsUpdated = e.updated }()
 	defer func() {
-		if e.work != "" {
-			if err := os.RemoveAll(e.work); err != nil {
+		if e.work != nil {
+			if err := e.work.remove(); err != nil {
 				setFailure(&result, fmt.Errorf("%s; cleanup: %w", result.Error, err))
 			}
 		}

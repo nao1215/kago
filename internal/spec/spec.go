@@ -44,18 +44,21 @@ type Suite struct {
 
 // App configures one application launch.
 type App struct {
-	// WindowTitle filters initial and replacement subjects by a Go regular expression.
-	WindowTitle string
+	// WindowTitle filters initial and replacement subjects by a Go regular
+	// expression; nil leaves it to the suite and an empty value accepts any title.
+	WindowTitle *string
 	// Timeout bounds each driver startup, window, input and capture operation.
 	Timeout Duration
-	// Command is tokenized and executed directly, as atago's run.command, unless Shell is set.
-	Command string
+	// Command is tokenized and executed directly, as atago's run.command,
+	// unless Shell is set; nil leaves it to the suite.
+	Command *string
 	// Shell runs Command through /bin/sh -c when true; nil leaves it to the suite.
 	Shell *bool
 	// Env overrides environment entries.
 	Env map[string]string
-	// Cwd is relative to the scenario workdir unless absolute.
-	Cwd string
+	// Cwd is relative to the scenario workdir unless absolute; nil leaves it to
+	// the suite and an empty value is the scenario workdir.
+	Cwd *string
 	// Size is the logical client width and height.
 	Size []int
 	// Ready is an optional readiness probe before steps begin.
@@ -333,13 +336,19 @@ func readable(path string) (err error) {
 // file, such as a FIFO, a socket or a device.
 var ErrNotRegular = errors.New("is not a regular file")
 
+// Opener opens a file as os.OpenFile does; os.Root.OpenFile opens one
+// beneath a root directory.
+type Opener func(name string, flag int, perm fs.FileMode) (*os.File, error)
+
 // OpenRegular opens the regular file at path for reading. The open does not
 // block: a FIFO with no writer, which a blocking open waits on for good, is
 // opened, found not to be a regular file and closed. The error is an
 // *fs.PathError, wrapping ErrNotRegular for such a path.
-func OpenRegular(path string) (*os.File, error) {
-	// #nosec G304 -- Specs name the fixture sources and probe files to read.
-	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+func OpenRegular(path string) (*os.File, error) { return openRegular(os.OpenFile, path) }
+
+// openRegular is OpenRegular with open opening the file.
+func openRegular(open Opener, path string) (*os.File, error) {
+	file, err := open(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -353,10 +362,10 @@ func OpenRegular(path string) (*os.File, error) {
 	return file, nil
 }
 
-// ReadRegular reads the regular file at path as OpenRegular opens it, and
-// fails when it holds more than limit bytes.
-func ReadRegular(path string, limit int64) (data []byte, err error) {
-	file, err := OpenRegular(path)
+// ReadRegular reads the regular file at path as OpenRegular opens it, with
+// open opening it, and fails when it holds more than limit bytes.
+func ReadRegular(open Opener, path string, limit int64) (data []byte, err error) {
+	file, err := openRegular(open, path)
 	if err != nil {
 		return nil, err
 	}
@@ -441,3 +450,20 @@ func (s Step) Input() driver.Input {
 
 // RunsInShell reports whether the command runs through the shell.
 func (a App) RunsInShell() bool { return a.Shell != nil && *a.Shell }
+
+// Title is the window title filter; empty accepts any title.
+func (a App) Title() string { return text(a.WindowTitle) }
+
+// Cmd is the command as written; empty when no key set it.
+func (a App) Cmd() string { return text(a.Command) }
+
+// Dir is the working directory as written; empty is the scenario workdir.
+func (a App) Dir() string { return text(a.Cwd) }
+
+// text is the written value of an optional string, or empty when omitted.
+func text(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}

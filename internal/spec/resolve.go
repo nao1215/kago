@@ -142,7 +142,9 @@ func (s *Spec) Resolve(scenario Scenario) Resolved {
 }
 
 // overlay returns base with every key the override wrote replaced; a written
-// list, map or object replaces the suite's whole value.
+// list, map or object replaces the suite's whole value. Every overridable
+// scalar is a pointer or a Duration, which cannot be written as zero, so a
+// written empty string replaces the suite's value too.
 func overlay[object App | Settling](base object, override *object) object {
 	if override == nil {
 		return base
