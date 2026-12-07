@@ -47,12 +47,14 @@ app:
       gtk-theme-name=Adwaita
       gtk-application-prefer-dark-theme=false
       gtk-cursor-blink=false
+      gtk-overlay-scrolling=false
   - path: config/gtk-4.0/settings.ini
     content: |
       [Settings]
       gtk-theme-name=Adwaita
       gtk-application-prefer-dark-theme=false
       gtk-cursor-blink=false
+      gtk-overlay-scrolling=false
   timeout: 60s
 settling:
   stable_for: 400ms
@@ -161,12 +163,14 @@ scenarios:
         gtk-theme-name=Adwaita
         gtk-application-prefer-dark-theme=false
         gtk-cursor-blink=true
+        gtk-overlay-scrolling=false
     - path: config/gtk-4.0/settings.ini
       content: |
         [Settings]
         gtk-theme-name=Adwaita
         gtk-application-prefer-dark-theme=false
         gtk-cursor-blink=true
+        gtk-overlay-scrolling=false
     timeout: 60s
   settling:
     stable_for: 800ms
@@ -225,12 +229,14 @@ scenarios:
         gtk-theme-name=Adwaita
         gtk-application-prefer-dark-theme=false
         gtk-cursor-blink=false
+        gtk-overlay-scrolling=false
     - path: config/gtk-4.0/settings.ini
       content: |
         [Settings]
         gtk-theme-name=Adwaita
         gtk-application-prefer-dark-theme=false
         gtk-cursor-blink=false
+        gtk-overlay-scrolling=false
     timeout: 60s
   steps:
   - shot: feature-child-process
@@ -272,12 +278,14 @@ scenarios:
         gtk-theme-name=Adwaita
         gtk-application-prefer-dark-theme=false
         gtk-cursor-blink=false
+        gtk-overlay-scrolling=false
     - path: config/gtk-4.0/settings.ini
       content: |
         [Settings]
         gtk-theme-name=Adwaita
         gtk-application-prefer-dark-theme=false
         gtk-cursor-blink=false
+        gtk-overlay-scrolling=false
     timeout: 60s
   steps:
   - shot: feature-splash
