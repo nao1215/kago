@@ -79,11 +79,6 @@ scenarios:
     - -3
     mods:
     - ctrl
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - key: ctrl-b
   - shot: sidebar-hidden
   - key: ctrl-b
@@ -98,11 +93,6 @@ scenarios:
   - click:
     - 158
     - 70
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - click:
     - 1076
     - 772
@@ -114,11 +104,6 @@ scenarios:
   - click:
     - 885
     - 772
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - key: f
   - click:
     - 80
@@ -127,11 +112,6 @@ scenarios:
   - click:
     - 80
     - 105
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - key: ctrl-4
   - key: right
   - key: ctrl-5

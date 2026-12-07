@@ -11,7 +11,7 @@ env | App | strings | required:  | choice:  | qualifies:  | Application environm
 cwd | App | dir | required:  | choice:  | qualifies:  | Application working directory: an absolute directory, or a directory inside the scenario workdir. ${name} references expand.
 window_title | App | regexp | required:  | choice:  | qualifies:  | Go regular expression filtering eligible initial or replacement subject titles. Omission accepts any title; focus changes never replace a live subject.
 size | App | size | required:  | choice:  | qualifies:  | Logical client width and height.
-ready | App | Ready | required:  | choice:  | qualifies:  | Readiness probe on a file: the steps start once the file exists and is non-empty, or equals the given text, and every shot waits for it to hold again.
+ready | App | Ready | required:  | choice:  | qualifies:  | Readiness probe on a file: the steps start once the file exists and is non-empty, or equals the given text; every input waits for it to hold, at once when it has held for stable_for since its last write, and every shot waits for it to hold again.
 quit | App | Quit | required:  | choice:  | qualifies:  | Clean exit protocol: when the scenario ends kago creates the file and waits up to timeout for the application to exit. Without it kago sends WM_DELETE_WINDOW and waits one second, then SIGTERM, then SIGKILL after one second.
 fixtures | App | Fixture[] | required:  | choice:  | qualifies:  | Files written into the scenario workdir before launch, each from inline content or copied from a file beside the spec.
 path | Fixture | workdir_file | required: Fixture | choice:  | qualifies:  | The file to create in the scenario workdir. ${name} references expand.

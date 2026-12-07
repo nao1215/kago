@@ -494,6 +494,11 @@ func (e *execution) traceFrame(ctx context.Context, index int, phase string, t *
 }
 
 func (e *execution) action(ctx context.Context, s Step, t *Trace, completion *Trace) error {
+	if s.input().Kind != "" {
+		if err := e.readyForInput(ctx); err != nil {
+			return err
+		}
+	}
 	if s.Measure != "" {
 		return e.measuredInput(ctx, s, t, completion)
 	}
@@ -564,6 +569,30 @@ func (e *execution) awaitReady(ctx context.Context, t *Trace) error {
 			return err
 		}
 	}
+}
+
+// readyForInput holds an input until app.ready holds, because an application
+// that reports being busy may drop the input or apply it to the state it is
+// leaving. A file that holds and was last written at least stable_for ago has
+// held that long, so the input goes at once and keys pressed in a row cost a
+// file read each. Shots do not take this shortcut: their approved images were
+// taken after the full hold, and tooltips that appear a moment after the
+// pointer rests depend on that timing. The wait is bounded by app.ready's timeout.
+func (e *execution) readyForInput(ctx context.Context) error {
+	if e.ready == nil {
+		return nil
+	}
+	p, err := e.resolveProbe(*e.ready)
+	if err != nil {
+		return err
+	}
+	if held, err := p.held(); err != nil || held {
+		return err
+	}
+	if _, err := waitFile(ctx, p); err != nil {
+		return fmt.Errorf("input: %w", err)
+	}
+	return nil
 }
 
 // activationRounds bounds how often settling after input starts again because

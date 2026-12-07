@@ -370,3 +370,33 @@ func TestFileWaitAfterInputRequiresChange(t *testing.T) {
 		t.Fatal("standalone wait rejected a holding file", err)
 	}
 }
+
+// TestProbeHeld accepts a file only when it holds and its last write is at
+// least stable_for old.
+func TestProbeHeld(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ready")
+	p := probe{scope: "app.ready", file: path, equals: "idle", stableFor: time.Hour}
+	check := func(want bool) {
+		t.Helper()
+		if held, err := p.held(); err != nil || held != want {
+			t.Fatalf("held = %t, %v; want %t", held, err, want)
+		}
+	}
+	check(false)
+	if err := os.WriteFile(path, []byte("idle\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check(false)
+	old := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	check(true)
+	if err := os.WriteFile(path, []byte("busy: decode"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	check(false)
+}
