@@ -67,11 +67,6 @@ scenarios:
     - 900
     - 12
   - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
-  - wait:
       delay: 1000ms
   - move:
     - 640

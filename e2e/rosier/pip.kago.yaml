@@ -52,18 +52,8 @@ scenarios:
   - move:
     - 900
     - 12
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - key: right
   - key: enter
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - key: p
     stable_for: 1500ms
   - shot: open
@@ -92,11 +82,6 @@ scenarios:
     - 260
     window: active
     stable_for: 1s
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - click:
     - 307
     - 260
