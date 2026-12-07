@@ -77,16 +77,21 @@ scenarios:
     - 500
     - 759
   - click:
-    - 860
+    - 815
     - 759
+  - shot: dbg-heart
   - move:
-    - 891
+    - 847
     - 759
-  - wait:
-      delay: 400ms
+  - shot: dbg-open
   - click:
-    - 844
+    - 847
     - 759
+  - shot: dbg-rated
+  - move:
+    - 1050
+    - 759
+  - shot: dbg-closed
   - drag:
     - 1050
     - 759
