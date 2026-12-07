@@ -50,6 +50,10 @@ type session struct {
 	netWmPing        xproto.Atom
 	replies          replies
 	watched          map[xproto.Window]bool
+	tracked          map[xproto.Window]bool
+	destroyed        destroyed
+	owner            xproto.Window
+	syncAtom         xproto.Atom
 	damageEvents     atomic.Uint64
 	keymapEpoch      atomic.Uint64
 	keymapGeneration uint64
@@ -101,7 +105,7 @@ func New(ctx context.Context, width, height int) (driver.Driver, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &session{timeout: driver.OperationTimeout(ctx), icd: paths[0], atoms: map[string]xproto.Atom{}, watched: map[xproto.Window]bool{}, runtime: dir, width: width, height: height, changes: make(chan struct{}, 1), log: process.NewLog(), appLog: process.NewLog()}
+	s := &session{timeout: driver.OperationTimeout(ctx), icd: paths[0], atoms: map[string]xproto.Atom{}, watched: map[xproto.Window]bool{}, tracked: map[xproto.Window]bool{}, runtime: dir, width: width, height: height, changes: make(chan struct{}, 1), log: process.NewLog(), appLog: process.NewLog()}
 	if err := s.start(ctx); err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
@@ -187,6 +191,9 @@ func (s *session) connect(timeout context.Context) error {
 	if s.netWmPing, err = s.atom("_NET_WM_PING"); err != nil {
 		return err
 	}
+	if s.syncAtom, err = s.atom("_KAGO_SYNC"); err != nil {
+		return err
+	}
 	s.eventsDone = make(chan struct{})
 	go s.events()
 	return nil
@@ -230,6 +237,9 @@ func (s *session) fake(kind, detail byte, delay uint32) error {
 	return xtest.FakeInputChecked(s.conn, kind, detail, delay, s.root, 0, 0, 0).Check()
 }
 
+// decorate creates kago's own window, which owns the compositing manager
+// selections and receives the client messages kago sends itself, and
+// advertises _GTK_FRAME_EXTENTS.
 func (s *session) decorate() error {
 	owner, err := xproto.NewWindowId(s.conn)
 	if err != nil {
@@ -238,6 +248,7 @@ func (s *session) decorate() error {
 	if err := xproto.CreateWindowChecked(s.conn, 0, owner, s.root, 0, 0, 1, 1, 0, xproto.WindowClassInputOutput, 0, 0, nil).Check(); err != nil {
 		return err
 	}
+	s.owner = owner
 	for _, name := range []string{fmt.Sprintf("_NET_WM_CM_S%d", s.root), "_NET_WM_CM_S0"} {
 		atom, err := s.atom(name)
 		if err != nil {

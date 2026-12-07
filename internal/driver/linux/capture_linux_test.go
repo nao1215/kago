@@ -3,10 +3,12 @@
 package linux
 
 import (
+	"context"
 	"image"
 	"image/color"
 	"image/draw"
 	"testing"
+	"time"
 
 	"github.com/jezek/xgb/xproto"
 	"pgregory.net/rapid"
@@ -98,4 +100,36 @@ func TestOpaqueFrame(t *testing.T) {
 			t.Fatalf("transparent pixel became %v", got)
 		}
 	})
+}
+
+// TestReusedWindowIsWatchedAgain proves each lifetime of a reused window id
+// gets its own damage object, as the server destroys the old one with the old
+// window: the step that follows a DestroyNotify forgets the window's state
+// once the event loop has read it. The event loop only queues the destroyed
+// windows, so go test -race checks that the per-window maps stay with the
+// step operations.
+func TestReusedWindowIsWatchedAgain(t *testing.T) {
+	d := newFakeDisplay(t, nil)
+	s := &session{conn: d.conn, root: 1, owner: 2, syncAtom: 9, watched: map[xproto.Window]bool{}, tracked: map[xproto.Window]bool{}, configured: map[xproto.Window]bool{5: true}, changes: make(chan struct{}, 1), eventsDone: make(chan struct{})}
+	go s.events()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	const lifetimes = 20
+	for range lifetimes {
+		if err := s.watchDamage(5); err != nil {
+			t.Fatal(err)
+		}
+		// No wait for the event loop: the sync orders the step after it.
+		d.send(t, xproto.DestroyNotifyEvent{Event: 5, Window: 5}.Bytes())
+		if err := s.currentLifetimes(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if s.configured[5] || s.tracked[5] {
+			t.Fatal("the destroyed window kept its state")
+		}
+	}
+	created := d.matching(func(r fakeRequest) bool { return r.major == fakeExtensions["DAMAGE"] && r.minor == 1 }) // DamageCreate
+	if len(created) != lifetimes {
+		t.Fatalf("created %d damage objects for %d lifetimes of window 5", len(created), lifetimes)
+	}
 }

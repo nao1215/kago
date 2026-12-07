@@ -34,7 +34,7 @@ func (s *session) events() {
 			s.keymapEpoch.Add(1)
 		}
 		if message, ok := event.(xproto.ClientMessageEvent); ok {
-			s.pong(message)
+			s.answer(message)
 			continue
 		}
 		switch e := event.(type) {
@@ -51,6 +51,7 @@ func (s *session) events() {
 			}
 		case xproto.DestroyNotifyEvent:
 			delete(borders, e.Window)
+			s.destroyed.add(e.Window)
 		case damage.NotifyEvent:
 			s.damageEvents.Add(1)
 		case xproto.MapNotifyEvent, xproto.UnmapNotifyEvent, xproto.PropertyNotifyEvent:
@@ -64,13 +65,99 @@ func (s *session) events() {
 	}
 }
 
-// pong hands a client's _NET_WM_PING reply to the ping that is waiting for
-// it. The reply names the pinged window and carries kago's token.
-func (s *session) pong(message xproto.ClientMessageEvent) {
-	if message.Type != s.wmProtocols || message.Format != 32 || xproto.Atom(message.Data.Data32[0]) != s.netWmPing {
+// answer hands a client message that answers kago to the operation waiting
+// for it: a client's _NET_WM_PING reply, which names the pinged window and
+// carries kago's token, or the message syncEvents sends kago's own window.
+func (s *session) answer(message xproto.ClientMessageEvent) {
+	if message.Format != 32 {
 		return
 	}
-	s.replies.deliver(replyKey{window: xproto.Window(message.Data.Data32[2]), token: message.Data.Data32[1]})
+	data := message.Data.Data32
+	switch {
+	case message.Type == s.syncAtom && message.Window == s.owner:
+		s.replies.deliver(replyKey{window: s.owner, token: data[0]})
+	case message.Type == s.wmProtocols && xproto.Atom(data[0]) == s.netWmPing:
+		s.replies.deliver(replyKey{window: xproto.Window(data[2]), token: data[1]})
+	}
+}
+
+// syncEvents returns once the event loop has handled every event the server
+// sent before the call: it sends kago's own window a client message, which
+// the server delivers after them, and waits for the loop to read it.
+func (s *session) syncEvents(ctx context.Context) error {
+	token, handled, forget := s.replies.expect(s.owner)
+	defer forget()
+	event := xproto.ClientMessageEvent{Format: 32, Window: s.owner, Type: s.syncAtom, Data: xproto.ClientMessageDataUnionData32New([]uint32{token, 0, 0, 0, 0})}
+	if err := xproto.SendEventChecked(s.conn, false, s.owner, xproto.EventMaskNoEvent, string(event.Bytes())).Check(); err != nil {
+		return err
+	}
+	select {
+	case <-handled:
+		return nil
+	case <-s.eventsDone:
+		return errors.New("the X11 event loop ended")
+	case <-ctx.Done():
+		return fmt.Errorf("waiting for the X11 event loop: %w", ctx.Err())
+	}
+}
+
+// destroyed collects the windows the event loop saw destroyed until a step
+// operation forgets their state. Only step operations read and write the
+// per-window maps; the event loop writes only here.
+type destroyed struct {
+	mu      sync.Mutex
+	windows []xproto.Window
+}
+
+func (d *destroyed) add(window xproto.Window) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.windows = append(d.windows, window)
+}
+
+func (d *destroyed) take() []xproto.Window {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	windows := d.windows
+	d.windows = nil
+	return windows
+}
+
+// forgetDestroyed drops the per-window state of every window destroyed
+// before the last syncEvents. A window that reuses the id of a destroyed one
+// starts afresh: the server destroyed the damage object with the old window,
+// and the new one was neither sized, remapped nor given up on.
+func (s *session) forgetDestroyed() {
+	for _, window := range s.destroyed.take() {
+		for _, state := range []map[xproto.Window]bool{s.watched, s.tracked, s.configured, s.remapped, s.abandoned, s.preexisting} {
+			delete(state, window)
+		}
+	}
+}
+
+// currentLifetimes brings the per-window state up to the server's current
+// windows: it waits for the event loop to read every DestroyNotify sent so
+// far and forgets the state of those windows.
+func (s *session) currentLifetimes(ctx context.Context) error {
+	if err := s.syncEvents(ctx); err != nil {
+		return err
+	}
+	s.forgetDestroyed()
+	return nil
+}
+
+// track selects StructureNotify on window once per lifetime, so its
+// DestroyNotify reaches the event loop also when it is not a child of the
+// root.
+func (s *session) track(window xproto.Window) error {
+	if s.tracked[window] {
+		return nil
+	}
+	if err := xproto.ChangeWindowAttributesChecked(s.conn, window, xproto.CwEventMask, []uint32{xproto.EventMaskStructureNotify}).Check(); err != nil {
+		return err
+	}
+	s.tracked[window] = true
+	return nil
 }
 
 // replyKey identifies an answer kago waits for: the window a client message

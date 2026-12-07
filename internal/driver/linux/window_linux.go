@@ -146,6 +146,9 @@ func (s *session) refreshTarget(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return false, expired(err)
 		}
+		if err := s.currentLifetimes(ctx); err != nil {
+			return false, err
+		}
 		mapped, err := s.refreshIdentity()
 		if err != nil {
 			return false, err
@@ -270,6 +273,9 @@ const remapAfter = time.Second
 func (s *session) awaitShown(ctx context.Context) error {
 	start := time.Now()
 	return poll(ctx, windowPoll, func() (bool, error) {
+		if err := s.currentLifetimes(ctx); err != nil {
+			return false, err
+		}
 		hidden, err := s.unshownClients()
 		if err != nil || len(hidden) == 0 {
 			return true, err
@@ -277,6 +283,9 @@ func (s *session) awaitShown(ctx context.Context) error {
 		elapsed := time.Since(start)
 		if elapsed >= 2*remapAfter {
 			for _, window := range hidden {
+				if err := s.track(window); err != nil && !vanishedWindow(err) {
+					return false, err
+				}
 				s.abandoned[window] = true
 			}
 			return true, nil
@@ -323,6 +332,9 @@ func (s *session) unshownClients() ([]xproto.Window, error) {
 func (s *session) remap(window xproto.Window) error {
 	if s.remapped[window] {
 		return nil
+	}
+	if err := s.track(window); err != nil {
+		return ignoreVanished(err)
 	}
 	s.remapped[window] = true
 	if err := xproto.UnmapWindowChecked(s.conn, window).Check(); err != nil {

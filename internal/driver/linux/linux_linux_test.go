@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -191,6 +192,7 @@ type fakeRequest struct {
 // fakeDisplay is an X server for one client that a test scripts. It answers
 // the connection setup with keycodes 8 to 255 and no screens, records every
 // request, answers GetInputFocus, the round trip that xgb's Check sends, and
+// delivers the event of every SendEvent to the client, and
 // answers other requests with what respond returns: a reply or an error
 // packet whose sequence number it fills in, or nil for none. send writes an
 // event to the client.
@@ -277,6 +279,13 @@ func (d *fakeDisplay) serve() (err error) {
 		var response []byte
 		if d.respond != nil {
 			response = d.respond(r)
+		}
+		if r.major == 25 { // SendEvent: deliver the event, as to a window of the client.
+			event := slices.Clone(r.body[8:40])
+			event[0] |= 0x80
+			if err := d.write(event); err != nil {
+				return err
+			}
 		}
 		if response == nil && r.major == 43 {
 			response = make([]byte, 32)

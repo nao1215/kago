@@ -46,16 +46,16 @@ func TestPongReachesItsPing(t *testing.T) {
 	token, answered, forget := s.replies.expect(10)
 	defer forget()
 	for token := range uint32(8) {
-		s.pong(pingReply(s, 99, 100+token))
+		s.answer(pingReply(s, 99, 100+token))
 	}
-	s.pong(pingReply(s, 11, token))
-	s.pong(pingReply(s, 10, stale))
+	s.answer(pingReply(s, 11, token))
+	s.answer(pingReply(s, 10, stale))
 	select {
 	case <-answered:
 		t.Fatal("an unrelated reply completed the ping")
 	default:
 	}
-	s.pong(pingReply(s, 10, token))
+	s.answer(pingReply(s, 10, token))
 	select {
 	case <-answered:
 	default:

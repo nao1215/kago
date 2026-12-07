@@ -195,9 +195,15 @@ func (s *session) captureOverlay(window xproto.Window, frame *image.RGBA) error 
 func blend(frame, overlay *image.RGBA, origin image.Point) {
 	draw.Draw(frame, overlay.Bounds().Add(origin), overlay, overlay.Bounds().Min, draw.Over)
 }
+
+// watchDamage subscribes to damage of window once per lifetime of the window.
 func (s *session) watchDamage(window xproto.Window) error {
+	s.forgetDestroyed()
 	if s.watched[window] {
 		return nil
+	}
+	if err := s.track(window); err != nil {
+		return err
 	}
 	id, err := damage.NewDamageId(s.conn)
 	if err != nil {
