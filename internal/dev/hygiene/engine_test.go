@@ -1,0 +1,59 @@
+package hygiene
+
+import (
+	"testing"
+	"testing/fstest"
+
+	"github.com/nao1215/kago/internal/spec"
+)
+
+func TestEngineDefaults(t *testing.T) { rule(t, "K017") }
+
+func TestEngineDefaultsGuard(t *testing.T) {
+	guard(t, "K017", "internal/engine/engine.go", "package engine\nimport clock \"time\"\nfunc f() clock.Duration { return 30 * clock.Second }")
+	if len(CheckDefaults(spec.Vocabulary(), map[string]map[string]any{"Stability": {"timeout": 1}})) == 0 {
+		t.Fatal("default of an unbound scope accepted")
+	}
+	if len(CheckDefaults(spec.Vocabulary(), map[string]map[string]any{"Wait": {"after": 1}})) == 0 {
+		t.Fatal("default of an unbound key accepted")
+	}
+}
+
+func TestAtomicOutput(t *testing.T) { rule(t, "K018") }
+
+func TestAtomicOutputGuard(t *testing.T) {
+	guard(t, "K018", "internal/engine/report.go", "package engine\nimport \"os\"\nfunc save(p string) error { return os.WriteFile(p, nil, 0600) }")
+}
+
+func TestValueRules(t *testing.T) { rule(t, "K020") }
+
+func TestValueRulesGuard(t *testing.T) {
+	for _, body := range []string{"s.Times > 2", "s.Repeat.Count >= 1001", "s.Window != \"active\"", "a.Size[0] < -1"} {
+		guard(t, "K020", "internal/engine/spec.go", "package engine\nfunc validateStep(s Step, a App) bool { return "+body+" }")
+	}
+}
+
+func TestWaitCondition(t *testing.T) { rule(t, "K028") }
+
+func TestWaitConditionGuard(t *testing.T) {
+	guard(t, "K028", "internal/engine/measurement.go", "package engine\nfunc (e *execution) measurementEnd(w spec.Wait) bool { if w.Screen != \"\" { return true }; return w.Condition() == spec.ConditionFile }")
+	guard(t, "K028", "internal/engine/engine.go", "package engine\nfunc (e *execution) wait(w spec.Wait) error { return nil }")
+	guard(t, "K028", "internal/engine/engine.go", "package engine\nfunc pick(w Wait) int { switch { case !w.Delay.IsZero(): return 1 }; return 0 }")
+	guard(t, "K028", "internal/spec/spec.go", "package spec\nfunc validate(w Wait) bool { if w.File != \"\" { return true }; return false }")
+}
+
+func TestExpansionTable(t *testing.T) { rule(t, "K030") }
+
+func TestExpansionTableGuard(t *testing.T) {
+	words := []spec.Word{{Key: "type", Expands: true}, {Key: "name"}}
+	for name, source := range map[string]string{
+		"unexpanded":  "package engine\nfunc (e *execution) run() {}",
+		"unmarked":    "package engine\nfunc (e *execution) run(s Step) { e.expandField(\"type\", *s.Type); e.expandField(\"name\", s.Name) }",
+		"direct":      "package engine\nfunc (e *execution) run(s Step) { e.expandField(\"type\", *s.Type); e.vars.Expand(s.Name) }",
+		"non-literal": "package engine\nfunc (e *execution) run(s Step, k string) { e.expandField(\"type\", *s.Type); e.expandField(k, s.Name) }",
+	} {
+		if len(CheckExpansionTable(words, fstest.MapFS{"engine.go": {Data: []byte(source)}})) == 0 {
+			t.Error("accepted", name)
+		}
+	}
+}

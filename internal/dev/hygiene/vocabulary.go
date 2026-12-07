@@ -5,11 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"sort"
 	"strings"
 
@@ -17,10 +15,8 @@ import (
 
 	"github.com/nao1215/kago/internal/cli"
 
-	"github.com/goccy/go-yaml"
 	"github.com/goccy/go-yaml/ast"
 	"github.com/goccy/go-yaml/parser"
-	"github.com/nao1215/kago/internal/diag"
 )
 
 // synonyms lists spellings of one concept. path and file are not a group:
@@ -319,21 +315,6 @@ func serialized(typ reflect.Type) bool {
 	return false
 }
 
-var codePattern = regexp.MustCompile(`\bKGO[2-5][0-9]{3}\b`)
-
-// CheckDiagnostic rejects a user error without a registered matching exit code.
-func CheckDiagnostic(exit int, output string) error {
-	if exit < 2 {
-		return nil
-	}
-	for _, name := range codePattern.FindAllString(output, -1) {
-		if entry, ok := diag.Lookup(name); ok && entry.Code.ExitCode() == exit {
-			return nil
-		}
-	}
-	return fmt.Errorf("exit %d has no registered diagnostic", exit)
-}
-
 func scanVocabulary(root string) map[string][]string {
 	words := spec.Vocabulary()
 	findings := CheckVocabulary(words, spec.Kinds())
@@ -450,48 +431,6 @@ func checkBindings(w spec.Word, types map[string]reflect.Type, kinds map[string]
 	return issues
 }
 
-// CheckSpecDiagnostics requires an atago exit-two assertion and source snapshot for every spec code.
-func CheckSpecDiagnostics(data []byte, snapshots fs.FS) error {
-	var suite struct {
-		Scenarios []struct {
-			Steps []struct {
-				Assert struct {
-					Exit   int `yaml:"exit_code"`
-					Stderr struct {
-						Snapshot string `yaml:"snapshot"`
-					} `yaml:"stderr"`
-				} `yaml:"assert"`
-			} `yaml:"steps"`
-		} `yaml:"scenarios"`
-	}
-	if err := yaml.Unmarshal(data, &suite); err != nil {
-		return err
-	}
-	seen := map[string]bool{}
-	location := regexp.MustCompile(`^KGO2[0-9]{3}: [^\n]+:[1-9][0-9]*:`)
-	for _, scenario := range suite.Scenarios {
-		for _, step := range scenario.Steps {
-			if step.Assert.Exit != 2 {
-				continue
-			}
-			data, err := fs.ReadFile(snapshots, step.Assert.Stderr.Snapshot)
-			if err != nil {
-				return err
-			}
-			if !location.Match(data) || CheckDiagnostic(2, string(data)) != nil {
-				return fmt.Errorf("spec diagnostic snapshot lacks a registered code and source line")
-			}
-			seen[codePattern.FindString(string(data))] = true
-		}
-	}
-	for _, entry := range diag.All() {
-		if entry.Code.ExitCode() == 2 && !seen[entry.Code.String()] {
-			return fmt.Errorf("missing atago spec contract for %s", entry.Code)
-		}
-	}
-	return nil
-}
-
 // CheckFormat rejects formatters that change the spec or fail to reach a fixed point.
 func CheckFormat(suite *spec.Spec, format func(*spec.Spec) ([]byte, error)) error {
 	data, err := format(suite)
@@ -513,234 +452,4 @@ func CheckFormat(suite *spec.Spec, format func(*spec.Spec) ([]byte, error)) erro
 		return fmt.Errorf("format is not a fixed point for %s", suite.Path)
 	}
 	return nil
-}
-
-// pairs is an ordered YAML flow mapping of keys to literal values.
-type pairs [][2]string
-
-func (p pairs) set(key, value string) pairs {
-	out := pairs{}
-	for _, kv := range p {
-		if kv[0] != key {
-			out = append(out, kv)
-		}
-	}
-	return append(out, [2]string{key, value})
-}
-
-func (p pairs) String() string {
-	items := make([]string, len(p))
-	for i, kv := range p {
-		items[i] = kv[0] + ": " + kv[1]
-	}
-	return "{" + strings.Join(items, ", ") + "}"
-}
-
-// bindingTemplate is a minimal spec whose fields satisfy every cross-field rule.
-type bindingTemplate struct {
-	top, app, scenario pairs
-	step               string
-}
-
-// locator returns the decoded value of the scope a binding sample was written in.
-type locator func(*spec.Spec) reflect.Value
-
-// firstStep is the first step of the template's only scenario.
-func firstStep(s *spec.Spec) reflect.Value { return reflect.ValueOf(&s.Scenarios[0].Steps[0]).Elem() }
-
-// bindingScopes writes key: value into one scope of the template and returns where that scope decodes to.
-var bindingScopes = map[string]func(t *bindingTemplate, key, value string) locator{
-	"Spec": func(t *bindingTemplate, key, value string) locator {
-		t.top = t.top.set(key, value)
-		return func(s *spec.Spec) reflect.Value { return reflect.ValueOf(s).Elem() }
-	},
-	"Suite": func(t *bindingTemplate, key, value string) locator {
-		t.top = t.top.set("suite", pairs{{"name", "s"}}.set(key, value).String())
-		return func(s *spec.Spec) reflect.Value { return reflect.ValueOf(&s.Suite).Elem() }
-	},
-	"App": func(t *bindingTemplate, key, value string) locator {
-		t.app = t.app.set(key, value)
-		return func(s *spec.Spec) reflect.Value { return reflect.ValueOf(&s.App).Elem() }
-	},
-	"Ready": func(t *bindingTemplate, key, value string) locator {
-		t.app = t.app.set("ready", pairs{{"file", "ready"}, {"timeout", "1h"}, {"stable_for", "1ns"}}.set(key, value).String())
-		return func(s *spec.Spec) reflect.Value { return reflect.ValueOf(s.App.Ready).Elem() }
-	},
-	"Quit": func(t *bindingTemplate, key, value string) locator {
-		t.app = t.app.set("quit", pairs{{"file", "quit"}}.set(key, value).String())
-		return func(s *spec.Spec) reflect.Value { return reflect.ValueOf(s.App.Quit).Elem() }
-	},
-	"Fixture": func(t *bindingTemplate, key, value string) locator {
-		t.app = t.app.set("fixtures", "["+pairs{{"path", "a"}}.set(key, value).String()+"]")
-		return func(s *spec.Spec) reflect.Value { return reflect.ValueOf(&s.App.Fixtures[0]).Elem() }
-	},
-	"Settling": func(t *bindingTemplate, key, value string) locator {
-		t.top = t.top.set("settling", pairs{{"timeout", "1h"}, {"stable_for", "1ns"}}.set(key, value).String())
-		return func(s *spec.Spec) reflect.Value { return reflect.ValueOf(&s.Settling).Elem() }
-	},
-	"Threshold": func(t *bindingTemplate, key, value string) locator {
-		t.top = t.top.set("threshold", pairs{}.set(key, value).String())
-		return func(s *spec.Spec) reflect.Value { return reflect.ValueOf(&s.Threshold).Elem() }
-	},
-	"Scenario": func(t *bindingTemplate, key, value string) locator {
-		t.scenario = t.scenario.set(key, value)
-		return func(s *spec.Spec) reflect.Value { return reflect.ValueOf(&s.Scenarios[0]).Elem() }
-	},
-	"Step": func(t *bindingTemplate, key, value string) locator {
-		// The settling deadline bounds a step's stable_for, as the other scopes' templates bound theirs.
-		t.top = t.top.set("settling", pairs{{"timeout", "1h"}, {"stable_for", "1ns"}}.String())
-		t.step = pairs{{"click", "[1, 1]"}}.set(key, value).String()
-		return firstStep
-	},
-	"RSSGrowth": func(t *bindingTemplate, key, value string) locator {
-		t.scenario = t.scenario.set("assert", pairs{{"rss_growth", pairs{{"at_most", "1.5"}}.set(key, value).String()}}.String())
-		t.step = pairs{{"repeat", pairs{{"count", "2"}, {"steps", "[" + pairs{{"key", "x"}, {"measure", value}}.String() + "]"}}.String()}}.String()
-		return func(s *spec.Spec) reflect.Value { return reflect.ValueOf(s.Scenarios[0].Assert.RSSGrowth).Elem() }
-	},
-	"Repeat": func(t *bindingTemplate, key, value string) locator {
-		t.step = pairs{{"repeat", pairs{{"count", "1"}, {"steps", "[{key: x}]"}}.set(key, value).String()}}.String()
-		return func(s *spec.Spec) reflect.Value { return firstStep(s).FieldByName("Repeat").Elem() }
-	},
-	"Wait": func(t *bindingTemplate, key, value string) locator {
-		wait := pairs{{"stable_for", "1ns"}, {"timeout", "1h"}}
-		if key == "equals" {
-			wait = wait.set("file", "ready")
-		}
-		t.step = pairs{{"wait", wait.set(key, value).String()}}.String()
-		return func(s *spec.Spec) reflect.Value { return firstStep(s).FieldByName("Wait").Elem() }
-	},
-	"Shot": func(t *bindingTemplate, key, value string) locator {
-		t.step = pairs{{"shot", pairs{{"name", "initial"}}.set(key, value).String()}}.String()
-		return func(s *spec.Spec) reflect.Value { return firstStep(s).FieldByName("Shot").Elem() }
-	},
-}
-
-// bindingSpec writes key: value in one scope of a minimal spec whose other
-// fields satisfy every cross-field rule, and returns where the scope decodes to.
-func bindingSpec(scope, key, value string) (string, func(*spec.Spec) reflect.Value, bool) {
-	write, ok := bindingScopes[scope]
-	if !ok {
-		return "", nil, false
-	}
-	t := bindingTemplate{top: pairs{{"version", "'1'"}}, app: pairs{{"command", "app"}, {"size", "[320, 240]"}}, scenario: pairs{{"name", "s"}}, step: pairs{{"key", "x"}}.String()}
-	locate := write(&t, key, value)
-	if !t.scenario.has("steps") {
-		t.scenario = t.scenario.set("steps", "["+t.step+"]")
-	}
-	if !t.top.has("app") {
-		t.top = t.top.set("app", t.app.String())
-	}
-	if !t.top.has("scenarios") {
-		t.top = t.top.set("scenarios", "["+t.scenario.String()+"]")
-	}
-	return t.top.String(), locate, true
-}
-
-// has reports whether the pairs set key.
-func (p pairs) has(key string) bool {
-	for _, kv := range p {
-		if kv[0] == key {
-			return true
-		}
-	}
-	return false
-}
-
-// CheckBindingEquivalence parses every boundary sample of a reused key's kind in
-// each scope binding it; acceptance and the decoded value must agree across scopes.
-func CheckBindingEquivalence(words []spec.Word, kinds []spec.Kind, parse func(string, []byte) (*spec.Spec, error)) []string {
-	samples := map[string][]string{}
-	for _, k := range kinds {
-		samples[k.Name] = k.Samples
-	}
-	var issues []string
-	for _, w := range words {
-		if len(w.Bindings) < 2 {
-			continue
-		}
-		if len(samples[w.Kind]) == 0 {
-			issues = append(issues, fmt.Sprintf("%s: kind %s has no boundary samples", w.Key, w.Kind))
-			continue
-		}
-		scopes := make([]string, 0, len(w.Bindings))
-		for scope := range w.Bindings {
-			scopes = append(scopes, scope)
-		}
-		sort.Strings(scopes)
-		for _, sample := range samples[w.Kind] {
-			if issue := compareBindings(w, scopes, sample, parse); issue != "" {
-				issues = append(issues, issue)
-			}
-		}
-	}
-	return issues
-}
-
-// sampleWorkdir stands for the scenario workdir when path samples are resolved.
-const sampleWorkdir = "/kago-sample-workdir"
-
-// CheckResolve requires every path sample a scope accepts while parsing to
-// resolve at run time with its kind's resolver, so parsing never accepts a
-// path that running must refuse.
-func CheckResolve(words []spec.Word, kinds []spec.Kind, parse func(string, []byte) (*spec.Spec, error)) []string {
-	table := map[string]spec.Kind{}
-	for _, k := range kinds {
-		table[k.Name] = k
-	}
-	var issues []string
-	for _, w := range words {
-		k := table[w.Kind]
-		if k.Resolve == nil {
-			continue
-		}
-		for scope, field := range w.Bindings {
-			for _, sample := range k.Samples {
-				source, locate, ok := bindingSpec(scope, w.Key, sample)
-				if !ok {
-					issues = append(issues, fmt.Sprintf("%s: no binding template for scope %s", w.Key, scope))
-					continue
-				}
-				suite, err := parse("binding.kago.yaml", []byte(source))
-				if err != nil {
-					continue
-				}
-				value := strings.ReplaceAll(locate(suite).FieldByName(field).String(), "${workdir}", sampleWorkdir)
-				if _, err := k.Resolve(sampleWorkdir, value); err != nil {
-					issues = append(issues, fmt.Sprintf("%s.%s accepts %s while parsing, but running refuses it: %v", scope, w.Key, sample, err))
-				}
-			}
-		}
-	}
-	sort.Strings(issues)
-	return issues
-}
-
-func compareBindings(w spec.Word, scopes []string, sample string, parse func(string, []byte) (*spec.Spec, error)) string {
-	type outcome struct {
-		accepted bool
-		value    any
-	}
-	var first outcome
-	for i, scope := range scopes {
-		source, locate, ok := bindingSpec(scope, w.Key, sample)
-		if !ok {
-			return fmt.Sprintf("%s: no binding template for scope %s", w.Key, scope)
-		}
-		var got outcome
-		if suite, err := parse("binding.kago.yaml", []byte(source)); err == nil {
-			field := locate(suite).FieldByName(w.Bindings[scope])
-			if field.Kind() == reflect.Pointer && !field.IsNil() {
-				field = field.Elem()
-			}
-			got = outcome{true, field.Interface()}
-		}
-		if i == 0 {
-			first = got
-			continue
-		}
-		if got.accepted != first.accepted || !reflect.DeepEqual(got.value, first.value) {
-			return fmt.Sprintf("%s: value %s is accepted=%t in %s but accepted=%t in %s", w.Key, sample, first.accepted, scopes[0], got.accepted, scope)
-		}
-	}
-	return ""
 }

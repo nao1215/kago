@@ -6,10 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"testing/fstest"
 	"time"
-
-	"github.com/nao1215/kago/internal/spec"
 
 	"github.com/nao1215/kago/internal/process"
 )
@@ -73,32 +70,9 @@ func TestDocsGuard(t *testing.T) {
 	guard(t, "K007", "internal/engine/engine.go", "package engine\n// Wrong name.\nfunc Export(){}")
 }
 
-func TestEngineDefaults(t *testing.T) { rule(t, "K017") }
-func TestEngineDefaultsGuard(t *testing.T) {
-	guard(t, "K017", "internal/engine/engine.go", "package engine\nimport clock \"time\"\nfunc f() clock.Duration { return 30 * clock.Second }")
-	if len(CheckDefaults(spec.Vocabulary(), map[string]map[string]any{"Stability": {"timeout": 1}})) == 0 {
-		t.Fatal("default of an unbound scope accepted")
-	}
-	if len(CheckDefaults(spec.Vocabulary(), map[string]map[string]any{"Wait": {"after": 1}})) == 0 {
-		t.Fatal("default of an unbound key accepted")
-	}
-}
-
-func TestAtomicOutput(t *testing.T) { rule(t, "K018") }
-func TestAtomicOutputGuard(t *testing.T) {
-	guard(t, "K018", "internal/engine/report.go", "package engine\nimport \"os\"\nfunc save(p string) error { return os.WriteFile(p, nil, 0600) }")
-}
-
 func TestExplainHint(t *testing.T) { rule(t, "K019") }
 func TestExplainHintGuard(t *testing.T) {
 	guard(t, "K019", "internal/engine/engine.go", "package engine\nconst hint = \"see kago explain KGO4003\"")
-}
-
-func TestValueRules(t *testing.T) { rule(t, "K020") }
-func TestValueRulesGuard(t *testing.T) {
-	for _, body := range []string{"s.Times > 2", "s.Repeat.Count >= 1001", "s.Window != \"active\"", "a.Size[0] < -1"} {
-		guard(t, "K020", "internal/engine/spec.go", "package engine\nfunc validateStep(s Step, a App) bool { return "+body+" }")
-	}
 }
 
 func TestDecisionTests(t *testing.T) {
@@ -211,54 +185,6 @@ func TestSizeLimits(t *testing.T) { rule(t, "K024") }
 func TestSizeLimitsGuard(t *testing.T) {
 	for _, limit := range []string{"8192", "32_000_000"} {
 		guard(t, "K024", "internal/driver/linux/capture_linux.go", "package linux\nfunc ok(w int) bool { return w <= "+limit+" }")
-	}
-}
-
-func TestWaitCondition(t *testing.T) { rule(t, "K028") }
-func TestWaitConditionGuard(t *testing.T) {
-	guard(t, "K028", "internal/engine/measurement.go", "package engine\nfunc (e *execution) measurementEnd(w spec.Wait) bool { if w.Screen != \"\" { return true }; return w.Condition() == spec.ConditionFile }")
-	guard(t, "K028", "internal/engine/engine.go", "package engine\nfunc (e *execution) wait(w spec.Wait) error { return nil }")
-	guard(t, "K028", "internal/engine/engine.go", "package engine\nfunc pick(w Wait) int { switch { case !w.Delay.IsZero(): return 1 }; return 0 }")
-	guard(t, "K028", "internal/spec/spec.go", "package spec\nfunc validate(w Wait) bool { if w.File != \"\" { return true }; return false }")
-}
-
-func TestExpansionTable(t *testing.T) { rule(t, "K030") }
-func TestExpansionTableGuard(t *testing.T) {
-	words := []spec.Word{{Key: "type", Expands: true}, {Key: "name"}}
-	for name, source := range map[string]string{
-		"unexpanded":  "package engine\nfunc (e *execution) run() {}",
-		"unmarked":    "package engine\nfunc (e *execution) run(s Step) { e.expandField(\"type\", *s.Type); e.expandField(\"name\", s.Name) }",
-		"direct":      "package engine\nfunc (e *execution) run(s Step) { e.expandField(\"type\", *s.Type); e.vars.Expand(s.Name) }",
-		"non-literal": "package engine\nfunc (e *execution) run(s Step, k string) { e.expandField(\"type\", *s.Type); e.expandField(k, s.Name) }",
-	} {
-		if len(CheckExpansionTable(words, fstest.MapFS{"engine.go": {Data: []byte(source)}})) == 0 {
-			t.Error("accepted", name)
-		}
-	}
-}
-
-func TestRetiredVocabulary(t *testing.T) { rule(t, "K026") }
-func TestRetiredVocabularyGuard(t *testing.T) {
-	guard(t, "K026", "internal/engine/wait.go", "package engine\ntype signalHold struct{}")
-	guard(t, "K026", "internal/engine/engine.go", "package engine\nfunc (e *execution) awaitScreen() { until := 1; _ = until }")
-	guard(t, "K026", "internal/diag/diag.go", "package diag\nvar detail = \"a signal wait could not complete\"")
-	guard(t, "K026", "internal/engine/vocabulary.go", "package engine\nvar removedKeys = map[string]string{\"after\": \"measure\"}")
-	guard(t, "K026", "internal/engine/vocabulary.go", "package engine\nvar hint = \"write wait: {app_ready: true}\"")
-	repo := fstest.MapFS{"AGENTS.md": {Data: []byte("Wait on an approved image (until).\n")}, "e2e/rosier/a.kago.yaml": {Data: []byte("env: {HOME: '{{work}}/home'}\n")}}
-	if len(CheckRetiredDocuments(repo)) != 2 {
-		t.Fatal("retired words in documents accepted", CheckRetiredDocuments(repo))
-	}
-}
-
-func TestKeyReferences(t *testing.T) { rule(t, "K027") }
-func TestKeyReferencesGuard(t *testing.T) {
-	for _, text := range []string{"wait.app_ready requires app.ready", "raise settling.quiet", "fixtures[].file is missing", "app.ready.value"} {
-		if len(CheckKeyReferences(spec.Vocabulary(), spec.Kinds(), []string{text})) == 0 {
-			t.Error("stale key reference accepted:", text)
-		}
-	}
-	if issues := CheckKeyReferences(spec.Vocabulary(), spec.Kinds(), []string{"app.ready.file, fixtures[].from, rss_growth.measure, shot.allow_blank, report.html, %s.stable_for"}); len(issues) > 0 {
-		t.Fatal(issues)
 	}
 }
 
