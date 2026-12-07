@@ -2,12 +2,12 @@ kago — GUI regression spec runner
 Usage: kago <command> [arguments]
 Commands:
   run [paths]                 Run *.kago.yaml and *.kago.yml files (directories searched recursively)
-  snapshot update [paths]     Approve captured checkpoints
+  snapshot update [paths]     Run and approve captured checkpoints
   fmt [paths]                 Print canonical specs (directories searched recursively)
   explain CODE                Describe a diagnostic and its fix
   version                     Print version
   help                        Show help
-Run options: --parallel N --update-snapshots --keep-shots --debug-steps
+Run options: --parallel N --keep-shots --debug-steps
              --artifacts-dir DIR (default .kago; every captured shot is also written to
                DIR/__screens__/<platform>-<width>x<height>/<scenario>/<shot>.png,
                the layout of approved images)

@@ -5,69 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"os"
-	"path/filepath"
-	"strings"
+	"reflect"
 	"sync/atomic"
 	"testing"
 	"time"
 )
-
-func TestReadyTransitions(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "ready")
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	result := make(chan error, 1)
-	go func() {
-		_, err := waitFile(ctx, probeOf(Ready{File: path, Equals: "idle", StableFor: dur("30ms"), Timeout: dur("500ms")}))
-		result <- err
-	}()
-	if err := os.WriteFile(path, []byte("busy"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	timer := time.AfterFunc(40*time.Millisecond, func() {
-		resultErr := os.WriteFile(path, []byte("idle\n"), 0600)
-		if resultErr != nil {
-			cancel()
-		}
-	})
-	defer timer.Stop()
-	start := time.Now()
-	if err := <-result; err != nil {
-		t.Fatal(err)
-	}
-	if time.Since(start) < 60*time.Millisecond {
-		t.Fatal("ready hold duration not honored")
-	}
-	if _, err := waitFile(ctx, probeOf(Ready{File: path, Equals: "busy", Timeout: dur("40ms"), StableFor: dur("10ms")})); err == nil {
-		t.Fatal("wrong file content accepted")
-	}
-}
-
-func TestReadyCreatesParentAndRenamesFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "nested", "signal")
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	writes := make(chan error, 1)
-	timer := time.AfterFunc(30*time.Millisecond, func() {
-		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-			writes <- err
-			return
-		}
-		if err := os.WriteFile(path+".tmp", []byte("idle"), 0600); err != nil {
-			writes <- err
-			return
-		}
-		writes <- os.Rename(path+".tmp", path)
-	})
-	defer timer.Stop()
-	if _, err := waitFile(ctx, probeOf(Ready{File: path, Equals: "idle", StableFor: dur("20ms"), Timeout: dur("500ms")})); err != nil {
-		t.Fatal(err)
-	}
-	if err := <-writes; err != nil {
-		t.Fatal(err)
-	}
-}
 
 func TestMaskedStableContinuousDamage(t *testing.T) {
 	for _, visible := range []bool{false, true} {
@@ -214,59 +156,6 @@ func TestStableObservesShortLivedFrames(t *testing.T) {
 	}
 }
 
-func TestReadyTimeoutReportsObservedValue(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "ready")
-	if err := os.WriteFile(path, []byte("busy: thumbnails"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	_, err := waitFile(context.Background(), probeOf(Ready{File: path, Equals: "idle", StableFor: dur("1ms"), Timeout: dur("10ms")}))
-	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "busy: thumbnails") {
-		t.Fatalf("missing timeout evidence: %v", err)
-	}
-}
-
-func TestReadyEndpointUsesSuccessfulHoldStart(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "signal")
-	if err := os.WriteFile(path, []byte("busy"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	// One goroutine writes the values in order. Separate timers could fire out
-	// of order on a loaded machine and leave "busy" as the final value.
-	// The last write is bracketed by the times taken before and after it:
-	// under -race on CI the writer was descheduled for 66 ms after its write,
-	// so a time taken after the write alone is no lower bound.
-	written := make(chan [2]time.Time, 1)
-	failures := make(chan error, 1)
-	go func() {
-		var started time.Time
-		for _, value := range []string{"idle", "busy", "idle"} {
-			<-time.After(30 * time.Millisecond)
-			started = time.Now()
-			if err := os.WriteFile(path, []byte(value), 0600); err != nil {
-				failures <- err
-				return
-			}
-		}
-		written <- [2]time.Time{started, time.Now()}
-		failures <- nil
-	}()
-	endpoint, err := waitFile(context.Background(), probeOf(Ready{File: path, Equals: "idle", StableFor: dur("200ms"), Timeout: dur("1s")}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	lastWrite := <-written
-	// An endpoint taken when the 200 ms hold was confirmed lies past this bound.
-	if endpoint.Before(lastWrite[0]) || endpoint.Sub(lastWrite[1]) > 150*time.Millisecond {
-		t.Fatal("endpoint is not the successful hold's first observation", endpoint.Sub(lastWrite[0]), endpoint.Sub(lastWrite[1]))
-	}
-	if time.Since(endpoint) < 200*time.Millisecond {
-		t.Fatal("hold was not confirmed")
-	}
-	if err := <-failures; err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestStableTreatsResizeAsChange(t *testing.T) {
 	changes := make(chan struct{}, 1)
 	changes <- struct{}{}
@@ -288,115 +177,37 @@ func TestStableTreatsResizeAsChange(t *testing.T) {
 	}
 }
 
-// TestReadyHolds pins atago's rules: without equals the file must be
-// non-empty, and equals folds CRLF and ignores one trailing newline per side.
-func TestReadyHolds(t *testing.T) {
-	for _, test := range []struct {
-		equals, content string
-		holds           bool
-	}{
-		{"", "", false}, {"", " ", true}, {"", "127.0.0.1:80", true},
-		{"idle", "idle", true}, {"idle", "idle\n", true}, {"idle", "idle\r\n", true}, {"idle\n", "idle", true},
-		{"idle", "idle\n\n", false}, {"idle", " idle", false}, {"idle", "busy: decode", false}, {"a\nb", "a\r\nb\r\n", true},
-	} {
-		if got := (probe{equals: test.equals}).holds(test.content); got != test.holds {
-			t.Errorf("equals %q content %q: holds=%t", test.equals, test.content, got)
-		}
+// TestWatchFrames pins the shared loop: capture and judge errors end it as
+// they are, a closed stream ends it with errDriverStopped, and expiry goes
+// through expired.
+func TestWatchFrames(t *testing.T) {
+	frame := image.NewRGBA(image.Rect(0, 0, 1, 1))
+	capture := func(context.Context) (*image.RGBA, error) { return frame, nil }
+	never := func(*image.RGBA, bool) (bool, error) { return false, nil }
+	closed := make(chan struct{})
+	close(closed)
+	if err := watchFrames(context.Background(), frameWatch{changes: closed, capture: capture, first: true, judge: never}); !errors.Is(err, errDriverStopped) {
+		t.Fatal("closed stream:", err)
 	}
-}
-
-func TestReadyWithoutEqualsAcceptsAnyContent(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "address")
-	if err := os.WriteFile(path, []byte("127.0.0.1:8080\n"), 0600); err != nil {
-		t.Fatal(err)
+	broken := errors.New("capture failed")
+	failing := func(context.Context) (*image.RGBA, error) { return nil, broken }
+	if err := watchFrames(context.Background(), frameWatch{changes: make(chan struct{}), capture: failing, first: true, judge: never}); !errors.Is(err, broken) {
+		t.Fatal("capture error:", err)
 	}
-	if _, err := waitFile(context.Background(), probeOf(Ready{File: path, Timeout: dur("1s")})); err != nil {
-		t.Fatal(err)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	expired := errors.New("expired")
+	if err := watchFrames(ctx, frameWatch{changes: make(chan struct{}), capture: capture, judge: never, expired: func(error) error { return expired }}); !errors.Is(err, expired) {
+		t.Fatal("expiry:", err)
 	}
-	if err := os.WriteFile(path, nil, 0600); err != nil {
-		t.Fatal(err)
+	wake := make(chan time.Time, 1)
+	wake <- time.Now()
+	var woke []bool
+	err := watchFrames(context.Background(), frameWatch{changes: make(chan struct{}), capture: capture, first: true, wake: wake, judge: func(_ *image.RGBA, w bool) (bool, error) {
+		woke = append(woke, w)
+		return w, nil
+	}})
+	if err != nil || !reflect.DeepEqual(woke, []bool{false, true}) {
+		t.Fatal("wake:", woke, err)
 	}
-	if _, err := waitFile(context.Background(), probeOf(Ready{File: path, Timeout: dur("30ms")})); err == nil {
-		t.Fatal("empty ready file accepted")
-	}
-}
-
-// TestFileWaitAfterInputRequiresChange pins the measured file wait: a file
-// that already holds is accepted only after a write or a non-holding read
-// that follows the watch start, while a standalone wait accepts it at once.
-func TestFileWaitAfterInputRequiresChange(t *testing.T) {
-	for _, test := range []struct {
-		name   string
-		writes []string
-		accept bool
-	}{
-		{"untouched", nil, false},
-		{"rewritten with the same value", []string{"idle"}, true},
-		{"busy then idle", []string{"busy", "idle"}, true},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "busy")
-			if err := os.WriteFile(path, []byte("idle"), 0600); err != nil {
-				t.Fatal(err)
-			}
-			w, err := newFileWait(Wait{File: path, Equals: "idle", StableFor: dur("40ms"), Timeout: dur("400ms")}.probe(), true)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer w.close()
-			start := time.Now()
-			for _, value := range test.writes {
-				if err := os.WriteFile(path, []byte(value), 0600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			endpoint, err := w.wait(context.Background())
-			if (err == nil) != test.accept {
-				t.Fatal(err)
-			}
-			if err != nil && !strings.Contains(err.Error(), "wait.file "+path+": the file already held the value") {
-				t.Fatal(err)
-			}
-			if err == nil && endpoint.Before(start) {
-				t.Fatal("endpoint precedes the input", endpoint.Sub(start))
-			}
-		})
-	}
-	path := filepath.Join(t.TempDir(), "busy")
-	if err := os.WriteFile(path, []byte("idle"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := waitFile(context.Background(), Wait{File: path, Equals: "idle", StableFor: dur("1ms"), Timeout: dur("400ms")}.probe()); err != nil {
-		t.Fatal("standalone wait rejected a holding file", err)
-	}
-}
-
-// TestProbeHeld accepts a file only when it holds and its last write is at
-// least stable_for old.
-func TestProbeHeld(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "ready")
-	p := probe{scope: "app.ready", file: path, equals: "idle", stableFor: time.Hour}
-	check := func(want bool) {
-		t.Helper()
-		if held, err := p.held(); err != nil || held != want {
-			t.Fatalf("held = %t, %v; want %t", held, err, want)
-		}
-	}
-	check(false)
-	if err := os.WriteFile(path, []byte("idle\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	check(false)
-	old := time.Now().Add(-2 * time.Hour)
-	if err := os.Chtimes(path, old, old); err != nil {
-		t.Fatal(err)
-	}
-	check(true)
-	if err := os.WriteFile(path, []byte("busy: decode"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chtimes(path, old, old); err != nil {
-		t.Fatal(err)
-	}
-	check(false)
 }

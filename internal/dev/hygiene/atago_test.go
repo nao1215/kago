@@ -5,8 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nao1215/kago/internal/spec"
+
 	"github.com/nao1215/kago/internal/driver"
-	"github.com/nao1215/kago/internal/engine"
 )
 
 func TestAtagoSnapshot(t *testing.T) {
@@ -47,7 +48,7 @@ func TestAtagoKeysGuard(t *testing.T) {
 }
 
 func TestAtagoAlignmentGuard(t *testing.T) {
-	words := []engine.Word{
+	words := []spec.Word{
 		{Key: "times", Kind: "clicks", Bindings: map[string]string{"Step": "Times"}},
 		{Key: "size", Kind: "size", Bindings: map[string]string{"App": "Size"}},
 	}
@@ -55,7 +56,7 @@ func TestAtagoAlignmentGuard(t *testing.T) {
 		{Key: "times", Scope: "pty.session.send", Kind: "integer"},
 		{Key: "size", Scope: "file", Kind: "integer"},
 	}}
-	kinds := engine.Kinds()
+	kinds := spec.Kinds()
 	for name, c := range map[string]struct {
 		atago                                AtagoVocabulary
 		counterparts, exceptions, behaviours map[string]string
@@ -90,7 +91,7 @@ func TestAtagoAlignmentGuard(t *testing.T) {
 	if issues := strings.Join(CheckAtagoAlignment(words, kinds, atago, AtagoTables{Counterparts: map[string]string{"times": "pty.session.send"}, Exceptions: map[string]string{"size": sizeReason}, Behaviours: map[string]string{"times": timesBehaviour}}), "\n"); !strings.Contains(issues, "the meaning names atago") {
 		t.Fatal("meaning naming atago accepted", issues)
 	}
-	if CheckGolden(AtagoAlignment(engine.Vocabulary(), atago), []byte("changed")) == nil {
+	if CheckGolden(AtagoAlignment(spec.Vocabulary(), atago), []byte("changed")) == nil {
 		t.Fatal("alignment drift accepted")
 	}
 }

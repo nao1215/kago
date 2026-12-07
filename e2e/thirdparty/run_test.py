@@ -46,7 +46,7 @@ class RunnerContracts(unittest.TestCase):
                 path, records = runner.run_app('case', document, output, 'verify', 1)
             self.assertEqual(6, len(calls))
             self.assertEqual(['approve']+[f'check-{n}' for n in range(1,6)], [r['phase'] for r in records])
-            self.assertEqual([True]+[False]*5, ['--update-snapshots' in call for call in calls])
+            self.assertEqual([True]+[False]*5, [call[1:3] == ['snapshot', 'update'] for call in calls])
             self.assertEqual(1, records[2]['exit'])
             self.assertTrue(path.is_file())
             self.assertTrue(Path(document['app']['fixtures'][0]['from']).is_absolute())
@@ -108,7 +108,7 @@ class RunnerContracts(unittest.TestCase):
                 calls.append(argv)
                 artifact = Path(argv[argv.index('--artifacts-dir')+1]); artifact.mkdir(parents=True)
                 (artifact/'report.json').write_text(json.dumps([{'name': 'case', 'duration_ns': 1}]))
-                if '--update-snapshots' in argv:
+                if argv[1:3] == ['snapshot', 'update']:
                     baseline = Path(argv[-1]).parent/'__screens__/linux-x11-100x100/case'
                     baseline.mkdir(parents=True); (baseline/'shot.png').write_bytes(b'new')
                 self.assertFalse((old/'shot.png').exists())
@@ -143,7 +143,7 @@ class RunnerContracts(unittest.TestCase):
             with patch.multiple(runner, ROOT=root, SPECS=specs), patch.object(runner, 'versions', return_value={'app': 'case', 'package': 'app 2.0'}), patch.object(runner, 'prepare', return_value=document), patch.object(runner, 'execute', side_effect=fake):
                 self.assertEqual(0, runner.main(['--approve']))
             self.assertEqual(1, len(calls))
-            self.assertIn('--update-snapshots', calls[0])
+            self.assertEqual(['snapshot', 'update'], calls[0][1:3])
             self.assertEqual(b'ci', (old/'shot.png').read_bytes())
             self.assertIn('# Approved-with: app 2.0', (specs/'case.kago.yaml').read_text())
 
@@ -162,7 +162,7 @@ class RunnerContracts(unittest.TestCase):
             with patch.object(runner, 'SPECS', specs), patch.object(runner, 'execute', side_effect=fake):
                 _, records = runner.run_app('case', document, root/'out', 'check', 1)
             self.assertEqual(['check'], [record['phase'] for record in records])
-            self.assertNotIn('--update-snapshots', calls[0])
+            self.assertEqual(['run'], calls[0][1:2])
 
     def test_known_failures_name_existing_scenarios_with_reasons(self):
         document = yaml.safe_load((runner.SPECS/'known_failures.yaml').read_text())

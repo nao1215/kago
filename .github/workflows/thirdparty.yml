@@ -27,7 +27,7 @@ on:
   workflow_dispatch:
     inputs:
       approve:
-        description: Approve new images with --update-snapshots and upload them instead of comparing.
+        description: Approve new images with kago snapshot update and upload them instead of comparing.
         type: boolean
         default: false
       app:

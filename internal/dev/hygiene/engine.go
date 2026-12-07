@@ -1,0 +1,323 @@
+package hygiene
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"strconv"
+	"strings"
+
+	"github.com/nao1215/kago/internal/spec"
+)
+
+// specOrEngine reports whether path is a non-test source of the spec or engine package.
+func specOrEngine(path string) bool {
+	return (strings.HasPrefix(path, "internal/spec/") || strings.HasPrefix(path, "internal/engine/")) && !strings.HasSuffix(path, "_test.go")
+}
+
+var timeUnits = map[string]bool{"Nanosecond": true, "Microsecond": true, "Millisecond": true, "Second": true, "Minute": true, "Hour": true}
+
+// checkDefaults rejects engine and spec duration literals outside constant declarations.
+func checkDefaults(path string, f *ast.File, add func(string, string)) {
+	if !specOrEngine(path) {
+		return
+	}
+	alias := ""
+	for _, imp := range f.Imports {
+		if name, _ := strconv.Unquote(imp.Path.Value); name == "time" {
+			alias = "time"
+			if imp.Name != nil {
+				alias = imp.Name.Name
+			}
+		}
+	}
+	for _, decl := range f.Decls {
+		if gen, ok := decl.(*ast.GenDecl); ok && gen.Tok == token.CONST {
+			continue
+		}
+		ast.Inspect(decl, func(n ast.Node) bool {
+			s, ok := n.(*ast.SelectorExpr)
+			if !ok || !timeUnits[s.Sel.Name] {
+				return true
+			}
+			if ident, ok := s.X.(*ast.Ident); ok && ident.Name == alias {
+				add("K017", "duration literal time."+s.Sel.Name+" outside the defaults constants")
+			}
+			return true
+		})
+	}
+}
+
+var fileCreators = map[string]bool{"Create": true, "WriteFile": true, "CreateTemp": true, "OpenFile": true}
+
+// checkOutputs rejects engine file creation outside writeFile.
+func checkOutputs(path string, f *ast.File, add func(string, string)) {
+	if !strings.HasPrefix(path, "internal/engine/") || strings.HasSuffix(path, "_test.go") {
+		return
+	}
+	for _, decl := range f.Decls {
+		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Name.Name == "writeFile" && fn.Recv == nil {
+			continue
+		}
+		ast.Inspect(decl, func(n ast.Node) bool {
+			s, ok := n.(*ast.SelectorExpr)
+			if !ok || !fileCreators[s.Sel.Name] {
+				return true
+			}
+			if ident, ok := s.X.(*ast.Ident); ok && ident.Name == "os" {
+				add("K018", "os."+s.Sel.Name+" outside writeFile")
+			}
+			return true
+		})
+	}
+}
+
+// boundFields names every implementation field a vocabulary key binds.
+var boundFields = func() map[string]bool {
+	fields := map[string]bool{}
+	for _, w := range spec.Vocabulary() {
+		for _, field := range w.Bindings {
+			fields[field] = true
+		}
+	}
+	return fields
+}()
+
+// checkValueRules rejects range and enum checks of a bound field against literals in validate functions.
+func checkValueRules(path string, f *ast.File, add func(string, string)) {
+	if !specOrEngine(path) {
+		return
+	}
+	for _, decl := range f.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || !strings.HasPrefix(fn.Name.Name, "validate") {
+			continue
+		}
+		ast.Inspect(fn, func(n ast.Node) bool {
+			b, ok := n.(*ast.BinaryExpr)
+			if !ok || !valueComparison(b.Op) {
+				return true
+			}
+			for _, pair := range [][2]ast.Expr{{b.X, b.Y}, {b.Y, b.X}} {
+				if field := boundField(pair[0]); field != "" && nonzeroLiteral(pair[1]) {
+					add("K020", fn.Name.Name+" compares "+field+" with a literal")
+				}
+			}
+			return true
+		})
+	}
+}
+
+func valueComparison(op token.Token) bool {
+	return op == token.LSS || op == token.GTR || op == token.LEQ || op == token.GEQ || op == token.NEQ
+}
+
+func boundField(e ast.Expr) string {
+	for {
+		switch v := e.(type) {
+		case *ast.IndexExpr:
+			e = v.X
+		case *ast.StarExpr:
+			e = v.X
+		case *ast.ParenExpr:
+			e = v.X
+		case *ast.SelectorExpr:
+			if boundFields[v.Sel.Name] {
+				return v.Sel.Name
+			}
+			return ""
+		default:
+			return ""
+		}
+	}
+}
+
+func nonzeroLiteral(e ast.Expr) bool {
+	if u, ok := e.(*ast.UnaryExpr); ok && u.Op == token.SUB {
+		e = u.X
+	}
+	lit, ok := e.(*ast.BasicLit)
+	return ok && lit.Value != `""` && lit.Value != "0" && lit.Value != "0.0"
+}
+
+// conditionFields are the Wait fields that select its condition.
+var conditionFields = map[string]bool{"Delay": true, "StableFor": true, "Screen": true, "File": true}
+
+// conditionUsers are the engine functions that must branch on Wait.Condition().
+var conditionUsers = []string{"wait", "measurementEnd"}
+
+// checkWaitCondition rejects engine and spec branches on the condition fields
+// outside Wait.Condition, and requires the engine's condition users to call it.
+func checkWaitCondition(path string, f *ast.File, add func(string, string)) {
+	if !specOrEngine(path) {
+		return
+	}
+	for _, decl := range f.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Name.Name == "Condition" && fn.Recv != nil {
+			continue
+		}
+		calls := false
+		ast.Inspect(fn, func(n ast.Node) bool {
+			var conds []ast.Expr
+			switch v := n.(type) {
+			case *ast.IfStmt:
+				conds = append(conds, v.Cond)
+			case *ast.CaseClause:
+				conds = append(conds, v.List...)
+			case *ast.SelectorExpr:
+				calls = calls || v.Sel.Name == "Condition"
+			}
+			for _, c := range conds {
+				if field := conditionField(c); field != "" {
+					add("K028", fn.Name.Name+" branches on the wait field "+field)
+				}
+			}
+			return true
+		})
+		if in(conditionUsers, fn.Name.Name) && receiver(fn) == "execution" && !calls {
+			add("K028", fn.Name.Name+" does not branch on Wait.Condition()")
+		}
+	}
+}
+
+// conditionField returns the first condition field an expression reads.
+func conditionField(e ast.Expr) string {
+	found := ""
+	ast.Inspect(e, func(n ast.Node) bool {
+		if s, ok := n.(*ast.SelectorExpr); ok && found == "" && conditionFields[s.Sel.Name] {
+			found = s.Sel.Name
+		}
+		return found == ""
+	})
+	return found
+}
+
+// receiver names the type of a method's receiver, or "" for a function.
+func receiver(fn *ast.FuncDecl) string {
+	if fn.Recv == nil || len(fn.Recv.List) == 0 {
+		return ""
+	}
+	t := fn.Recv.List[0].Type
+	if star, ok := t.(*ast.StarExpr); ok {
+		t = star.X
+	}
+	if ident, ok := t.(*ast.Ident); ok {
+		return ident.Name
+	}
+	return ""
+}
+
+// checkWorkdirJoins rejects engine code that joins a path onto the scenario
+// workdir instead of resolving it through its kind's resolver.
+func checkWorkdirJoins(path string, f *ast.File, add func(string, string)) {
+	if !strings.HasPrefix(path, "internal/engine/") || strings.HasSuffix(path, "_test.go") {
+		return
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok || len(call.Args) == 0 {
+			return true
+		}
+		fun, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || fun.Sel.Name != "Join" {
+			return true
+		}
+		if pkg, ok := fun.X.(*ast.Ident); !ok || pkg.Name != "filepath" {
+			return true
+		}
+		if arg, ok := call.Args[0].(*ast.SelectorExpr); ok && arg.Sel.Name == "work" {
+			add("K016", "joins a path onto the workdir; resolve it with execution.resolvePath")
+		}
+		return true
+	})
+}
+
+// loadExpansions lists the functions that expand references while a spec
+// loads, before any scenario defines ${workdir}, and why.
+var loadExpansions = map[string]string{"checkSources": "loading reads each fixture source with ${specdir} and ${scenario} expanded, to report a missing source before a run"}
+
+// CheckExpansionTable requires the spec and engine sources in dirs to expand
+// references only through expandField with a literal key, and the keys
+// expanded to be exactly the words whose Expands is set.
+func CheckExpansionTable(words []spec.Word, dirs ...fs.FS) []string {
+	expanded := map[string]bool{}
+	var issues []string
+	for _, dir := range dirs {
+		paths, err := fs.Glob(dir, "*.go")
+		if err != nil {
+			return []string{err.Error()}
+		}
+		for _, path := range paths {
+			if strings.HasSuffix(path, "_test.go") {
+				continue
+			}
+			data, err := fs.ReadFile(dir, path)
+			if err != nil {
+				return []string{err.Error()}
+			}
+			f, err := parser.ParseFile(token.NewFileSet(), path, data, 0)
+			if err != nil {
+				return []string{err.Error()}
+			}
+			issues = append(issues, expansionCalls(path, f, expanded)...)
+		}
+	}
+	for _, w := range words {
+		if w.Expands && !expanded[w.Key] {
+			issues = append(issues, w.Key+" is marked Expands but the engine never expands it")
+		}
+		if !w.Expands && expanded[w.Key] {
+			issues = append(issues, w.Key+" is expanded by the engine but not marked Expands")
+		}
+		delete(expanded, w.Key)
+	}
+	for key := range expanded {
+		if key != "" {
+			issues = append(issues, "expandField names "+key+", which is not a vocabulary key")
+		}
+	}
+	return issues
+}
+
+// expansionCalls records the keys a file passes to expandField and reports
+// expansions outside it.
+func expansionCalls(path string, f *ast.File, expanded map[string]bool) []string {
+	var issues []string
+	for _, decl := range f.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok {
+			continue
+		}
+		ast.Inspect(fn, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			switch {
+			case !ok:
+			case sel.Sel.Name == "Expand" && fn.Name.Name != "expandField" && loadExpansions[fn.Name.Name] == "":
+				issues = append(issues, path+": "+fn.Name.Name+" expands references outside expandField")
+			case sel.Sel.Name == "expandField":
+				lit, ok := call.Args[0].(*ast.BasicLit)
+				key, _ := strconv.Unquote(litValue(lit, ok))
+				if key == "" {
+					issues = append(issues, path+": "+fn.Name.Name+" calls expandField without a literal key")
+				}
+				expanded[key] = true
+			}
+			return true
+		})
+	}
+	return issues
+}
+
+// litValue returns the source text of a string literal, or "" for any other expression.
+func litValue(lit *ast.BasicLit, ok bool) string {
+	if !ok || lit.Kind != token.STRING {
+		return ""
+	}
+	return lit.Value
+}

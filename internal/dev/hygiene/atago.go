@@ -9,8 +9,9 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/nao1215/kago/internal/spec"
+
 	"github.com/nao1215/kago/internal/driver"
-	"github.com/nao1215/kago/internal/engine"
 )
 
 // AtagoSnapshotPath is the repository-relative snapshot of atago's vocabulary.
@@ -256,7 +257,7 @@ func checkReason(key, reason string) []string {
 // counterpart of the same kind or an exception with a reason, every other key
 // a reason why atago's vocabulary does not cover it, every behaviour kago adds
 // to a counterpart a reason, and no meaning to name atago; it rejects stale entries.
-func CheckAtagoAlignment(words []engine.Word, kinds []engine.Kind, atago AtagoVocabulary, tables AtagoTables) []string {
+func CheckAtagoAlignment(words []spec.Word, kinds []spec.Kind, atago AtagoVocabulary, tables AtagoTables) []string {
 	counterparts, exceptions, only := tables.Counterparts, tables.Exceptions, tables.Only
 	jsonKind := map[string]string{}
 	for _, k := range kinds {
@@ -349,12 +350,12 @@ func scanAtago(root string) []string {
 	if err != nil {
 		return []string{err.Error()}
 	}
-	issues := CheckAtagoAlignment(engine.Vocabulary(), engine.Kinds(), snapshot, atagoTables)
+	issues := CheckAtagoAlignment(spec.Vocabulary(), spec.Kinds(), snapshot, atagoTables)
 	issues = append(issues, CheckAtagoKeys(snapshot, driver.ParseChord)...)
 	// #nosec G304 -- The reviewed alignment is inside the repository being checked.
 	got, err := os.ReadFile(filepath.Join(root, AlignmentPath))
 	if err == nil {
-		err = CheckGolden(AtagoAlignment(engine.Vocabulary(), snapshot), got)
+		err = CheckGolden(AtagoAlignment(spec.Vocabulary(), snapshot), got)
 	}
 	if err != nil {
 		issues = append(issues, AlignmentPath+": "+err.Error())
@@ -368,7 +369,7 @@ const AlignmentPath = "schema/atago-alignment.txt"
 // AtagoAlignment lists every kago key with its meaning beside the atago
 // counterpart's scope and meaning and any behaviour kago adds, or the reason
 // kago differs, so a change in either meaning shows up in review.
-func AtagoAlignment(words []engine.Word, atago AtagoVocabulary) []byte {
+func AtagoAlignment(words []spec.Word, atago AtagoVocabulary) []byte {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# kago key | kago meaning | atago %s counterpart, or why kago differs\n", atago.Atago)
 	for _, w := range words {

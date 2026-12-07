@@ -2,6 +2,7 @@
 package hygiene
 
 import (
+	"context"
 	"fmt"
 	"go/ast"
 	"go/build/constraint"
@@ -11,13 +12,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
-	"github.com/nao1215/kago/internal/diag"
-	"github.com/nao1215/kago/internal/engine"
+	"github.com/nao1215/kago/internal/spec"
 )
 
 // Decision records the reason and repair for one repository rule.
@@ -25,6 +25,9 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K033", "platform-terms", "The spec and engine hold for every driver, so their messages and meanings do not name one driver's display stack", "Let the driver report the detail, as driver.Exit names the close request, and word the engine text without it", "TestPlatformTerms/TestPlatformTermsGuard"},
+	{"K032", "driver-methods", "Every method of the driver contract is called by the engine, so a new driver implements nothing unused", "Call the method from the engine, or remove it from the interface and keep it private to the driver that needs it", "TestDriverMethods/TestDriverMethodsGuard"},
+	{"K031", "file-size", "A file holds one responsibility; past 500 lines every file in kago held several", "Split the file by responsibility, moving declarations without changing them, and move their tests along", "TestFileSize/TestFileSizeGuard"},
 	{"K027", "key-references", "Diagnostics, meanings and engine messages that name a key as scope.key must name a key that exists, so a rename cannot leave users searching for a key", "Write the current scope and key, or drop the reference", "TestKeyReferences/TestKeyReferencesGuard"},
 	{"K026", "retired-vocabulary", "kago is unreleased, so words it no longer spells must not survive in identifiers, messages or documents, and no table may map old keys to new ones", "Use the current key; delete the old word, the alias or the migration table", "TestRetiredVocabulary/TestRetiredVocabularyGuard"},
 	{"K030", "expansion-table", "Word.Expands is the one list of fields whose ${name} references expand, so parsing checks exactly the fields running expands", "Expand through execution.expandField with the key as a literal, and set Expands on that word", "TestExpansionTable/TestExpansionTableGuard"},
@@ -38,7 +41,7 @@ var Decisions = []Decision{
 	{"K020", "value-rules", "A single field's value rule lives in its kind, so every scope applies it", "Move the range or enum check into the kind table", "TestValueRules/TestValueRulesGuard"},
 	{"K019", "explain-hint", "The explain hint is appended by the diagnostic itself, so it cannot drift from the code", "Remove the hand-written hint; diag appends it", "TestExplainHint/TestExplainHintGuard"},
 	{"K018", "atomic-output", "Engine outputs are replaced atomically and privately in one place", "Write through writeFile or writeBytes", "TestAtomicOutput/TestAtomicOutputGuard"},
-	{"K017", "engine-defaults", "Engine defaults are named once and bound to vocabulary keys, so the schema and the runtime cannot disagree", "Add a constant to the engine defaults block and use it", "TestEngineDefaults/TestEngineDefaultsGuard"},
+	{"K017", "engine-defaults", "Spec defaults are named once and bound to vocabulary keys, so the schema and the runtime cannot disagree", "Add a constant to the spec defaults block and use it", "TestEngineDefaults/TestEngineDefaultsGuard"},
 	{"K016", "binding-equivalence", "A key bound in several scopes accepts and means the same values in each, and a path kind accepts while parsing exactly what its resolver accepts while running", "Split the key or move its value rule into its kind; resolve paths with execution.resolvePath, never by joining the workdir", "TestBindingEquivalence/TestBindingEquivalenceGuard/TestResolveGuard"},
 	{"K015", "thirdparty-matrix", "Required toolkit features need input and checkpoint evidence", "Add a concrete spec probe for every missing matrix cell", "TestThirdpartyMatrix/TestThirdpartyMatrixGuard"},
 	{"K014", "measure-names", "Metric labels are local to a scenario", "Remove the scenario prefix from measure labels", "TestVocabularyMeasureNames/TestVocabularyMeasureNamesGuard"},
@@ -80,6 +83,8 @@ func Check(root, path string, data []byte) map[string][]string {
 	checkWaitCondition(path, f, add)
 	checkWorkdirJoins(path, f, add)
 	checkRetiredCode(path, f, add)
+	checkFileSize(path, data, add)
+	checkPlatformTerms(path, f, add)
 	if strings.HasSuffix(path, "_test.go") {
 		impl := strings.TrimSuffix(path, "_test.go") + ".go"
 		if _, err := os.Stat(filepath.Join(root, impl)); err != nil || badTest.MatchString(path) {
@@ -198,11 +203,20 @@ func Scan(root string) (map[string][]string, error) {
 	if issues := CheckRetiredDocuments(os.DirFS(root)); len(issues) > 0 {
 		all["K026"] = append(all["K026"], issues...)
 	}
-	if issues := CheckErrorGolden(filepath.Join(root, ErrorFixtures), os.DirFS(filepath.Join(root, "internal/engine"))); len(issues) > 0 {
+	if issues := CheckErrorGolden(filepath.Join(root, ErrorFixtures), os.DirFS(filepath.Join(root, "internal/spec"))); len(issues) > 0 {
 		all["K008"] = append(all["K008"], issues...)
 	}
-	if issues := CheckExpansionTable(os.DirFS(filepath.Join(root, "internal/engine")), engine.Vocabulary()); len(issues) > 0 {
+	if issues := CheckExpansionTable(spec.Vocabulary(), os.DirFS(filepath.Join(root, "internal/spec")), os.DirFS(filepath.Join(root, "internal/engine"))); len(issues) > 0 {
 		all["K030"] = issues
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	uncalled, err := CheckDriverCalls(ctx, root)
+	if err != nil {
+		return all, err
+	}
+	if len(uncalled) > 0 {
+		all["K032"] = uncalled
 	}
 	confined, err := os.OpenRoot(root)
 	if err != nil {
@@ -275,94 +289,6 @@ func checkDeclaration(decl *ast.GenDecl, check func(string, *ast.CommentGroup)) 
 	}
 }
 
-func checkDiagnostics(path string, f *ast.File, add func(string, string)) {
-	if !strings.HasPrefix(path, "internal/cli/") || strings.HasSuffix(path, "_test.go") {
-		return
-	}
-	for _, decl := range f.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Name.Name == "emit" {
-			continue
-		}
-		ast.Inspect(fn, func(n ast.Node) bool {
-			call, ok := n.(*ast.CallExpr)
-			if !ok {
-				return true
-			}
-			selector, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok {
-				return true
-			}
-			if selector.Sel.Name != "Fprintf" && selector.Sel.Name != "Fprintln" && selector.Sel.Name != "WriteString" {
-				return true
-			}
-			if len(call.Args) > 0 {
-				if writer, ok := call.Args[0].(*ast.Ident); ok && writer.Name == "stderr" {
-					add("K008", "route errors through the coded emit boundary")
-				}
-			}
-			return true
-		})
-	}
-}
-
-var timeUnits = map[string]bool{"Nanosecond": true, "Microsecond": true, "Millisecond": true, "Second": true, "Minute": true, "Hour": true}
-
-// checkDefaults rejects engine duration literals outside constant declarations.
-func checkDefaults(path string, f *ast.File, add func(string, string)) {
-	if !strings.HasPrefix(path, "internal/engine/") || strings.HasSuffix(path, "_test.go") {
-		return
-	}
-	alias := ""
-	for _, imp := range f.Imports {
-		if name, _ := strconv.Unquote(imp.Path.Value); name == "time" {
-			alias = "time"
-			if imp.Name != nil {
-				alias = imp.Name.Name
-			}
-		}
-	}
-	for _, decl := range f.Decls {
-		if gen, ok := decl.(*ast.GenDecl); ok && gen.Tok == token.CONST {
-			continue
-		}
-		ast.Inspect(decl, func(n ast.Node) bool {
-			s, ok := n.(*ast.SelectorExpr)
-			if !ok || !timeUnits[s.Sel.Name] {
-				return true
-			}
-			if ident, ok := s.X.(*ast.Ident); ok && ident.Name == alias {
-				add("K017", "duration literal time."+s.Sel.Name+" outside the defaults constants")
-			}
-			return true
-		})
-	}
-}
-
-var fileCreators = map[string]bool{"Create": true, "WriteFile": true, "CreateTemp": true, "OpenFile": true}
-
-// checkOutputs rejects engine file creation outside writeFile.
-func checkOutputs(path string, f *ast.File, add func(string, string)) {
-	if !strings.HasPrefix(path, "internal/engine/") || strings.HasSuffix(path, "_test.go") {
-		return
-	}
-	for _, decl := range f.Decls {
-		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Name.Name == "writeFile" && fn.Recv == nil {
-			continue
-		}
-		ast.Inspect(decl, func(n ast.Node) bool {
-			s, ok := n.(*ast.SelectorExpr)
-			if !ok || !fileCreators[s.Sel.Name] {
-				return true
-			}
-			if ident, ok := s.X.(*ast.Ident); ok && ident.Name == "os" {
-				add("K018", "os."+s.Sel.Name+" outside writeFile")
-			}
-			return true
-		})
-	}
-}
-
 // checkExplainHints keeps the literal explain command inside the diagnostic and CLI packages.
 func checkExplainHints(path string, f *ast.File, add func(string, string)) {
 	if strings.HasSuffix(path, "_test.go") || strings.HasPrefix(path, "internal/diag/") || strings.HasPrefix(path, "internal/cli/") || strings.HasPrefix(path, "internal/dev/") {
@@ -374,74 +300,6 @@ func checkExplainHints(path string, f *ast.File, add func(string, string)) {
 		}
 		return true
 	})
-}
-
-// boundFields names every implementation field a vocabulary key binds.
-var boundFields = func() map[string]bool {
-	fields := map[string]bool{}
-	for _, w := range engine.Vocabulary() {
-		for _, field := range w.Bindings {
-			fields[field] = true
-		}
-	}
-	return fields
-}()
-
-// checkValueRules rejects range and enum checks of a bound field against literals in engine validate functions.
-func checkValueRules(path string, f *ast.File, add func(string, string)) {
-	if !strings.HasPrefix(path, "internal/engine/") || strings.HasSuffix(path, "_test.go") {
-		return
-	}
-	for _, decl := range f.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || !strings.HasPrefix(fn.Name.Name, "validate") {
-			continue
-		}
-		ast.Inspect(fn, func(n ast.Node) bool {
-			b, ok := n.(*ast.BinaryExpr)
-			if !ok || !valueComparison(b.Op) {
-				return true
-			}
-			for _, pair := range [][2]ast.Expr{{b.X, b.Y}, {b.Y, b.X}} {
-				if field := boundField(pair[0]); field != "" && nonzeroLiteral(pair[1]) {
-					add("K020", fn.Name.Name+" compares "+field+" with a literal")
-				}
-			}
-			return true
-		})
-	}
-}
-
-func valueComparison(op token.Token) bool {
-	return op == token.LSS || op == token.GTR || op == token.LEQ || op == token.GEQ || op == token.NEQ
-}
-
-func boundField(e ast.Expr) string {
-	for {
-		switch v := e.(type) {
-		case *ast.IndexExpr:
-			e = v.X
-		case *ast.StarExpr:
-			e = v.X
-		case *ast.ParenExpr:
-			e = v.X
-		case *ast.SelectorExpr:
-			if boundFields[v.Sel.Name] {
-				return v.Sel.Name
-			}
-			return ""
-		default:
-			return ""
-		}
-	}
-}
-
-func nonzeroLiteral(e ast.Expr) bool {
-	if u, ok := e.(*ast.UnaryExpr); ok && u.Op == token.SUB {
-		e = u.X
-	}
-	lit, ok := e.(*ast.BasicLit)
-	return ok && lit.Value != `""` && lit.Value != "0" && lit.Value != "0.0"
 }
 
 // CheckDecisionTests requires every test a decision names to be a Test function in the hygiene tests.
@@ -524,452 +382,4 @@ func linuxOnly(f *ast.File) bool {
 		}
 	}
 	return false
-}
-
-// conditionFields are the Wait fields that select its condition.
-var conditionFields = map[string]bool{"Delay": true, "StableFor": true, "Screen": true, "File": true}
-
-// conditionUsers are the engine functions that must branch on Wait.condition().
-var conditionUsers = []string{"wait", "measurementEnd"}
-
-// checkWaitCondition rejects engine branches on the condition fields outside
-// Wait.condition, and requires wait and measurementEnd to call it.
-func checkWaitCondition(path string, f *ast.File, add func(string, string)) {
-	if !strings.HasPrefix(path, "internal/engine/") || strings.HasSuffix(path, "_test.go") {
-		return
-	}
-	for _, decl := range f.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Name.Name == "condition" && fn.Recv != nil {
-			continue
-		}
-		calls := false
-		ast.Inspect(fn, func(n ast.Node) bool {
-			var conds []ast.Expr
-			switch v := n.(type) {
-			case *ast.IfStmt:
-				conds = append(conds, v.Cond)
-			case *ast.CaseClause:
-				conds = append(conds, v.List...)
-			case *ast.SelectorExpr:
-				calls = calls || v.Sel.Name == "condition"
-			}
-			for _, c := range conds {
-				if field := conditionField(c); field != "" {
-					add("K028", fn.Name.Name+" branches on the wait field "+field)
-				}
-			}
-			return true
-		})
-		if in(conditionUsers, fn.Name.Name) && receiver(fn) == "execution" && !calls {
-			add("K028", fn.Name.Name+" does not branch on Wait.condition()")
-		}
-	}
-}
-
-// conditionField returns the first condition field an expression reads.
-func conditionField(e ast.Expr) string {
-	found := ""
-	ast.Inspect(e, func(n ast.Node) bool {
-		if s, ok := n.(*ast.SelectorExpr); ok && found == "" && conditionFields[s.Sel.Name] {
-			found = s.Sel.Name
-		}
-		return found == ""
-	})
-	return found
-}
-
-// receiver names the type of a method's receiver, or "" for a function.
-func receiver(fn *ast.FuncDecl) string {
-	if fn.Recv == nil || len(fn.Recv.List) == 0 {
-		return ""
-	}
-	t := fn.Recv.List[0].Type
-	if star, ok := t.(*ast.StarExpr); ok {
-		t = star.X
-	}
-	if ident, ok := t.(*ast.Ident); ok {
-		return ident.Name
-	}
-	return ""
-}
-
-// checkWorkdirJoins rejects engine code that joins a path onto the scenario
-// workdir instead of resolving it through its kind's resolver.
-func checkWorkdirJoins(path string, f *ast.File, add func(string, string)) {
-	if !strings.HasPrefix(path, "internal/engine/") || strings.HasSuffix(path, "_test.go") {
-		return
-	}
-	ast.Inspect(f, func(n ast.Node) bool {
-		call, ok := n.(*ast.CallExpr)
-		if !ok || len(call.Args) == 0 {
-			return true
-		}
-		fun, ok := call.Fun.(*ast.SelectorExpr)
-		if !ok || fun.Sel.Name != "Join" {
-			return true
-		}
-		if pkg, ok := fun.X.(*ast.Ident); !ok || pkg.Name != "filepath" {
-			return true
-		}
-		if arg, ok := call.Args[0].(*ast.SelectorExpr); ok && arg.Sel.Name == "work" {
-			add("K016", "joins a path onto the workdir; resolve it with execution.resolvePath")
-		}
-		return true
-	})
-}
-
-// loadExpansions lists the functions that expand references while a spec
-// loads, before any scenario defines ${workdir}, and why.
-var loadExpansions = map[string]string{"checkSources": "loading reads each fixture source with ${specdir} and ${scenario} expanded, to report a missing source before a run"}
-
-// CheckExpansionTable requires the engine to expand references only through
-// expandField with a literal key, and the keys it expands to be exactly the
-// words whose Expands is set.
-func CheckExpansionTable(engineDir fs.FS, words []engine.Word) []string {
-	paths, err := fs.Glob(engineDir, "*.go")
-	if err != nil {
-		return []string{err.Error()}
-	}
-	expanded := map[string]bool{}
-	var issues []string
-	for _, path := range paths {
-		if strings.HasSuffix(path, "_test.go") {
-			continue
-		}
-		data, err := fs.ReadFile(engineDir, path)
-		if err != nil {
-			return []string{err.Error()}
-		}
-		f, err := parser.ParseFile(token.NewFileSet(), path, data, 0)
-		if err != nil {
-			return []string{err.Error()}
-		}
-		issues = append(issues, expansionCalls(path, f, expanded)...)
-	}
-	for _, w := range words {
-		if w.Expands && !expanded[w.Key] {
-			issues = append(issues, w.Key+" is marked Expands but the engine never expands it")
-		}
-		if !w.Expands && expanded[w.Key] {
-			issues = append(issues, w.Key+" is expanded by the engine but not marked Expands")
-		}
-		delete(expanded, w.Key)
-	}
-	for key := range expanded {
-		if key != "" {
-			issues = append(issues, "expandField names "+key+", which is not a vocabulary key")
-		}
-	}
-	return issues
-}
-
-// expansionCalls records the keys a file passes to expandField and reports
-// expansions outside it.
-func expansionCalls(path string, f *ast.File, expanded map[string]bool) []string {
-	var issues []string
-	for _, decl := range f.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok {
-			continue
-		}
-		ast.Inspect(fn, func(n ast.Node) bool {
-			call, ok := n.(*ast.CallExpr)
-			if !ok {
-				return true
-			}
-			sel, ok := call.Fun.(*ast.SelectorExpr)
-			switch {
-			case !ok:
-			case sel.Sel.Name == "expand" && fn.Name.Name != "expandField" && loadExpansions[fn.Name.Name] == "":
-				issues = append(issues, path+": "+fn.Name.Name+" expands references outside expandField")
-			case sel.Sel.Name == "expandField":
-				lit, ok := call.Args[0].(*ast.BasicLit)
-				key, _ := strconv.Unquote(litValue(lit, ok))
-				if key == "" {
-					issues = append(issues, path+": "+fn.Name.Name+" calls expandField without a literal key")
-				}
-				expanded[key] = true
-			}
-			return true
-		})
-	}
-	return issues
-}
-
-// litValue returns the source text of a string literal, or "" for any other expression.
-func litValue(lit *ast.BasicLit, ok bool) string {
-	if !ok || lit.Kind != token.STRING {
-		return ""
-	}
-	return lit.Value
-}
-
-// ErrorFixtures is the repository directory of specs that each fail loading
-// with one error, and of errors.golden, the first line each one prints.
-const ErrorFixtures = "internal/dev/hygiene/testdata/errors"
-
-// specSources are the engine files that load and validate specs.
-var specSources = []string{"spec.go", "vocabulary.go", "variables.go"}
-
-// verb matches one fmt verb of a format string.
-var verb = regexp.MustCompile(`%[-+# 0-9.]*[a-zA-Z]`)
-
-// CheckErrorGolden loads every error fixture and compares its first line with
-// errors.golden, and requires every message format of a validate or check
-// function in the spec sources to occur in some golden line, so each spec
-// error is shown with its code and source line.
-func CheckErrorGolden(dir string, engineDir fs.FS) []string {
-	// #nosec G304 -- The golden file is inside the repository being checked.
-	data, err := os.ReadFile(filepath.Join(dir, "errors.golden"))
-	if err != nil {
-		return []string{err.Error()}
-	}
-	golden := map[string]string{}
-	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
-		name, message, _ := strings.Cut(line, " ")
-		golden[name] = message
-	}
-	paths, err := filepath.Glob(filepath.Join(dir, "*.kago.yaml"))
-	if err != nil {
-		return []string{err.Error()}
-	}
-	var issues []string
-	for _, path := range paths {
-		name := filepath.Base(path)
-		_, err := engine.Load(path)
-		if err == nil {
-			issues = append(issues, name+" loads without an error")
-			continue
-		}
-		got, _, _ := strings.Cut(strings.ReplaceAll(err.Error(), dir+string(filepath.Separator), ""), "\n")
-		if golden[name] != got {
-			issues = append(issues, fmt.Sprintf("%s prints %q; errors.golden has %q", name, got, golden[name]))
-		}
-		delete(golden, name)
-	}
-	for name := range golden {
-		issues = append(issues, "errors.golden lists "+name+", which does not exist")
-	}
-	messages := strings.Split(string(data), "\n")
-	for _, format := range specFormats(engineDir) {
-		pattern := regexp.MustCompile(verb.ReplaceAllString(regexp.QuoteMeta(format), ".*"))
-		found := false
-		for _, m := range messages {
-			found = found || pattern.MatchString(m)
-		}
-		if !found {
-			issues = append(issues, fmt.Sprintf("no error fixture shows %q", format))
-		}
-	}
-	sort.Strings(issues)
-	return issues
-}
-
-// specFormats collects the message formats of fmt.Errorf in the validate and
-// check functions of the spec sources; a format of verbs alone is skipped.
-func specFormats(engineDir fs.FS) []string {
-	var formats []string
-	for _, name := range specSources {
-		data, err := fs.ReadFile(engineDir, name)
-		if err != nil {
-			return []string{err.Error()}
-		}
-		f, err := parser.ParseFile(token.NewFileSet(), name, data, 0)
-		if err != nil {
-			return []string{err.Error()}
-		}
-		for _, decl := range f.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || !strings.HasPrefix(fn.Name.Name, "validate") && !strings.HasPrefix(fn.Name.Name, "check") {
-				continue
-			}
-			ast.Inspect(fn, func(n ast.Node) bool {
-				call, ok := n.(*ast.CallExpr)
-				if !ok || len(call.Args) == 0 {
-					return true
-				}
-				sel, ok := call.Fun.(*ast.SelectorExpr)
-				if !ok || sel.Sel.Name != "Errorf" {
-					return true
-				}
-				lit, ok := call.Args[0].(*ast.BasicLit)
-				format, _ := strconv.Unquote(litValue(lit, ok))
-				if strings.ContainsFunc(verb.ReplaceAllString(format, ""), unicode.IsLetter) {
-					formats = append(formats, format)
-				}
-				return true
-			})
-		}
-	}
-	return formats
-}
-
-// retiredText matches, as whole words, spellings kago used before release:
-// the keys signal, until, app_ready, copy_files, args and files (as keys),
-// and the variable {{work}}.
-var retiredText = regexp.MustCompile(`(?i)(^|[^a-z0-9_.])(signal|until|app_ready|copy_files)([^a-z0-9_]|$)|\b(args|files):|\{\{work\}\}`)
-
-// retiredIdentifier matches the words of a declared engine or diag identifier
-// that name a retired key or a migration from old spellings.
-var retiredIdentifier = regexp.MustCompile(`(?i)signal|until|appready|removed|retired|legacy|deprecated|renamed|migrat`)
-
-// retiredPackages are the packages whose identifiers and strings users read in messages.
-var retiredPackages = []string{"internal/engine/", "internal/diag/"}
-
-// checkRetiredCode rejects retired words in the identifiers declared and the
-// string literals written in the engine and diag packages.
-func checkRetiredCode(path string, f *ast.File, add func(string, string)) {
-	owned := false
-	for _, prefix := range retiredPackages {
-		owned = owned || strings.HasPrefix(path, prefix)
-	}
-	if !owned || strings.HasSuffix(path, "_test.go") {
-		return
-	}
-	declare := func(ids ...*ast.Ident) {
-		for _, id := range ids {
-			if id != nil && retiredIdentifier.MatchString(id.Name) {
-				add("K026", "identifier "+id.Name+" names a retired word")
-			}
-		}
-	}
-	ast.Inspect(f, func(n ast.Node) bool {
-		switch v := n.(type) {
-		case *ast.FuncDecl:
-			declare(v.Name)
-		case *ast.TypeSpec:
-			declare(v.Name)
-		case *ast.ValueSpec:
-			declare(v.Names...)
-		case *ast.Field:
-			declare(v.Names...)
-		case *ast.AssignStmt:
-			if v.Tok == token.DEFINE {
-				for _, lhs := range v.Lhs {
-					if id, ok := lhs.(*ast.Ident); ok {
-						declare(id)
-					}
-				}
-			}
-		case *ast.BasicLit:
-			if text, err := strconv.Unquote(v.Value); err == nil && v.Kind == token.STRING && retiredText.MatchString(text) {
-				add("K026", "string "+v.Value+" names a retired word")
-			}
-		}
-		return true
-	})
-}
-
-// retiredDocuments are the documents and specs users and contributors read;
-// schema/atago-alignment.txt is left out because it quotes atago's own meanings.
-var retiredDocuments = []string{"AGENTS.md", "schema/vocabulary.txt", "schema/kago.schema.json", "examples/*.kago.yaml", "e2e/*.kago.yaml", "e2e/*/*.kago.yaml", "e2e/atago/snapshots/*.txt"}
-
-// CheckRetiredDocuments rejects retired words in the repository's documents and specs.
-func CheckRetiredDocuments(repo fs.FS) []string {
-	var issues []string
-	for _, pattern := range retiredDocuments {
-		paths, err := fs.Glob(repo, pattern)
-		if err != nil {
-			return []string{err.Error()}
-		}
-		for _, path := range paths {
-			data, err := fs.ReadFile(repo, path)
-			if err != nil {
-				return []string{err.Error()}
-			}
-			for i, line := range strings.Split(string(data), "\n") {
-				if retiredText.MatchString(line) {
-					issues = append(issues, fmt.Sprintf("%s:%d names a retired word: %s", path, i+1, strings.TrimSpace(line)))
-				}
-			}
-		}
-	}
-	return issues
-}
-
-// keyReference matches a dotted key path such as app.ready.file or fixtures[].path.
-var keyReference = regexp.MustCompile(`[a-z_]+(\[\])?(\.[a-z_]+(\[\])?)+`)
-
-// CheckKeyReferences requires every dotted key path in texts that starts with
-// an object key to continue with keys bound in that object's scope.
-func CheckKeyReferences(words []engine.Word, kinds []engine.Kind, texts []string) []string {
-	objects := map[string]string{}
-	for _, k := range kinds {
-		if objectKind(k) {
-			objects[k.Name] = strings.TrimSuffix(k.Name, "[]")
-		}
-	}
-	scopeOf := map[string]string{}
-	bound := map[[2]string]string{}
-	for _, w := range words {
-		for scope := range w.Bindings {
-			bound[[2]string{scope, w.Key}] = objects[w.Kind]
-			if objects[w.Kind] != "" {
-				scopeOf[w.Key] = objects[w.Kind]
-			}
-		}
-	}
-	var issues []string
-	for _, text := range texts {
-		for _, match := range keyReference.FindAllStringIndex(text, -1) {
-			if match[0] > 0 && strings.ContainsAny(text[match[0]-1:match[0]], "%./-$") {
-				continue
-			}
-			parts := strings.Split(strings.ReplaceAll(text[match[0]:match[1]], "[]", ""), ".")
-			scope := scopeOf[parts[0]]
-			for _, key := range parts[1:] {
-				if scope == "" {
-					break
-				}
-				next, ok := bound[[2]string{scope, key}]
-				if !ok {
-					issues = append(issues, fmt.Sprintf("%q names %s.%s, which the vocabulary does not bind", text[match[0]:match[1]], parts[0], key))
-					break
-				}
-				scope = next
-			}
-		}
-	}
-	sort.Strings(issues)
-	return issues
-}
-
-// scanKeyReferences checks the diagnostics, the vocabulary meanings and the
-// string literals of the engine.
-func scanKeyReferences(root string) []string {
-	var texts []string
-	for _, e := range diag.All() {
-		texts = append(texts, e.Summary, e.Detail, e.Fix)
-	}
-	for _, w := range engine.Vocabulary() {
-		texts = append(texts, w.Meaning)
-	}
-	paths, err := filepath.Glob(filepath.Join(root, "internal/engine/*.go"))
-	if err != nil {
-		return []string{err.Error()}
-	}
-	for _, path := range paths {
-		if strings.HasSuffix(path, "_test.go") {
-			continue
-		}
-		// #nosec G304 -- The glob enumerates the repository's engine sources.
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return []string{err.Error()}
-		}
-		f, err := parser.ParseFile(token.NewFileSet(), path, data, 0)
-		if err != nil {
-			return []string{err.Error()}
-		}
-		ast.Inspect(f, func(n ast.Node) bool {
-			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
-				if text, err := strconv.Unquote(lit.Value); err == nil {
-					texts = append(texts, text)
-				}
-			}
-			return true
-		})
-	}
-	return CheckKeyReferences(engine.Vocabulary(), engine.Kinds(), texts)
 }

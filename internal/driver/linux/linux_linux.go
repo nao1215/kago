@@ -5,17 +5,13 @@ package linux
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/jezek/xgb"
@@ -23,16 +19,12 @@ import (
 	"github.com/jezek/xgb/damage"
 	"github.com/jezek/xgb/xproto"
 	"github.com/jezek/xgb/xtest"
-	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/process"
 )
 
 // Platform names the baseline namespace of approved images this driver captures.
 const Platform = "linux-x11"
-
-var displayPattern = regexp.MustCompile(`xwayland is running on display (:[0-9]+)`)
-var waylandPattern = regexp.MustCompile(`WAYLAND_DISPLAY=([a-zA-Z0-9_.-]+)`)
 
 // The engine reaches optional driver features through these interfaces.
 var (
@@ -82,12 +74,6 @@ type session struct {
 	closeOnce        sync.Once
 	closeErr         error
 }
-
-// compositorConfig is labwc's rc.xml. The window rule keeps every client
-// undecorated from its map request on: a decorated client that maps at the
-// output size is shrunk to fit the output with its title bar and keeps that
-// size before kago configures it.
-const compositorConfig = `<labwc_config><core><decoration>client</decoration></core><theme><borderWidth>0</borderWidth></theme><keyboard><default/></keyboard><windowRules><windowRule identifier="*" serverDecoration="no"/></windowRules></labwc_config>`
 
 // New starts an isolated compositor and XWayland server.
 func New(ctx context.Context, width, height int) (driver.Driver, error) {
@@ -188,19 +174,6 @@ func (s *session) start(ctx context.Context) error {
 	s.eventsDone = make(chan struct{})
 	go s.events()
 	return nil
-}
-func environment(base []string, overrides map[string]string) []string {
-	out := make([]string, 0, len(base)+len(overrides))
-	for _, entry := range base {
-		key, _, _ := strings.Cut(entry, "=")
-		if _, ok := overrides[key]; !ok {
-			out = append(out, entry)
-		}
-	}
-	for key, value := range overrides {
-		out = append(out, key+"="+value)
-	}
-	return out
 }
 
 // atom interns name once per display; atoms never change for a server's lifetime.
@@ -389,15 +362,23 @@ func (s *session) Launch(ctx context.Context, app driver.App) error {
 	return nil
 }
 
-// Stop asks the application to close its windows unless asked, waits up to
-// grace for its process to exit, and then stops its process group. An
-// application with no window that accepts the request is stopped at once.
-func (s *session) Stop(ctx context.Context, asked bool, grace time.Duration) (driver.Exit, error) {
+// closeRequest is the X11 client message that asks a window to close.
+const closeRequest = "WM_DELETE_WINDOW"
+
+// closeGrace is how long Stop waits after closeRequest before it signals.
+const closeGrace = time.Second
+
+// Stop sends closeRequest to the application's windows unless the engine
+// asked it to quit, waits for its process to exit, and then stops its process
+// group. An application with no window that accepts the request is stopped at once.
+func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, error) {
 	if s.app == nil {
 		return driver.Exit{}, nil
 	}
 	var exit driver.Exit
-	if !asked {
+	grace := quit
+	if quit == 0 {
+		exit.Request, exit.Grace, grace = closeRequest, closeGrace, closeGrace
 		sent, err := s.closeWindows()
 		if err != nil {
 			return exit, err
@@ -442,68 +423,6 @@ func (s *session) Close() error {
 		s.closeErr = os.RemoveAll(s.runtime)
 	})
 	return s.closeErr
-}
-
-func (s *session) waitDisplay(ctx context.Context) (string, string, error) {
-	for {
-		select {
-		case <-s.log.Changed:
-			display, wayland := displayNames(s.log.String())
-			if display != "" && wayland != "" {
-				return display, wayland, nil
-			}
-		case <-s.compositor.Done():
-			return "", "", fmt.Errorf("compositor exited: %s", s.log.String())
-		case <-ctx.Done():
-			return "", "", fmt.Errorf("display startup: %w: %s", ctx.Err(), s.log.String())
-		}
-	}
-}
-
-func displayNames(log string) (display, wayland string) {
-	if match := displayPattern.FindStringSubmatch(log); len(match) > 1 {
-		display = match[1]
-	}
-	if match := waylandPattern.FindStringSubmatch(log); len(match) > 1 {
-		wayland = match[1]
-	}
-	return display, wayland
-}
-
-func (s *session) waitWindowManager(ctx context.Context) error {
-	return poll(ctx, inputPoll, func() (bool, error) {
-		property, err := s.property(s.root, "_NET_SUPPORTING_WM_CHECK", xproto.AtomWindow, 1024)
-		if err != nil {
-			return false, err
-		}
-		for _, window := range card32s(property.Value) {
-			if window == 0 {
-				continue
-			}
-			attributes, err := xproto.GetWindowAttributes(s.conn, s.root).Reply()
-			if err != nil {
-				return false, err
-			}
-			if attributes.AllEventMasks&xproto.EventMaskSubstructureRedirect != 0 {
-				return true, nil
-			}
-		}
-		return false, nil
-	}, func(err error) error { return fmt.Errorf("X11 window manager readiness: %w", err) })
-}
-
-func ownedProcess() process.Options {
-	return process.Options{Attributes: &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}, Stop: func(pid int, force bool) error {
-		sig := syscall.SIGTERM
-		if force {
-			sig = syscall.SIGKILL
-		}
-		err := syscall.Kill(-pid, sig)
-		if err == syscall.ESRCH {
-			return nil
-		}
-		return err
-	}}
 }
 
 // Inspect reports client geometry, pointer routing, focus and damage count.
@@ -560,115 +479,4 @@ func ignoreVanished(err error) error {
 		return nil
 	}
 	return err
-}
-
-const socketPathLimit = 108
-
-func socketDirectory(parents []string) (string, error) {
-	var failures []error
-	for _, parent := range parents {
-		if parent == "" {
-			continue
-		}
-		absolute, err := filepath.Abs(parent)
-		if err != nil {
-			failures = append(failures, err)
-			continue
-		}
-		// MkdirTemp appends at most ten decimal digits; reserve the largest socket suffix.
-		if len(filepath.Join(absolute, "kago-display-1234567890", "wayland-99"))+1 > socketPathLimit {
-			failures = append(failures, fmt.Errorf("socket parent is too long: %s", absolute))
-			continue
-		}
-		dir, err := os.MkdirTemp(absolute, "kago-display-")
-		if err != nil {
-			failures = append(failures, err)
-			continue
-		}
-		// #nosec G302 G703 -- This MkdirTemp-owned private directory requires owner traversal permission.
-		if err := os.Chmod(dir, 0700); err != nil {
-			// #nosec G703 -- MkdirTemp returned this newly created, owned directory.
-			_ = os.Remove(dir)
-			failures = append(failures, err)
-			continue
-		}
-		return dir, nil
-	}
-	return "", diag.RuntimeDirectory.Errorf("no usable private socket directory: %w", errors.Join(failures...))
-}
-
-func init() { xgb.Logger.SetOutput(io.Discard) }
-
-var displays struct {
-	sync.Mutex
-	damage *xproto.QueryExtensionReply
-}
-
-func connectDisplay(display string) (*xgb.Conn, error) {
-	// xgb registers extension decoders in process-wide maps without locking readers.
-	// Register before subscribing to events, and never rewrite those maps for later workers.
-	displays.Lock()
-	defer displays.Unlock()
-	conn, err := xgb.NewConnDisplay(display)
-	if err != nil {
-		return nil, err
-	}
-	if err := initializeExtensions(conn); err != nil {
-		conn.Close()
-		return nil, err
-	}
-	return conn, nil
-}
-
-func initializeExtensions(conn *xgb.Conn) error {
-	if err := composite.Init(conn); err != nil {
-		return err
-	}
-	if err := xtest.Init(conn); err != nil {
-		return err
-	}
-	reply, err := xproto.QueryExtension(conn, 6, "DAMAGE").Reply()
-	if err != nil {
-		return err
-	}
-	if err := compatibleDamage(displays.damage, reply); err != nil {
-		return err
-	}
-	if displays.damage == nil {
-		if err := damage.Init(conn); err != nil {
-			return err
-		}
-		displays.damage = reply
-		return nil
-	}
-	conn.ExtLock.Lock()
-	conn.Extensions["DAMAGE"] = reply.MajorOpcode
-	conn.ExtLock.Unlock()
-	return nil
-}
-
-func compatibleDamage(registered, current *xproto.QueryExtensionReply) error {
-	if !current.Present {
-		return fmt.Errorf("X11 display does not support DAMAGE")
-	}
-	if registered != nil && (registered.FirstEvent != current.FirstEvent || registered.FirstError != current.FirstError) {
-		return fmt.Errorf("X11 DAMAGE event/error layout differs across worker displays")
-	}
-	return nil
-}
-
-func checkDependencies(find func(string) error, icds []string) error {
-	var missing []string
-	for _, name := range []string{"labwc", "Xwayland", "wlr-randr"} {
-		if err := find(name); err != nil {
-			missing = append(missing, name)
-		}
-	}
-	if len(icds) == 0 {
-		missing = append(missing, "Mesa lavapipe ICD (mesa-vulkan-drivers)")
-	}
-	if len(missing) != 0 {
-		return diag.Dependencies.Errorf("missing: %s; Debian/Ubuntu: sudo apt install labwc xwayland wlr-randr mesa-vulkan-drivers", strings.Join(missing, ", "))
-	}
-	return nil
 }

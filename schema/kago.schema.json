@@ -28,7 +28,7 @@
         },
         "quit": {
           "$ref": "#/$defs/Quit",
-          "description": "Clean exit protocol: when the scenario ends kago creates the file and waits up to timeout for the application to exit. Without it kago sends WM_DELETE_WINDOW and waits one second, then SIGTERM, then SIGKILL after one second."
+          "description": "Clean exit protocol: when the scenario ends kago creates the file and waits up to timeout for the application to exit. Without it kago asks the application to close its windows and waits one second, then sends SIGTERM, then SIGKILL after one second."
         },
         "ready": {
           "$ref": "#/$defs/Ready",

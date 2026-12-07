@@ -1,0 +1,397 @@
+// Package spec parses, validates and formats kago specs and holds their vocabulary.
+package spec
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"reflect"
+	"regexp"
+	"time"
+
+	"github.com/goccy/go-yaml/parser"
+	"github.com/nao1215/kago/internal/diag"
+	"github.com/nao1215/kago/internal/driver"
+)
+
+// Spec is one versioned YAML suite.
+type Spec struct {
+	// Version selects the schema.
+	Version string
+	// Suite labels the suite.
+	Suite Suite
+	// App supplies the default launch configuration.
+	App App
+	// Settling configures automatic waits following input.
+	Settling Settling
+	// Threshold supplies default comparison thresholds.
+	Threshold Threshold
+	// Scenarios lists isolated executions.
+	Scenarios []Scenario
+	// Path identifies the source file.
+	Path string
+}
+
+// Suite labels a set of scenarios.
+type Suite struct {
+	// Name is the report label.
+	Name string
+}
+
+// App configures one application launch.
+type App struct {
+	// WindowTitle filters initial and replacement subjects by a Go regular expression.
+	WindowTitle string
+	// Timeout bounds each driver startup, window, input and capture operation.
+	Timeout Duration
+	// Command is tokenized and executed directly, as atago's run.command, unless Shell is set.
+	Command string
+	// Shell runs Command through /bin/sh -c when true; nil leaves it to the suite.
+	Shell *bool
+	// Env overrides environment entries.
+	Env map[string]string
+	// Cwd is relative to the scenario workdir unless absolute.
+	Cwd string
+	// Size is the logical client width and height.
+	Size []int
+	// Ready is an optional readiness probe before steps begin.
+	Ready *Ready
+	// Quit asks the application to exit cleanly when the scenario ends.
+	Quit *Quit
+	// Fixtures are written into the scenario workdir before launch.
+	Fixtures []Fixture
+}
+
+// Ready is atago's service readiness probe on a file: ready once the file
+// exists and is non-empty, or holds Equals, for StableFor without interruption.
+type Ready struct {
+	// File is relative to the scenario workdir.
+	File string
+	// Equals is compared with CRLF read as LF and one trailing newline ignored on both sides.
+	Equals string
+	// StableFor is how long the file must stay ready without interruption.
+	StableFor Duration
+	// Timeout bounds the wait.
+	Timeout Duration
+}
+
+// Quit is a clean exit protocol: kago creates File and waits up to Timeout
+// for the application to exit.
+type Quit struct {
+	// File is relative to the scenario workdir.
+	File string
+	// Timeout bounds the wait for the exit.
+	Timeout Duration
+}
+
+// Fixture is atago's fixture: a file written into the scenario workdir from
+// inline Content or copied From a file beside the spec.
+type Fixture struct {
+	// Path is relative to the scenario workdir.
+	Path string `json:"path"`
+	// Content is the inline text of the file.
+	Content string `json:"content,omitempty"`
+	// From is a source file relative to the spec directory unless absolute.
+	From string `json:"from,omitempty"`
+}
+
+// Settling configures the quiet interval and deadline.
+type Settling struct {
+	// Masks ignores changes within client rectangles during stabilization.
+	Masks [][]int
+	// StableFor is the minimum interval without unmasked pixel changes.
+	StableFor Duration
+	// Timeout bounds an unstable application.
+	Timeout Duration
+	// AfterInput disables automatic waiting only when explicitly false.
+	AfterInput *bool
+}
+
+// Threshold uses an absolute channel delta and a changed-pixel percentage.
+type Threshold struct {
+	// Channel is the largest permitted RGB channel delta.
+	Channel *int `json:"channel,omitempty"`
+	// Percent is the largest permitted changed-pixel percentage.
+	Percent *float64 `json:"percent,omitempty"`
+}
+
+// Repeat executes its steps Count times.
+type Repeat struct {
+	// Count is the number of iterations, from one through 1000.
+	Count int `json:"count"`
+	// Steps contains the actions in each iteration.
+	Steps []Step `json:"steps"`
+}
+
+// Assert contains machine-independent scenario assertions.
+type Assert struct {
+	// RSSGrowth compares the first and last samples of one repeated measurement.
+	RSSGrowth *RSSGrowth
+}
+
+// RSSGrowth bounds relative resident memory growth.
+type RSSGrowth struct {
+	// Measure names the repeated measurement whose memory samples are compared.
+	Measure string
+	// AtMost is the maximum last-to-first RSS ratio.
+	AtMost float64
+}
+
+// Scenario runs its steps in a fresh work directory and display.
+type Scenario struct {
+	// Settling overrides, key by key, the suite settling.
+	Settling *Settling
+	// Assert holds relative assertions evaluated after the steps.
+	Assert *Assert
+	// Name is a unique filesystem-safe identifier within the suite.
+	Name string
+	// App overrides, key by key, the suite launch configuration.
+	App *App
+	// Steps contains ordered actions.
+	Steps []Step
+}
+
+// Step holds exactly one action plus optional input modifiers.
+type Step struct {
+	// Window selects subject or active for this step; omission always returns to the subject.
+	Window driver.Window `json:"window,omitempty"`
+	// Measure names input completion latency and resident-memory samples.
+	Measure string `json:"measure,omitempty"`
+	// Repeat executes a nested sequence a bounded number of times.
+	Repeat *Repeat `json:"repeat,omitempty"`
+	// AfterInput overrides automatic stabilization for this input action.
+	AfterInput *bool `json:"after_input,omitempty"`
+	// StableFor overrides the settling quiet interval after this input.
+	StableFor Duration `json:"stable_for,omitzero"`
+
+	// Key sends a named key or chord.
+	Key *string `json:"key,omitempty"`
+	// Type sends literal text.
+	Type *string `json:"type,omitempty"`
+	// Click presses the primary button at a client point.
+	Click []int `json:"click,omitempty"`
+	// Button selects left, right or middle for click.
+	Button driver.Button `json:"button,omitempty"`
+	// Times presses the button once or twice in one click sequence; 2 is a double click.
+	Times int `json:"times,omitempty"`
+	// Move moves the isolated pointer.
+	Move []int `json:"move,omitempty"`
+	// Drag holds the primary button between two points.
+	Drag []int `json:"drag,omitempty"`
+	// Wheel sends notches at a client point.
+	Wheel []int `json:"wheel,omitempty"`
+	// Mods holds modifier keys during a pointer action.
+	Mods []driver.Modifier `json:"mods,omitempty"`
+	// Wait selects one waiting contract.
+	Wait *Wait `json:"wait,omitempty"`
+	// Shot compares or approves a frame.
+	Shot *Shot `json:"shot,omitempty"`
+}
+
+// Shot identifies a baseline and optional comparison overrides.
+type Shot struct {
+	// AllowBlank permits a uniform capture or an entirely transparent approved image.
+	AllowBlank bool `json:"allow_blank,omitempty"`
+	// Name identifies the approved PNG.
+	Name string `json:"name,omitempty"`
+	// Masks contains ignored [x,y,width,height] rectangles.
+	Masks [][]int `json:"masks,omitempty"`
+	// Threshold overrides suite comparison settings.
+	Threshold Threshold `json:"threshold,omitempty"`
+}
+
+// Wait selects one condition and optional bounds.
+type Wait struct {
+	// Delay holds for an explicit positive duration.
+	Delay Duration `json:"delay,omitzero"`
+	// StableFor requests an interval without unmasked changes, or beside File how long the file must hold.
+	StableFor Duration `json:"stable_for,omitzero"`
+	// Screen selects an approved checkpoint to wait for.
+	Screen string `json:"screen,omitempty"`
+	// File waits until a workdir file exists and is non-empty, or equals Equals.
+	File string `json:"file,omitempty"`
+	// Equals is the text File must hold.
+	Equals string `json:"equals,omitempty"`
+	// Timeout bounds the selected condition.
+	Timeout Duration `json:"timeout,omitzero"`
+	// Masks excludes client rectangles from visual waiting.
+	Masks [][]int `json:"masks,omitempty"`
+}
+
+var safeName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
+
+const (
+	// maxNotches bounds one wheel action.
+	maxNotches = 1000
+	// maxRepeat bounds one repeat's executions.
+	maxRepeat = 1000
+	// maxDepth bounds repeat nesting.
+	maxDepth = 8
+	// maxExpanded bounds the steps of one scenario after repeats are expanded.
+	maxExpanded         = 100000
+	durationPattern     = `^\+?(([0-9]+(\.[0-9]*)?|\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$`
+	zeroDurationPattern = `^\+?(([0]+(\.[0]*)?|\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$`
+)
+
+// Parse rejects malformed, unknown and invalid fields with source context.
+func Parse(path string, data []byte) (*Spec, error) {
+	spec, _, err := parse(path, data)
+	return spec, err
+}
+
+// parse decodes and validates one spec and returns the source line of every object.
+func parse(path string, data []byte) (*Spec, decoder, error) {
+	var spec Spec
+	tree, err := parser.ParseBytes(data, 0)
+	if err != nil {
+		return nil, nil, diag.Syntax.Errorf("%w", sourceError(path, err))
+	}
+	if len(tree.Docs) != 1 || tree.Docs[0].Body == nil {
+		return nil, nil, diag.Syntax.Errorf("%s:1: exactly one YAML document is required", path)
+	}
+	lines := decoder{}
+	if err := lines.node(tree.Docs[0].Body, reflect.ValueOf(&spec).Elem()); err != nil {
+		return nil, nil, diag.Spec.Errorf("%s:%w", path, err)
+	}
+	spec.Path = path
+	if err := spec.validate(); err != nil {
+		return nil, nil, diag.Spec.Errorf("%s:%d: %w", path, lines.line(err), err)
+	}
+	return &spec, lines, nil
+}
+
+// Load reads and parses one spec and checks that every fixture source beside it can be read.
+func Load(path string) (*Spec, error) {
+	// #nosec G304 -- The caller supplies a local spec, baseline or artifact path to this file operation.
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	spec, lines, err := parse(path, data)
+	if err != nil {
+		return nil, err
+	}
+	if err := spec.checkSources(); err != nil {
+		return nil, diag.Spec.Errorf("%s:%d: %w", path, lines.line(err), err)
+	}
+	return spec, nil
+}
+
+// checkSources rejects a fixture whose from cannot be read, resolved beside the spec.
+func (s *Spec) checkSources() error {
+	specdir := NewVariables("", s.Path, "")[builtinSpecdir]
+	for _, scenario := range s.Scenarios {
+		vars := Variables{builtinSpecdir: specdir, builtinScenario: scenario.Name}
+		app := s.Resolve(scenario).App
+		for i := range app.Fixtures {
+			f := &app.Fixtures[i]
+			if f.From == "" || len(vars.unresolved(f.From)) > 0 {
+				continue
+			}
+			from, err := resolvers["spec_file"](specdir, vars.Expand(f.From))
+			if err == nil {
+				err = readable(from)
+			}
+			if err != nil {
+				return at(f, fmt.Errorf("%s: fixtures[].from %q beside the spec: %w", scenario.Name, f.From, err))
+			}
+		}
+	}
+	return nil
+}
+
+// readable rejects a path that is not a readable regular file; the error
+// names the reason without the path.
+func readable(path string) error {
+	// #nosec G304 -- The spec names the fixture source to copy.
+	file, err := os.Open(path)
+	var failed *fs.PathError
+	if errors.As(err, &failed) {
+		return failed.Err
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = file.Close() }()
+	info, err := file.Stat()
+	if err == nil && !info.Mode().IsRegular() {
+		err = errors.New("is not a regular file")
+	}
+	return err
+}
+
+// Duration is a positive Go duration as written in a spec; the zero value means omitted.
+type Duration struct {
+	text  string
+	value time.Duration
+}
+
+var durationType = reflect.TypeFor[Duration]()
+
+// ParseDuration accepts a positive Go duration and keeps its spelling.
+func ParseDuration(text string) (Duration, error) {
+	d, err := time.ParseDuration(text)
+	if err != nil || d <= 0 {
+		return Duration{}, fmt.Errorf("invalid positive duration %q", text)
+	}
+	return Duration{text: text, value: d}, nil
+}
+
+// IsZero reports an omitted duration.
+func (d Duration) IsZero() bool { return d.value == 0 }
+
+// Or returns the duration, or fallback when it was omitted.
+func (d Duration) Or(fallback time.Duration) time.Duration {
+	if d.IsZero() {
+		return fallback
+	}
+	return d.value
+}
+
+// String returns the spelling written in the spec.
+func (d Duration) String() string { return d.text }
+
+// MarshalJSON writes the spelling written in the spec.
+func (d Duration) MarshalJSON() ([]byte, error) { return json.Marshal(d.text) }
+
+// UnmarshalJSON reads a spelling written by MarshalJSON, so report.json decodes into Result.
+func (d *Duration) UnmarshalJSON(data []byte) error {
+	var text string
+	if err := json.Unmarshal(data, &text); err != nil {
+		return err
+	}
+	parsed, err := ParseDuration(text)
+	if err != nil {
+		return err
+	}
+	*d = parsed
+	return nil
+}
+
+// Input is the driver input the step sends; its Kind is empty for a wait or shot.
+func (s Step) Input() driver.Input {
+	in := driver.Input{Modifiers: s.Mods, Button: s.Button, Count: s.Times}
+	if s.Key != nil {
+		in.Kind = driver.Key
+		in.Text = *s.Key
+	}
+	if s.Type != nil {
+		in.Kind = driver.Type
+		in.Text = *s.Type
+	}
+	for _, v := range []struct {
+		kind driver.InputKind
+		p    []int
+	}{{driver.Click, s.Click}, {driver.Move, s.Move}, {driver.Drag, s.Drag}, {driver.Wheel, s.Wheel}} {
+		if v.p != nil {
+			in.Kind = v.kind
+			in.Points = v.p
+		}
+	}
+	return in
+}
+
+// RunsInShell reports whether the command runs through the shell.
+func (a App) RunsInShell() bool { return a.Shell != nil && *a.Shell }

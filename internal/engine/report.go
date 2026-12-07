@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -9,6 +10,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
+
+	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/spec"
 )
 
 func (e *execution) thumbnail(index int, phase string, img *image.RGBA) (string, error) {
@@ -36,7 +41,7 @@ func WriteReport(dir string, results []Result) error {
 	if err := writeBytes(filepath.Join(dir, "report.json"), data); err != nil {
 		return err
 	}
-	page, err := template.New("trace").Funcs(template.FuncMap{"input": func(s Step) string { data, _ := json.Marshal(s); return string(data) }}).Parse(reportTemplate)
+	page, err := template.New("trace").Funcs(template.FuncMap{"input": func(s spec.Step) string { data, _ := json.Marshal(s); return string(data) }}).Parse(reportTemplate)
 	if err != nil {
 		return err
 	}
@@ -73,3 +78,108 @@ func writeBytes(path string, data []byte) error {
 }
 
 const reportTemplate = `<!doctype html><html lang="en"><meta charset="utf-8"><title>kago trace</title><style>body{font:16px system-ui;margin:2rem;background:#15181c;color:#eee}article{border-top:1px solid #666;padding:1rem}img{max-width:240px}pre{white-space:pre-wrap}a{color:#8bcaff}.error{color:#ff9b9b}</style><h1>kago trace</h1>{{range .}}<section><h2>{{.Name}}</h2><p>{{.Spec}} · {{.Duration}}</p><p class="error">{{.Error}}</p>{{if .Forced}}<p class="error">Forced stop: {{.Forced}}</p>{{end}}{{if .RSSEnd}}<p>Final process-tree RSS: {{.RSSEnd}} bytes</p>{{end}}{{range .Steps}}<article><pre>{{input .Step}}</pre><p>{{.Reason}} · {{.Duration}}; input {{.InputDuration}}, wait {{.WaitDuration}}, capture {{.CaptureDuration}}</p>{{with .Measurement}}<p>Measured {{.Name}} sample {{.Sample}}: {{.Duration}} to observed completion; process-tree RSS {{.RSS}} bytes</p>{{end}}<p class="error">{{.Error}}</p>{{with .BeforeState}}<details><summary>Driver state before</summary><pre>{{.}}</pre></details>{{end}}{{with .AfterState}}<details><summary>Driver state after</summary><pre>{{.}}</pre></details>{{end}}{{if .Before}}<img alt="Before" src="{{.Before}}">{{end}}{{if .After}}<img alt="After" src="{{.After}}">{{end}}<p>{{if .DebugBefore}}<a href="{{.DebugBefore}}">Full before</a> {{end}}{{if .DebugAfter}}<a href="{{.DebugAfter}}">Full after</a> {{end}}{{if .Actual}}<a href="{{.Actual}}">Actual</a> {{end}}{{if .Approved}}<a href="{{.Approved}}">Approved</a> {{end}}{{if .Diff}}<a href="{{.Diff}}"><img alt="Difference" src="{{.Diff}}"></a>{{end}}</p></article>{{end}}</section>{{end}}</html>`
+
+// Result records one scenario's execution and classification.
+type Result struct {
+	// RSSEnd records process-tree resident bytes before cleanup.
+	RSSEnd *uint64 `json:"rss_end_bytes,omitempty"`
+	// Name identifies the scenario.
+	Name string `json:"name"`
+	// Spec identifies its source.
+	Spec string `json:"spec"`
+	// Steps contains the ordered trace.
+	Steps []Trace `json:"steps"`
+	// Error is empty on success.
+	Error string `json:"error,omitempty"`
+	// Execution distinguishes infrastructure errors from assertion failures.
+	Execution bool `json:"execution_error,omitempty"`
+	// Duration measures the complete scenario in nanoseconds.
+	Duration time.Duration `json:"duration_ns"`
+	// Forced says how kago had to signal an application that did not exit when asked.
+	Forced string `json:"forced_stop,omitempty"`
+}
+
+// Trace captures input, waiting and visual evidence for one step.
+type Trace struct {
+	// Measurement records a successful measured input before trace rendering.
+	Measurement *Measurement `json:"measurement,omitempty"`
+	// InputDuration measures driver input delivery separately from waiting.
+	InputDuration time.Duration `json:"input_duration_ns,omitempty"`
+	// WaitDuration measures the wait after an input operation.
+	WaitDuration time.Duration `json:"wait_duration_ns,omitempty"`
+	// CaptureDuration measures frame capture and trace image generation.
+	CaptureDuration time.Duration `json:"capture_duration_ns,omitempty"`
+	// DebugBefore locates the full frame preceding the action.
+	DebugBefore string `json:"debug_before,omitempty"`
+	// DebugAfter locates the full frame following the action.
+	DebugAfter string `json:"debug_after,omitempty"`
+	// BeforeState records optional driver state preceding the action.
+	BeforeState map[string]any `json:"before_state,omitempty"`
+	// AfterState records optional driver state following the action.
+	AfterState map[string]any `json:"after_state,omitempty"`
+	// Step is the authored action.
+	Step spec.Step `json:"step"`
+	// Reason identifies the wait contract.
+	Reason string `json:"wait_reason,omitempty"`
+	// Duration measures execution in nanoseconds.
+	Duration time.Duration `json:"duration_ns"`
+	// Before locates the preceding thumbnail.
+	Before string `json:"before,omitempty"`
+	// After locates the resulting thumbnail.
+	After string `json:"after,omitempty"`
+	// Actual locates a retained captured PNG.
+	Actual string `json:"actual,omitempty"`
+	// Approved locates a copy of the approved PNG on failure.
+	Approved string `json:"approved,omitempty"`
+	// Diff locates a magenta difference PNG.
+	Diff string `json:"diff,omitempty"`
+	// Error describes a failed step.
+	Error string `json:"error,omitempty"`
+}
+
+func (e *execution) traceFrame(ctx context.Context, index int, phase string, t *Trace) error {
+	start := time.Now()
+	defer func() { t.CaptureDuration += time.Since(start) }()
+	frame, err := e.device.Capture(ctx)
+	if err != nil {
+		return err
+	}
+	name, err := e.thumbnail(index, phase, frame)
+	if err != nil {
+		return err
+	}
+	if phase == "before" {
+		t.Before = name
+	} else {
+		t.After = name
+	}
+	if !e.options.DebugSteps {
+		return nil
+	}
+	var debug string
+	if err := e.artifact(fmt.Sprintf("%03d-%s.png", index+1, phase), frame, &debug); err != nil {
+		return err
+	}
+	var state map[string]any
+	if inspector, ok := e.device.(driver.Inspector); ok {
+		state, err = inspector.Inspect(ctx)
+		if err != nil {
+			return err
+		}
+	}
+	data, err := json.Marshal(state)
+	if err != nil {
+		return err
+	}
+	if err := writeBytes(filepath.Join(e.artifacts, fmt.Sprintf("%03d-%s-state.json", index+1, phase)), data); err != nil {
+		return err
+	}
+	if phase == "before" {
+		t.DebugBefore = debug
+		t.BeforeState = state
+	} else {
+		t.DebugAfter = debug
+		t.AfterState = state
+	}
+	return nil
+}

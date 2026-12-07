@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/nao1215/kago/internal/spec"
 )
 
 func TestReportEscapesContent(t *testing.T) {
@@ -79,7 +81,7 @@ func TestReportPreservesIndividualSamples(t *testing.T) {
 
 func TestReportDurationRoundTrip(t *testing.T) {
 	dir := t.TempDir()
-	step := Step{Wait: &Wait{StableFor: dur("1500ms"), Timeout: dur("2s")}}
+	step := spec.Step{Wait: &spec.Wait{StableFor: dur("1500ms"), Timeout: dur("2s")}}
 	if err := WriteReport(dir, []Result{{Name: "case", Steps: []Trace{{Step: step}}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +97,7 @@ func TestReportDurationRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(data, &results); err != nil || !reflect.DeepEqual(results[0].Steps[0].Step, step) {
 		t.Fatal("report did not decode back", err)
 	}
-	var d Duration
+	var d spec.Duration
 	for _, bad := range []string{`"0s"`, `5`, `"x"`} {
 		if json.Unmarshal([]byte(bad), &d) == nil {
 			t.Fatal("accepted", bad)

@@ -28,6 +28,7 @@ deadcode:
 	$(GO) tool kagodev deadcode
 complexity:
 	$(GOLANGCI_LINT) run -c .golangci-complexity.yml --new-from-merge-base=$(BASE) ./...
+	$(GOLANGCI_LINT) run -c .golangci-complexity.yml ./internal/spec/... ./internal/engine/...
 
 # Refresh the atago vocabulary snapshot the K023 alignment rule compares against.
 atago-vocabulary:

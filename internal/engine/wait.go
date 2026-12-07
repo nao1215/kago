@@ -2,106 +2,14 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image"
-	"os"
-	"path/filepath"
-	"strings"
 	"time"
 
-	"github.com/fsnotify/fsnotify"
+	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/spec"
 )
-
-// waitFile waits until the probe's file holds for its stable_for.
-func waitFile(ctx context.Context, p probe) (time.Time, error) {
-	w, err := newFileWait(p, false)
-	if err != nil {
-		return time.Time{}, err
-	}
-	defer w.close()
-	return w.wait(ctx)
-}
-
-// fileWait watches one probe file. Created before a measured input, it
-// requires a write to the file, or a read of it not holding, before it accepts
-// the file holding, so a value left from before the input cannot end the wait.
-type fileWait struct {
-	watcher *fsnotify.Watcher
-	state   fileHold
-}
-
-func newFileWait(p probe, requireChange bool) (*fileWait, error) {
-	watcher, err := fsnotify.NewWatcher()
-	if err != nil {
-		return nil, err
-	}
-	if err := watchParent(watcher, p.file); err != nil {
-		_ = watcher.Close()
-		return nil, fmt.Errorf("%s.file directory: %w", p.scope, err)
-	}
-	timer := time.NewTimer(p.stableFor)
-	timer.Stop()
-	return &fileWait{watcher: watcher, state: fileHold{probe: p, timer: timer, requireChange: requireChange}}, nil
-}
-
-func (r *fileWait) close() {
-	r.state.timer.Stop()
-	_ = r.watcher.Close()
-}
-
-func (r *fileWait) wait(ctx context.Context) (time.Time, error) {
-	p := r.state.probe
-	ctx, cancel := context.WithTimeout(ctx, p.timeout)
-	defer cancel()
-	if err := r.state.check(); err != nil {
-		return time.Time{}, err
-	}
-	for {
-		select {
-		case <-ctx.Done():
-			if r.state.requireChange && !r.state.changed {
-				return time.Time{}, fmt.Errorf("%s.file %s: the file did not change after the input: %w", p.scope, p.file, ctx.Err())
-			}
-			return time.Time{}, fmt.Errorf("%s.file %s: %w (last observed value: %q)", p.scope, p.file, ctx.Err(), r.state.observed)
-		case err, ok := <-r.watcher.Errors:
-			if !ok {
-				return time.Time{}, fmt.Errorf("%s.file watcher closed", p.scope)
-			}
-			return time.Time{}, err
-		case event, ok := <-r.watcher.Events:
-			if !ok {
-				return time.Time{}, fmt.Errorf("%s.file watcher closed", p.scope)
-			}
-			if err := r.observe(event); err != nil {
-				return time.Time{}, err
-			}
-		case <-r.state.clock:
-			if err := r.state.check(); err != nil {
-				return time.Time{}, err
-			}
-			if r.state.clock != nil {
-				if r.state.requireChange && !r.state.changed {
-					return time.Time{}, fmt.Errorf("%s.file %s: the file already held the value before the input and did not change", p.scope, p.file)
-				}
-				return r.state.since, nil
-			}
-		}
-	}
-}
-
-func (r *fileWait) observe(event fsnotify.Event) error {
-	if !fileEvent(event.Name, r.state.probe.file) {
-		return nil
-	}
-	if err := watchParent(r.watcher, r.state.probe.file); err != nil {
-		return err
-	}
-	// Any intervening write invalidates continuity even if the final text agrees.
-	r.state.changed = true
-	r.state.timer.Stop()
-	r.state.clock = nil
-	return r.state.check()
-}
 
 func waitDuration(ctx context.Context, d time.Duration) error {
 	timer := time.NewTimer(d)
@@ -114,160 +22,207 @@ func waitDuration(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// fileHold tracks how long the probe file has held without interruption, and
-// whether it was written or read not holding since the watch started.
-type fileHold struct {
-	since                  time.Time
-	requireChange, changed bool
-	observed               string
-	probe                  probe
-	timer                  *time.Timer
-	clock                  <-chan time.Time
-}
-
-func (s *fileHold) check() error {
-	data, err := os.ReadFile(s.probe.file)
-	if err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	s.observed = "<missing>"
-	if err == nil {
-		s.observed = string(data[:min(len(data), 256)])
-	}
-	if err == nil && s.probe.holds(string(data)) {
-		if s.clock == nil {
-			s.since = time.Now()
-			s.timer.Reset(s.probe.stableFor)
-			s.clock = s.timer.C
-		}
-	} else {
-		s.changed = true
-		s.timer.Stop()
-		s.clock = nil
-	}
-	return nil
-}
-
-// held reports whether the probe's file satisfies the probe and was last
-// written at least stable_for ago. The content is read before the
-// modification time, so a write in between makes the time recent and the
-// answer false.
-func (p probe) held() (bool, error) {
-	data, err := os.ReadFile(p.file)
-	if os.IsNotExist(err) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	info, err := os.Stat(p.file)
-	if os.IsNotExist(err) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return p.holds(string(data)) && time.Since(info.ModTime()) >= p.stableFor, nil
-}
-
-// holds reports whether content satisfies the probe: equal to equals with
-// CRLF read as LF and one trailing newline ignored, or non-empty when equals is empty.
-func (p probe) holds(content string) bool {
-	if p.equals == "" {
-		return content != ""
-	}
-	fold := func(s string) string { return strings.TrimSuffix(strings.ReplaceAll(s, "\r\n", "\n"), "\n") }
-	return fold(content) == fold(p.equals)
-}
-
-// fileEvent reports whether an event names the file or one of its parents.
-func fileEvent(event, path string) bool {
-	event = filepath.Clean(event)
-	path = filepath.Clean(path)
-	return event == path || strings.HasPrefix(path, event+string(filepath.Separator))
-}
-
-// watchParent watches the nearest existing directory above path.
-func watchParent(watcher *fsnotify.Watcher, path string) error {
-	dir := filepath.Dir(path)
-	for {
-		err := watcher.Add(dir)
-		if err == nil {
-			return nil
-		}
-		if !os.IsNotExist(err) {
-			return err
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return err
-		}
-		dir = parent
-	}
-}
-
 // WaitStable requires unchanged visible pixels for quiet, inspecting each received notification.
 func WaitStable(ctx context.Context, changes <-chan struct{}, capture func(context.Context) (*image.RGBA, error), masks [][]int, quiet, timeout time.Duration) error {
 	_, err := settle(ctx, changes, capture, masks, quiet, timeout, nil, time.Now())
 	return err
 }
 
+// errDriverStopped reports that the driver closed its change notifications.
+var errDriverStopped = errors.New("driver notification stream closed")
+
+// frameWatch is one wait on captured frames: judge sees a frame captured
+// after each change notification, and after each wake, until it reports done.
+type frameWatch struct {
+	// changes is the driver's change notification stream.
+	changes <-chan struct{}
+	// capture returns the current frame.
+	capture func(context.Context) (*image.RGBA, error)
+	// first judges a frame captured before the first notification.
+	first bool
+	// wake, when not nil, makes judge see a frame without a notification.
+	wake <-chan time.Time
+	// judge reports whether the wait is over; woke tells a wake from a notification.
+	judge func(frame *image.RGBA, woke bool) (bool, error)
+	// expired returns the error for ctx ending first.
+	expired func(error) error
+}
+
+// watchFrames is the engine's one loop of capturing, judging and waiting for
+// a change: capture and judge errors end it as they are, and a closed change
+// stream ends it with errDriverStopped.
+func watchFrames(ctx context.Context, w frameWatch) error {
+	look := w.first
+	woke := false
+	for {
+		if look {
+			frame, err := w.capture(ctx)
+			if err != nil {
+				return err
+			}
+			if done, err := w.judge(frame, woke); err != nil || done {
+				return err
+			}
+		}
+		look = true
+		select {
+		case <-ctx.Done():
+			return w.expired(ctx.Err())
+		case _, ok := <-w.changes:
+			if !ok {
+				return errDriverStopped
+			}
+			woke = false
+		case <-w.wake:
+			woke = true
+		}
+	}
+}
+
 func settle(ctx context.Context, changes <-chan struct{}, capture func(context.Context) (*image.RGBA, error), masks [][]int, quiet, timeout time.Duration, previous *image.RGBA, last time.Time) (time.Time, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	if previous == nil {
-		var err error
-		previous, err = capture(ctx)
-		if err != nil {
-			return last, err
-		}
-	}
 	quietClock := time.NewTimer(quiet)
 	defer quietClock.Stop()
-	inspect := func() (bool, error) {
-		current, err := capture(ctx)
-		if err != nil {
-			return false, err
-		}
+	// The quiet interval starts once the first frame is in hand.
+	first := previous == nil
+	if first {
+		quietClock.Stop()
+	}
+	err := watchFrames(ctx, frameWatch{changes: changes, capture: capture, first: first, wake: quietClock.C, expired: func(err error) error {
+		return fmt.Errorf("stable: %w", err)
+	}, judge: func(current *image.RGBA, woke bool) (bool, error) {
 		captured := time.Now()
-		// A resize is a visible change: compositors may adjust a new window before it settles.
-		if previous.Rect.Size() != current.Rect.Size() {
-			last, previous = captured, current
-			return true, nil
+		if previous == nil {
+			previous = current
+			quietClock.Reset(quiet)
+			return false, nil
 		}
-		result, err := Compare(previous, current, masks, 0, 0)
-		if err == nil && !result.Match {
-			last = captured
+		// A notification's frame is captured at once: delaying it can miss a
+		// frame that changes and changes back. A wake captures once more so
+		// damage queued at the deadline cannot hide a visible change.
+		changed := true
+		// A resize is a visible change: compositors may adjust a new window before it settles.
+		if previous.Rect.Size() == current.Rect.Size() {
+			result, err := Compare(previous, current, masks, 0, 0)
+			if err != nil {
+				return false, err
+			}
+			changed = !result.Match
 		}
 		previous = current
-		return !result.Match, err
-	}
-	for {
-		select {
-		case <-ctx.Done():
-			return last, fmt.Errorf("stable: %w", ctx.Err())
-		case _, ok := <-changes:
-			if !ok {
-				return last, fmt.Errorf("driver notification stream closed")
-			}
-			// Delaying this capture can miss a frame that changes and changes back.
-			changed, err := inspect()
-			if err != nil {
-				return last, err
-			}
-			if changed {
-				quietClock.Reset(quiet)
-			}
-		case <-quietClock.C:
-			// Inspect once more so damage queued at the deadline cannot hide a visible change.
-			changed, err := inspect()
-			if err != nil {
-				return last, err
-			}
-			if !changed {
-				return last, nil
-			}
+		if changed {
+			last = captured
 			quietClock.Reset(quiet)
+		}
+		return woke && !changed, nil
+	}})
+	return last, err
+}
+
+func (e *execution) wait(ctx context.Context, w spec.Wait, t *Trace) error {
+	c := w.Condition()
+	t.Reason = reason(c)
+	switch c {
+	case spec.ConditionStable:
+		return e.stable(ctx, w.Settle())
+	case spec.ConditionFile:
+		p, err := e.resolveProbe(w.Probe())
+		if err != nil {
+			return err
+		}
+		_, err = waitFile(ctx, p)
+		return err
+	case spec.ConditionScreen:
+		return e.awaitScreen(ctx, w, nil)
+	default:
+		return waitDuration(ctx, w.Delay.Or(0))
+	}
+}
+
+// reason labels the condition in the trace.
+func reason(c spec.Condition) string {
+	switch c {
+	case spec.ConditionFile:
+		return "file"
+	case spec.ConditionScreen:
+		return "approved image"
+	case spec.ConditionDelay:
+		return "explicit wait"
+	default:
+		return "stable"
+	}
+}
+
+func (e *execution) stable(ctx context.Context, s spec.Settle) error {
+	var last *image.RGBA
+	err := WaitStable(ctx, e.device.Changes(), func(ctx context.Context) (*image.RGBA, error) {
+		frame, err := e.device.Capture(ctx)
+		if err == nil {
+			last = frame
+		}
+		return frame, err
+	}, s.Masks, s.Quiet, s.Timeout)
+	if err != nil && last != nil {
+		var path string
+		if writeErr := e.artifact("unstable-actual.png", last, &path); writeErr != nil {
+			return errors.Join(err, writeErr)
+		}
+		return fmt.Errorf("%w; last frame: %s", err, path)
+	}
+	return err
+}
+
+// awaitPaint waits, up to the settling timeout, until the selected window shows
+// a frame that is not uniform. An unpainted window
+// produces no damage, so the quiet interval alone would accept it as settled;
+// GTK's GL renderer can take over a second for its first frame with a cold
+// shader cache, and a newly activated dialog can show only its background
+// before its widgets. A window that stays blank is left to the shot blank guard
+// and allow_blank.
+func (e *execution) awaitPaint(ctx context.Context) error {
+	wait, cancel := context.WithTimeout(ctx, e.settling.Timeout)
+	defer cancel()
+	err := watchFrames(wait, frameWatch{changes: e.device.Changes(), capture: e.device.Capture, first: true, expired: func(error) error {
+		return ctx.Err()
+	}, judge: func(frame *image.RGBA, _ bool) (bool, error) {
+		return !BlankFrame(frame), nil
+	}})
+	if err != nil && ctx.Err() == nil && wait.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
+		return nil
+	}
+	return err
+}
+
+// activationRounds bounds how often settling after input starts again because
+// the window manager activated another client meanwhile.
+const activationRounds = 3
+
+// settleAfterInput waits until the application has read the delivered input,
+// then for the settling quiet interval, so the interval starts after the
+// application could react: a busy application read a click later than the
+// quiet interval on CI and the shot showed the frame from before it. When the
+// active client changed meanwhile, such as a dialog opening or closing, it
+// fences and settles again, because toolkits repaint the active and inactive
+// state only after reading the focus change.
+func (e *execution) settleAfterInput(ctx context.Context, rule spec.Settle) error {
+	fence, ok := e.device.(driver.InputFence)
+	if !ok {
+		return e.stable(ctx, rule)
+	}
+	for round := 1; ; round++ {
+		active := fence.ActiveClient()
+		read, cancel := context.WithTimeout(ctx, rule.Timeout)
+		err := fence.AwaitInputRead(read)
+		cancel()
+		if err != nil {
+			return err
+		}
+		if err := e.stable(ctx, rule); err != nil {
+			return err
+		}
+		if round == activationRounds || fence.ActiveClient() == active {
+			return nil
 		}
 	}
 }

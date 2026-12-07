@@ -7,10 +7,11 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/nao1215/kago/internal/spec"
+
 	"github.com/goccy/go-yaml"
 	"github.com/mattn/go-shellwords"
 	"github.com/nao1215/kago/internal/driver"
-	"github.com/nao1215/kago/internal/engine"
 )
 
 type coverageCell struct {
@@ -48,7 +49,7 @@ func CheckThirdparty(root fs.FS) []string {
 			continue
 		}
 		toolkit := headerValue(source, "Toolkit")
-		spec, err := engine.Parse(path, source)
+		suite, err := spec.Parse(path, source)
 		if err != nil {
 			issues = append(issues, err.Error())
 			continue
@@ -56,13 +57,13 @@ func CheckThirdparty(root fs.FS) []string {
 		if found[toolkit] == nil {
 			found[toolkit] = map[string]bool{}
 		}
-		issues = append(issues, checkThirdpartySpec(path, source, spec)...)
-		for _, scenario := range spec.Scenarios {
-			app := spec.App
+		issues = append(issues, checkThirdpartySpec(path, source, suite)...)
+		for _, scenario := range suite.Scenarios {
+			app := suite.App
 			if scenario.App != nil {
 				app = *scenario.App
 			}
-			settles := spec.Settling.AfterInput == nil || *spec.Settling.AfterInput
+			settles := suite.Settling.AfterInput == nil || *suite.Settling.AfterInput
 			if scenario.Settling != nil && scenario.Settling.AfterInput != nil {
 				settles = *scenario.Settling.AfterInput
 			}
@@ -79,7 +80,7 @@ func headerValue(source []byte, name string) string {
 	}
 	return ""
 }
-func checkThirdpartySpec(path string, source []byte, spec *engine.Spec) []string {
+func checkThirdpartySpec(path string, source []byte, suite *spec.Spec) []string {
 	var issues []string
 	for _, field := range []string{"Toolkit", "Install", "Approved-with", "Covers"} {
 		if headerValue(source, field) == "" {
@@ -89,8 +90,8 @@ func checkThirdpartySpec(path string, source []byte, spec *engine.Spec) []string
 	if !strings.Contains(string(source), "nothing is reported upstream") {
 		issues = append(issues, path+": missing failure ownership")
 	}
-	apps := []engine.App{spec.App}
-	for _, scenario := range spec.Scenarios {
+	apps := []spec.App{suite.App}
+	for _, scenario := range suite.Scenarios {
 		if scenario.App != nil {
 			apps = append(apps, *scenario.App)
 		}
@@ -174,7 +175,7 @@ func checkCoverageCell(row, toolkit string, cell coverageCell, present bool) []s
 // delayed redraw is covered only by a shot after a condition wait: an explicit
 // wait other than delay, or the automatic settling after an input, which
 // settles says applies unless the step turns it off.
-func collectCoverage(steps []engine.Step, app engine.App, settles bool, found map[string]bool) {
+func collectCoverage(steps []spec.Step, app spec.App, settles bool, found map[string]bool) {
 	pending := map[string]bool{}
 	action, waited := false, false
 	dialog := false
@@ -206,7 +207,7 @@ func collectCoverage(steps []engine.Step, app engine.App, settles bool, found ma
 		action, waited = false, false
 	}
 }
-func checkpointCoverage(name string, step engine.Step, app engine.App, action, waited, dialog bool, found map[string]bool) bool {
+func checkpointCoverage(name string, step spec.Step, app spec.App, action, waited, dialog bool, found map[string]bool) bool {
 	switch name {
 	case "menu", "second-window":
 		if action {
@@ -242,7 +243,7 @@ func checkpointCoverage(name string, step engine.Step, app engine.App, action, w
 func caretMask(masks [][]int) bool {
 	return len(masks) == 1 && len(masks[0]) == 4 && masks[0][2] <= 4 && masks[0][3] <= 40
 }
-func inputCoverage(step engine.Step, found map[string]bool) {
+func inputCoverage(step spec.Step, found map[string]bool) {
 	if step.Type != nil {
 		for _, r := range *step.Type {
 			if r >= 'A' && r <= 'z' {

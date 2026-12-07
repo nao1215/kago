@@ -1,4 +1,4 @@
-package engine
+package spec
 
 import (
 	"fmt"
@@ -34,22 +34,22 @@ const (
 // builtins lists every built-in variable name, sorted, for diagnostics.
 var builtins = []string{builtinScenario, builtinSpecdir, builtinWorkdir}
 
-// variables resolves ${name} references for one scenario. Expansion is a
+// Variables resolves ${name} references for one scenario. Expansion is a
 // single pass, as in atago: a substituted value is never expanded again.
-type variables map[string]string
+type Variables map[string]string
 
-// newVariables defines the built-in variables of one scenario.
-func newVariables(workdir, specPath, scenario string) variables {
+// NewVariables defines the built-in variables of one scenario.
+func NewVariables(workdir, specPath, scenario string) Variables {
 	specdir, err := filepath.Abs(filepath.Dir(specPath))
 	if err != nil {
 		specdir = filepath.Dir(specPath)
 	}
-	return variables{builtinWorkdir: workdir, builtinSpecdir: specdir, builtinScenario: scenario}
+	return Variables{builtinWorkdir: workdir, builtinSpecdir: specdir, builtinScenario: scenario}
 }
 
 // resolve looks up one reference: an env: name reads the environment, set but
 // empty expanding to "", and any other name reads the built-in variables.
-func (v variables) resolve(name string) (string, bool) {
+func (v Variables) resolve(name string) (string, bool) {
 	if env, ok := strings.CutPrefix(name, envPrefix); ok {
 		return os.LookupEnv(env)
 	}
@@ -57,9 +57,9 @@ func (v variables) resolve(name string) (string, bool) {
 	return value, ok
 }
 
-// expand replaces resolvable references and unescapes $${name}; unresolved
+// Expand replaces resolvable references and unescapes $${name}; unresolved
 // references stay verbatim, as atago leaves them.
-func (v variables) expand(in string) string {
+func (v Variables) Expand(in string) string {
 	return varRef.ReplaceAllStringFunc(in, func(m string) string {
 		sub := varRef.FindStringSubmatch(m)
 		if sub[1] != "" {
@@ -85,7 +85,7 @@ func references(text string) []string {
 }
 
 // unresolved names the live references in in that nothing resolves.
-func (v variables) unresolved(in string) []string {
+func (v Variables) unresolved(in string) []string {
 	var names []string
 	for _, name := range references(in) {
 		if _, ok := v.resolve(name); !ok {
@@ -97,7 +97,7 @@ func (v variables) unresolved(in string) []string {
 
 // leaked names the live references a substituted value carries into the
 // expansion of in; single-pass expansion leaves them verbatim.
-func (v variables) leaked(in string) []string {
+func (v Variables) leaked(in string) []string {
 	var names []string
 	for _, name := range references(in) {
 		if value, ok := v.resolve(name); ok {
@@ -107,10 +107,10 @@ func (v variables) leaked(in string) []string {
 	return names
 }
 
-// guard rejects a field whose references cannot all be expanded, as atago
+// Guard rejects a field whose references cannot all be expanded, as atago
 // guards run.command, run.cwd and pty send text: the literal text would reach
 // the application. With shell, a bare ${name} is left for the shell to expand.
-func (v variables) guard(field, text string, shell bool) error {
+func (v Variables) Guard(field, text string, shell bool) error {
 	for _, name := range v.unresolved(text) {
 		if env, ok := strings.CutPrefix(name, envPrefix); ok {
 			return diag.UnsetEnvironment.Errorf("%w", unsetEnvironment(field, env))
@@ -171,10 +171,10 @@ func checkReferences(field, text string) error {
 // shellPath is the POSIX shell that runs a command with shell: true.
 const shellPath = "/bin/sh"
 
-// commandLine resolves the program and arguments of an expanded command the
+// CommandLine resolves the program and arguments of an expanded command the
 // way atago's run and service steps do: through the shell when shell is set,
 // and otherwise tokenized by go-shellwords and executed directly.
-func commandLine(command string, shell bool) (string, []string, error) {
+func CommandLine(command string, shell bool) (string, []string, error) {
 	if shell {
 		return shellPath, []string{"-c", command}, nil
 	}
@@ -198,7 +198,7 @@ func checkCommand(command string, shell bool) error {
 	if op := shellMetachar(command); op != "" {
 		return fmt.Errorf("app.command contains the shell metacharacter %q but shell is not enabled; set shell: true to run it through a shell", op)
 	}
-	_, _, err := commandLine(command, false)
+	_, _, err := CommandLine(command, false)
 	return err
 }
 
@@ -292,6 +292,11 @@ var resolvers = map[string]func(base, path string) (string, error){
 
 // pathBases names, for each path kind, the built-in directory it resolves against.
 var pathBases = map[string]string{"workdir_file": builtinWorkdir, "dir": builtinWorkdir, "spec_file": builtinSpecdir}
+
+// Path resolves an expanded path of a path kind against the built-in directory the kind resolves against.
+func (v Variables) Path(kind, path string) (string, error) {
+	return resolvers[kind](v[pathBases[kind]], path)
+}
 
 // checkPath applies a path kind's resolver while parsing, with ${workdir}
 // replaced by a placeholder directory, so parsing accepts exactly the paths
