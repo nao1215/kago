@@ -22,7 +22,7 @@ func TestPNGIO(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := Compare(img, got, nil, 0, 0)
+	result, err := compare(img, got, nil, 0, 0)
 	if err != nil || !result.Match || result.Percent != 0 {
 		t.Fatal(result, err)
 	}

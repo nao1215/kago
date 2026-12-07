@@ -44,7 +44,7 @@ func TestMaskedStableContinuousDamage(t *testing.T) {
 				frame.Pix[offset] = byte(captures % 2)
 				return frame, nil
 			}
-			err := WaitStable(ctx, changes, capture, [][]int{{0, 0, 1, 1}}, 40*time.Millisecond, 160*time.Millisecond)
+			err := waitStable(ctx, changes, capture, [][]int{{0, 0, 1, 1}}, 40*time.Millisecond, 160*time.Millisecond)
 			if visible != errors.Is(err, context.DeadlineExceeded) {
 				t.Fatalf("visible=%v err=%v", visible, err)
 			}
@@ -57,13 +57,13 @@ func TestMaskedStableContinuousDamage(t *testing.T) {
 func TestMaskedStableErrors(t *testing.T) {
 	boom := errors.New("capture failed")
 	capture := func(context.Context) (*image.RGBA, error) { return nil, boom }
-	if err := WaitStable(context.Background(), nil, capture, nil, time.Millisecond, time.Second); !errors.Is(err, boom) {
+	if err := waitStable(context.Background(), nil, capture, nil, time.Millisecond, time.Second); !errors.Is(err, boom) {
 		t.Fatal(err)
 	}
 	changes := make(chan struct{})
 	close(changes)
 	capture = func(context.Context) (*image.RGBA, error) { return image.NewRGBA(image.Rect(0, 0, 1, 1)), nil }
-	if err := WaitStable(context.Background(), changes, capture, nil, time.Second, time.Second); err == nil {
+	if err := waitStable(context.Background(), changes, capture, nil, time.Second, time.Second); err == nil {
 		t.Fatal("closed stream accepted")
 	}
 }
@@ -93,7 +93,7 @@ func TestStableIgnoresIdenticalDamage(t *testing.T) {
 		return image.NewRGBA(image.Rect(0, 0, 2, 2)), nil
 	}
 	start := time.Now()
-	if err := WaitStable(ctx, changes, capture, nil, 30*time.Millisecond, 200*time.Millisecond); err != nil {
+	if err := waitStable(ctx, changes, capture, nil, 30*time.Millisecond, 200*time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
 	if calls.Load() < 2 {
@@ -115,7 +115,7 @@ func TestStableResetsForVisibleChange(t *testing.T) {
 		return frame, nil
 	}
 	start := time.Now()
-	if err := WaitStable(context.Background(), changes, capture, nil, 50*time.Millisecond, time.Second); err != nil {
+	if err := waitStable(context.Background(), changes, capture, nil, 50*time.Millisecond, time.Second); err != nil {
 		t.Fatal(err)
 	}
 	if time.Since(start) < 70*time.Millisecond {
@@ -150,7 +150,7 @@ func TestStableObservesShortLivedFrames(t *testing.T) {
 		return frame, nil
 	}
 	quiet := 150 * time.Millisecond
-	if err := WaitStable(context.Background(), changes, capture, nil, quiet, time.Second); err != nil {
+	if err := waitStable(context.Background(), changes, capture, nil, quiet, time.Second); err != nil {
 		t.Fatal(err)
 	}
 	if !observed.Load() {
@@ -173,7 +173,7 @@ func TestStableTreatsResizeAsChange(t *testing.T) {
 		}
 		return image.NewRGBA(image.Rect(0, 0, n, n)), nil
 	}
-	if err := WaitStable(context.Background(), changes, capture, nil, 20*time.Millisecond, time.Minute); err != nil {
+	if err := waitStable(context.Background(), changes, capture, nil, 20*time.Millisecond, time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	// Initial frame, the resized frame after the notification, and the quiet confirmation.
@@ -215,4 +215,10 @@ func TestWatchFrames(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(woke, []bool{false, true}) {
 		t.Fatal("wake:", woke, err)
 	}
+}
+
+// waitStable settles from a first frame, as execution.stable does.
+func waitStable(ctx context.Context, changes <-chan struct{}, capture func(context.Context) (*image.RGBA, error), masks [][]int, quiet, timeout time.Duration) error {
+	_, err := settle(ctx, changes, capture, masks, quiet, timeout, nil, time.Now())
+	return err
 }

@@ -348,8 +348,8 @@ type Duration struct {
 
 var durationType = reflect.TypeFor[Duration]()
 
-// ParseDuration accepts a positive Go duration and keeps its spelling.
-func ParseDuration(text string) (Duration, error) {
+// parseDuration accepts a positive Go duration and keeps its spelling.
+func parseDuration(text string) (Duration, error) {
 	d, err := time.ParseDuration(text)
 	if err != nil || d <= 0 {
 		return Duration{}, fmt.Errorf("invalid positive duration %q", text)
@@ -380,7 +380,7 @@ func (d *Duration) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &text); err != nil {
 		return err
 	}
-	parsed, err := ParseDuration(text)
+	parsed, err := parseDuration(text)
 	if err != nil {
 		return err
 	}

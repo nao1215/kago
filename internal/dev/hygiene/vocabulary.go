@@ -100,7 +100,7 @@ var uncheckedKinds = map[string]string{
 	"string":    "free text: typed text, file content, equals and commands; command is checked with shell in validateApp",
 	"strings":   "environment values are free text",
 	"boolean":   "the decoder accepts only YAML booleans",
-	"duration":  "the decoder parses every duration with ParseDuration",
+	"duration":  "the decoder parses every duration with parseDuration",
 	"spec_file": "the source must exist where the spec is loaded, so Load checks it beside the spec, not the kind",
 }
 

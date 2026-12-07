@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -207,8 +208,8 @@ func TestVocabularyMeasureNamesGuard(t *testing.T) {
 }
 
 func duration(t *rapid.T, text string) spec.Duration {
-	d, err := spec.ParseDuration(text)
-	if err != nil {
+	var d spec.Duration
+	if err := d.UnmarshalJSON([]byte(strconv.Quote(text))); err != nil {
 		t.Fatal(err)
 	}
 	return d

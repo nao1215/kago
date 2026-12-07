@@ -21,17 +21,17 @@ func TestComparisonBoundaries(t *testing.T) {
 	a := solid(2000, 1, color.RGBA{A: 255})
 	b := solid(2000, 1, color.RGBA{A: 255})
 	b.SetRGBA(0, 0, color.RGBA{R: 40, A: 255})
-	c, err := Compare(a, b, nil, 40, 0)
+	c, err := compare(a, b, nil, 40, 0)
 	if err != nil || !c.Match {
 		t.Fatalf("delta boundary: %+v %v", c, err)
 	}
 	b.SetRGBA(0, 0, color.RGBA{R: 41, A: 255})
-	c, err = Compare(a, b, nil, 40, 0.05)
+	c, err = compare(a, b, nil, 40, 0.05)
 	if err != nil || !c.Match || c.Percent != 0.05 {
 		t.Fatalf("share boundary: %+v %v", c, err)
 	}
 	b.SetRGBA(1, 0, color.RGBA{G: 41, A: 255})
-	c, err = Compare(a, b, nil, 40, 0.05)
+	c, err = compare(a, b, nil, 40, 0.05)
 	if err != nil || c.Match {
 		t.Fatalf("share exceeded: %+v %v", c, err)
 	}
@@ -52,15 +52,15 @@ func TestComparisonProperties(t *testing.T) {
 		b := solid(w, h, color.RGBA{A: 255})
 		// #nosec G115 -- The generator restricts delta to 0..255.
 		b.SetRGBA(x, y, color.RGBA{R: uint8(delta), A: 255})
-		same, err := Compare(a, a, nil, channel, 0)
+		same, err := compare(a, a, nil, channel, 0)
 		if err != nil || same.Percent != 0 || !same.Match {
 			t.Fatal("identity", same, err)
 		}
-		ab, err := Compare(a, b, nil, channel, 0)
+		ab, err := compare(a, b, nil, channel, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		ba, err := Compare(b, a, nil, channel, 0)
+		ba, err := compare(b, a, nil, channel, 0)
 		if err != nil || ab != ba {
 			t.Fatal("symmetry", ab, ba, err)
 		}
@@ -71,11 +71,11 @@ func TestComparisonProperties(t *testing.T) {
 		if ab.Percent != want {
 			t.Fatalf("delta %d threshold %d: %+v", delta, channel, ab)
 		}
-		masked, err := Compare(a, b, [][]int{{x, y, 1, 1}}, channel, 0)
+		masked, err := compare(a, b, [][]int{{x, y, 1, 1}}, channel, 0)
 		if err != nil || !masked.Match || masked.Percent != 0 {
 			t.Fatal("mask", masked, err)
 		}
-		relaxed, err := Compare(a, b, nil, 255, 100)
+		relaxed, err := compare(a, b, nil, 255, 100)
 		if err != nil || !relaxed.Match {
 			t.Fatal("threshold monotonicity")
 		}
@@ -88,18 +88,18 @@ func TestSubimagesAndMasks(t *testing.T) {
 	if !ok {
 		t.Fatal("SubImage of an RGBA is not an RGBA")
 	}
-	c, err := Compare(sub, b, nil, 0, 0)
+	c, err := compare(sub, b, nil, 0, 0)
 	if err != nil || !c.Match || c.Percent != 0 {
 		t.Fatal(c, err)
 	}
-	c, err = Compare(sub, b, [][]int{{0, 0, 100, 100}, {0, 0, 1, 1}}, 0, 0)
+	c, err = compare(sub, b, [][]int{{0, 0, 100, 100}, {0, 0, 1, 1}}, 0, 0)
 	if err != nil || !c.Match || c.Percent != 0 {
 		t.Fatal(c, err)
 	}
-	if _, err := Compare(a, b, nil, 40, 0.05); err == nil {
+	if _, err := compare(a, b, nil, 40, 0.05); err == nil {
 		t.Fatal("size mismatch accepted")
 	}
-	if _, err := Compare(a, a, [][]int{{0, 0, -1, 1}}, 40, 0.05); err == nil {
+	if _, err := compare(a, a, [][]int{{0, 0, -1, 1}}, 40, 0.05); err == nil {
 		t.Fatal("invalid mask accepted")
 	}
 }
@@ -191,7 +191,7 @@ func TestCompareMaskEdges(t *testing.T) {
 	for _, p := range []image.Point{{0, 0}, {1, 1}, {2, 0}, {0, 2}} {
 		b.SetRGBA(p.X, p.Y, color.RGBA{R: 255, A: 255})
 	}
-	c, err := Compare(a, b, [][]int{{0, 0, 2, 2}}, 0, 100)
+	c, err := compare(a, b, [][]int{{0, 0, 2, 2}}, 0, 100)
 	if err != nil || c.Percent != 100*2.0/12 {
 		t.Fatalf("got %+v %v, want 2 of 12 unmasked pixels changed", c, err)
 	}
@@ -200,7 +200,7 @@ func TestCompareMaskEdges(t *testing.T) {
 	for _, p := range []image.Point{{0, 1}, {1, 0}, {2, 2}} {
 		b.SetRGBA(p.X, p.Y, color.RGBA{R: 255, A: 255})
 	}
-	c, err = Compare(a, b, [][]int{{1, 1, 2, 2}}, 0, 100)
+	c, err = compare(a, b, [][]int{{1, 1, 2, 2}}, 0, 100)
 	if err != nil || c.Percent != 100*2.0/12 {
 		t.Fatalf("offset mask: got %+v %v, want 2 of 12 unmasked pixels changed", c, err)
 	}
@@ -210,7 +210,7 @@ func TestCompareMaskEdges(t *testing.T) {
 func TestCompareMissingFrame(t *testing.T) {
 	frame := solid(2, 2, color.RGBA{A: 255})
 	for _, pair := range [][2]*image.RGBA{{nil, frame}, {frame, nil}, {nil, nil}} {
-		if _, err := Compare(pair[0], pair[1], nil, 0, 0); err == nil {
+		if _, err := compare(pair[0], pair[1], nil, 0, 0); err == nil {
 			t.Fatalf("%v accepted", pair)
 		}
 	}
@@ -232,11 +232,11 @@ func TestCompareSubImages(t *testing.T) {
 	if !ok {
 		t.Fatal("sub-image is not RGBA")
 	}
-	c, err := Compare(subA, subB, nil, 0, 0)
+	c, err := compare(subA, subB, nil, 0, 0)
 	if err != nil || c.Percent != 25 || c.Match {
 		t.Fatalf("got %+v %v, want 1 of 4 pixels changed", c, err)
 	}
-	if same, err := Compare(subA, subA, nil, 0, 0); err != nil || !same.Match {
+	if same, err := compare(subA, subA, nil, 0, 0); err != nil || !same.Match {
 		t.Fatalf("identical sub-images: %+v %v", same, err)
 	}
 }

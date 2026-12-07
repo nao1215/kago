@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -378,8 +379,8 @@ func TestStepStableForReplacesQuietInterval(t *testing.T) {
 
 // dur parses a test duration literal.
 func dur(text string) spec.Duration {
-	d, err := spec.ParseDuration(text)
-	if err != nil {
+	var d spec.Duration
+	if err := d.UnmarshalJSON([]byte(strconv.Quote(text))); err != nil {
 		panic(err)
 	}
 	return d

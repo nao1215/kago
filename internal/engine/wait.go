@@ -21,12 +21,6 @@ func waitDuration(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// WaitStable requires unchanged visible pixels for quiet, inspecting each received notification.
-func WaitStable(ctx context.Context, changes <-chan struct{}, capture func(context.Context) (*image.RGBA, error), masks [][]int, quiet, timeout time.Duration) error {
-	_, err := settle(ctx, changes, capture, masks, quiet, timeout, nil, time.Now())
-	return err
-}
-
 // errDriverStopped reports that the driver closed its change notifications.
 var errDriverStopped = errors.New("driver notification stream closed")
 
@@ -113,7 +107,7 @@ func settle(ctx context.Context, changes <-chan struct{}, capture func(context.C
 		changed := true
 		// A resize is a visible change: compositors may adjust a new window before it settles.
 		if previous.Rect.Size() == current.Rect.Size() {
-			result, err := Compare(previous, current, masks, 0, 0)
+			result, err := compare(previous, current, masks, 0, 0)
 			if err != nil {
 				return false, err
 			}
@@ -177,13 +171,13 @@ func reason(c spec.Condition) string {
 
 func (e *execution) stable(ctx context.Context, s spec.Settle) error {
 	var last *image.RGBA
-	err := WaitStable(ctx, e.device.Changes(), func(ctx context.Context) (*image.RGBA, error) {
+	_, err := settle(ctx, e.device.Changes(), func(ctx context.Context) (*image.RGBA, error) {
 		frame, err := e.device.Capture(ctx)
 		if err == nil {
 			last = frame
 		}
 		return frame, err
-	}, s.Masks, s.Quiet, s.Timeout)
+	}, s.Masks, s.Quiet, s.Timeout, nil, time.Now())
 	if err != nil && last != nil {
 		var path string
 		if writeErr := e.artifact("unstable-actual.png", last, &path); writeErr != nil {

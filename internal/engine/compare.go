@@ -65,8 +65,8 @@ func packed(img *image.RGBA) []byte {
 	return buf
 }
 
-// Compare compares RGB channels, excluding masks, without encoding images.
-func Compare(old, cur *image.RGBA, masks [][]int, channel int, maxPercent float64) (Comparison, error) {
+// compare compares RGB channels, excluding masks, without encoding images.
+func compare(old, cur *image.RGBA, masks [][]int, channel int, maxPercent float64) (Comparison, error) {
 	if old == nil || cur == nil {
 		return Comparison{}, fmt.Errorf("missing frame for comparison")
 	}

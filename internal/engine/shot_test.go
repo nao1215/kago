@@ -387,7 +387,7 @@ func TestSnapshotUpdateApprovesScreenWaitTarget(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if comparison, err := Compare(red, got, nil, 0, 0); err != nil || !comparison.Match {
+			if comparison, err := compare(red, got, nil, 0, 0); err != nil || !comparison.Match {
 				t.Fatal("the approved image is not the screen after the input", err)
 			}
 		})
