@@ -165,14 +165,11 @@ func writeDetail(b *strings.Builder, s summary, suite *spec.Spec, r engine.Resul
 	if step == nil {
 		return
 	}
-	var artifacts []string
-	for _, a := range []struct{ role, path string }{{"approved", step.Approved}, {"actual", step.Actual}, {"diff", step.Diff}} {
-		if a.path != "" {
-			artifacts = append(artifacts, fmt.Sprintf("  %s: %s\n", a.role, filepath.Join(s.dir, a.path)))
+	if artifacts := evidence(step); len(artifacts) > 0 {
+		_, _ = fmt.Fprint(b, "\nArtifacts:\n")
+		for _, a := range artifacts {
+			_, _ = fmt.Fprintf(b, "  %s: %s\n", a.role, filepath.Join(s.dir, a.path))
 		}
-	}
-	if len(artifacts) > 0 {
-		_, _ = fmt.Fprintf(b, "\nArtifacts:\n%s", strings.Join(artifacts, ""))
 	}
 }
 
