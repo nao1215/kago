@@ -135,6 +135,14 @@ settling:
 scenarios:
 - name: gimp-canvas
   steps:
+  # GIMP centers the image only when its canvas is allocated before kago
+  # resizes the window, which depended on timing; View > Center Image in
+  # Window (shift-j) centers it every time. The pointer leaves the canvas
+  # first, so the status bar shows no pointer coordinates.
+  - move:
+    - 900
+    - 12
+  - key: shift-j
   - shot: opened-canvas
   - key: ctrl-shift-n
   - shot: feature-dialog-open

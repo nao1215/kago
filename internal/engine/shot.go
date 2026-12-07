@@ -100,7 +100,10 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *Trace, subject boo
 }
 
 // awaitScreen waits until the capture matches the approved image wait.screen
-// names. With before, the image must not match before the input.
+// names. With before, the image must not match before the input. A capture
+// of another size than the approved image has not matched yet, as a window
+// that is still resizing; an unreadable baseline or an invalid comparison
+// fails at once.
 func (e *execution) awaitScreen(ctx context.Context, u spec.Wait, before *image.RGBA) error {
 	e.seen[u.Screen] = true
 	old, err := loadPNG(filepath.Join(e.baselines, u.Screen+".png"))
@@ -110,23 +113,38 @@ func (e *execution) awaitScreen(ctx context.Context, u spec.Wait, before *image.
 	ctx, cancel := context.WithTimeout(ctx, u.ScreenDeadline())
 	defer cancel()
 	channel, percent := spec.Thresholds(e.suite.Threshold, spec.Threshold{})
+	if err := spec.CheckComparison(channel, percent, u.Masks); err != nil {
+		return err
+	}
+	matches := func(cur *image.RGBA) (bool, error) {
+		if cur.Rect.Size() != old.Rect.Size() {
+			return false, nil
+		}
+		comparison, err := Compare(old, cur, u.Masks, channel, percent)
+		return comparison.Match, err
+	}
 	if before != nil {
-		comparison, err := Compare(old, before, u.Masks, channel, percent)
+		matched, err := matches(before)
 		if err != nil {
 			return err
 		}
-		if comparison.Match {
+		if matched {
 			return fmt.Errorf("no visible change after input: approved screen already matched before input")
 		}
 	}
+	var last image.Point
 	return watchFrames(ctx, frameWatch{changes: e.device.Changes(), capture: e.device.Capture, first: true, expired: func(err error) error {
+		if last != old.Rect.Size() {
+			return assertion{fmt.Sprintf("wait.screen %s: the capture is %dx%d, the approved image %dx%d: %v", u.Screen, last.X, last.Y, old.Rect.Dx(), old.Rect.Dy(), err)}
+		}
 		return assertion{fmt.Sprintf("wait.screen %s: %v", u.Screen, err)}
 	}, judge: func(cur *image.RGBA, _ bool) (bool, error) {
-		comparison, err := Compare(old, cur, u.Masks, channel, percent)
+		last = cur.Rect.Size()
+		matched, err := matches(cur)
 		if err != nil {
 			return false, assertion{err.Error()}
 		}
-		return comparison.Match, nil
+		return matched, nil
 	}})
 }
 

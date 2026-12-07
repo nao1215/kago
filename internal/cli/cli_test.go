@@ -171,3 +171,20 @@ func TestInvocationBoundaries(t *testing.T) {
 		}
 	}
 }
+
+// TestSiblingScenarioCollision refuses a run whose spec shares a scenario
+// name with another spec file of its directory, selected or not: both would
+// use one directory of approved images.
+func TestSiblingScenarioCollision(t *testing.T) {
+	dir := t.TempDir()
+	source := "version: '1'\napp: {command: app, size: [8, 8]}\nscenarios: [{name: smoke, steps: [{shot: initial}]}]\n"
+	for _, name := range []string{"login.kago.yaml", "settings.kago.yaml"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := loadJobs([]string{filepath.Join(dir, "login.kago.yaml")})
+	if err == nil || !strings.Contains(err.Error(), "settings.kago.yaml:3: scenario smoke is also defined at "+filepath.Join(dir, "login.kago.yaml")+":3") {
+		t.Fatal(err)
+	}
+}

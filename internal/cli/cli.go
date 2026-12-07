@@ -251,6 +251,9 @@ func loadJobs(paths []string) ([]job, error) {
 		specs = append(specs, suite)
 		lines = append(lines, located)
 	}
+	if err := spec.CheckDirectories(files); err != nil {
+		return nil, err
+	}
 	if err := spec.CheckRun(specs); err != nil {
 		return nil, err
 	}

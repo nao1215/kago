@@ -8,12 +8,10 @@ require (
 	github.com/jezek/xgb v1.3.1
 	github.com/mattn/go-shellwords v1.0.17
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
+	golang.org/x/sys v0.50.0
 	pgregory.net/rapid v1.3.0
 )
 
-require (
-	golang.org/x/sys v0.50.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
-)
+require golang.org/x/text v0.44.0 // indirect
 
 tool github.com/nao1215/kago/cmd/internal/kagodev

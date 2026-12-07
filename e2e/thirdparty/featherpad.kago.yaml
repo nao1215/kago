@@ -1,5 +1,5 @@
 # Toolkit: Qt6
-# Install: sudo apt install featherpad (=1.6.3 on the approval image)
+# Install: sudo apt install featherpad qt6-gtk-platformtheme (=1.6.3 on the approval image)
 # Approved-with: featherpad 1.6.3-0ubuntu1
 # Covers: featherpad-document
 # Failures are kago's to fix here; nothing is reported upstream.
@@ -28,6 +28,10 @@ app:
     GDK_BACKEND: x11
     QT_QPA_PLATFORM: xcb
     QT_STYLE_OVERRIDE: Fusion
+    # The GTK3 platform theme reads gtk-cursor-blink=false from the isolated
+    # settings.ini, so the editor's caret does not blink: a blinking caret
+    # kept settling after typing from finding a quiet interval on CI.
+    QT_QPA_PLATFORMTHEME: gtk3
     QT_SCALE_FACTOR: '1'
     GDK_SCALE: '1'
     GSETTINGS_BACKEND: memory

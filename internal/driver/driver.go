@@ -269,6 +269,12 @@ type Exit struct {
 	Request string
 	// Grace is how long the driver waited after its close request.
 	Grace time.Duration
+	// Code is the exit status of an application that exited without a
+	// signal from the driver; 0 otherwise.
+	Code int
+	// Crash names the signal that ended an application the driver did not
+	// signal, such as "SIGSEGV"; empty otherwise.
+	Crash string
 }
 
 // Stopper ends the application before Close, so it can exit cleanly.

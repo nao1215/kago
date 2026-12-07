@@ -2,10 +2,15 @@ package spec
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/goccy/go-yaml/ast"
+	"github.com/goccy/go-yaml/parser"
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
 )
@@ -353,6 +358,91 @@ func CheckRun(specs []*Spec) error {
 				metrics[name] = true
 			}
 		}
+	}
+	return nil
+}
+
+// CheckDirectories rejects a scenario name defined by two spec files of one
+// directory, for every directory that holds one of paths. The spec files of a
+// directory share the approved images under __screens__/<platform>/<scenario>,
+// so such scenarios would compare with, overwrite and prune each other's
+// images. Every *.kago.yaml and *.kago.yml file of the directory counts,
+// selected for the run or not; a file that is not YAML is left to its own run.
+func CheckDirectories(paths []string) error {
+	var dirs []string
+	for _, path := range paths {
+		if dir := filepath.Dir(path); !slices.Contains(dirs, dir) {
+			dirs = append(dirs, dir)
+		}
+	}
+	for _, dir := range dirs {
+		var files []string
+		for _, pattern := range []string{"*.kago.yaml", "*.kago.yml"} {
+			matches, err := filepath.Glob(filepath.Join(dir, pattern))
+			if err != nil {
+				return err
+			}
+			files = append(files, matches...)
+		}
+		slices.Sort(files)
+		defined := map[string]string{}
+		for _, file := range files {
+			for _, s := range scenarioNames(file) {
+				if first, ok := defined[s.name]; ok {
+					return diag.Spec.Errorf("%s:%d: scenario %s is also defined at %s; spec files in one directory share the approved images under __screens__/<platform>/<scenario>, so rename one of the scenarios", file, s.line, s.name, first)
+				}
+				defined[s.name] = fmt.Sprintf("%s:%d", file, s.line)
+			}
+		}
+	}
+	return nil
+}
+
+// namedScenario is a scenario name and the line that defines it.
+type namedScenario struct {
+	name string
+	line int
+}
+
+// scenarioNames reads the scenario names of a spec file without validating
+// it; a file that cannot be read or is not YAML yields none.
+func scenarioNames(path string) []namedScenario {
+	// #nosec G304 -- The path is a spec file beside one the caller selected.
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	tree, err := parser.ParseBytes(data, 0)
+	if err != nil || len(tree.Docs) != 1 {
+		return nil
+	}
+	var names []namedScenario
+	for _, scenario := range sequence(mappingValue(tree.Docs[0].Body, "scenarios")) {
+		if name, ok := mappingValue(scenario, "name").(*ast.StringNode); ok {
+			names = append(names, namedScenario{name.Value, name.GetToken().Position.Line})
+		}
+	}
+	return names
+}
+
+// mappingValue returns the value of key in a mapping node, or nil.
+func mappingValue(node ast.Node, key string) ast.Node {
+	mapping, ok := node.(ast.MapNode)
+	if !ok {
+		return nil
+	}
+	for it := mapping.MapRange(); it.Next(); {
+		if k, ok := it.Key().(*ast.StringNode); ok && k.Value == key {
+			return it.Value()
+		}
+	}
+	return nil
+}
+
+// sequence returns the values of a sequence node, or nil.
+func sequence(node ast.Node) []ast.Node {
+	if seq, ok := node.(*ast.SequenceNode); ok {
+		return seq.Values
 	}
 	return nil
 }

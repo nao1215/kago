@@ -312,22 +312,32 @@ func TestReadyWithoutEqualsAcceptsAnyContent(t *testing.T) {
 // TestFileWaitAfterInputRequiresChange pins the measured file wait: a file
 // that already holds is accepted only after a write or a non-holding read
 // that follows the watch start, while a standalone wait accepts it at once.
+// The value from before the input never ends the wait early: it waits for the
+// first write until the timeout, then for the hold.
 func TestFileWaitAfterInputRequiresChange(t *testing.T) {
 	for _, test := range []struct {
 		name   string
+		hold   string
 		writes []string
+		gap    time.Duration
 		accept bool
 	}{
-		{"untouched", nil, false},
-		{"rewritten with the same value", []string{"idle"}, true},
-		{"busy then idle", []string{"busy", "idle"}, true},
+		{"untouched", "40ms", nil, 0, false},
+		{"rewritten with the same value", "40ms", []string{"idle"}, 0, true},
+		{"busy then idle", "40ms", []string{"busy", "idle"}, 0, true},
+		{"busy and idle after the hold", "40ms", []string{"busy", "idle"}, 150 * time.Millisecond, true},
+		{"busy and idle without a hold", "", []string{"busy", "idle"}, 150 * time.Millisecond, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "busy")
 			if err := os.WriteFile(path, []byte("idle"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			w, err := newFileWait(spec.Wait{File: path, Equals: "idle", StableFor: dur("40ms"), Timeout: dur("400ms")}.Probe(), true)
+			probe := spec.Wait{File: path, Equals: "idle", Timeout: dur("700ms")}
+			if test.hold != "" {
+				probe.StableFor = dur(test.hold)
+			}
+			w, err := newFileWait(probe.Probe(), true)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -337,20 +347,33 @@ func TestFileWaitAfterInputRequiresChange(t *testing.T) {
 				}
 			})
 			start := time.Now()
-			for _, value := range test.writes {
-				if err := os.WriteFile(path, []byte(value), 0600); err != nil {
-					t.Fatal(err)
+			// Each write follows the one before by gap, in order.
+			writes := make(chan error, len(test.writes))
+			var next func(int)
+			next = func(i int) {
+				if i == len(test.writes) {
+					return
+				}
+				time.AfterFunc(test.gap, func() {
+					writes <- os.WriteFile(path, []byte(test.writes[i]), 0600)
+					next(i + 1)
+				})
+			}
+			next(0)
+			endpoint, err := w.wait(context.Background())
+			for range test.writes {
+				if werr := <-writes; werr != nil {
+					t.Fatal(werr)
 				}
 			}
-			endpoint, err := w.wait(context.Background())
 			if (err == nil) != test.accept {
 				t.Fatal(err)
 			}
-			if err != nil && !strings.Contains(err.Error(), "wait.file "+path+": the file already held the value") {
+			if err != nil && !strings.Contains(err.Error(), "wait.file "+path+": the file did not change after the input") {
 				t.Fatal(err)
 			}
-			if err == nil && endpoint.Before(start) {
-				t.Fatal("endpoint precedes the input", endpoint.Sub(start))
+			if err == nil && endpoint.Before(start.Add(time.Duration(len(test.writes))*test.gap)) {
+				t.Fatal("endpoint precedes the last write", endpoint.Sub(start))
 			}
 		})
 	}
@@ -391,4 +414,68 @@ func TestProbeHeld(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(false)
+}
+
+// fencedBusyApp is busyApp whose application reads its input only when the
+// driver's fence waits for it, as a busy toolkit reads its queue late.
+type fencedBusyApp struct {
+	*busyApp
+	queued []driver.Input
+	fences int
+}
+
+func (f *fencedBusyApp) Input(_ context.Context, in driver.Input) error {
+	f.queued = append(f.queued, in)
+	return nil
+}
+
+func (f *fencedBusyApp) AwaitInputRead(ctx context.Context) error {
+	f.fences++
+	for _, in := range f.queued {
+		if err := f.busyApp.Input(ctx, in); err != nil {
+			return err
+		}
+	}
+	f.queued = nil
+	return nil
+}
+
+func (f *fencedBusyApp) ActiveClient() uint64 { return 1 }
+
+// TestUnsettledInputIsFencedBeforeReadiness proves after_input: false turns
+// off settling but not the input fence: before app.ready is read for a shot
+// or an input, the application has read the input sent before, so the idle
+// it wrote before that input cannot pass for its answer to it.
+func TestUnsettledInputIsFencedBeforeReadiness(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		keys []string
+	}{
+		{"shot after the input", []string{"load"}},
+		{"input after the input", []string{"load", "other"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			suite, options := readySpec(t, test.keys...)
+			off := false
+			suite.Scenarios[0].Steps[0].AfterInput = &off
+			device := &fencedBusyApp{busyApp: &busyApp{fakeDriver: newFake(), work: 150 * time.Millisecond, idle: true}}
+			result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+			if err := device.idleWriteError(); err != nil {
+				t.Fatal(err)
+			}
+			if result.Error != "" {
+				t.Fatal(result.Error)
+			}
+			if device.busyInputs != 0 {
+				t.Fatalf("%d inputs were read while app.ready said busy", device.busyInputs)
+			}
+			frame, err := loadPNG(filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8", suite.Scenarios[0].Name, "loaded.png"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if frame.RGBAAt(1, 1).R != 255 {
+				t.Fatalf("the shot accepted the idle written before the input (fenced %d times)", device.fences)
+			}
+		})
+	}
 }

@@ -1,13 +1,19 @@
 package engine
 
 import (
+	"context"
 	"fmt"
 	"image"
 	"image/color"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
+
+	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/spec"
 )
 
 func TestBaselineLifecycle(t *testing.T) {
@@ -214,5 +220,89 @@ func TestScreensLayout(t *testing.T) {
 	}
 	if string(written) != string(want) {
 		t.Fatal("written capture differs from the approved image of the same frame")
+	}
+}
+
+// resizingDriver shows a small window that grows to its full size a moment
+// after launch, or after an input when grow is set, as a dialog that expands.
+type resizingDriver struct {
+	*fakeDriver
+	mu    sync.Mutex
+	grown bool
+	after time.Duration
+	input bool
+}
+
+func (d *resizingDriver) grow() {
+	time.AfterFunc(d.after, func() {
+		d.mu.Lock()
+		d.grown = true
+		d.mu.Unlock()
+		select {
+		case d.changes <- struct{}{}:
+		default:
+		}
+	})
+}
+
+func (d *resizingDriver) Launch(ctx context.Context, a driver.App) error {
+	if !d.input {
+		d.grow()
+	}
+	return d.fakeDriver.Launch(ctx, a)
+}
+
+func (d *resizingDriver) Input(context.Context, driver.Input) error {
+	d.grow()
+	return nil
+}
+
+func (d *resizingDriver) Capture(context.Context) (*image.RGBA, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.grown {
+		return painted(color.RGBA{G: 255, A: 255}), nil
+	}
+	small := solid(4, 4, color.RGBA{R: 255, A: 255})
+	small.SetRGBA(3, 3, color.RGBA{G: 255, B: 255, A: 255})
+	return small, nil
+}
+
+// TestScreenWaitTreatsAnotherSizeAsNotMatchedYet proves a frame of another
+// size than the approved image is a screen that has not matched yet, both in
+// a plain wait.screen and as the completion of a measured input, while an
+// invalid comparison stays fatal.
+func TestScreenWaitTreatsAnotherSizeAsNotMatchedYet(t *testing.T) {
+	key := "open"
+	for _, test := range []struct {
+		name  string
+		steps []spec.Step
+		input bool
+		error string
+	}{
+		{"wait.screen", []spec.Step{{Wait: &spec.Wait{Screen: "expanded", Timeout: dur("2s")}}}, false, ""},
+		{"measured", []spec.Step{{Key: &key, Measure: "open"}, {Wait: &spec.Wait{Screen: "expanded", Timeout: dur("2s")}}}, true, ""},
+		{"never grows", []spec.Step{{Wait: &spec.Wait{Screen: "expanded", Timeout: dur("100ms")}}}, true, "wait.screen expanded: the capture is 4x4, the approved image 8x8"},
+		{"invalid mask", []spec.Step{{Wait: &spec.Wait{Screen: "expanded", Timeout: dur("2s"), Masks: [][]int{{0, 0, 0, 1}}}}}, true, "mask requires"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			suite, options := makeSpec(t)
+			suite.Settling = spec.Settling{StableFor: dur("1ms"), Timeout: dur("2s")}
+			suite.Scenarios[0].Steps = test.steps
+			if err := savePNG(filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8", "test", "expanded.png"), painted(color.RGBA{G: 255, A: 255})); err != nil {
+				t.Fatal(err)
+			}
+			d := &resizingDriver{fakeDriver: newFake(), after: 200 * time.Millisecond, input: test.input}
+			result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
+			if test.error == "" {
+				if result.Error != "" {
+					t.Fatal(result.Error)
+				}
+				return
+			}
+			if !strings.Contains(result.Error, test.error) {
+				t.Fatalf("error %q, want %q", result.Error, test.error)
+			}
+		})
 	}
 }
