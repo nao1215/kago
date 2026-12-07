@@ -25,10 +25,7 @@ func (e *execution) prepare() error {
 			return fmt.Errorf("private %s: %w", entry.key, err)
 		}
 	}
-	screens := filepath.Join("__screens__", fmt.Sprintf("%s-%dx%d", e.options.Platform, e.app.Size[0], e.app.Size[1]), e.scenario.Name)
-	e.baselines = filepath.Join(filepath.Dir(e.suite.Path), screens)
-	e.screens = filepath.Join(e.options.Artifacts, screens)
-	e.artifacts = filepath.Join(e.options.Artifacts, e.scenario.Name)
+	e.baselines, e.screens, e.artifacts = scenarioLayout(e.suite.Path, e.options.Artifacts, e.options.Platform, e.app.Size, e.scenario.Name)
 	for _, f := range e.app.Fixtures {
 		if err := e.fixture(f); err != nil {
 			return err

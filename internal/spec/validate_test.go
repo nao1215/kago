@@ -1,41 +1,13 @@
 package spec
 
 import (
-	"fmt"
-	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
-	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
 	"pgregory.net/rapid"
 )
-
-func TestCheckRun(t *testing.T) {
-	parse := func(path, source string) *Spec {
-		spec, err := Parse(path, []byte(source))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return spec
-	}
-	one := parse("one.kago.yaml", minimalSpec)
-	measured := parse("measured.kago.yaml", strings.Replace(minimalSpec, "- shot: initial", "- {key: x, measure: op}", 1))
-	if err := CheckRun([]*Spec{one}); err != nil {
-		t.Fatal(err)
-	}
-	for want, specs := range map[string][]*Spec{
-		"two.kago.yaml:1: scenario names must be unique across this run: test": {one, parse("two.kago.yaml", minimalSpec)},
-		`other.kago.yaml:1: duplicate metric name "test.`:                      {measured, parse("other.kago.yaml", strings.Replace(strings.Replace(minimalSpec, "name: test", "name: Test", 1), "- shot: initial", "- {key: x, measure: op}", 1))},
-	} {
-		err := CheckRun(specs)
-		if code, _ := diag.Of(err); code != diag.Spec || !strings.Contains(err.Error(), want) {
-			t.Fatalf("want %q, got %v", want, err)
-		}
-	}
-}
 
 // TestWaitConditions pins which keys select a wait's condition and which qualify it.
 func TestWaitConditions(t *testing.T) {
@@ -61,33 +33,6 @@ func TestWaitConditions(t *testing.T) {
 		if (err == nil) != (want == "") || err != nil && !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: want %q, got %v", wait, want, err)
 		}
-	}
-}
-
-// TestCheckRunUnsetEnvironment fails a run before any scenario when a guarded
-// field references an unset variable, and leaves shell commands to the shell.
-func TestCheckRunUnsetEnvironment(t *testing.T) {
-	for patch, want := range map[string]bool{
-		"command: 'app ${env:KAGO_TEST_UNSET_RUN}'":              true,
-		"command: app, cwd: '${env:KAGO_TEST_UNSET_RUN}'":        true,
-		"command: 'app ${env:KAGO_TEST_UNSET_RUN}', shell: true": false,
-		"command: 'app $${env:KAGO_TEST_UNSET_RUN}'":             false,
-	} {
-		spec, err := Parse("env.kago.yaml", []byte(strings.Replace(minimalSpec, "command: app", patch, 1)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		err = CheckRun([]*Spec{spec})
-		if code, _ := diag.Of(err); (code == diag.UnsetEnvironment) != want {
-			t.Errorf("%s: %v", patch, err)
-		}
-	}
-	spec, err := Parse("env.kago.yaml", []byte(strings.Replace(minimalSpec, "shot: initial", "type: '${env:KAGO_TEST_UNSET_RUN}'", 1)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if code, _ := diag.Of(CheckRun([]*Spec{spec})); code != diag.UnsetEnvironment {
-		t.Fatal("type step with an unset variable accepted")
 	}
 }
 
@@ -128,7 +73,7 @@ func TestMeasurementVocabulary(t *testing.T) {
 		if err != nil || !reflect.DeepEqual(suite, again) {
 			t.Fatal(err, string(data))
 		}
-		names, err := metricNames(again.Scenarios[0])
+		names, err := MetricNames(again.Scenarios[0])
 		if err != nil || names[1] != "mixed.case-1.op" {
 			t.Fatal(names, err)
 		}
@@ -265,35 +210,5 @@ func TestAppLimits(t *testing.T) {
 	source = strings.Replace(minimalSpec, "- shot: initial", "- {key: x, measure: op, stable_for: 1s}\n      - wait: {stable_for: 1s}", 1)
 	if _, err := Parse("measure.kago.yaml", []byte(source)); err == nil || !strings.Contains(err.Error(), "stable_for on a measured input is unused") {
 		t.Errorf("measured stable_for: %v", err)
-	}
-}
-
-// TestCheckDirectories rejects a scenario name that two spec files of one
-// directory define, whether or not the run selected both files, because they
-// share the approved images under __screens__/<platform>/<scenario>.
-func TestCheckDirectories(t *testing.T) {
-	dir := t.TempDir()
-	write := func(name, source string) string {
-		path := filepath.Join(dir, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(source), 0600); err != nil {
-			t.Fatal(err)
-		}
-		return path
-	}
-	login := write("login.kago.yaml", "version: '1'\napp: {command: app, size: [8, 8]}\nscenarios:\n  - name: smoke\n    steps: [{shot: initial}]\n")
-	write("nested/other.kago.yaml", "version: '1'\napp: {command: app, size: [8, 8]}\nscenarios: [{name: smoke, steps: [{shot: initial}]}]\n")
-	write("broken.kago.yaml", "version: [")
-	write("notes.yaml", "scenarios: [{name: smoke}]\n")
-	if err := CheckDirectories([]string{login}); err != nil {
-		t.Fatal("a nested, broken or unrelated file counted as a sibling:", err)
-	}
-	write("settings.kago.yml", "version: '1'\napp: {command: app, size: [8, 8]}\nscenarios:\n  - name: other\n    steps: [{shot: initial}]\n  - {name: smoke, steps: [{shot: initial}]}\n")
-	err := CheckDirectories([]string{login})
-	want := fmt.Sprintf("%s:6: scenario smoke is also defined at %s:4;", filepath.Join(dir, "settings.kago.yml"), login)
-	if code, _ := diag.Of(err); code != diag.Spec || !strings.Contains(err.Error(), want) {
-		t.Fatalf("want %q, got %v", want, err)
 	}
 }
