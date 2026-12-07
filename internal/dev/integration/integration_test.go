@@ -1409,3 +1409,65 @@ func fixture(dir, app, name string) (string, error) {
 	// #nosec G703 -- Paths are fixtures and artifacts inside the test-owned temporary directory.
 	return path, os.WriteFile(path, []byte(source), 0600)
 }
+
+// TestHeadlessBorderRemovedAfterPresent checks a client that, like xeyes,
+// keeps the default one-pixel X11 border, shows its frame with a Present flip
+// and paints again only on exposure. XWayland places the flipped pixmap at the
+// border's origin, and when the window manager removes the border right after
+// the client mapped, the frame stays shifted by one pixel, or in a few launches
+// turns black, until the client paints again. The test application fills its
+// whole frame, so every corner shows the fill only when the frame is in place.
+func TestHeadlessBorderRemovedAfterPresent(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	want := color.RGBA{R: 0x18, G: 0x30, B: 0x46, A: 255}
+	for launch := range 3 {
+		frame := presentedFrame(t, app)
+		for _, corner := range []image.Point{{0, 0}, {319, 0}, {0, 239}, {319, 239}} {
+			if pixel := frame.RGBAAt(corner.X, corner.Y); pixel != want {
+				t.Fatalf("launch %d: pixel %v at %v, want %v: the presented frame is not in place", launch, pixel, corner, want)
+			}
+		}
+	}
+}
+
+// presentedFrame launches app with a border and Present and returns the frame
+// shown once the window has been quiet for half a second. The frame goes wrong
+// only after the window manager removed the border, so an early frame proves
+// nothing.
+func presentedFrame(t *testing.T, app string) *image.RGBA {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	session, err := linux.New(ctx, 320, 240)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := session.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	if err := session.Launch(ctx, driver.App{Command: app, Env: map[string]string{"KAGO_BORDER": "1"}}); err != nil {
+		t.Fatal(err)
+	}
+	quiet := time.NewTimer(500 * time.Millisecond)
+	defer quiet.Stop()
+	for waiting := true; waiting; {
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-session.Changes():
+			quiet.Reset(500 * time.Millisecond)
+		case <-quiet.C:
+			waiting = false
+		}
+	}
+	frame, err := session.Capture(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return frame
+}
