@@ -55,6 +55,12 @@ func validateApp(a App) error {
 	if a.Size == nil {
 		return fmt.Errorf("app.size is required")
 	}
+	if !a.RunsInShell() {
+		// With shell: true the shell expands a name kago does not define.
+		if err := checkReferences("command", a.Cmd()); err != nil {
+			return at(a.Command, err)
+		}
+	}
 	if err := checkCommand(a.Cmd(), a.RunsInShell()); err != nil {
 		return err
 	}
