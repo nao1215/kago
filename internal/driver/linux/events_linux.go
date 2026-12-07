@@ -5,6 +5,7 @@ package linux
 import (
 	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/jezek/xgb/damage"
 	"github.com/jezek/xgb/xproto"
@@ -51,14 +52,58 @@ func (s *session) events() {
 	}
 }
 
-// pong forwards a client's _NET_WM_PING reply to a waiting ping.
+// pong hands a client's _NET_WM_PING reply to the ping that is waiting for
+// it. The reply names the pinged window and carries kago's token.
 func (s *session) pong(message xproto.ClientMessageEvent) {
 	if message.Type != s.wmProtocols || message.Format != 32 || xproto.Atom(message.Data.Data32[0]) != s.netWmPing {
 		return
 	}
-	select {
-	case s.pongs <- message.Data.Data32[1]:
-	default:
+	s.replies.deliver(replyKey{window: xproto.Window(message.Data.Data32[2]), token: message.Data.Data32[1]})
+}
+
+// replyKey identifies an answer kago waits for: the window a client message
+// names and the token kago chose for it.
+type replyKey struct {
+	window xproto.Window
+	token  uint32
+}
+
+// replies hands the client messages that answer kago's requests to the
+// operation waiting for each one. An operation registers its key before it
+// sends the request, so its answer cannot arrive unregistered, and an answer
+// nobody waits for, such as a reply to another client's ping or to a ping
+// that timed out, is dropped without taking the place of another.
+type replies struct {
+	mu      sync.Mutex
+	token   uint32
+	waiting map[replyKey]chan struct{}
+}
+
+// expect registers a new token for window. It returns the token, a channel
+// that closes when the answer arrives, and forget, which unregisters it.
+func (r *replies) expect(window xproto.Window) (uint32, <-chan struct{}, func()) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.waiting == nil {
+		r.waiting = map[replyKey]chan struct{}{}
+	}
+	r.token++
+	key, done := replyKey{window: window, token: r.token}, make(chan struct{})
+	r.waiting[key] = done
+	return key.token, done, func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		delete(r.waiting, key)
+	}
+}
+
+// deliver completes the request registered for key, if any.
+func (r *replies) deliver(key replyKey) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if done, ok := r.waiting[key]; ok {
+		close(done)
+		delete(r.waiting, key)
 	}
 }
 

@@ -274,21 +274,6 @@ func (s *session) typeRune(ctx context.Context, r rune) error {
 	return s.fake(xproto.KeyRelease, byte(code), 0)
 }
 
-// answered drains the received _NET_WM_PING replies and reports whether one
-// carried serial.
-func (s *session) answered(serial uint32) bool {
-	for {
-		select {
-		case answered := <-s.pongs:
-			if answered == serial {
-				return true
-			}
-		default:
-			return false
-		}
-	}
-}
-
 // errNoPing reports a client that does not advertise _NET_WM_PING.
 var errNoPing = errors.New("it does not support _NET_WM_PING")
 
@@ -346,17 +331,20 @@ func (s *session) ping(ctx context.Context, window xproto.Window) error {
 	if !supported {
 		return errNoPing
 	}
-	s.pingSerial++
-	serial := s.pingSerial
-	event := xproto.ClientMessageEvent{Format: 32, Window: window, Type: s.wmProtocols, Data: xproto.ClientMessageDataUnionData32New([]uint32{uint32(s.netWmPing), serial, uint32(window), 0, 0})}
+	// Registered before the ping is sent, so the answer cannot arrive first.
+	token, answered, forget := s.replies.expect(window)
+	defer forget()
+	event := xproto.ClientMessageEvent{Format: 32, Window: window, Type: s.wmProtocols, Data: xproto.ClientMessageDataUnionData32New([]uint32{uint32(s.netWmPing), token, uint32(window), 0, 0})}
 	if err := xproto.SendEventChecked(s.conn, false, window, xproto.EventMaskNoEvent, string(event.Bytes())).Check(); err != nil {
 		return err
 	}
 	// A toolkit can drop the ping of a window it destroyed while reading the
 	// events before it, so a vanished window ends the wait.
 	return poll(ctx, windowPoll, func() (bool, error) {
-		if s.answered(serial) {
+		select {
+		case <-answered:
 			return true, nil
+		default:
 		}
 		exists, _, err := s.windowState(window)
 		if err == nil && !exists {

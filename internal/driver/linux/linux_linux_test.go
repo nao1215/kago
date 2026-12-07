@@ -149,7 +149,7 @@ func TestStalledDisplayEndsWithinTheDeadline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &session{conn: conn, socket: socket, timeout: 200 * time.Millisecond, compositor: compositor, root: 1, changes: make(chan struct{}, 1), pongs: make(chan uint32, 4), log: process.NewLog(), appLog: process.NewLog(), runtime: t.TempDir(), eventsDone: make(chan struct{})}
+	s := &session{conn: conn, socket: socket, timeout: 200 * time.Millisecond, compositor: compositor, root: 1, changes: make(chan struct{}, 1), log: process.NewLog(), appLog: process.NewLog(), runtime: t.TempDir(), eventsDone: make(chan struct{})}
 	go s.events()
 	inspected := make(chan error, 1)
 	go func() { _, err := s.Inspect(context.Background()); inspected <- err }()

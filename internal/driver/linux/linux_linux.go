@@ -48,8 +48,7 @@ type session struct {
 	unicode          keyPool
 	wmProtocols      xproto.Atom
 	netWmPing        xproto.Atom
-	pingSerial       uint32
-	pongs            chan uint32
+	replies          replies
 	watched          map[xproto.Window]bool
 	damageEvents     atomic.Uint64
 	keymapEpoch      atomic.Uint64
@@ -103,7 +102,7 @@ func New(ctx context.Context, width, height int) (driver.Driver, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &session{timeout: driver.OperationTimeout(ctx), icd: paths[0], atoms: map[string]xproto.Atom{}, watched: map[xproto.Window]bool{}, runtime: dir, width: width, height: height, changes: make(chan struct{}, 1), pongs: make(chan uint32, 4), log: process.NewLog(), appLog: process.NewLog()}
+	s := &session{timeout: driver.OperationTimeout(ctx), icd: paths[0], atoms: map[string]xproto.Atom{}, watched: map[xproto.Window]bool{}, runtime: dir, width: width, height: height, changes: make(chan struct{}, 1), log: process.NewLog(), appLog: process.NewLog()}
 	if err := s.start(ctx); err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
