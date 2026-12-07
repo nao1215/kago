@@ -261,57 +261,6 @@ func (s *session) decorate() error {
 	xgb.Put32(data, uint32(extents))
 	return xproto.ChangePropertyChecked(s.conn, xproto.PropModeAppend, s.root, supported, xproto.AtomAtom, 32, 1, data).Check()
 }
-func (s *session) events() {
-	defer close(s.eventsDone)
-	defer close(s.changes)
-	borders := map[xproto.Window]uint16{}
-	for {
-		event, err := s.conn.WaitForEvent()
-		if err != nil || event == nil {
-			return
-		}
-		if _, ok := event.(xproto.MappingNotifyEvent); ok {
-			s.keymapEpoch.Add(1)
-		}
-		if message, ok := event.(xproto.ClientMessageEvent); ok {
-			s.pong(message)
-			continue
-		}
-		switch e := event.(type) {
-		case xproto.CreateNotifyEvent:
-			if e.Parent == s.root {
-				borders[e.Window] = e.BorderWidth
-			}
-			continue
-		case xproto.ConfigureNotifyEvent:
-			if e.Event == s.root && borderChanged(borders, e.Window, e.BorderWidth) {
-				go s.recordRepaint(e.Window)
-			}
-		case xproto.DestroyNotifyEvent:
-			delete(borders, e.Window)
-		case damage.NotifyEvent:
-			s.damageEvents.Add(1)
-		case xproto.MapNotifyEvent, xproto.UnmapNotifyEvent, xproto.PropertyNotifyEvent:
-		default:
-			continue
-		}
-		select {
-		case s.changes <- struct{}{}:
-		default:
-		}
-	}
-}
-
-// pong forwards a client's _NET_WM_PING reply to a waiting ping.
-func (s *session) pong(message xproto.ClientMessageEvent) {
-	if message.Type != s.wmProtocols || message.Format != 32 || xproto.Atom(message.Data.Data32[0]) != s.netWmPing {
-		return
-	}
-	select {
-	case s.pongs <- message.Data.Data32[1]:
-	default:
-	}
-}
 
 // Launch discovers new client windows on the exclusively owned display.
 func (s *session) Launch(ctx context.Context, app driver.App) error {
