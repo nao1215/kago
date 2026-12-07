@@ -29,7 +29,7 @@ func TestValueRules(t *testing.T) { rule(t, "K020") }
 
 func TestValueRulesGuard(t *testing.T) {
 	for _, body := range []string{"s.Times > 2", "s.Repeat.Count >= 1001", "s.Window != \"active\"", "a.Size[0] < -1"} {
-		guard(t, "K020", "internal/engine/spec.go", "package engine\nfunc validateStep(s Step, a App) bool { return "+body+" }")
+		guard(t, "K020", "internal/spec/validate.go", "package spec\nfunc validateStep(s Step, a App) bool { return "+body+" }")
 	}
 }
 
