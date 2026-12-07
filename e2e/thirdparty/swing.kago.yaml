@@ -113,18 +113,12 @@ scenarios:
   - click:
     - 850
     - 283
-    after_input: false
-  - wait:
-      stable_for: 600ms
-      timeout: 5s
+    stable_for: 600ms
   - shot: feature-animation
   - click:
     - 850
     - 218
-    after_input: false
-  - wait:
-      stable_for: 600ms
-      timeout: 5s
+    stable_for: 600ms
   - shot: feature-delayed-redraw
   - click:
     - 850

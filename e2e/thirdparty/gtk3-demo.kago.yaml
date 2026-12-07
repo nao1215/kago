@@ -317,10 +317,7 @@ scenarios:
     timeout: 60s
   steps:
   - key: f10
-    after_input: false
-  - wait:
-      stable_for: 600ms
-      timeout: 8s
+    stable_for: 600ms
   - shot: feature-menu
 - name: gtk3-demo-dialog
   app:
@@ -371,10 +368,7 @@ scenarios:
     timeout: 60s
   steps:
   - key: alt-m
-    after_input: false
-  - wait:
-      stable_for: 600ms
-      timeout: 8s
+    stable_for: 600ms
   - shot: feature-dialog-open
   - key: esc
     window: active
@@ -428,10 +422,7 @@ scenarios:
     timeout: 60s
   steps:
   - key: ctrl-n
-    after_input: false
-  - wait:
-      stable_for: 600ms
-      timeout: 8s
+    stable_for: 600ms
   - shot: feature-second-window
     window: active
 - name: gtk3-demo-animation
@@ -485,10 +476,7 @@ scenarios:
   - click:
     - 120
     - 120
-    after_input: false
-  - wait:
-      stable_for: 600ms
-      timeout: 8s
+    stable_for: 600ms
   - shot: feature-animation
 - name: gtk3-demo-delayed-redraw
   app:
@@ -539,8 +527,5 @@ scenarios:
     timeout: 60s
   steps:
   - type: search text
-    after_input: false
-  - wait:
-      stable_for: 600ms
-      timeout: 8s
+    stable_for: 600ms
   - shot: feature-delayed-redraw

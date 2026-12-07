@@ -738,3 +738,137 @@ func TestScreensLayout(t *testing.T) {
 		t.Fatal("written capture differs from the approved image of the same frame")
 	}
 }
+
+// busyApp reports readiness in a file as rosier does: it writes busy when it
+// reads an input, repaints red after work, and writes idle only after that
+// repaint. Its quiet interval during the work is longer than the settling's.
+type busyApp struct {
+	*fakeDriver
+	mu    sync.Mutex
+	ready string
+	work  time.Duration
+	idle  bool
+}
+
+func (b *busyApp) Launch(ctx context.Context, a driver.App) error {
+	b.ready = a.Env["READY"]
+	return errors.Join(b.fakeDriver.Launch(ctx, a), os.WriteFile(b.ready, []byte("idle"), 0600))
+}
+
+func (b *busyApp) Input(_ context.Context, in driver.Input) error {
+	if in.Text != "load" {
+		return nil
+	}
+	if err := os.WriteFile(b.ready, []byte("busy"), 0600); err != nil {
+		return err
+	}
+	time.AfterFunc(b.work, func() {
+		b.mu.Lock()
+		b.frame = painted(color.RGBA{R: 255, A: 255})
+		b.mu.Unlock()
+		b.changes <- struct{}{}
+		if b.idle {
+			_ = os.WriteFile(b.ready, []byte("idle"), 0600)
+		}
+	})
+	return nil
+}
+
+func (b *busyApp) Capture(context.Context) (*image.RGBA, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.frame, nil
+}
+
+// readySpec runs keys and then a shot named after the scenario, with app.ready set.
+func readySpec(t *testing.T, keys ...string) (*Spec, Options) {
+	t.Helper()
+	spec, options := makeSpec(t)
+	options.Update = true
+	spec.App.Env = map[string]string{"READY": "${workdir}/ready"}
+	spec.App.Ready = &Ready{File: "ready", Equals: "idle", StableFor: dur("20ms"), Timeout: dur("1s")}
+	steps := []Step{}
+	for _, key := range keys {
+		steps = append(steps, Step{Key: &key})
+	}
+	spec.Scenarios[0].Steps = append(steps, Step{Shot: &Shot{Name: "loaded"}})
+	return spec, options
+}
+
+// TestShotWaitsForAppReady proves a shot is never captured while app.ready
+// says busy: the application's work pauses the screen longer than the
+// settling quiet interval, so without the ready wait the shot shows the frame
+// from before the work. An input the application ignores leaves the file as
+// it was, and the shot passes without requiring a change.
+func TestShotWaitsForAppReady(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		keys  []string
+		idle  bool
+		red   bool
+		error string
+	}{
+		{"busy then idle", []string{"load"}, true, true, ""},
+		{"ignored input", []string{"other"}, true, false, ""},
+		{"no input", nil, true, false, ""},
+		{"stays busy", []string{"load"}, false, false, "shot: app.ready.file"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			spec, options := readySpec(t, test.keys...)
+			device := &busyApp{fakeDriver: newFake(), work: 150 * time.Millisecond, idle: test.idle}
+			result := Run(context.Background(), spec, spec.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+			if test.error != "" {
+				if !strings.Contains(result.Error, test.error) {
+					t.Fatalf("error %q, want %q", result.Error, test.error)
+				}
+				return
+			}
+			if result.Error != "" {
+				t.Fatal(result.Error)
+			}
+			frame, err := loadPNG(filepath.Join(filepath.Dir(spec.Path), "__screens__", "test-8x8", spec.Scenarios[0].Name, "loaded.png"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if red := frame.RGBAAt(1, 1).R == 255; red != test.red {
+				t.Fatalf("captured red=%t, want %t: the shot was taken while app.ready said busy", red, test.red)
+			}
+			shot := result.Steps[len(result.Steps)-1]
+			if shot.Reason != "app.ready" || shot.WaitDuration < 20*time.Millisecond {
+				t.Fatalf("shot trace %q waited %s, want the app.ready hold", shot.Reason, shot.WaitDuration)
+			}
+		})
+	}
+}
+
+// TestStepStableForReplacesQuietInterval proves an input step's stable_for
+// replaces the settling quiet interval for that input only: the application
+// repaints after a pause longer than the suite's interval.
+func TestStepStableForReplacesQuietInterval(t *testing.T) {
+	for _, test := range []struct {
+		quiet string
+		red   bool
+	}{{"", false}, {"300ms", true}} {
+		spec, options := makeSpec(t)
+		options.Update = true
+		key := "load"
+		step := Step{Key: &key}
+		if test.quiet != "" {
+			step.StableFor = dur(test.quiet)
+		}
+		spec.App.Env = map[string]string{"READY": "${workdir}/ready"}
+		spec.Scenarios[0].Steps = []Step{step, {Shot: &Shot{Name: "loaded"}}}
+		device := &busyApp{fakeDriver: newFake(), work: 100 * time.Millisecond}
+		result := Run(context.Background(), spec, spec.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+		if result.Error != "" {
+			t.Fatal(result.Error)
+		}
+		frame, err := loadPNG(filepath.Join(filepath.Dir(spec.Path), "__screens__", "test-8x8", spec.Scenarios[0].Name, "loaded.png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if red := frame.RGBAAt(1, 1).R == 255; red != test.red {
+			t.Fatalf("stable_for %q: captured red=%t, want %t", test.quiet, red, test.red)
+		}
+	}
+}

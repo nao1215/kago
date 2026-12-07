@@ -573,6 +573,8 @@ func bindingSpec(scope, key, value string) (string, func(*engine.Spec) reflect.V
 		scenario = scenario.set(key, value)
 		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.Scenarios[0]).Elem() }
 	case "Step":
+		// The settling deadline bounds a step's stable_for, as the other scopes' templates bound theirs.
+		top = top.set("settling", pairs{{"timeout", "1h"}, {"stable_for", "1ns"}}.String())
 		stepValue = pairs{{"click", "[1, 1]"}}.set(key, value).String()
 		locate = first
 	case "RSSGrowth":

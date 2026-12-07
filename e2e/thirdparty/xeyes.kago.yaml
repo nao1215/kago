@@ -65,10 +65,6 @@ scenarios:
   - move:
     - 850
     - 600
-    after_input: false
-  - wait:
-      stable_for: 400ms
-      timeout: 5s
   - shot: feature-animation
 - name: xeyes-child-process
   app:

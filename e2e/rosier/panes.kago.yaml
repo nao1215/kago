@@ -38,7 +38,7 @@ app:
     file: busy.quit
     timeout: 10s
 settling:
-  stable_for: 350ms
+  stable_for: 400ms
   timeout: 60s
 scenarios:
 - name: panes
@@ -75,22 +75,11 @@ scenarios:
   - move:
     - 640
     - 560
-    after_input: false
-  - wait:
-      stable_for: 400ms
-      timeout: 60s
   - shot: empty-chosen
   - click:
     - 640
     - 200
-  - wait:
-      stable_for: 300ms
-      timeout: 60s
   - move:
     - 640
     - 300
-    after_input: false
-  - wait:
-      stable_for: 400ms
-      timeout: 60s
   - shot: top-chosen

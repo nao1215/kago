@@ -57,40 +57,46 @@ func TestAtagoAlignmentGuard(t *testing.T) {
 	}}
 	kinds := engine.Kinds()
 	for name, c := range map[string]struct {
-		atago                    AtagoVocabulary
-		counterparts, exceptions map[string]string
-		want                     string
+		atago                                AtagoVocabulary
+		counterparts, exceptions, behaviours map[string]string
+		want                                 string
 	}{
-		"unlisted shared key": {atago, map[string]string{"times": "pty.session.send"}, nil, "size: atago v0.0.0 also declares it"},
-		"different kind":      {AtagoVocabulary{Atago: "v0.0.0", Keys: []AtagoKey{{Key: "times", Scope: "pty.session.send", Kind: "string"}}}, map[string]string{"times": "pty.session.send"}, nil, "kind integer differs"},
-		"missing scope":       {atago, map[string]string{"times": "retry"}, map[string]string{"size": sizeReason}, "declares no times in retry"},
-		"empty reason":        {atago, map[string]string{"times": "pty.session.send"}, map[string]string{"size": " "}, "without a reason"},
-		"vague reason":        {atago, map[string]string{"times": "pty.session.send"}, map[string]string{"size": "kago-specific"}, "must name what a GUI needs"},
-		"stale exception":     {AtagoVocabulary{Atago: "v0.0.0", Keys: atago.Keys[:1]}, map[string]string{"times": "pty.session.send"}, map[string]string{"size": sizeReason}, "does not declare"},
-		"unknown kago key":    {atago, map[string]string{"times": "pty.session.send", "gone": "root"}, map[string]string{"size": sizeReason}, "gone: listed for atago"},
-		"listed twice":        {atago, map[string]string{"times": "pty.session.send", "size": "file"}, map[string]string{"size": sizeReason}, "both as an atago counterpart"},
-		"kago-only key":       {AtagoVocabulary{Atago: "v0.0.0", Keys: atago.Keys[:1]}, map[string]string{"times": "pty.session.send"}, nil, "size: atago does not declare it; record in kagoOnly"},
+		"unlisted shared key":       {atago, map[string]string{"times": "pty.session.send"}, nil, nil, "size: atago v0.0.0 also declares it"},
+		"different kind":            {AtagoVocabulary{Atago: "v0.0.0", Keys: []AtagoKey{{Key: "times", Scope: "pty.session.send", Kind: "string"}}}, map[string]string{"times": "pty.session.send"}, nil, nil, "kind integer differs"},
+		"missing scope":             {atago, map[string]string{"times": "retry"}, map[string]string{"size": sizeReason}, nil, "declares no times in retry"},
+		"empty reason":              {atago, map[string]string{"times": "pty.session.send"}, map[string]string{"size": " "}, nil, "without a reason"},
+		"vague reason":              {atago, map[string]string{"times": "pty.session.send"}, map[string]string{"size": "kago-specific"}, nil, "must name what a GUI needs"},
+		"stale exception":           {AtagoVocabulary{Atago: "v0.0.0", Keys: atago.Keys[:1]}, map[string]string{"times": "pty.session.send"}, map[string]string{"size": sizeReason}, nil, "does not declare"},
+		"unknown kago key":          {atago, map[string]string{"times": "pty.session.send", "gone": "root"}, map[string]string{"size": sizeReason}, nil, "gone: listed for atago"},
+		"listed twice":              {atago, map[string]string{"times": "pty.session.send", "size": "file"}, map[string]string{"size": sizeReason}, nil, "both as an atago counterpart"},
+		"kago-only key":             {AtagoVocabulary{Atago: "v0.0.0", Keys: atago.Keys[:1]}, map[string]string{"times": "pty.session.send"}, nil, nil, "size: atago does not declare it; record in kagoOnly"},
+		"vague behaviour":           {atago, map[string]string{"times": "pty.session.send"}, map[string]string{"size": sizeReason}, map[string]string{"times": "gui only"}, "times: the reason must name"},
+		"behaviour of an exception": {atago, map[string]string{"times": "pty.session.send"}, map[string]string{"size": sizeReason}, map[string]string{"size": timesBehaviour}, "size: a behaviour is recorded only for an atago counterpart"},
+		"stale behaviour":           {atago, map[string]string{"times": "pty.session.send"}, map[string]string{"size": sizeReason}, map[string]string{"gone": timesBehaviour}, "gone: listed for atago"},
 	} {
-		issues := strings.Join(CheckAtagoAlignment(words, kinds, c.atago, c.counterparts, c.exceptions, nil), "\n")
+		issues := strings.Join(CheckAtagoAlignment(words, kinds, c.atago, AtagoTables{Counterparts: c.counterparts, Exceptions: c.exceptions, Behaviours: c.behaviours}), "\n")
 		if !strings.Contains(issues, c.want) {
 			t.Errorf("%s: %q not reported in %q", name, c.want, issues)
 		}
 	}
-	if issues := CheckAtagoAlignment(words, kinds, atago, map[string]string{"times": "pty.session.send"}, map[string]string{"size": sizeReason}, nil); len(issues) > 0 {
+	if issues := CheckAtagoAlignment(words, kinds, atago, AtagoTables{Counterparts: map[string]string{"times": "pty.session.send"}, Exceptions: map[string]string{"size": sizeReason}, Behaviours: map[string]string{"times": timesBehaviour}}); len(issues) > 0 {
 		t.Fatal("aligned fixture rejected", issues)
 	}
 	short := AtagoVocabulary{Atago: "v0.0.0", Keys: atago.Keys[:1]}
-	if issues := CheckAtagoAlignment(words, kinds, short, map[string]string{"times": "pty.session.send"}, nil, map[string]string{"size": sizeReason}); len(issues) > 0 {
+	if issues := CheckAtagoAlignment(words, kinds, short, AtagoTables{Counterparts: map[string]string{"times": "pty.session.send"}, Only: map[string]string{"size": sizeReason}}); len(issues) > 0 {
 		t.Fatal("kago-only key with a reason rejected", issues)
 	}
 	words[0].Meaning = "Clicks, as atago's send does."
-	if issues := strings.Join(CheckAtagoAlignment(words, kinds, atago, map[string]string{"times": "pty.session.send"}, map[string]string{"size": sizeReason}, nil), "\n"); !strings.Contains(issues, "the meaning names atago") {
+	if issues := strings.Join(CheckAtagoAlignment(words, kinds, atago, AtagoTables{Counterparts: map[string]string{"times": "pty.session.send"}, Exceptions: map[string]string{"size": sizeReason}, Behaviours: map[string]string{"times": timesBehaviour}}), "\n"); !strings.Contains(issues, "the meaning names atago") {
 		t.Fatal("meaning naming atago accepted", issues)
 	}
 	if CheckGolden(AtagoAlignment(engine.Vocabulary(), atago), []byte("changed")) == nil {
 		t.Fatal("alignment drift accepted")
 	}
 }
+
+// timesBehaviour is a specific reason for a behaviour kago adds to times in the fixtures.
+const timesBehaviour = "a GUI double click must arrive within the toolkit's double-click interval, so kago sends both presses as one sequence"
 
 // sizeReason is a specific reason for the size exception in the fixtures.
 const sizeReason = "atago's size is a file length in bytes; kago's size is the window's client width and height"

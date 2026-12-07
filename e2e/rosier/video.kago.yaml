@@ -47,7 +47,7 @@ app:
     file: busy.quit
     timeout: 10s
 settling:
-  stable_for: 350ms
+  stable_for: 400ms
   timeout: 60s
   masks:
   - - 0
@@ -66,32 +66,12 @@ scenarios:
   - move:
     - 900
     - 12
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
-  - wait:
-      stable_for: 2000ms
-      timeout: 60s
-      masks:
-      - - 0
-        - 40
-        - 1280
-        - 680
+    stable_for: 2s
   - shot: restored
   - move:
     - 640
     - 400
-    after_input: false
-  - wait:
-      stable_for: 600ms
-      timeout: 60s
-      masks:
-      - - 0
-        - 40
-        - 1280
-        - 680
+    stable_for: 600ms
   - shot: controls
   - key: r
   - click:
@@ -100,37 +80,13 @@ scenarios:
   - move:
     - 640
     - 400
-    after_input: false
-  - wait:
-      stable_for: 600ms
-      timeout: 60s
-      masks:
-      - - 0
-        - 40
-        - 1280
-        - 680
+    stable_for: 600ms
   - shot: shuffled-muted
   - move:
     - 640
     - 400
-    after_input: false
-  - wait:
-      stable_for: 600ms
-      timeout: 60s
-      masks:
-      - - 0
-        - 40
-        - 1280
-        - 680
+    stable_for: 600ms
   - click:
     - 955
     - 760
-  - wait:
-      stable_for: 300ms
-      timeout: 60s
-      masks:
-      - - 0
-        - 40
-        - 1280
-        - 680
   - shot: speed-menu

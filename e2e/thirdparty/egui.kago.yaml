@@ -101,20 +101,14 @@ scenarios:
   - click:
     - 40
     - 560
-    after_input: false
-  - wait:
-      stable_for: 600ms
-      timeout: 8s
+    stable_for: 600ms
   - shot: feature-menu
   - key: esc
   - shot: menu-closed
   - click:
     - 220
     - 565
-    after_input: false
-  - wait:
-      stable_for: 600ms
-      timeout: 8s
+    stable_for: 600ms
   - shot: feature-dialog-open
   # The dialog is an egui::Modal drawn inside the subject, not a top-level.
   - key: esc
@@ -122,10 +116,7 @@ scenarios:
   - click:
     - 390
     - 565
-    after_input: false
-  - wait:
-      stable_for: 600ms
-      timeout: 8s
+    stable_for: 600ms
   - shot: feature-animation
 - name: egui-child-process
   app:

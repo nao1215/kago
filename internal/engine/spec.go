@@ -165,6 +165,8 @@ type Step struct {
 	Repeat *Repeat `json:"repeat,omitempty"`
 	// AfterInput overrides automatic stabilization for this input action.
 	AfterInput *bool `json:"after_input,omitempty"`
+	// StableFor overrides the settling quiet interval after this input.
+	StableFor Duration `json:"stable_for,omitzero"`
 
 	// Key sends a named key or chord.
 	Key *string `json:"key,omitempty"`
@@ -418,11 +420,11 @@ func validateSettling(s Settling) error {
 	return checkHold("settling", r.stableFor, r.timeout)
 }
 
-func validateStep(step *Step, app App) error {
-	return at(step, validateStepFields(*step, app))
+func validateStep(step *Step, app App, settling settleRule) error {
+	return at(step, validateStepFields(*step, app, settling))
 }
 
-func validateStepFields(s Step, app App) error {
+func validateStepFields(s Step, app App, settling settleRule) error {
 	if s.Repeat != nil && s.Window != "" {
 		return fmt.Errorf("window belongs on individual repeated steps")
 	}
@@ -432,6 +434,15 @@ func validateStepFields(s Step, app App) error {
 	}
 	if s.AfterInput != nil && input.Kind == "" {
 		return fmt.Errorf("after_input requires input")
+	}
+	if s.overridesQuiet() && input.Kind == "" {
+		return fmt.Errorf("stable_for on a step requires input")
+	}
+	if s.overridesQuiet() && s.AfterInput != nil && !*s.AfterInput {
+		return fmt.Errorf("stable_for on a step sets the quiet interval of its automatic settling, which after_input: false turns off")
+	}
+	if settling.of(s).stableFor > settling.timeout {
+		return fmt.Errorf("stable_for on a step exceeds settling.timeout")
 	}
 	if len(s.Mods) > 0 && !input.Kind.Pointer() {
 		return fmt.Errorf("mods require click, move, drag or wheel; hold modifiers of a key in its chord, as in key: ctrl-a")
@@ -596,7 +607,7 @@ func validateScenarioSteps(s Scenario, app App, settling settleRule) error {
 	measures := map[string]int{}
 	shots := map[string]bool{}
 	err := walkSteps(s.Steps, func(step *Step, times int) error {
-		if err := validateStep(step, app); err != nil {
+		if err := validateStep(step, app, settling); err != nil {
 			return err
 		}
 		if step.Shot != nil {
@@ -703,6 +714,9 @@ func validateMeasurementWaits(authored []Step, settling settleRule) error {
 		if step.Measure != "" && followingWait(steps, i) == nil && !settling.after(step) {
 			return at(refs[i], fmt.Errorf("measure requires a following condition wait or automatic settling"))
 		}
+		if step.Measure != "" && followingWait(steps, i) != nil && step.overridesQuiet() {
+			return at(refs[i], fmt.Errorf("stable_for on a measured input is unused: the following wait completes it"))
+		}
 	}
 	return nil
 }
@@ -804,6 +818,15 @@ func (s settleRule) after(step Step) bool {
 		return *step.AfterInput
 	}
 	return s.afterInput
+}
+
+// overridesQuiet reports whether the step sets its own settling quiet interval.
+func (s Step) overridesQuiet() bool { return !s.StableFor.IsZero() }
+
+// of is the settling after the step's input: the step's stable_for replaces the quiet interval.
+func (s settleRule) of(step Step) settleRule {
+	s.stableFor = step.StableFor.Or(s.stableFor)
+	return s
 }
 
 // waitSettling is the visual condition of a stable wait.

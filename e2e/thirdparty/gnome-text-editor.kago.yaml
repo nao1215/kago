@@ -149,10 +149,7 @@ scenarios:
   - click:
     - 160
     - 150
-    after_input: false
-  - wait:
-      stable_for: 1s
-      timeout: 15s
+    stable_for: 1s
   - shot: entry-focus
   - key: ctrl-a
   - shot: selected-initial

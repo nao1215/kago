@@ -11,7 +11,7 @@ env | App | strings | required:  | choice:  | qualifies:  | Application environm
 cwd | App | dir | required:  | choice:  | qualifies:  | Application working directory: an absolute directory, or a directory inside the scenario workdir. ${name} references expand.
 window_title | App | regexp | required:  | choice:  | qualifies:  | Go regular expression filtering eligible initial or replacement subject titles. Omission accepts any title; focus changes never replace a live subject.
 size | App | size | required:  | choice:  | qualifies:  | Logical client width and height.
-ready | App | Ready | required:  | choice:  | qualifies:  | Readiness probe on a file: the steps start once the file exists and is non-empty, or equals the given text.
+ready | App | Ready | required:  | choice:  | qualifies:  | Readiness probe on a file: the steps start once the file exists and is non-empty, or equals the given text, and every shot waits for it to hold again.
 quit | App | Quit | required:  | choice:  | qualifies:  | Clean exit protocol: when the scenario ends kago creates the file and waits up to timeout for the application to exit. Without it kago sends WM_DELETE_WINDOW and waits one second, then SIGTERM, then SIGKILL after one second.
 fixtures | App | Fixture[] | required:  | choice:  | qualifies:  | Files written into the scenario workdir before launch, each from inline content or copied from a file beside the spec.
 path | Fixture | workdir_file | required: Fixture | choice:  | qualifies:  | The file to create in the scenario workdir. ${name} references expand.
@@ -20,7 +20,7 @@ from | Fixture | spec_file | required:  | choice:  | qualifies:  | Copies an exi
 file | Quit, Ready, Wait | workdir_file | required: Ready, Quit | choice: Wait | qualifies:  | File in the scenario workdir. app.ready and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit. ${name} references expand.
 equals | Ready, Wait | string | required:  | choice:  | qualifies:  | Text the file must equal, with CRLF read as LF and one trailing newline ignored on both sides. ${name} references expand.
 timeout | App, Quit, Ready, Settling, Wait | duration | required:  | choice:  | qualifies:  | Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for stable_for and screen and to 5s for file; delay takes none.
-stable_for | Ready, Settling, Wait | duration | required:  | choice: Wait | qualifies: Wait.file | How long the observed state must hold without interruption: the file of app.ready or a file wait, or else the unmasked pixels. In a wait, stable_for alone is the visual condition; beside file it is how long the file must hold.
+stable_for | Ready, Settling, Step, Wait | duration | required:  | choice: Wait | qualifies: Wait.file | How long the observed state must hold without interruption: the file of app.ready or a file wait, or else the unmasked pixels. In a wait, stable_for alone is the visual condition; beside file it is how long the file must hold. On an input step it replaces settling.stable_for in the settling after that input.
 after_input | Settling, Step | boolean | required:  | choice:  | qualifies:  | Whether input is followed by automatic settling.
 masks | Settling, Shot, Wait | rectangles | required:  | choice:  | qualifies:  | Client rectangles excluded from visual changes.
 channel | Threshold | channel | required:  | choice:  | qualifies:  | Largest permitted RGB channel delta, 0 through 255.
@@ -44,6 +44,6 @@ wheel | Step | wheel | required:  | choice: Step | qualifies:  | Client coordina
 mods | Step | modifiers | required:  | choice:  | qualifies:  | Modifier keys held during a click, move, drag or wheel: ctrl, alt, shift or super. A key holds its modifiers in its chord.
 wait | Step | Wait | required:  | choice: Step | qualifies:  | One waiting condition: delay, stable_for, screen or file.
 allow_blank | Shot | boolean | required:  | choice:  | qualifies:  | Explicitly permit a uniform checkpoint or an entirely transparent approved image; ignores masks when checking for blank frames.
-shot | Step | Shot | required:  | choice: Step | qualifies:  | Approved image comparison or update.
+shot | Step | Shot | required:  | choice: Step | qualifies:  | Approved image comparison or update. With app.ready, the capture waits for the ready file to hold, and settles the screen again after a busy period.
 delay | Wait | duration | required:  | choice: Wait | qualifies:  | Fixed wait, for when no observable condition exists.
 screen | Wait | identifier | required:  | choice: Wait | qualifies:  | Approved image name to wait for.

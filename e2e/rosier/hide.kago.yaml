@@ -38,7 +38,7 @@ app:
     file: busy.quit
     timeout: 10s
 settling:
-  stable_for: 350ms
+  stable_for: 400ms
   timeout: 60s
 scenarios:
 - name: hide
@@ -60,9 +60,6 @@ scenarios:
   - move:
     - 640
     - 150
-  - wait:
-      stable_for: 300ms
-      timeout: 60s
   - shot: eye-on-hover
   - click:
     - 715
@@ -70,9 +67,6 @@ scenarios:
   - move:
     - 640
     - 400
-  - wait:
-      stable_for: 300ms
-      timeout: 60s
   - shot: dimmed
   - click:
     - 80
@@ -80,18 +74,8 @@ scenarios:
   - click:
     - 80
     - 116
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - shot: gone
   - click:
     - 80
     - 218
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - shot: hidden-list

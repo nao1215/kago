@@ -38,7 +38,7 @@ app:
     file: busy.quit
     timeout: 10s
 settling:
-  stable_for: 350ms
+  stable_for: 400ms
   timeout: 60s
 scenarios:
 - name: player
@@ -61,33 +61,21 @@ scenarios:
   - key: right
   - key: right
   - key: enter
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - shot: single
   - move:
     - 640
     - 400
-    after_input: false
-  - wait:
-      stable_for: 400ms
-      timeout: 60s
   - shot: controls
   - move:
     - 777
     - 759
   - wait:
-      delay: 1500ms
+      delay: 1000ms
   - shot: tooltip
   - click:
     - 578
     - 66
-    after_input: false
-  - wait:
-      stable_for: 500ms
-      timeout: 60s
+    stable_for: 500ms
   - shot: fit-menu
   - click:
     - 578
@@ -96,21 +84,12 @@ scenarios:
     - 640
     - 400
   - key: i
-    after_input: false
-  - wait:
-      stable_for: 400ms
-      timeout: 60s
   - shot: info
   - key: i
   - move:
     - 900
     - 12
   - key: '0'
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - wait:
       delay: 3000ms
   - shot: actual-size
@@ -124,10 +103,6 @@ scenarios:
   - move:
     - 640
     - 400
-    after_input: false
-  - wait:
-      stable_for: 400ms
-      timeout: 60s
   - shot: locked-next
   - move:
     - 900
@@ -135,27 +110,12 @@ scenarios:
   - key: z
   - key: '0'
   - key: '2'
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - shot: split-2-stacked
   - key: '2'
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - shot: split-2-side
   - click:
     - 960
     - 456
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - shot: picking-for-pane-2
   - click:
     - 888
@@ -164,26 +124,14 @@ scenarios:
     - 900
     - 12
   - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
-  - wait:
       delay: 3s
   - shot: split-2-filled
   - key: y
-  - wait:
-      stable_for: 400ms
-      timeout: 60s
   # Rosier hides its controls 2.5s after the last pointer move, so the move
   # comes after the synced redraw has settled.
   - move:
     - 640
     - 40
-    after_input: false
-  - wait:
-      stable_for: 400ms
-      timeout: 2s
   - shot: synced
   - move:
     - 640
@@ -195,11 +143,6 @@ scenarios:
   - wait:
       delay: 3500ms
   - key: '4'
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - shot: split-4
   - key: '1'
   - wait:
@@ -222,18 +165,8 @@ scenarios:
     - -3
     mods:
     - ctrl
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - shot: wheel-zoom
   - key: esc
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - shot: back-in-library
   - key: enter
   - wait:
@@ -244,10 +177,6 @@ scenarios:
   - move:
     - 640
     - 400
-    after_input: false
-  - wait:
-      stable_for: 400ms
-      timeout: 60s
   - click:
     - 655
     - 759

@@ -504,7 +504,7 @@ func (e *execution) action(ctx context.Context, s Step, t *Trace, completion *Tr
 		if e.settling.after(s) {
 			t.Reason = "stable after input"
 			waitStart := time.Now()
-			err := e.settleAfterInput(ctx)
+			err := e.settleAfterInput(ctx, e.settling.of(s))
 			t.WaitDuration = time.Since(waitStart)
 			return err
 		}
@@ -517,9 +517,53 @@ func (e *execution) action(ctx context.Context, s Step, t *Trace, completion *Tr
 		t.WaitDuration = time.Since(start)
 		return err
 	case s.Shot != nil:
+		start := time.Now()
+		err := e.awaitReady(ctx, t)
+		t.WaitDuration = time.Since(start)
+		if err != nil {
+			return err
+		}
 		return e.shot(ctx, *s.Shot, t, s.Window != driver.Active)
 	}
 	return fmt.Errorf("missing action")
+}
+
+// awaitReady holds a shot until app.ready holds again, so an application that
+// reports readiness is never captured while it reports being busy. The file
+// must hold for its stable_for, and when it did not hold or was written while
+// kago watched, the screen settles and the file is checked again, so the
+// capture follows the repaint that ended the busy period. Earlier input is
+// already read and settled, so a value left from before the input is the
+// application's current state. The whole wait is bounded by app.ready's timeout.
+func (e *execution) awaitReady(ctx context.Context, t *Trace) error {
+	if e.ready == nil {
+		return nil
+	}
+	p, err := e.resolveProbe(*e.ready)
+	if err != nil {
+		return err
+	}
+	t.Reason = "app.ready"
+	ctx, cancel := context.WithTimeout(ctx, p.timeout)
+	defer cancel()
+	for {
+		w, err := newFileWait(p, false)
+		if err != nil {
+			return err
+		}
+		_, err = w.wait(ctx)
+		changed := w.state.changed
+		w.close()
+		if err != nil {
+			return fmt.Errorf("shot: %w", err)
+		}
+		if !changed {
+			return nil
+		}
+		if err := e.stable(ctx, e.settling); err != nil {
+			return err
+		}
+	}
 }
 
 // activationRounds bounds how often settling after input starts again because
@@ -533,20 +577,20 @@ const activationRounds = 3
 // active client changed meanwhile, such as a dialog opening or closing, it
 // fences and settles again, because toolkits repaint the active and inactive
 // state only after reading the focus change.
-func (e *execution) settleAfterInput(ctx context.Context) error {
+func (e *execution) settleAfterInput(ctx context.Context, rule settleRule) error {
 	fence, ok := e.device.(driver.InputFence)
 	if !ok {
-		return e.stable(ctx, e.settling)
+		return e.stable(ctx, rule)
 	}
 	for round := 1; ; round++ {
 		active := fence.ActiveClient()
-		read, cancel := context.WithTimeout(ctx, e.settling.timeout)
+		read, cancel := context.WithTimeout(ctx, rule.timeout)
 		err := fence.AwaitInputRead(read)
 		cancel()
 		if err != nil {
 			return err
 		}
-		if err := e.stable(ctx, e.settling); err != nil {
+		if err := e.stable(ctx, rule); err != nil {
 			return err
 		}
 		if round == activationRounds || fence.ActiveClient() == active {

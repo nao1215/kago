@@ -38,7 +38,7 @@ app:
     file: busy.quit
     timeout: 10s
 settling:
-  stable_for: 350ms
+  stable_for: 400ms
   timeout: 60s
 scenarios:
 - name: library
@@ -52,20 +52,10 @@ scenarios:
   - move:
     - 900
     - 12
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - shot: grid
   - key: right
   - key: right
   - key: down
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - shot: selection-moved
   - wheel:
     - 640
@@ -73,15 +63,7 @@ scenarios:
     - -3
     mods:
     - ctrl
-    after_input: false
-  - wait:
-      stable_for: 1500ms
-      timeout: 60s
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
+    stable_for: 1500ms
   - shot: tiles-larger
   - wheel:
     - 640
@@ -89,15 +71,7 @@ scenarios:
     - 6
     mods:
     - ctrl
-    after_input: false
-  - wait:
-      stable_for: 1500ms
-      timeout: 60s
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
+    stable_for: 1500ms
   - shot: tiles-smaller
   - wheel:
     - 640
@@ -116,20 +90,10 @@ scenarios:
   - click:
     - 188
     - 70
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - shot: photos-only
   - click:
     - 218
     - 70
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - shot: videos-only
   - click:
     - 158
@@ -142,20 +106,10 @@ scenarios:
   - click:
     - 1076
     - 772
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - shot: sorted-by-size
   - click:
     - 945
     - 772
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - shot: sorted-by-taken
   - click:
     - 885
@@ -169,11 +123,6 @@ scenarios:
   - click:
     - 80
     - 140
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - shot: favorites
   - click:
     - 80
@@ -186,20 +135,10 @@ scenarios:
   - key: ctrl-4
   - key: right
   - key: ctrl-5
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - shot: stars
   - click:
     - 80
     - 175
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
   - shot: rated
   - click:
     - 80

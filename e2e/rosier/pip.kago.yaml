@@ -38,7 +38,7 @@ app:
     file: busy.quit
     timeout: 10s
 settling:
-  stable_for: 350ms
+  stable_for: 400ms
   timeout: 60s
 scenarios:
 - name: pip
@@ -65,51 +65,24 @@ scenarios:
       stable_for: 500ms
       timeout: 60s
   - key: p
-    after_input: false
-  - wait:
-      stable_for: 1500ms
-      timeout: 60s
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
+    stable_for: 1500ms
   - shot: open
   - click:
     - 216
     - 44
     window: active
-    after_input: false
-  - wait:
-      stable_for: 1000ms
-      timeout: 60s
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
+    stable_for: 1s
   - shot: sent
   - click:
     - 270
     - 260
     window: active
-    after_input: false
-  - wait:
-      stable_for: 1000ms
-      timeout: 60s
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
+    stable_for: 1s
   - shot: next
   - click:
     - 238
     - 260
     window: active
-  - wait:
-      stable_for: 300ms
-      timeout: 60s
   - click:
     - 238
     - 260
@@ -118,10 +91,7 @@ scenarios:
     - 206
     - 260
     window: active
-    after_input: false
-  - wait:
-      stable_for: 1000ms
-      timeout: 60s
+    stable_for: 1s
   - wait:
       file: busy
       equals: idle
@@ -131,13 +101,5 @@ scenarios:
     - 307
     - 260
     window: active
-    after_input: false
-  - wait:
-      stable_for: 1000ms
-      timeout: 60s
-  - wait:
-      file: busy
-      equals: idle
-      stable_for: 500ms
-      timeout: 60s
+    stable_for: 1s
   - shot: library

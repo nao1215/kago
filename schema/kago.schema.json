@@ -32,7 +32,7 @@
         },
         "ready": {
           "$ref": "#/$defs/Ready",
-          "description": "Readiness probe on a file: the steps start once the file exists and is non-empty, or equals the given text."
+          "description": "Readiness probe on a file: the steps start once the file exists and is non-empty, or equals the given text, and every shot waits for it to hold again."
         },
         "shell": {
           "default": false,
@@ -163,7 +163,7 @@
           "type": "string"
         },
         "stable_for": {
-          "description": "How long the observed state must hold without interruption: the file of app.ready or a file wait, or else the unmasked pixels. In a wait, stable_for alone is the visual condition; beside file it is how long the file must hold.",
+          "description": "How long the observed state must hold without interruption: the file of app.ready or a file wait, or else the unmasked pixels. In a wait, stable_for alone is the visual condition; beside file it is how long the file must hold. On an input step it replaces settling.stable_for in the settling after that input.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -284,7 +284,7 @@
         },
         "stable_for": {
           "default": "100ms",
-          "description": "How long the observed state must hold without interruption: the file of app.ready or a file wait, or else the unmasked pixels. In a wait, stable_for alone is the visual condition; beside file it is how long the file must hold.",
+          "description": "How long the observed state must hold without interruption: the file of app.ready or a file wait, or else the unmasked pixels. In a wait, stable_for alone is the visual condition; beside file it is how long the file must hold. On an input step it replaces settling.stable_for in the settling after that input.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -559,7 +559,15 @@
         },
         "shot": {
           "$ref": "#/$defs/Shot",
-          "description": "Approved image comparison or update."
+          "description": "Approved image comparison or update. With app.ready, the capture waits for the ready file to hold, and settles the screen again after a busy period."
+        },
+        "stable_for": {
+          "description": "How long the observed state must hold without interruption: the file of app.ready or a file wait, or else the unmasked pixels. In a wait, stable_for alone is the visual condition; beside file it is how long the file must hold. On an input step it replaces settling.stable_for in the settling after that input.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
+          "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
+          "type": "string"
         },
         "times": {
           "default": 1,
@@ -725,7 +733,7 @@
           "type": "string"
         },
         "stable_for": {
-          "description": "How long the observed state must hold without interruption: the file of app.ready or a file wait, or else the unmasked pixels. In a wait, stable_for alone is the visual condition; beside file it is how long the file must hold.",
+          "description": "How long the observed state must hold without interruption: the file of app.ready or a file wait, or else the unmasked pixels. In a wait, stable_for alone is the visual condition; beside file it is how long the file must hold. On an input step it replaces settling.stable_for in the settling after that input.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },

@@ -86,16 +86,10 @@ scenarios:
   - shot: feature-second-window
     window: active
   - key: a
-    after_input: false
-  - wait:
-      stable_for: 600ms
-      timeout: 5s
+    stable_for: 600ms
   - shot: feature-animation
   - key: d
-    after_input: false
-  - wait:
-      stable_for: 600ms
-      timeout: 5s
+    stable_for: 600ms
   - shot: feature-delayed-redraw
 - name: sdl2-child-process
   app:
