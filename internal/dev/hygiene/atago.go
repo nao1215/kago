@@ -51,7 +51,10 @@ func SnapshotAtago(schema []byte, version string) (AtagoVocabulary, error) {
 			keys = append(keys, k)
 		}
 	}
-	defs, _ := doc["$defs"].(map[string]any)
+	defs, err := object(doc, "$defs")
+	if err != nil {
+		return AtagoVocabulary{}, err
+	}
 	delete(doc, "$defs")
 	walkSchema("root", doc, add)
 	for name, def := range defs {
@@ -70,6 +73,20 @@ func SnapshotAtago(schema []byte, version string) (AtagoVocabulary, error) {
 	return AtagoVocabulary{Atago: version, Keys: keys}, nil
 }
 
+// object returns m[key] as an object: empty when the key is absent, an error
+// when it holds another JSON value.
+func object(m map[string]any, key string) (map[string]any, error) {
+	raw, ok := m[key]
+	if !ok {
+		return map[string]any{}, nil
+	}
+	v, ok := raw.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("atago schema: %q is %T, want an object", key, raw)
+	}
+	return v, nil
+}
+
 // walkSchema records the properties of every object under node; nested property
 // objects extend the scope path, while items and alternatives keep it.
 func walkSchema(scope string, node any, add func(AtagoKey)) {
@@ -79,10 +96,21 @@ func walkSchema(scope string, node any, add func(AtagoKey)) {
 			walkSchema(scope, item, add)
 		}
 	case map[string]any:
-		props, _ := v["properties"].(map[string]any)
+		// A properties value that is not an object declares no keys.
+		props, ok := v["properties"].(map[string]any)
+		if !ok {
+			props = nil
+		}
 		for key, prop := range props {
-			p, _ := prop.(map[string]any)
-			meaning, _ := p["description"].(string)
+			// A boolean subschema (true) has no kind and no description.
+			p, ok := prop.(map[string]any)
+			if !ok {
+				p = nil
+			}
+			meaning, ok := p["description"].(string)
+			if !ok {
+				meaning = ""
+			}
 			add(AtagoKey{Key: key, Scope: scope, Kind: schemaKind(p), Meaning: meaning})
 			walkSchema(scope+"."+key, prop, add)
 		}
@@ -119,7 +147,10 @@ func schemaKind(node map[string]any) string {
 	}
 	var alternatives []string
 	for _, name := range []string{"oneOf", "anyOf"} {
-		items, _ := node[name].([]any)
+		items, ok := node[name].([]any)
+		if !ok {
+			continue
+		}
 		for _, item := range items {
 			if m, ok := item.(map[string]any); ok {
 				if k := schemaKind(m); k != "" && !in(alternatives, k) {

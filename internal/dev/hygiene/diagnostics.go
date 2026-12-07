@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"unicode"
 
@@ -144,8 +143,7 @@ func specFormats(specDir fs.FS) []string {
 				if !ok || sel.Sel.Name != "Errorf" {
 					return true
 				}
-				lit, ok := call.Args[0].(*ast.BasicLit)
-				format, _ := strconv.Unquote(litValue(lit, ok))
+				format := stringLit(call.Args[0])
 				if strings.ContainsFunc(verb.ReplaceAllString(format, ""), unicode.IsLetter) {
 					formats = append(formats, format)
 				}

@@ -85,8 +85,8 @@ func CheckSingleValue(schema []byte, allowed map[string]string) []string {
 	var issues []string
 	for scope, def := range doc.Defs {
 		for key, shape := range def.Properties {
-			enum, _ := shape["enum"].([]any)
-			if _, single := shape["const"]; (single || len(enum) == 1) && allowed[key] == "" {
+			enum, isList := shape["enum"].([]any)
+			if _, single := shape["const"]; (single || isList && len(enum) == 1) && allowed[key] == "" {
 				issues = append(issues, fmt.Sprintf("%s.%s accepts a single value", scope, key))
 			}
 		}
