@@ -146,10 +146,7 @@ func (e *execution) wait(ctx context.Context, w spec.Wait, t *Trace) error {
 		if err != nil {
 			return err
 		}
-		fenceCtx, cancel := context.WithTimeout(ctx, p.Timeout)
-		err = e.fenceInput(fenceCtx)
-		cancel()
-		if err != nil {
+		if err := e.fenceInput(ctx, p.Timeout); err != nil {
 			return err
 		}
 		_, err = waitFile(ctx, e.work, p)
