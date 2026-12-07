@@ -17,7 +17,12 @@ func TestFileSizeGuard(t *testing.T) {
 		t.Fatal("K031 rejected a file of exactly the limit", got["K031"])
 	}
 	if got := Check(t.TempDir(), "internal/engine/engine_test.go", []byte(long)); len(got["K031"]) != 0 {
-		t.Fatal("K031 rejected a test file", got["K031"])
+		t.Fatal("K031 applied the implementation limit to a test file", got["K031"])
+	}
+	longTest := "package engine\n" + strings.Repeat("\n", maxTestFileLines)
+	guard(t, "K031", "internal/engine/engine_test.go", longTest)
+	if got := Check(t.TempDir(), "internal/engine/engine_test.go", []byte(longTest[:len(longTest)-1])); len(got["K031"]) != 0 {
+		t.Fatal("K031 rejected a test file of exactly the limit", got["K031"])
 	}
 }
 

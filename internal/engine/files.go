@@ -1,0 +1,135 @@
+package engine
+
+import (
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"image"
+	"image/draw"
+	"image/png"
+	"io"
+	"io/fs"
+	"math"
+	"os"
+	"path/filepath"
+	"syscall"
+
+	"github.com/nao1215/kago/internal/driver"
+)
+
+// writeFile atomically replaces path with the private file write produces, creating parent directories.
+func writeFile(path string, write func(io.Writer) error) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	return errors.Join(writeIn(root, filepath.Base(path), write), root.Close())
+}
+
+// writeIn atomically replaces name beneath root with the private file write
+// produces, creating parent directories beneath root.
+func writeIn(root *os.Root, name string, write func(io.Writer) error) error {
+	dir := filepath.Dir(name)
+	if err := root.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	temp := filepath.Join(dir, ".kago-"+rand.Text())
+	f, err := root.OpenFile(temp, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	err = errors.Join(write(f), f.Close())
+	if err == nil {
+		err = root.Rename(temp, name)
+	}
+	if err != nil {
+		// The temporary file remains only when the write or the rename failed.
+		return errors.Join(err, root.Remove(temp))
+	}
+	return nil
+}
+
+// writeBytes atomically replaces path with data.
+func writeBytes(path string, data []byte) error {
+	return writeFile(path, func(w io.Writer) error {
+		_, err := w.Write(data)
+		return err
+	})
+}
+
+// DecodePNG checks dimensions before allocating a decoded frame.
+func DecodePNG(r io.ReadSeeker) (*image.RGBA, error) {
+	config, err := png.DecodeConfig(r)
+	if err != nil {
+		return nil, err
+	}
+	if driver.CheckSize(config.Width, config.Height) != nil {
+		return nil, fmt.Errorf("PNG dimensions exceed frame limit")
+	}
+	if _, err := r.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
+	decoded, err := png.Decode(r)
+	if err != nil {
+		return nil, err
+	}
+	img := image.NewRGBA(decoded.Bounds())
+	draw.Draw(img, img.Bounds(), decoded, decoded.Bounds().Min, draw.Src)
+	return img, nil
+}
+
+func loadPNG(path string) (_ *image.RGBA, err error) {
+	// #nosec G304 -- The caller supplies a local spec, baseline or artifact path to this file operation.
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	return DecodePNG(f)
+}
+
+func savePNG(path string, img *image.RGBA) error {
+	return writeFile(path, func(w io.Writer) error { return png.Encode(w, img) })
+}
+
+// errNotRegular reports a path that names something other than a regular
+// file, such as a FIFO, a socket or a device.
+var errNotRegular = errors.New("is not a regular file")
+
+// unbounded is the limit of readRegular for a file read whole, such as a
+// fixture source the spec author chose.
+const unbounded = math.MaxInt64 - 1
+
+// readRegular reads the regular file at path, beneath root unless root is
+// nil, and fails when it holds more than limit bytes. It is the engine's one
+// open of a file by name besides writeFile, and it opens for reading only. The open does not block: a FIFO with no
+// writer, which a blocking open waits on for good, is opened, found not to be
+// a regular file and closed, and the error is an *fs.PathError wrapping
+// errNotRegular.
+func readRegular(root *os.Root, path string, limit int64) (data []byte, err error) {
+	open := os.OpenFile
+	if root != nil {
+		open = root.OpenFile
+	}
+	file, err := open(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, file.Close()) }()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, &fs.PathError{Op: "open", Path: path, Err: errNotRegular}
+	}
+	data, err = io.ReadAll(io.LimitReader(file, limit+1))
+	if err == nil && int64(len(data)) > limit {
+		err = fmt.Errorf("%s: larger than %d bytes", path, limit)
+	}
+	return data, err
+}

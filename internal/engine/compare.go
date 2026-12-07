@@ -2,18 +2,13 @@ package engine
 
 import (
 	"crypto/sha256"
-	"errors"
 	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
-	"image/png"
-	"io"
-	"os"
 	"strconv"
 	"strings"
 
-	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -70,8 +65,8 @@ func packed(img *image.RGBA) []byte {
 	return buf
 }
 
-// Compare compares RGB channels, excluding masks, without encoding images.
-func Compare(old, cur *image.RGBA, masks [][]int, channel int, maxPercent float64) (Comparison, error) {
+// compare compares RGB channels, excluding masks, without encoding images.
+func compare(old, cur *image.RGBA, masks [][]int, channel int, maxPercent float64) (Comparison, error) {
 	if old == nil || cur == nil {
 		return Comparison{}, fmt.Errorf("missing frame for comparison")
 	}
@@ -148,39 +143,6 @@ func difference(old, cur *image.RGBA, masks [][]int, channel int) *image.RGBA {
 		}
 	})
 	return diff
-}
-
-// DecodePNG checks dimensions before allocating a decoded frame.
-func DecodePNG(r io.ReadSeeker) (*image.RGBA, error) {
-	config, err := png.DecodeConfig(r)
-	if err != nil {
-		return nil, err
-	}
-	if driver.CheckSize(config.Width, config.Height) != nil {
-		return nil, fmt.Errorf("PNG dimensions exceed frame limit")
-	}
-	if _, err := r.Seek(0, io.SeekStart); err != nil {
-		return nil, err
-	}
-	decoded, err := png.Decode(r)
-	if err != nil {
-		return nil, err
-	}
-	img := image.NewRGBA(decoded.Bounds())
-	draw.Draw(img, img.Bounds(), decoded, decoded.Bounds().Min, draw.Src)
-	return img, nil
-}
-func loadPNG(path string) (_ *image.RGBA, err error) {
-	// #nosec G304 -- The caller supplies a local spec, baseline or artifact path to this file operation.
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { err = errors.Join(err, f.Close()) }()
-	return DecodePNG(f)
-}
-func savePNG(path string, img *image.RGBA) error {
-	return writeFile(path, func(w io.Writer) error { return png.Encode(w, img) })
 }
 
 // BlankFrame reports empty, uniform or entirely transparent pixels before masking.

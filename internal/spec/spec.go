@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"reflect"
@@ -319,9 +318,18 @@ func (s *Spec) checkSources() error {
 }
 
 // readable rejects a path that is not a readable regular file; the error
-// names the reason without the path.
-func readable(path string) (err error) {
-	file, err := OpenRegular(path)
+// names the reason without the path. It stats the path before opening it, so
+// a FIFO with no writer is rejected instead of blocking the open.
+func readable(path string) error {
+	info, err := os.Stat(path)
+	if err == nil && !info.Mode().IsRegular() {
+		return errors.New("is not a regular file")
+	}
+	var file *os.File
+	if err == nil {
+		// #nosec G304 -- The path is a fixture source beside the spec the caller selected.
+		file, err = os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	}
 	var failed *fs.PathError
 	if errors.As(err, &failed) {
 		return failed.Err
@@ -332,51 +340,6 @@ func readable(path string) (err error) {
 	return file.Close()
 }
 
-// ErrNotRegular reports a path that names something other than a regular
-// file, such as a FIFO, a socket or a device.
-var ErrNotRegular = errors.New("is not a regular file")
-
-// Opener opens a file as os.OpenFile does; os.Root.OpenFile opens one
-// beneath a root directory.
-type Opener func(name string, flag int, perm fs.FileMode) (*os.File, error)
-
-// OpenRegular opens the regular file at path for reading. The open does not
-// block: a FIFO with no writer, which a blocking open waits on for good, is
-// opened, found not to be a regular file and closed. The error is an
-// *fs.PathError, wrapping ErrNotRegular for such a path.
-func OpenRegular(path string) (*os.File, error) { return openRegular(os.OpenFile, path) }
-
-// openRegular is OpenRegular with open opening the file.
-func openRegular(open Opener, path string) (*os.File, error) {
-	file, err := open(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		return nil, err
-	}
-	info, err := file.Stat()
-	if err == nil && !info.Mode().IsRegular() {
-		err = &fs.PathError{Op: "open", Path: path, Err: ErrNotRegular}
-	}
-	if err != nil {
-		return nil, errors.Join(err, file.Close())
-	}
-	return file, nil
-}
-
-// ReadRegular reads the regular file at path as OpenRegular opens it, with
-// open opening it, and fails when it holds more than limit bytes.
-func ReadRegular(open Opener, path string, limit int64) (data []byte, err error) {
-	file, err := openRegular(open, path)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { err = errors.Join(err, file.Close()) }()
-	data, err = io.ReadAll(io.LimitReader(file, limit+1))
-	if err == nil && int64(len(data)) > limit {
-		err = fmt.Errorf("%s: larger than %d bytes", path, limit)
-	}
-	return data, err
-}
-
 // Duration is a positive Go duration as written in a spec; the zero value means omitted.
 type Duration struct {
 	text  string
@@ -385,8 +348,8 @@ type Duration struct {
 
 var durationType = reflect.TypeFor[Duration]()
 
-// ParseDuration accepts a positive Go duration and keeps its spelling.
-func ParseDuration(text string) (Duration, error) {
+// parseDuration accepts a positive Go duration and keeps its spelling.
+func parseDuration(text string) (Duration, error) {
 	d, err := time.ParseDuration(text)
 	if err != nil || d <= 0 {
 		return Duration{}, fmt.Errorf("invalid positive duration %q", text)
@@ -417,7 +380,7 @@ func (d *Duration) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &text); err != nil {
 		return err
 	}
-	parsed, err := ParseDuration(text)
+	parsed, err := parseDuration(text)
 	if err != nil {
 		return err
 	}

@@ -194,7 +194,7 @@ func TestLaunchResolvesCommandAndCwd(t *testing.T) {
 	if f.launched.Command != "/bin/sh" || f.launched.Args[0] != "-c" || !strings.HasPrefix(f.launched.Args[1], "app | tee /") {
 		t.Fatalf("shell launch %s %q", f.launched.Command, f.launched.Args)
 	}
-	suite.App.Command, suite.App.Shell = new("app ${env:KAGO_TEST_UNSET_X}"), nil
+	suite.App.Command = new("app ${env:KAGO_TEST_UNSET_X}")
 	if r := runFake(t, suite, options, newFake()); !strings.Contains(r.Error, "KAGO_TEST_UNSET_X is not set") {
 		t.Fatal(r.Error)
 	}
@@ -307,6 +307,22 @@ func TestStop(t *testing.T) {
 	r := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return ignored, nil }, options)
 	if !r.Execution || !strings.Contains(r.Error, "quit: the application did not exit within 3s after kago created") || r.Forced == "" {
 		t.Fatalf("ignored quit file: %+v", r)
+	}
+}
+
+// TestStopUnsupported proves a driver that cannot wait for the application to
+// exit fails a scenario with app.quit instead of skipping the quit file, and
+// leaves a scenario without it to Close.
+func TestStopUnsupported(t *testing.T) {
+	suite, options := makeSpec(t)
+	options.Update = true
+	if r := runFake(t, suite, options, newFake()); r.Error != "" || r.Forced != "" {
+		t.Fatalf("stop without app.quit: %+v", r)
+	}
+	suite.App.Quit = &spec.Quit{File: "busy.quit", Timeout: dur("3s")}
+	r := runFake(t, suite, options, newFake())
+	if !r.Execution || !strings.Contains(r.Error, "app.quit: the driver cannot wait for the application to exit") {
+		t.Fatalf("app.quit without a driver stop accepted: %+v", r)
 	}
 }
 

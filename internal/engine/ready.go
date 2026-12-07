@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/fsnotify/fsnotify"
-	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -215,7 +214,7 @@ func (e *execution) awaitReady(ctx context.Context, t *Trace) error {
 	t.Reason = "app.ready"
 	ctx, cancel := context.WithTimeout(ctx, p.Timeout)
 	defer cancel()
-	if err := e.fenceInput(ctx); err != nil {
+	if err := e.fenceInput(ctx, p.Timeout); err != nil {
 		return fmt.Errorf("shot: %w", err)
 	}
 	for {
@@ -257,10 +256,7 @@ func (e *execution) readyForInput(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	fenceCtx, cancel := context.WithTimeout(ctx, p.Timeout)
-	err = e.fenceInput(fenceCtx)
-	cancel()
-	if err != nil {
+	if err := e.fenceInput(ctx, p.Timeout); err != nil {
 		return fmt.Errorf("input: %w", err)
 	}
 	if ok, err := alreadyHeld(e.work, p); err != nil || ok {
@@ -272,19 +268,19 @@ func (e *execution) readyForInput(ctx context.Context) error {
 	return nil
 }
 
-// fenceInput waits, within ctx, until the application has read the input
+// fenceInput waits, at most timeout, until the application has read the input
 // delivered since it last did. Settling after input fences on its own; input
 // with after_input: false leaves its fence to the next operation that reads
 // the application's state from a file, so a value written before the input
 // cannot pass for the answer to it.
-func (e *execution) fenceInput(ctx context.Context) error {
+func (e *execution) fenceInput(ctx context.Context, timeout time.Duration) error {
 	if !e.unread {
 		return nil
 	}
-	if fence, ok := e.device.(driver.InputFence); ok {
-		if err := fence.AwaitInputRead(ctx); err != nil {
-			return err
-		}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	if err := e.device.AwaitInputRead(ctx); err != nil {
+		return err
 	}
 	e.unread = false
 	return nil

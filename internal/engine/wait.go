@@ -7,7 +7,6 @@ import (
 	"image"
 	"time"
 
-	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -20,12 +19,6 @@ func waitDuration(ctx context.Context, d time.Duration) error {
 	case <-timer.C:
 		return nil
 	}
-}
-
-// WaitStable requires unchanged visible pixels for quiet, inspecting each received notification.
-func WaitStable(ctx context.Context, changes <-chan struct{}, capture func(context.Context) (*image.RGBA, error), masks [][]int, quiet, timeout time.Duration) error {
-	_, err := settle(ctx, changes, capture, masks, quiet, timeout, nil, time.Now())
-	return err
 }
 
 // errDriverStopped reports that the driver closed its change notifications.
@@ -114,7 +107,7 @@ func settle(ctx context.Context, changes <-chan struct{}, capture func(context.C
 		changed := true
 		// A resize is a visible change: compositors may adjust a new window before it settles.
 		if previous.Rect.Size() == current.Rect.Size() {
-			result, err := Compare(previous, current, masks, 0, 0)
+			result, err := compare(previous, current, masks, 0, 0)
 			if err != nil {
 				return false, err
 			}
@@ -147,10 +140,7 @@ func (e *execution) wait(ctx context.Context, w spec.Wait, t *Trace) error {
 		if err != nil {
 			return err
 		}
-		fenceCtx, cancel := context.WithTimeout(ctx, p.Timeout)
-		err = e.fenceInput(fenceCtx)
-		cancel()
-		if err != nil {
+		if err := e.fenceInput(ctx, p.Timeout); err != nil {
 			return err
 		}
 		_, err = waitFile(ctx, e.work, p)
@@ -181,13 +171,13 @@ func reason(c spec.Condition) string {
 
 func (e *execution) stable(ctx context.Context, s spec.Settle) error {
 	var last *image.RGBA
-	err := WaitStable(ctx, e.device.Changes(), func(ctx context.Context) (*image.RGBA, error) {
+	_, err := settle(ctx, e.device.Changes(), func(ctx context.Context) (*image.RGBA, error) {
 		frame, err := e.device.Capture(ctx)
 		if err == nil {
 			last = frame
 		}
 		return frame, err
-	}, s.Masks, s.Quiet, s.Timeout)
+	}, s.Masks, s.Quiet, s.Timeout, nil, time.Now())
 	if err != nil && last != nil {
 		var path string
 		if writeErr := e.artifact("unstable-actual.png", last, &path); writeErr != nil {
@@ -231,14 +221,10 @@ const activationRounds = 3
 // fences and settles again, because toolkits repaint the active and inactive
 // state only after reading the focus change.
 func (e *execution) settleAfterInput(ctx context.Context, rule spec.Settle) error {
-	fence, ok := e.device.(driver.InputFence)
-	if !ok {
-		return e.stable(ctx, rule)
-	}
 	for round := 1; ; round++ {
-		active := fence.ActiveClient()
+		active := e.device.ActiveClient()
 		read, cancel := context.WithTimeout(ctx, rule.Timeout)
-		err := fence.AwaitInputRead(read)
+		err := e.device.AwaitInputRead(read)
 		cancel()
 		if err != nil {
 			return err
@@ -247,7 +233,7 @@ func (e *execution) settleAfterInput(ctx context.Context, rule spec.Settle) erro
 		if err := e.stable(ctx, rule); err != nil {
 			return err
 		}
-		if round == activationRounds || fence.ActiveClient() == active {
+		if round == activationRounds || e.device.ActiveClient() == active {
 			return nil
 		}
 	}

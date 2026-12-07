@@ -71,7 +71,7 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *Trace, subject boo
 	var comparison Comparison
 	var compareErr error
 	if loadErr == nil {
-		comparison, compareErr = Compare(old, cur, s.Masks, channel, percent)
+		comparison, compareErr = compare(old, cur, s.Masks, channel, percent)
 	}
 	if loadErr == nil && compareErr == nil && comparison.Match {
 		if e.options.KeepShots {
@@ -122,7 +122,7 @@ func (e *execution) awaitScreen(ctx context.Context, u spec.Wait, before *image.
 		if cur.Rect.Size() != old.Rect.Size() {
 			return false, nil
 		}
-		comparison, err := Compare(old, cur, u.Masks, channel, percent)
+		comparison, err := compare(old, cur, u.Masks, channel, percent)
 		return comparison.Match, err
 	}
 	if before != nil {

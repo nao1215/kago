@@ -100,7 +100,7 @@ var uncheckedKinds = map[string]string{
 	"string":    "free text: typed text, file content, equals and commands; command is checked with shell in validateApp",
 	"strings":   "environment values are free text",
 	"boolean":   "the decoder accepts only YAML booleans",
-	"duration":  "the decoder parses every duration with ParseDuration",
+	"duration":  "the decoder parses every duration with parseDuration",
 	"spec_file": "the source must exist where the spec is loaded, so Load checks it beside the spec, not the kind",
 }
 
@@ -335,33 +335,7 @@ func scanVocabulary(root string) map[string][]string {
 	if issues := append(CheckBindingEquivalence(words, spec.Kinds(), spec.Parse), CheckResolve(words, spec.Kinds(), spec.Parse)...); len(issues) > 0 {
 		findings["K016"] = issues
 	}
-	for _, dir := range []string{"examples", "e2e"} {
-		paths, err := filepath.Glob(filepath.Join(root, dir, "*.kago.yaml"))
-		if err != nil {
-			findings["K011"] = append(findings["K011"], err.Error())
-			continue
-		}
-		var sources [][]byte
-		for _, path := range paths {
-			// #nosec G304 -- The glob enumerates repository spec fixtures.
-			data, err := os.ReadFile(path)
-			if err != nil {
-				findings["K011"] = append(findings["K011"], err.Error())
-				continue
-			}
-			sources = append(sources, data)
-			suite, err := spec.Parse(path, data)
-			if err == nil {
-				err = CheckFormat(suite, spec.Format)
-			}
-			if err != nil {
-				findings["K013"] = append(findings["K013"], err.Error())
-			}
-		}
-		for _, key := range CheckCoverage(words, sources) {
-			findings["K011"] = append(findings["K011"], dir+": missing "+key)
-		}
-	}
+	checkE2ESpecs(root, words, findings)
 	if issues := append(CheckReportKeys(words, scopeTypes(spec.Kinds())), CheckNames(words, spec.Kinds())...); len(issues) > 0 {
 		findings["K021"] = issues
 	}
@@ -455,4 +429,34 @@ func CheckFormat(suite *spec.Spec, format func(*spec.Spec) ([]byte, error)) erro
 		return fmt.Errorf("format is not a fixed point for %s", suite.Path)
 	}
 	return nil
+}
+
+// checkE2ESpecs reports E2E specs that do not reach a formatting fixed point
+// (K013) and vocabulary keys no E2E spec exercises (K011).
+func checkE2ESpecs(root string, words []spec.Word, findings map[string][]string) {
+	paths, err := filepath.Glob(filepath.Join(root, "e2e", "*.kago.yaml"))
+	if err != nil {
+		findings["K011"] = append(findings["K011"], err.Error())
+		return
+	}
+	var sources [][]byte
+	for _, path := range paths {
+		// #nosec G304 -- The glob enumerates repository spec fixtures.
+		data, err := os.ReadFile(path)
+		if err != nil {
+			findings["K011"] = append(findings["K011"], err.Error())
+			continue
+		}
+		sources = append(sources, data)
+		suite, err := spec.Parse(path, data)
+		if err == nil {
+			err = CheckFormat(suite, spec.Format)
+		}
+		if err != nil {
+			findings["K013"] = append(findings["K013"], err.Error())
+		}
+	}
+	for _, key := range CheckCoverage(words, sources) {
+		findings["K011"] = append(findings["K011"], "e2e: missing "+key)
+	}
 }

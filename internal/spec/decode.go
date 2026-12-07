@@ -49,7 +49,7 @@ func (d decoder) node(node ast.Node, dst reflect.Value) error {
 		if err := decodeScalar(node, reflect.ValueOf(&text).Elem()); err != nil {
 			return err
 		}
-		d, err := ParseDuration(text)
+		d, err := parseDuration(text)
 		if err != nil {
 			return nodeError(node, "%v", err)
 		}

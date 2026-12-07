@@ -217,12 +217,39 @@ type Driver interface {
 	Launch(context.Context, App) error
 	// Input delivers one action to the discovered window.
 	Input(context.Context, Input) error
+	// AwaitInputRead returns once the application has read every input event
+	// delivered before the call, or at once when the driver cannot tell for
+	// this application. A busy application can read input later than the
+	// quiet interval of a settling wait, which then accepts the frame from
+	// before the input.
+	AwaitInputRead(context.Context) error
+	// ActiveClient identifies the window the window manager has activated, 0
+	// for none. Toolkits repaint after an activation change, so the engine
+	// fences and settles again when it changed while settling.
+	ActiveClient() uint64
+	// SelectWindow selects subject (also the empty default) or the currently
+	// active application client for one step, without changing the
+	// scenario subject.
+	SelectWindow(context.Context, Window) error
 	// Capture returns owned RGBA pixels within the client bounds, including owned overlapping windows.
 	Capture(context.Context) (*image.RGBA, error)
 	// Changes signals that pixels may have changed; closure means the driver stopped.
 	Changes() <-chan struct{}
 	// Memory returns resident bytes for the launched process tree, excluding the compositor.
 	Memory(context.Context) (uint64, error)
+	// Stop ends the application before Close, so it can exit cleanly. It
+	// waits for the application's processes to exit: the launched process
+	// and the processes the driver owns with it, so a launcher that exited
+	// does not end the wait. A descendant that left the owned tree, such as
+	// one that started a new session, is neither awaited nor signaled. With
+	// quit zero the driver first asks the application to close its windows
+	// and waits its own grace, reported in Exit; otherwise the engine already
+	// asked the application to quit and quit bounds the wait. An application
+	// still running after the wait, or with no window that accepts the
+	// driver's request, is terminated, and killed one second later. A driver
+	// that cannot wait for the exit returns errors.ErrUnsupported; the engine
+	// then fails a scenario with app.quit and leaves the rest to Close.
+	Stop(ctx context.Context, quit time.Duration) (Exit, error)
 	// Close stops and reaps resources owned by this driver.
 	Close() error
 }
@@ -230,30 +257,12 @@ type Driver interface {
 // Factory creates a fresh isolated driver for a worker scenario.
 type Factory func(context.Context, int, int) (Driver, error)
 
-// Inspector exposes optional driver state for a requested debug trace.
+// Inspector exposes driver state for a requested debug trace. It stays
+// optional: only --debug-steps reads it, and a driver without it records an
+// empty state instead of failing the scenario.
 type Inspector interface {
 	// Inspect records input routing and display state without changing it.
 	Inspect(context.Context) (map[string]any, error)
-}
-
-// InputFence tells when the application has read the input delivered so far.
-// A busy application can read input later than the quiet interval of a
-// settling wait, which then accepts the frame from before the input.
-type InputFence interface {
-	// AwaitInputRead returns once the application has read every input event
-	// delivered before the call, or at once when the driver cannot tell for
-	// this application.
-	AwaitInputRead(context.Context) error
-	// ActiveClient identifies the window the window manager has activated, 0
-	// for none. Toolkits repaint after an activation change, so the engine
-	// fences and settles again when it changed while settling.
-	ActiveClient() uint64
-}
-
-// WindowSelector supports explicit step-local client selection without changing the scenario subject.
-type WindowSelector interface {
-	// SelectWindow selects subject (also the empty default) or the currently active application client.
-	SelectWindow(context.Context, Window) error
 }
 
 // Exit tells how an application ended when the driver stopped it.
@@ -275,21 +284,6 @@ type Exit struct {
 	// Crash names the signal that ended an application the driver did not
 	// signal, such as "SIGSEGV"; empty otherwise.
 	Crash string
-}
-
-// Stopper ends the application before Close, so it can exit cleanly.
-type Stopper interface {
-	// Stop waits for the application's processes to exit: the launched
-	// process and the processes the driver owns with it, so a launcher that
-	// exited does not end the wait. A descendant that left the owned tree,
-	// such as one that started a new session, is neither awaited nor
-	// signaled. With quit zero the driver first asks the application to
-	// close its windows and waits its own grace, reported in Exit; otherwise
-	// the engine already asked the application to quit and quit bounds the
-	// wait. An application still running after the wait, or with no window
-	// that accepts the driver's request, is terminated, and killed one
-	// second later.
-	Stop(ctx context.Context, quit time.Duration) (Exit, error)
 }
 
 // DefaultOperationTimeout bounds each driver operation when no timeout was configured.

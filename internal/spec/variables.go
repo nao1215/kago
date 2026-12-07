@@ -107,19 +107,18 @@ func (v Variables) leaked(in string) []string {
 	return names
 }
 
-// Guard rejects a field whose references cannot all be expanded, as atago
-// guards run.command, run.cwd and pty send text: the literal text would reach
-// the application. With shell, a bare ${name} is left for the shell to expand.
+// Guard rejects, while running, a guarded field whose references cannot all
+// be expanded, as atago guards run.command, run.cwd and pty send text: the
+// literal text would reach the application. Loading already rejected a name
+// nothing defines (checkReferences) and, outside the shell, an unset
+// ${env:NAME} (Spec.CheckEnvironment); what remains is an unset ${env:NAME}
+// in a shell command, where a bare ${name} is left for the shell, and a
+// substituted value that carries a live reference.
 func (v Variables) Guard(field, text string, shell bool) error {
-	for _, name := range v.unresolved(text) {
-		if env, ok := strings.CutPrefix(name, envPrefix); ok {
-			return diag.UnsetEnvironment.Errorf("%w", unsetEnvironment(field, env))
-		}
-		if !shell {
-			return unknownVariable(field, name)
-		}
-	}
 	if shell {
+		if err := requireEnvironment(field, text); err != nil {
+			return diag.UnsetEnvironment.Errorf("%w", err)
+		}
 		return nil
 	}
 	if names := v.leaked(text); len(names) > 0 {
@@ -133,12 +132,19 @@ func unsetEnvironment(field, name string) error {
 	return fmt.Errorf("%s references ${env:%s}, but the environment variable %s is not set; set it or write $${env:%s} for the literal text", field, name, name, name)
 }
 
-// checkEnvironment rejects a guarded field whose ${env:NAME} reference names
-// a variable kago's environment lacks.
+// checkEnvironment rejects, while loading, a guarded field whose ${env:NAME}
+// reference names a variable kago's environment lacks; a shell command is
+// checked by Guard when it runs.
 func checkEnvironment(field, text string, shell bool) error {
 	if shell {
 		return nil
 	}
+	return requireEnvironment(field, text)
+}
+
+// requireEnvironment rejects a ${env:NAME} reference in text to a variable
+// kago's environment lacks.
+func requireEnvironment(field, text string) error {
 	for _, name := range references(text) {
 		if env, ok := strings.CutPrefix(name, envPrefix); ok {
 			if _, set := os.LookupEnv(env); !set {

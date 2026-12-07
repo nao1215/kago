@@ -25,10 +25,7 @@ func (e *execution) prepare() error {
 			return fmt.Errorf("private %s: %w", entry.key, err)
 		}
 	}
-	screens := filepath.Join("__screens__", fmt.Sprintf("%s-%dx%d", e.options.Platform, e.app.Size[0], e.app.Size[1]), e.scenario.Name)
-	e.baselines = filepath.Join(filepath.Dir(e.suite.Path), screens)
-	e.screens = filepath.Join(e.options.Artifacts, screens)
-	e.artifacts = filepath.Join(e.options.Artifacts, e.scenario.Name)
+	e.baselines, e.screens, e.artifacts = scenarioLayout(e.suite.Path, e.options.Artifacts, e.options.Platform, e.app.Size, e.scenario.Name)
 	for _, f := range e.app.Fixtures {
 		if err := e.fixture(f); err != nil {
 			return err
@@ -50,7 +47,7 @@ func (e *execution) fixture(f spec.Fixture) error {
 		if err != nil {
 			return err
 		}
-		data, err = readFixture(from)
+		data, err = readRegular(nil, from, unbounded)
 		if err != nil {
 			return fmt.Errorf("fixture %q: copy from %q: %w", f.Path, f.From, err)
 		}
@@ -59,16 +56,6 @@ func (e *execution) fixture(f spec.Fixture) error {
 		return fmt.Errorf("fixture %q: %w", f.Path, err)
 	}
 	return nil
-}
-
-// readFixture reads a fixture source that must be a regular file.
-func readFixture(path string) (data []byte, err error) {
-	file, err := spec.OpenRegular(path)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { err = errors.Join(err, file.Close()) }()
-	return io.ReadAll(file)
 }
 
 // privateHome lists the environment entries that point into the scenario
@@ -135,12 +122,10 @@ func (e *execution) launch(ctx context.Context) error {
 // its request and grace in the exit. Either
 // way an application that does not exit is signaled, and the note says so.
 // An application that exits on its own with a nonzero status, or that a
-// signal kago did not send ends, fails the scenario.
+// signal kago did not send ends, fails the scenario. A driver that cannot
+// stop the application leaves it to Close, which fails a scenario with
+// app.quit: its quit file would go unanswered and its exit unchecked.
 func (e *execution) stop(ctx context.Context) (string, error) {
-	stopper, ok := e.device.(driver.Stopper)
-	if !ok {
-		return "", nil
-	}
 	var grace time.Duration
 	var request string
 	quit := e.app.Quit
@@ -154,7 +139,13 @@ func (e *execution) stop(ctx context.Context) (string, error) {
 		}
 		grace, request = quit.Deadline(), "kago created the quit file "+path
 	}
-	exit, err := stopper.Stop(ctx, grace)
+	exit, err := e.device.Stop(ctx, grace)
+	if errors.Is(err, errors.ErrUnsupported) {
+		if quit != nil {
+			return "", fmt.Errorf("app.quit: the driver cannot wait for the application to exit: %w", err)
+		}
+		return "", nil
+	}
 	if err != nil {
 		return "", err
 	}
@@ -246,13 +237,13 @@ func (w *workdir) remove() error {
 	return errors.Join(w.root.Close(), os.RemoveAll(w.dir))
 }
 
-// read reads the regular file at path as spec.ReadRegular does.
+// read reads the regular file at path as readRegular does.
 func (w *workdir) read(path string, limit int64) ([]byte, error) {
 	name, err := w.name(path)
 	if err != nil {
 		return nil, err
 	}
-	data, err := spec.ReadRegular(w.root.OpenFile, name, limit)
+	data, err := readRegular(w.root, name, limit)
 	return data, escaped(path, err)
 }
 

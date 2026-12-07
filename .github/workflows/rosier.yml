@@ -170,3 +170,24 @@ jobs:
           name: rosier-evidence-${{ matrix.spec }}
           path: ${{ runner.temp }}/kago
           retention-days: 7
+
+  # One check that branch protection can require: it fails when any job above
+  # failed or was cancelled, whichever specs ran.
+  ok:
+    name: rosier ok
+    if: always()
+    needs: [build, spec]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check the results of every job
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          for result in $RESULTS; do
+            case "$result" in
+              failure|cancelled) echo "::error::a job ended with $result"; exit 1 ;;
+            esac
+          done

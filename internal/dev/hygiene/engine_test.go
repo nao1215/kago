@@ -23,6 +23,11 @@ func TestAtomicOutput(t *testing.T) { rule(t, "K018") }
 
 func TestAtomicOutputGuard(t *testing.T) {
 	guard(t, "K018", "internal/engine/report.go", "package engine\nimport \"os\"\nfunc save(p string) error { return os.WriteFile(p, nil, 0600) }")
+	guard(t, "K018", "internal/engine/launch.go", "package engine\nimport \"os\"\nfunc readRegular(p string) { _, _ = os.OpenFile(p, os.O_RDWR, 0) }")
+	guard(t, "K018", filesPath, "package engine\nimport \"os\"\nfunc save(p string) { _, _ = os.Create(p) }")
+	if got := Check(t.TempDir(), filesPath, []byte("package engine\nimport \"os\"\nfunc readRegular(p string) { _, _ = os.OpenFile(p, os.O_RDONLY, 0) }")); len(got["K018"]) != 0 {
+		t.Fatal("K018 rejected readRegular in files.go", got["K018"])
+	}
 }
 
 func TestValueRules(t *testing.T) { rule(t, "K020") }

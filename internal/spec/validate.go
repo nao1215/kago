@@ -3,15 +3,12 @@ package spec
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/goccy/go-yaml/ast"
 	"github.com/goccy/go-yaml/parser"
-	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
 )
 
@@ -194,7 +191,7 @@ func validateScenarioSteps(s Scenario, app App, settling Settle) error {
 	if err := validateMeasurementWaits(s.Steps, settling); err != nil {
 		return err
 	}
-	if _, err := metricNames(s); err != nil {
+	if _, err := MetricNames(s); err != nil {
 		return err
 	}
 	if s.Assert != nil && (s.Assert.RSSGrowth == nil || measures[s.Assert.RSSGrowth.Measure] < 2) {
@@ -321,9 +318,10 @@ func FollowingWait(steps []Step, index int) *Wait {
 // overridesQuiet reports whether the step sets its own settling quiet interval.
 func (s Step) overridesQuiet() bool { return !s.StableFor.IsZero() }
 
-// checkEnvironment checks the guarded fields of one scenario: app.command
-// unless it runs through the shell, app.cwd and every type step.
-func (s *Spec) checkEnvironment(scenario Scenario) error {
+// CheckEnvironment checks the guarded fields of one scenario: app.command
+// unless it runs through the shell, app.cwd and every type step. It reads the
+// environment, so a run checks it once before its first scenario.
+func (s *Spec) CheckEnvironment(scenario Scenario) error {
 	app := s.Resolve(scenario).App
 	if err := checkEnvironment("app.command", app.Cmd(), app.RunsInShell()); err != nil {
 		return err
@@ -339,80 +337,17 @@ func (s *Spec) checkEnvironment(scenario Scenario) error {
 	})
 }
 
-// CheckRun rejects scenario names and metric names that repeat across the
-// specs of one run, and guarded ${env:NAME} references to unset variables.
-func CheckRun(specs []*Spec) error {
-	names := map[string]bool{}
-	metrics := map[string]bool{}
-	for _, spec := range specs {
-		for _, s := range spec.Scenarios {
-			if err := spec.checkEnvironment(s); err != nil {
-				return diag.UnsetEnvironment.Errorf("%s: %s: %w", spec.Path, s.Name, err)
-			}
-			if names[s.Name] {
-				return diag.Spec.Errorf("%s:1: scenario names must be unique across this run: %s", spec.Path, s.Name)
-			}
-			names[s.Name] = true
-			identifiers, err := metricNames(s)
-			if err != nil {
-				return diag.Spec.Errorf("%s:1: %w", spec.Path, err)
-			}
-			for _, name := range identifiers {
-				if metrics[name] {
-					return diag.Spec.Errorf("%s:1: duplicate metric name %q", spec.Path, name)
-				}
-				metrics[name] = true
-			}
-		}
-	}
-	return nil
+// ScenarioName is a scenario name and the line that defines it.
+type ScenarioName struct {
+	// Name is the scenario's name.
+	Name string
+	// Line is the line of the name in the spec file.
+	Line int
 }
 
-// CheckDirectories rejects a scenario name defined by two spec files of one
-// directory, for every directory that holds one of paths. The spec files of a
-// directory share the approved images under __screens__/<platform>/<scenario>,
-// so such scenarios would compare with, overwrite and prune each other's
-// images. Every *.kago.yaml and *.kago.yml file of the directory counts,
-// selected for the run or not; a file that is not YAML is left to its own run.
-func CheckDirectories(paths []string) error {
-	var dirs []string
-	for _, path := range paths {
-		if dir := filepath.Dir(path); !slices.Contains(dirs, dir) {
-			dirs = append(dirs, dir)
-		}
-	}
-	for _, dir := range dirs {
-		var files []string
-		for _, pattern := range []string{"*.kago.yaml", "*.kago.yml"} {
-			matches, err := filepath.Glob(filepath.Join(dir, pattern))
-			if err != nil {
-				return err
-			}
-			files = append(files, matches...)
-		}
-		slices.Sort(files)
-		defined := map[string]string{}
-		for _, file := range files {
-			for _, s := range scenarioNames(file) {
-				if first, ok := defined[s.name]; ok {
-					return diag.Spec.Errorf("%s:%d: scenario %s is also defined at %s; spec files in one directory share the approved images under __screens__/<platform>/<scenario>, so rename one of the scenarios", file, s.line, s.name, first)
-				}
-				defined[s.name] = fmt.Sprintf("%s:%d", file, s.line)
-			}
-		}
-	}
-	return nil
-}
-
-// namedScenario is a scenario name and the line that defines it.
-type namedScenario struct {
-	name string
-	line int
-}
-
-// scenarioNames reads the scenario names of a spec file without validating
+// ScenarioNames reads the scenario names of a spec file without validating
 // it; a file that cannot be read or is not YAML yields none.
-func scenarioNames(path string) []namedScenario {
+func ScenarioNames(path string) []ScenarioName {
 	// #nosec G304 -- The path is a spec file beside one the caller selected.
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -422,10 +357,10 @@ func scenarioNames(path string) []namedScenario {
 	if err != nil || len(tree.Docs) != 1 {
 		return nil
 	}
-	var names []namedScenario
+	var names []ScenarioName
 	for _, scenario := range sequence(mappingValue(tree.Docs[0].Body, "scenarios")) {
 		if name, ok := mappingValue(scenario, "name").(*ast.StringNode); ok {
-			names = append(names, namedScenario{name.Value, name.GetToken().Position.Line})
+			names = append(names, ScenarioName{name.Value, name.GetToken().Position.Line})
 		}
 	}
 	return names
@@ -455,8 +390,9 @@ func sequence(node ast.Node) []ast.Node {
 
 var metricPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]*$`)
 
-// metricNames returns the complete namespace and rejects normalization collisions.
-func metricNames(scenario Scenario) ([]string, error) {
+// MetricNames returns the metric names a scenario reports and rejects
+// normalization collisions among them.
+func MetricNames(scenario Scenario) ([]string, error) {
 	names := []string{MetricName(scenario.Name, "rss_end")}
 	err := walkSteps(scenario.Steps, func(step *Step, _ int) error {
 		if step.Measure == "" {
