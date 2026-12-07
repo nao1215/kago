@@ -83,6 +83,13 @@ go install github.com/nao1215/kago/cmd/kago@latest
 
 Prebuilt Linux binaries and a .deb package that installs the packages above are on the [release page](https://github.com/nao1215/kago/releases).
 
+In GitHub Actions, [setup-kago](https://github.com/nao1215/setup-kago) installs kago and the packages above on a Linux runner:
+
+```yaml
+- uses: nao1215/setup-kago@v0
+- run: kago run tests/screens
+```
+
 [Getting started](https://nao1215.github.io/kago/getting-started/) walks through a first spec for GNOME Calculator.
 
 ## Waiting for your application
