@@ -49,7 +49,7 @@ var Decisions = []Decision{
 	{"K008", "diagnostics", "User errors carry registered repair guidance", "Report a registered diagnostic matching the exit code", "TestDiagnostics/TestDiagnosticsGuard/TestSpecDiagnostics/TestSpecDiagnosticsGuard/TestErrorGolden/TestErrorGoldenGuard"},
 	{"K009", "vocabulary-names", "Each concept has one spelling", "Remove duplicate or synonymous keys", "TestVocabularyNames/TestVocabularyNamesGuard"},
 	{"K010", "vocabulary-meaning", "Reused keys retain their value contract", "Use one type and meaning in every scope", "TestVocabularyMeaning/TestVocabularyMeaningGuard"},
-	{"K011", "vocabulary-coverage", "Every key has an example and an E2E fixture", "Exercise the key in both spec collections", "TestVocabularyCoverage/TestVocabularyCoverageGuard"},
+	{"K011", "vocabulary-coverage", "Every key is exercised by an E2E spec that CI runs, so no key ships untested", "Exercise the key in a spec under e2e/", "TestVocabularyCoverage/TestVocabularyCoverageGuard"},
 	{"K012", "vocabulary-golden", "Vocabulary changes must be reviewable", "Regenerate and review schema/vocabulary.txt", "TestVocabularyGolden/TestVocabularyGoldenGuard"},
 	{"K001", "dependencies", "Application code is parseable and lives under internal; package edges are checked only by go-arch-lint and external bans only by depguard", "Fix the syntax or move the package under internal; change edges in .go-arch-lint.yml and bans in .golangci.yml", "TestDependencies/TestDependenciesGuard/TestArchitectureContract/TestDepguardContract"},
 	{"K002", "sleep", "Engine waits must observe events, and the Linux driver polls in one place", "Use notifications, or poll in internal/driver/linux/poll_linux.go", "TestSleep/TestSleepGuard"},

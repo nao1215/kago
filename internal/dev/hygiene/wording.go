@@ -75,7 +75,7 @@ func checkRetiredCode(path string, f *ast.File, add func(string, string)) {
 
 // retiredDocuments are the documents and specs users and contributors read;
 // schema/atago-alignment.txt is left out because it quotes atago's own meanings.
-var retiredDocuments = []string{"AGENTS.md", "schema/vocabulary.txt", "schema/kago.schema.json", "examples/*.kago.yaml", "e2e/*.kago.yaml", "e2e/*/*.kago.yaml", "e2e/atago/snapshots/*.txt"}
+var retiredDocuments = []string{"AGENTS.md", "schema/vocabulary.txt", "schema/kago.schema.json", "e2e/*.kago.yaml", "e2e/*/*.kago.yaml", "e2e/atago/snapshots/*.txt"}
 
 // CheckRetiredDocuments rejects retired words in the repository's documents and specs.
 func CheckRetiredDocuments(repo fs.FS) []string {

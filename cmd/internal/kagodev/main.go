@@ -212,7 +212,7 @@ func atagoVocabulary(ctx context.Context, version string) error {
 
 func scanShots() error {
 	count, offenders := 0, 0
-	for _, root := range []string{"e2e", "examples"} {
+	for _, root := range []string{"e2e"} {
 		err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
 			if os.IsNotExist(err) && path == root {
 				return nil

@@ -66,26 +66,24 @@ func TestVocabularyMeaningGuard(t *testing.T) {
 	}
 }
 func TestVocabularyCoverage(t *testing.T) {
-	for _, dir := range []string{"examples", "e2e"} {
-		paths, err := filepath.Glob(filepath.Join(repository(t), dir, "*.kago.yaml"))
+	paths, err := filepath.Glob(filepath.Join(repository(t), "e2e", "*.kago.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sources [][]byte
+	for _, path := range paths {
+		// #nosec G304 -- The glob enumerates repository spec fixtures.
+		data, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var sources [][]byte
-		for _, path := range paths {
-			// #nosec G304 -- The glob enumerates repository spec fixtures.
-			data, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := spec.Parse(path, data); err != nil {
-				t.Fatal(err)
-			}
-			sources = append(sources, data)
+		if _, err := spec.Parse(path, data); err != nil {
+			t.Fatal(err)
 		}
-		if missing := CheckCoverage(spec.Vocabulary(), sources); len(missing) > 0 {
-			t.Fatal(dir, missing)
-		}
+		sources = append(sources, data)
+	}
+	if missing := CheckCoverage(spec.Vocabulary(), sources); len(missing) > 0 {
+		t.Fatal("e2e", missing)
 	}
 }
 func TestVocabularyCoverageGuard(t *testing.T) {
