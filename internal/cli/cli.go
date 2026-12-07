@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -42,6 +43,23 @@ Exit codes: 0 passed, 1 assertion failure, 2 spec error, 3 configuration error,
             4 execution error, 5 internal error.
 `
 
+// Version is the release version. Release builds set it with
+// -ldflags "-X github.com/nao1215/kago/internal/cli.Version=vX.Y.Z".
+var Version = "devel"
+
+// version returns Version when the linker set it, otherwise the module
+// version the Go toolchain recorded (set by go install module@version and by
+// builds in a git checkout), otherwise "devel".
+func version() string {
+	if Version != "devel" {
+		return Version
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+		return bi.Main.Version
+	}
+	return Version
+}
+
 // Run returns an atago-compatible exit code after executing a command.
 func Run(ctx context.Context, args []string, out, stderr io.Writer) int {
 	if len(args) == 0 {
@@ -53,7 +71,7 @@ func Run(ctx context.Context, args []string, out, stderr io.Writer) int {
 		_, _ = io.WriteString(out, help)
 		return 0
 	case "version", "--version":
-		_, _ = io.WriteString(out, "kago devel\n")
+		_, _ = io.WriteString(out, "kago "+version()+"\n")
 		return 0
 	case "fmt":
 		return format(args[1:], out, stderr)

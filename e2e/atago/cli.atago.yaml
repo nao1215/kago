@@ -13,7 +13,7 @@ scenarios:
       - run: {command: '${specdir}/../../bin/kago version'}
       - assert:
           exit_code: 0
-          stdout: {equals: "kago devel\n"}
+          stdout: {matches: '^kago (devel|v\S+)\n$'}
           stderr: {equals: ''}
   - name: explain known diagnostic
     steps:
