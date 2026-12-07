@@ -317,13 +317,15 @@ func TestExecutionErrorSize(t *testing.T) {
 
 // TestStepStableForReplacesQuietInterval proves an input step's stable_for
 // replaces the settling quiet interval for that input only: the application
-// repaints after a pause longer than the suite's interval.
+// repaints after a pause longer than the suite's interval. The pause leaves a
+// loaded runner half a second to reach the shot after the suite's interval.
 func TestStepStableForReplacesQuietInterval(t *testing.T) {
 	for _, test := range []struct {
 		quiet string
 		red   bool
-	}{{"", false}, {"300ms", true}} {
+	}{{"", false}, {"800ms", true}} {
 		suite, options := makeSpec(t)
+		suite.Settling.Timeout = dur("5s")
 		options.Update = true
 		key := "load"
 		step := spec.Step{Key: &key}
@@ -332,7 +334,7 @@ func TestStepStableForReplacesQuietInterval(t *testing.T) {
 		}
 		suite.App.Env = map[string]string{"READY": "${workdir}/ready"}
 		suite.Scenarios[0].Steps = []spec.Step{step, {Shot: &spec.Shot{Name: "loaded"}}}
-		device := &busyApp{fakeDriver: newFake(), work: 100 * time.Millisecond}
+		device := &busyApp{fakeDriver: newFake(), work: 500 * time.Millisecond}
 		result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
 		if result.Error != "" {
 			t.Fatal(result.Error)
