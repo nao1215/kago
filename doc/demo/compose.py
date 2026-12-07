@@ -58,6 +58,9 @@ def main():
     # Terminal time = wall clock - offset.
     offset = finished - back
     app_at = app_started - offset
+    # The animation opens with the command already typed: the typing before
+    # it is cut, not sped up.
+    lead = max(0.0, started - offset - 0.6)
     print(f"command ran {finished - started:.2f} s; prompt back at {back:.2f} s of the terminal; "
           f"window recording starts at {app_at:.2f} s")
     duration = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
@@ -74,7 +77,8 @@ def main():
         f"[bg]drawtext=fontfile={FONT}:textfile={label}:fontcolor=0x6c7086:fontsize=26:"
         f"x={TERM_W}+({APP_W}-tw)/2:y=(h-th)/2[bgt];"
         f"[bgt][term]overlay=0:0[a];"
-        f"[a][app]overlay={TERM_W}:0:eof_action=repeat,scale={w}:{h}:flags=lanczos"
+        f"[a][app]overlay={TERM_W}:0:eof_action=repeat,scale={w}:{h}:flags=lanczos,"
+        f"trim=start={lead:.3f},setpts=PTS-STARTPTS"
     )
     if out.endswith(".gif"):
         graph += ",split[x][y];[x]palettegen=max_colors=256:stats_mode=diff[p];[y][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle"
@@ -96,7 +100,7 @@ def main():
             durations.append(1000 / FPS)
         shown[0].save(out, save_all=True, append_images=shown[1:], duration=[round(d) for d in durations],
                       loop=0, quality=80, method=6)
-    print(f"{out}: {w}x{h}, {duration:.1f} s, {os.path.getsize(out) / 1e6:.2f} MB")
+    print(f"{out}: {w}x{h}, {duration - lead:.1f} s, {os.path.getsize(out) / 1e6:.2f} MB")
 
 
 if __name__ == "__main__":

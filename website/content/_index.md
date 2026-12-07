@@ -6,23 +6,48 @@ kago tests desktop GUI applications from plain YAML. It launches your real appli
 
 kago is the GUI counterpart of [atago](https://nao1215.github.io/atago/), which tests command-line programs, and shares its spec vocabulary. It runs on Linux and drives applications through X11 (Xwayland). Native Wayland clients, Windows and macOS are not supported yet.
 
+![kago running a spec next to the rosier window it drives](/img/demo.webp)
+
+This spec, shortened from [doc/demo/rosier.kago.yaml](https://github.com/nao1215/kago/blob/main/doc/demo/rosier.kago.yaml), tests [rosier](https://github.com/nao1215/rosier), an image and video viewer. It opens the library, moves the selection to the barn owl, opens it and shows its info panel, taking a screenshot at three points. rosier writes `busy` or `idle` to the file named by `ROSIER_BUSY_FILE`; `ready` makes every input and screenshot wait for `idle`, and `quit` creates the file rosier exits on.
+
 ```yaml
 version: "1"
 app:
-  command: gnome-calculator
-  size: [720, 720]
+  command: rosier
+  size: [1280, 800]
+  env:
+    ROSIER_BUSY_FILE: ${workdir}/busy
+  ready:
+    file: busy
+    equals: idle
+  quit:
+    file: busy.quit
 scenarios:
-  - name: add
+  - name: open-a-photo
     steps:
-      - type: "12+30="
-      - shot: result
+      - shot: library
+      - key: right
+      - key: right
+      - key: down
+      - key: enter
+      - shot: photo
+      - key: i
+      - shot: info
 ```
 
-When a screenshot no longer matches, the trace shows the approved image, the actual capture and the pixels that differ. Here a tooltip that the approved image shows did not appear:
+The first run, `kago snapshot update`, approves the screenshots. kago writes them next to the spec under `__screens__/linux-x11-1280x800/open-a-photo/`, and you commit them:
 
-| Approved | Actual | Difference |
+| `library` | `photo` | `info` |
 |---|---|---|
-| ![approved](/img/failed-shot/speed-menu-approved.png) | ![actual](/img/failed-shot/speed-menu-actual.png) | ![difference](/img/failed-shot/speed-menu-diff.png) |
+| ![the library grid](/demo/__screens__/linux-x11-1280x800/open-a-photo/library.png) | ![the barn owl opened](/demo/__screens__/linux-x11-1280x800/open-a-photo/photo.png) | ![the info panel](/demo/__screens__/linux-x11-1280x800/open-a-photo/info.png) |
+
+Later runs with `kago run` compare the window with these images and fail when more than 0.05% of the pixels differ. Here one extra `key: right` moved the selection to the lotus next to the owl, so the `photo` shot failed:
+
+| Approved `photo` | Actual |
+|---|---|
+| ![approved: the barn owl](/img/failed-shot/photo-approved.png) | ![actual: the lotus](/img/failed-shot/photo-actual.png) |
+
+The HTML trace in `.kago/report.html` lists every step and shows the approved image, the actual one and their difference. The pictures come from rosier's sample library ([credits](https://github.com/nao1215/rosier/blob/main/docs/images/CREDITS.md)).
 
 [Install](/install/) kago, then follow [Getting started](/getting-started/).
 

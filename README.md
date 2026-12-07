@@ -15,6 +15,51 @@ Tests never take over your desktop, and scenarios run in parallel. kago is the G
 
 Documentation: https://nao1215.github.io/kago/
 
+![kago running a spec next to the rosier window it drives](./doc/img/demo.webp)
+
+## What a spec looks like
+
+This spec, shortened from [doc/demo/rosier.kago.yaml](./doc/demo/rosier.kago.yaml), tests [rosier](https://github.com/nao1215/rosier), an image and video viewer. It opens the library, moves the selection to the barn owl, opens it and shows its info panel, taking a screenshot at three points. rosier writes `busy` or `idle` to the file named by `ROSIER_BUSY_FILE`; `ready` makes every input and screenshot wait for `idle`, and `quit` creates the file rosier exits on.
+
+```yaml
+version: "1"
+app:
+  command: rosier
+  size: [1280, 800]
+  env:
+    ROSIER_BUSY_FILE: ${workdir}/busy
+  ready:
+    file: busy
+    equals: idle
+  quit:
+    file: busy.quit
+scenarios:
+  - name: open-a-photo
+    steps:
+      - shot: library
+      - key: right
+      - key: right
+      - key: down
+      - key: enter
+      - shot: photo
+      - key: i
+      - shot: info
+```
+
+The first run, `kago snapshot update`, approves the screenshots. kago writes them next to the spec under `__screens__/linux-x11-1280x800/open-a-photo/`, and you commit them:
+
+| `library` | `photo` | `info` |
+|---|---|---|
+| <img src="./doc/demo/__screens__/linux-x11-1280x800/open-a-photo/library.png" alt="the library grid" width="260"> | <img src="./doc/demo/__screens__/linux-x11-1280x800/open-a-photo/photo.png" alt="the barn owl opened" width="260"> | <img src="./doc/demo/__screens__/linux-x11-1280x800/open-a-photo/info.png" alt="the info panel" width="260"> |
+
+Later runs with `kago run` compare the window with these images and fail when more than 0.05% of the pixels differ. Here one extra `key: right` moved the selection to the lotus next to the owl, so the `photo` shot failed:
+
+| Approved `photo` | Actual |
+|---|---|
+| <img src="./doc/img/failed-shot/photo-approved.png" alt="approved: the barn owl" width="380"> | <img src="./doc/img/failed-shot/photo-actual.png" alt="actual: the lotus" width="380"> |
+
+The HTML trace in `.kago/report.html` lists every step and shows the approved image, the actual one and their difference. The pictures come from rosier's sample library ([credits](https://github.com/nao1215/rosier/blob/main/docs/images/CREDITS.md)).
+
 ## Install
 
 kago needs Go, labwc, Xwayland, wlr-randr and Mesa's software Vulkan driver, which kago gives every application so it renders the same on every machine. On Ubuntu:
@@ -27,64 +72,11 @@ sudo apt install labwc xwayland wlr-randr mesa-vulkan-drivers
 go install github.com/nao1215/kago/cmd/kago@latest
 ```
 
-## First run
-
-Save this as `calc.kago.yaml`. It types a sum into GNOME Calculator and takes a screenshot of the result.
-
-```yaml
-version: "1"
-app:
-  command: gnome-calculator
-  size: [720, 720]
-scenarios:
-  - name: add
-    steps:
-      - type: "12+30="
-      - shot: result
-```
-
-Approve the screenshot once. kago writes it to `__screens__/linux-x11-720x720/add/result.png` next to the spec, and you commit that file.
-
-```shell
-kago snapshot update calc.kago.yaml
-```
-
-Later runs compare the window with the approved image and fail when more than 0.05% of the pixels differ.
-
-```shell
-kago run calc.kago.yaml
-```
-
-```text
-PASS add (753ms)
-Trace: .kago/report.html
-```
-
-The HTML trace lists every step. For a failed screenshot it shows the approved image, the actual one and their difference.
-
-| Approved | Actual | Difference |
-|---|---|---|
-| <img src="./doc/img/failed-shot/speed-menu-approved.png" alt="approved" width="260"> | <img src="./doc/img/failed-shot/speed-menu-actual.png" alt="actual" width="260"> | <img src="./doc/img/failed-shot/speed-menu-diff.png" alt="difference" width="260"> |
+[Getting started](https://nao1215.github.io/kago/getting-started/) walks through a first spec for GNOME Calculator.
 
 ## Waiting for your application
 
-GUI applications draw asynchronously, so kago waits after launch and after every input until the window stops changing. An application that can report when it is busy can tell kago more precisely: with `app.ready`, every input and every screenshot waits until a file holds the given value.
-
-```yaml
-app:
-  command: myviewer
-  size: [1280, 800]
-  env:
-    MYVIEWER_BUSY_FILE: ${workdir}/busy
-  ready:
-    file: busy
-    equals: idle
-  quit:
-    file: busy.quit
-    timeout: 10s
-```
-
-`quit` asks the application to exit cleanly when the scenario ends, which keeps coverage data and saved state. Without it kago closes the windows, then sends SIGTERM, then SIGKILL, and reports the forced stop.
+GUI applications draw asynchronously, so kago waits after launch and after every input until the window stops changing. An application that can say when it is busy, as rosier does with its busy file, tells kago more precisely through `app.ready`. `quit` asks the application to exit cleanly when the scenario ends, which keeps coverage data and saved state; without it kago closes the windows, then sends SIGTERM, then SIGKILL, and reports the forced stop.
 
 ## Tested applications
 

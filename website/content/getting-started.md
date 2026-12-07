@@ -51,11 +51,7 @@ Trace: .kago/report.html
 
 A screenshot passes when at most 0.05% of its pixels differ from the approved image by more than 40 in any RGB channel. Both limits can be changed with `threshold`, for the whole spec or for one shot.
 
-When a screenshot does not match, the run fails and the trace in `.kago/report.html` shows the approved image, the actual capture and the difference:
-
-| Approved | Actual | Difference |
-|---|---|---|
-| ![approved](/img/failed-shot/speed-menu-approved.png) | ![actual](/img/failed-shot/speed-menu-actual.png) | ![difference](/img/failed-shot/speed-menu-diff.png) |
+When a screenshot does not match, the run fails and the trace in `.kago/report.html` shows the approved image, the actual capture and the pixels that differ.
 
 If the change is intended, run `kago snapshot update` again and commit the new image.
 

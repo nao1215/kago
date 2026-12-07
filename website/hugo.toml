@@ -98,5 +98,9 @@ source = "../doc/img"
 target = "static/img"
 
 [[module.mounts]]
+source = "../doc/demo/__screens__"
+target = "static/demo/__screens__"
+
+[[module.mounts]]
 source = "../doc/img"
 target = "assets/imgsrc"
