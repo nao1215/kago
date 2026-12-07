@@ -130,7 +130,7 @@ jobs:
           path: ${{ runner.temp }}/rosier
       # rosier's run-time libraries: libmpv2 plays and thumbnails the video,
       # Noto CJK draws the language menu and the Japanese screen.
-      - uses: ./.github/actions/setup-kago
+      - uses: $/.github/actions/setup-kago
         with:
           gui: "true"
           packages: libmpv2 libturbojpeg0 libxkbcommon-x11-0 libvulkan1 libfontconfig1 fonts-noto-cjk
@@ -145,7 +145,7 @@ jobs:
         run: bin/kago snapshot update --artifacts-dir "$RUNNER_TEMP/kago" "e2e/rosier/$SPEC.kago.yaml"
       - name: Upload the approved images
         if: ${{ inputs.approve }}
-        uses: ./.github/actions/upload-approved
+        uses: $/.github/actions/upload-approved
         with:
           name: rosier-approved-${{ matrix.spec }}
           path: e2e/rosier

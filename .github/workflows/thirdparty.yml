@@ -117,7 +117,7 @@ jobs:
           [ -n "$list" ] || { echo "::error::$APP.kago.yaml has no Install header"; exit 1; }
           echo "list=$list" >> "$GITHUB_OUTPUT"
 
-      - uses: ./.github/actions/setup-kago
+      - uses: $/.github/actions/setup-kago
         with:
           gui: "true"
           packages: ${{ steps.packages.outputs.list }} fonts-noto-cjk python3-yaml pkg-config
@@ -159,7 +159,7 @@ jobs:
 
       - name: Upload the approved images
         if: ${{ inputs.approve }}
-        uses: ./.github/actions/upload-approved
+        uses: $/.github/actions/upload-approved
         with:
           name: thirdparty-approved-${{ matrix.app }}
           path: e2e/thirdparty
