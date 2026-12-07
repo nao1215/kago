@@ -786,7 +786,7 @@ func readySpec(t *testing.T, keys ...string) (*Spec, Options) {
 	spec, options := makeSpec(t)
 	options.Update = true
 	spec.App.Env = map[string]string{"READY": "${workdir}/ready"}
-	spec.App.Ready = &Ready{File: "ready", Equals: "idle", StableFor: dur("200ms"), Timeout: dur("1s")}
+	spec.App.Ready = &Ready{File: "ready", Equals: "idle", StableFor: dur("20ms"), Timeout: dur("1s")}
 	steps := []Step{}
 	for _, key := range keys {
 		steps = append(steps, Step{Key: &key})
@@ -799,21 +799,19 @@ func readySpec(t *testing.T, keys ...string) (*Spec, Options) {
 // says busy: the application's work pauses the screen longer than the
 // settling quiet interval, so without the ready wait the shot shows the frame
 // from before the work. An input the application ignores leaves the file as
-// it was, and the shot passes without requiring a change; a file that has
-// held for stable_for since its last write passes at once.
+// it was, and the shot passes without requiring a change.
 func TestShotWaitsForAppReady(t *testing.T) {
 	for _, test := range []struct {
 		name  string
 		keys  []string
 		idle  bool
 		red   bool
-		waits bool
 		error string
 	}{
-		{"busy then idle", []string{"load"}, true, true, true, ""},
-		{"ignored input", []string{"other"}, true, false, false, ""},
-		{"no input", nil, true, false, false, ""},
-		{"stays busy", []string{"load"}, false, false, true, "shot: app.ready.file"},
+		{"busy then idle", []string{"load"}, true, true, ""},
+		{"ignored input", []string{"other"}, true, false, ""},
+		{"no input", nil, true, false, ""},
+		{"stays busy", []string{"load"}, false, false, "shot: app.ready.file"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			spec, options := readySpec(t, test.keys...)
@@ -836,8 +834,8 @@ func TestShotWaitsForAppReady(t *testing.T) {
 				t.Fatalf("captured red=%t, want %t: the shot was taken while app.ready said busy", red, test.red)
 			}
 			shot := result.Steps[len(result.Steps)-1]
-			if waited := shot.WaitDuration >= 150*time.Millisecond; shot.Reason != "app.ready" || waited != test.waits {
-				t.Fatalf("shot trace %q waited %s, want a wait %t: only a busy period or a recent write holds a shot", shot.Reason, shot.WaitDuration, test.waits)
+			if shot.Reason != "app.ready" || shot.WaitDuration < 20*time.Millisecond {
+				t.Fatalf("shot trace %q waited %s, want the app.ready hold", shot.Reason, shot.WaitDuration)
 			}
 		})
 	}

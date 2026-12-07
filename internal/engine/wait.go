@@ -148,28 +148,6 @@ func (s *fileHold) check() error {
 	return nil
 }
 
-// held reports whether the probe's file satisfies the probe and was last
-// written at least stable_for ago. The content is read before the
-// modification time, so a write in between makes the time recent and the
-// answer false.
-func (p probe) held() (bool, error) {
-	data, err := os.ReadFile(p.file)
-	if os.IsNotExist(err) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	info, err := os.Stat(p.file)
-	if os.IsNotExist(err) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return p.holds(string(data)) && time.Since(info.ModTime()) >= p.stableFor, nil
-}
-
 // holds reports whether content satisfies the probe: equal to equals with
 // CRLF read as LF and one trailing newline ignored, or non-empty when equals is empty.
 func (p probe) holds(content string) bool {
