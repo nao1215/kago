@@ -70,7 +70,7 @@ scenarios:
     - 777
     - 759
   - wait:
-      delay: 1500ms
+      delay: 1000ms
   - shot: tooltip
   - click:
     - 578
