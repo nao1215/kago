@@ -20,7 +20,22 @@ var shortReason = regexp.MustCompile(`(?m)^(      )reason: .*\n(?:        .*\n)*
 
 func TestThirdpartyMatrixGuard(t *testing.T) {
 	original := os.DirFS(filepath.Join(repository(t), "e2e/thirdparty"))
-	for _, change := range []string{"input", "shot", "toolkit", "reason", "waiver", "mask", "delay"} {
+	// want names the issue a change must produce, where one message identifies it.
+	want := map[string]string{
+		"delay":     "animation/GTK4: no input/checkpoint coverage",
+		"reason":    "missing applicability reason",
+		"header":    "code.kago.yaml: missing Install header",
+		"ownership": "code.kago.yaml: missing failure ownership",
+		"isolation": "code.kago.yaml: unisolated HOME",
+		"locale":    "code.kago.yaml: missing locale or theme",
+		"version":   "unsupported matrix version",
+		"duplicate": "duplicate toolkit Tk",
+		"row":       "missing matrix row ascii",
+		"status":    "ascii/GTK4: missing or invalid cell",
+		"spec":      "code.kago.yaml",
+		"matrix":    "unknown field",
+	}
+	for _, change := range []string{"input", "shot", "toolkit", "reason", "waiver", "mask", "delay", "header", "ownership", "isolation", "locale", "version", "duplicate", "row", "status", "spec", "matrix"} {
 		t.Run(change, func(t *testing.T) {
 			fixture := fstest.MapFS{}
 			paths, err := fs.Glob(original, "*")
@@ -56,18 +71,47 @@ func TestThirdpartyMatrixGuard(t *testing.T) {
 					// A fixed delay before the animation checkpoint replaces the condition wait.
 					text = strings.ReplaceAll(text, "  - shot: feature-animation", "  - wait:\n      delay: 1s\n  - shot: feature-animation")
 				}
+				text = changeThirdpartyFile(change, path, text)
 				fixture[path] = &fstest.MapFile{Data: []byte(text)}
 			}
 			issues := CheckThirdparty(fixture)
 			if len(issues) == 0 {
 				t.Fatal("coverage violation accepted", change)
 			}
-			if change == "delay" && !strings.Contains(strings.Join(issues, "\n"), "animation/GTK4: no input/checkpoint coverage") {
-				t.Fatal("an animation checkpoint after a fixed delay was accepted", issues)
-			}
-			if change == "reason" && !strings.Contains(strings.Join(issues, "\n"), "missing applicability reason") {
-				t.Fatal("short reason was not reported by the length rule", issues)
+			if w, ok := want[change]; ok && !strings.Contains(strings.Join(issues, "\n"), w) {
+				t.Fatalf("%s: %q not reported in %q", change, w, issues)
 			}
 		})
+	}
+}
+
+// changeThirdpartyFile breaks one header, environment entry or matrix field of
+// the code spec or the matrix for the guard case change.
+func changeThirdpartyFile(change, path, text string) string {
+	edits := map[string]map[string][2]string{
+		"code.kago.yaml": {
+			"header":    {"# Install: ", "# Installed "},
+			"ownership": {"nothing is reported upstream", "nothing is said"},
+			"isolation": {"HOME: '${workdir}/home'", "HOME: '/tmp/home'"},
+			"locale":    {"LANG: C.UTF-8", "LANG: en_US.UTF-8"},
+			"spec":      {"version: '1'", "version: '9'"},
+		},
+		"matrix.yaml": {
+			"version":   {"version: 1", "version: 2"},
+			"duplicate": {"- Tk\n", "- Tk\n- Tk\n"},
+			"row":       {"  ascii:", "  unknown-row:"},
+			"status":    {"status: required", "status: maybe"},
+			"matrix":    {"version: 1", "version: 1\nextra: true"},
+		},
+	}
+	if edit, ok := edits[path][change]; ok {
+		return strings.Replace(text, edit[0], edit[1], 1)
+	}
+	return text
+}
+
+func TestThirdpartyMatrixMissing(t *testing.T) {
+	if issues := CheckThirdparty(fstest.MapFS{}); len(issues) != 1 || !strings.Contains(issues[0], "matrix.yaml") {
+		t.Fatalf("missing matrix not reported alone: %q", issues)
 	}
 }

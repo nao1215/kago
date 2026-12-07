@@ -199,3 +199,31 @@ func TestPlatformWiringGuard(t *testing.T) {
 		}
 	}
 }
+
+// TestScanOutsideRepository proves that a missing repository file is reported
+// under its rule and a failed go list stops the scan, instead of either
+// passing silently.
+func TestScanOutsideRepository(t *testing.T) {
+	all, err := Scan(t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "go list") {
+		t.Fatalf("want the go list failure, got %v", err)
+	}
+	for _, id := range []string{"K008", "K012", "K015", "K022", "K023"} {
+		if len(all[id]) == 0 {
+			t.Errorf("%s: missing input not reported; got %v", id, all)
+		}
+	}
+}
+
+func TestFormat(t *testing.T) {
+	d := Decisions[0]
+	got := Format(d.ID, []string{"a.go: first", "b.go: second"})
+	for _, want := range []string{d.ID + " " + d.Name + ": a.go: first\nb.go: second\n", "Reason: " + d.Reason + "\n", "Fix: " + d.Fix + "\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("%q lacks %q", got, want)
+		}
+	}
+	if got := Format("K000", []string{"x"}); got != "" {
+		t.Fatalf("unknown rule formatted as %q", got)
+	}
+}

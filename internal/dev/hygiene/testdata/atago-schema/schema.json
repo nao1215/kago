@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {"type": "integer", "description": "Spec version."},
+    "suite": {"type": ["string", "null"], "description": "Suite name."},
+    "scenarios": {"type": "array", "items": {"$ref": "#/$defs/scenario"}, "description": "Scenarios."},
+    "strict": true
+  },
+  "not": {"properties": {"forbidden": {"type": "string"}}},
+  "$defs": {
+    "scenario": {
+      "type": "object",
+      "properties": {
+        "name": {"type": "string", "description": "Scenario name."},
+        "mode": {"enum": ["fast", "slow"], "description": "Run mode."},
+        "flag": {"enum": [true, false]},
+        "ratio": {"enum": [0.5]},
+        "nothing": {"enum": [null]},
+        "empty": {"enum": []},
+        "fixed": {"const": "v1"},
+        "pty": {
+          "type": "object",
+          "properties": {
+            "repeat": {
+              "type": "object",
+              "properties": {"count": {"type": "integer", "description": "Repetitions."}}
+            }
+          }
+        },
+        "timeout": {"oneOf": [{"type": "integer"}, {"type": "string"}, {"type": "integer"}, true]},
+        "value": {"anyOf": [{"type": "boolean"}, {"$ref": "#/$defs/scenario"}]},
+        "unknown": {"type": ["null", "boolean"]}
+      },
+      "oneOf": [
+        {"properties": {"name": {"type": "string", "description": "Scenario name."}}},
+        {"properties": "not an object"}
+      ]
+    },
+    "fixture": {
+      "type": "object",
+      "properties": {"path": {"type": "string", "description": "Fixture path."}}
+    }
+  }
+}

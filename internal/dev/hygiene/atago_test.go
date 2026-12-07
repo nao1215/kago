@@ -2,6 +2,9 @@ package hygiene
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -19,6 +22,78 @@ func TestAtagoSnapshot(t *testing.T) {
 		if k.Key == "" || k.Scope == "" {
 			t.Fatal("incomplete snapshot entry", k)
 		}
+	}
+}
+
+func TestSnapshotAtago(t *testing.T) {
+	schema, err := os.ReadFile(filepath.Join("testdata", "atago-schema", "schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := SnapshotAtago(schema, "v9.9.9")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Sorted by key then scope; nested properties extend the scope, items and
+	// alternatives keep it, "not" and boolean subschemas declare nothing more,
+	// and the restated name under oneOf appears once.
+	want := AtagoVocabulary{Atago: "v9.9.9", Keys: []AtagoKey{
+		{Key: "count", Scope: "scenario.pty.repeat", Kind: "integer", Meaning: "Repetitions."},
+		{Key: "empty", Scope: "scenario"},
+		{Key: "fixed", Scope: "scenario", Kind: "string"},
+		{Key: "flag", Scope: "scenario", Kind: "boolean"},
+		{Key: "mode", Scope: "scenario", Kind: "string", Meaning: "Run mode."},
+		{Key: "name", Scope: "scenario", Kind: "string", Meaning: "Scenario name."},
+		{Key: "nothing", Scope: "scenario"},
+		{Key: "path", Scope: "fixture", Kind: "string", Meaning: "Fixture path."},
+		{Key: "pty", Scope: "scenario", Kind: "object"},
+		{Key: "ratio", Scope: "scenario", Kind: "number"},
+		{Key: "repeat", Scope: "scenario.pty", Kind: "object"},
+		{Key: "scenarios", Scope: "root", Kind: "array", Meaning: "Scenarios."},
+		{Key: "strict", Scope: "root"},
+		{Key: "suite", Scope: "root", Kind: "string", Meaning: "Suite name."},
+		{Key: "timeout", Scope: "scenario", Kind: "integer|string"},
+		{Key: "unknown", Scope: "scenario"},
+		{Key: "value", Scope: "scenario", Kind: "boolean|object"},
+		{Key: "version", Scope: "root", Kind: "integer", Meaning: "Spec version."},
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("snapshot\n got %+v\nwant %+v", got, want)
+	}
+	for name, schema := range map[string]string{
+		"not JSON":           `{"properties":`,
+		"$defs not object":   `{"$defs": []}`,
+		"top level an array": `[]`,
+	} {
+		if _, err := SnapshotAtago([]byte(schema), "v9.9.9"); err == nil {
+			t.Errorf("%s: schema accepted", name)
+		}
+	}
+}
+
+func TestLoadAtagoRejectsIncompleteSnapshots(t *testing.T) {
+	for name, content := range map[string]string{
+		"not JSON":   `{`,
+		"no version": `{"keys": [{"key": "a", "scope": "root"}]}`,
+		"no keys":    `{"atago": "v1.0.0"}`,
+	} {
+		root := t.TempDir()
+		path := filepath.Join(root, AtagoSnapshotPath)
+		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadAtago(root); err == nil {
+			t.Errorf("%s: snapshot accepted", name)
+		}
+		if issues := scanAtago(root); len(issues) != 1 {
+			t.Errorf("%s: want the load error alone, got %q", name, issues)
+		}
+	}
+	if _, err := LoadAtago(t.TempDir()); err == nil {
+		t.Fatal("missing snapshot accepted")
 	}
 }
 
