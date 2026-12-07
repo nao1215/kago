@@ -645,34 +645,7 @@ func CheckExpansionTable(engineDir fs.FS, words []engine.Word) []string {
 		if err != nil {
 			return []string{err.Error()}
 		}
-		for _, decl := range f.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok {
-				continue
-			}
-			ast.Inspect(fn, func(n ast.Node) bool {
-				call, ok := n.(*ast.CallExpr)
-				if !ok {
-					return true
-				}
-				sel, ok := call.Fun.(*ast.SelectorExpr)
-				if !ok {
-					return true
-				}
-				switch {
-				case sel.Sel.Name == "expand" && fn.Name.Name != "expandField" && loadExpansions[fn.Name.Name] == "":
-					issues = append(issues, path+": "+fn.Name.Name+" expands references outside expandField")
-				case sel.Sel.Name == "expandField":
-					lit, ok := call.Args[0].(*ast.BasicLit)
-					key, _ := strconv.Unquote(litValue(lit, ok))
-					if key == "" {
-						issues = append(issues, path+": "+fn.Name.Name+" calls expandField without a literal key")
-					}
-					expanded[key] = true
-				}
-				return true
-			})
-		}
+		issues = append(issues, expansionCalls(path, f, expanded)...)
 	}
 	for _, w := range words {
 		if w.Expands && !expanded[w.Key] {
@@ -687,6 +660,39 @@ func CheckExpansionTable(engineDir fs.FS, words []engine.Word) []string {
 		if key != "" {
 			issues = append(issues, "expandField names "+key+", which is not a vocabulary key")
 		}
+	}
+	return issues
+}
+
+// expansionCalls records the keys a file passes to expandField and reports
+// expansions outside it.
+func expansionCalls(path string, f *ast.File, expanded map[string]bool) []string {
+	var issues []string
+	for _, decl := range f.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok {
+			continue
+		}
+		ast.Inspect(fn, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			switch {
+			case !ok:
+			case sel.Sel.Name == "expand" && fn.Name.Name != "expandField" && loadExpansions[fn.Name.Name] == "":
+				issues = append(issues, path+": "+fn.Name.Name+" expands references outside expandField")
+			case sel.Sel.Name == "expandField":
+				lit, ok := call.Args[0].(*ast.BasicLit)
+				key, _ := strconv.Unquote(litValue(lit, ok))
+				if key == "" {
+					issues = append(issues, path+": "+fn.Name.Name+" calls expandField without a literal key")
+				}
+				expanded[key] = true
+			}
+			return true
+		})
 	}
 	return issues
 }
@@ -745,10 +751,7 @@ func CheckErrorGolden(dir string, engineDir fs.FS) []string {
 	for name := range golden {
 		issues = append(issues, "errors.golden lists "+name+", which does not exist")
 	}
-	var messages []string
-	for _, line := range strings.Split(string(data), "\n") {
-		messages = append(messages, line)
-	}
+	messages := strings.Split(string(data), "\n")
 	for _, format := range specFormats(engineDir) {
 		pattern := regexp.MustCompile(verb.ReplaceAllString(regexp.QuoteMeta(format), ".*"))
 		found := false
