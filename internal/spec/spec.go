@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"reflect"
 	"regexp"
+	"syscall"
 	"time"
 
 	"github.com/goccy/go-yaml/parser"
@@ -316,8 +318,7 @@ func (s *Spec) checkSources() error {
 // readable rejects a path that is not a readable regular file; the error
 // names the reason without the path.
 func readable(path string) (err error) {
-	// #nosec G304 -- The spec names the fixture source to copy.
-	file, err := os.Open(path)
+	file, err := OpenRegular(path)
 	var failed *fs.PathError
 	if errors.As(err, &failed) {
 		return failed.Err
@@ -325,12 +326,46 @@ func readable(path string) (err error) {
 	if err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, file.Close()) }()
+	return file.Close()
+}
+
+// ErrNotRegular reports a path that names something other than a regular
+// file, such as a FIFO, a socket or a device.
+var ErrNotRegular = errors.New("is not a regular file")
+
+// OpenRegular opens the regular file at path for reading. The open does not
+// block: a FIFO with no writer, which a blocking open waits on for good, is
+// opened, found not to be a regular file and closed. The error is an
+// *fs.PathError, wrapping ErrNotRegular for such a path.
+func OpenRegular(path string) (*os.File, error) {
+	// #nosec G304 -- Specs name the fixture sources and probe files to read.
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
 	info, err := file.Stat()
 	if err == nil && !info.Mode().IsRegular() {
-		err = errors.New("is not a regular file")
+		err = &fs.PathError{Op: "open", Path: path, Err: ErrNotRegular}
 	}
-	return err
+	if err != nil {
+		return nil, errors.Join(err, file.Close())
+	}
+	return file, nil
+}
+
+// ReadRegular reads the regular file at path as OpenRegular opens it, and
+// fails when it holds more than limit bytes.
+func ReadRegular(path string, limit int64) (data []byte, err error) {
+	file, err := OpenRegular(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, file.Close()) }()
+	data, err = io.ReadAll(io.LimitReader(file, limit+1))
+	if err == nil && int64(len(data)) > limit {
+		err = fmt.Errorf("%s: larger than %d bytes", path, limit)
+	}
+	return data, err
 }
 
 // Duration is a positive Go duration as written in a spec; the zero value means omitted.
