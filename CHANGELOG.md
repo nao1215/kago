@@ -16,6 +16,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 - `kago help`, `kago version`, `kago explain`, and `kago run` and `kago snapshot update` with the console report exit 5 with KGO5001 on stderr when standard output cannot be written (for example `> /dev/full`); they exited 0 before.
 - `kago run` reports a signal it failed to send to the application's or the display's process group while stopping them as an execution error (exit 4, KGO4002); the failure was ignored before.
+- A shot, input or `wait.file` after an input step with `after_input: false` waits until the application has read that input before it reads `app.ready` or the file; it could accept the value written before the input and capture the frame from before it.
 
 ## [0.1.0] - 2026-12-07
 

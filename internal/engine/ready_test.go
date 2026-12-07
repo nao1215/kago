@@ -392,3 +392,67 @@ func TestProbeHeld(t *testing.T) {
 	}
 	check(false)
 }
+
+// fencedBusyApp is busyApp whose application reads its input only when the
+// driver's fence waits for it, as a busy toolkit reads its queue late.
+type fencedBusyApp struct {
+	*busyApp
+	queued []driver.Input
+	fences int
+}
+
+func (f *fencedBusyApp) Input(_ context.Context, in driver.Input) error {
+	f.queued = append(f.queued, in)
+	return nil
+}
+
+func (f *fencedBusyApp) AwaitInputRead(ctx context.Context) error {
+	f.fences++
+	for _, in := range f.queued {
+		if err := f.busyApp.Input(ctx, in); err != nil {
+			return err
+		}
+	}
+	f.queued = nil
+	return nil
+}
+
+func (f *fencedBusyApp) ActiveClient() uint64 { return 1 }
+
+// TestUnsettledInputIsFencedBeforeReadiness proves after_input: false turns
+// off settling but not the input fence: before app.ready is read for a shot
+// or an input, the application has read the input sent before, so the idle
+// it wrote before that input cannot pass for its answer to it.
+func TestUnsettledInputIsFencedBeforeReadiness(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		keys []string
+	}{
+		{"shot after the input", []string{"load"}},
+		{"input after the input", []string{"load", "other"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			suite, options := readySpec(t, test.keys...)
+			off := false
+			suite.Scenarios[0].Steps[0].AfterInput = &off
+			device := &fencedBusyApp{busyApp: &busyApp{fakeDriver: newFake(), work: 150 * time.Millisecond, idle: true}}
+			result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+			if err := device.idleWriteError(); err != nil {
+				t.Fatal(err)
+			}
+			if result.Error != "" {
+				t.Fatal(result.Error)
+			}
+			if device.busyInputs != 0 {
+				t.Fatalf("%d inputs were read while app.ready said busy", device.busyInputs)
+			}
+			frame, err := loadPNG(filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8", suite.Scenarios[0].Name, "loaded.png"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if frame.RGBAAt(1, 1).R != 255 {
+				t.Fatalf("the shot accepted the idle written before the input (fenced %d times)", device.fences)
+			}
+		})
+	}
+}

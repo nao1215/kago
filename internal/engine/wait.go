@@ -131,6 +131,12 @@ func (e *execution) wait(ctx context.Context, w spec.Wait, t *Trace) error {
 		if err != nil {
 			return err
 		}
+		fenceCtx, cancel := context.WithTimeout(ctx, p.Timeout)
+		err = e.fenceInput(fenceCtx)
+		cancel()
+		if err != nil {
+			return err
+		}
 		_, err = waitFile(ctx, p)
 		return err
 	case spec.ConditionScreen:
@@ -218,6 +224,7 @@ func (e *execution) settleAfterInput(ctx context.Context, rule spec.Settle) erro
 		if err != nil {
 			return err
 		}
+		e.unread = false
 		if err := e.stable(ctx, rule); err != nil {
 			return err
 		}

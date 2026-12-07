@@ -51,6 +51,9 @@ type execution struct {
 	screens   string
 	artifacts string
 	seen      map[string]bool
+	// unread reports input delivered since the application last proved it
+	// read its input, whether or not settling followed the input.
+	unread bool
 	// updated counts the approved images this scenario wrote.
 	updated int
 }
@@ -266,6 +269,7 @@ func (e *execution) deliver(ctx context.Context, s spec.Step, t *Trace) (time.Ti
 		in.Text = e.expandField("type", in.Text)
 	}
 	start := time.Now()
+	e.unread = true
 	err := e.device.Input(ctx, in)
 	t.InputDuration = time.Since(start)
 	return start, err

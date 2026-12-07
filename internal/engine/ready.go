@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/fsnotify/fsnotify"
+	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -192,7 +193,8 @@ func watchParent(watcher *fsnotify.Watcher, path string) error {
 // kago watched, the screen settles and the file is checked again, so the
 // capture follows the repaint that ended the busy period. Earlier input is
 // already read and settled, so a value left from before the input is the
-// application's current state. The whole wait is bounded by app.ready's timeout.
+// application's current state; input sent without settling is fenced first.
+// The whole wait is bounded by app.ready's timeout.
 func (e *execution) awaitReady(ctx context.Context, t *Trace) error {
 	if e.ready == nil {
 		return nil
@@ -204,6 +206,9 @@ func (e *execution) awaitReady(ctx context.Context, t *Trace) error {
 	t.Reason = "app.ready"
 	ctx, cancel := context.WithTimeout(ctx, p.Timeout)
 	defer cancel()
+	if err := e.fenceInput(ctx); err != nil {
+		return fmt.Errorf("shot: %w", err)
+	}
 	for {
 		w, err := newFileWait(p, false)
 		if err != nil {
@@ -233,7 +238,8 @@ func (e *execution) awaitReady(ctx context.Context, t *Trace) error {
 // held that long, so the input goes at once and keys pressed in a row cost a
 // file read each. Shots do not take this shortcut: their approved images were
 // taken after the full hold, and tooltips that appear a moment after the
-// pointer rests depend on that timing. The wait is bounded by app.ready's timeout.
+// pointer rests depend on that timing. Input sent before without settling is
+// fenced first, so the file answers it. The wait is bounded by app.ready's timeout.
 func (e *execution) readyForInput(ctx context.Context) error {
 	if e.ready == nil {
 		return nil
@@ -242,12 +248,36 @@ func (e *execution) readyForInput(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	fenceCtx, cancel := context.WithTimeout(ctx, p.Timeout)
+	err = e.fenceInput(fenceCtx)
+	cancel()
+	if err != nil {
+		return fmt.Errorf("input: %w", err)
+	}
 	if ok, err := alreadyHeld(p); err != nil || ok {
 		return err
 	}
 	if _, err := waitFile(ctx, p); err != nil {
 		return fmt.Errorf("input: %w", err)
 	}
+	return nil
+}
+
+// fenceInput waits, within ctx, until the application has read the input
+// delivered since it last did. Settling after input fences on its own; input
+// with after_input: false leaves its fence to the next operation that reads
+// the application's state from a file, so a value written before the input
+// cannot pass for the answer to it.
+func (e *execution) fenceInput(ctx context.Context) error {
+	if !e.unread {
+		return nil
+	}
+	if fence, ok := e.device.(driver.InputFence); ok {
+		if err := fence.AwaitInputRead(ctx); err != nil {
+			return err
+		}
+	}
+	e.unread = false
 	return nil
 }
 
