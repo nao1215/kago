@@ -50,6 +50,8 @@ type execution struct {
 	screens   string
 	artifacts string
 	seen      map[string]bool
+	// approved names the images this run approved, in update mode.
+	approved map[string]bool
 	// unread reports input delivered since the application last proved it
 	// read its input, whether or not settling followed the input.
 	unread bool
@@ -63,7 +65,7 @@ func Run(ctx context.Context, suite *spec.Spec, scenario spec.Scenario, factory 
 	result = Result{Name: scenario.Name, Spec: suite.Path}
 	defer func() { result.Duration = time.Since(start) }()
 	plan := suite.Resolve(scenario)
-	e := execution{suite: suite, scenario: scenario, app: plan.App, settling: plan.Settling, ready: plan.Probe, options: options, seen: map[string]bool{}}
+	e := execution{suite: suite, scenario: scenario, app: plan.App, settling: plan.Settling, ready: plan.Probe, options: options, seen: map[string]bool{}, approved: map[string]bool{}}
 	defer func() { result.SnapshotsUpdated = e.updated }()
 	defer func() {
 		if e.work != nil {

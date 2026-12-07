@@ -187,8 +187,12 @@ func (e *execution) measurementEnd(ctx context.Context, pair measuredPair, befor
 		case spec.ConditionFile:
 			return file.wait(ctx)
 		case spec.ConditionScreen:
-			err := e.awaitScreen(ctx, w, before)
-			return time.Now(), err
+			rule, ok := e.approvalSettle(w)
+			if !ok {
+				err := e.awaitScreen(ctx, w, before)
+				return time.Now(), err
+			}
+			stability = rule
 		default:
 			stability = w.Settle()
 		}

@@ -156,6 +156,9 @@ func (e *execution) wait(ctx context.Context, w spec.Wait, t *Trace) error {
 		_, err = waitFile(ctx, e.work, p)
 		return err
 	case spec.ConditionScreen:
+		if rule, ok := e.approvalSettle(w); ok {
+			return e.stable(ctx, rule)
+		}
 		return e.awaitScreen(ctx, w, nil)
 	default:
 		return waitDuration(ctx, w.Delay.Or(0))

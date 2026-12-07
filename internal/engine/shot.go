@@ -6,6 +6,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/nao1215/kago/internal/diag"
@@ -49,6 +50,7 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *Trace, subject boo
 		if err := savePNG(path, cur); err != nil {
 			return err
 		}
+		e.approved[s.Name] = true
 		e.updated++
 		if e.options.KeepShots {
 			return e.artifact(s.Name+"-actual.png", cur, &t.Actual)
@@ -146,6 +148,33 @@ func (e *execution) awaitScreen(ctx context.Context, u spec.Wait, before *image.
 		}
 		return matched, nil
 	}})
+}
+
+// approvalSettle is the wait that replaces wait.screen while a later shot
+// of the scenario is to approve the image it names: the screen must settle,
+// with settling's quiet interval and masks plus the wait's masks, within the
+// wait's timeout. Matching instead would wait for a missing or stale image.
+func (e *execution) approvalSettle(u spec.Wait) (spec.Settle, bool) {
+	name := u.Screen
+	if !e.approvesLater(name) {
+		return spec.Settle{}, false
+	}
+	e.seen[name] = true
+	rule := e.settling
+	rule.Masks = append(slices.Clone(rule.Masks), u.Masks...)
+	rule.Timeout = u.ScreenDeadline()
+	return rule, true
+}
+
+// approvesLater reports whether, in update mode, a shot of the scenario is
+// to approve the named image that this run has not approved yet.
+func (e *execution) approvesLater(name string) bool {
+	if !e.options.Update || e.approved[name] {
+		return false
+	}
+	return slices.ContainsFunc(spec.ExpandRepeats(e.scenario.Steps), func(step spec.Step) bool {
+		return step.Shot != nil && step.Shot.Name == name
+	})
 }
 
 func (e *execution) artifact(name string, img *image.RGBA, target *string) error {

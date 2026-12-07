@@ -728,7 +728,7 @@
           "type": "array"
         },
         "screen": {
-          "description": "Approved image name to wait for.",
+          "description": "Approved image name to wait for. Under kago snapshot update, while a later shot of the same scenario has not approved the image yet, the wait instead waits for the screen to settle, with settling's quiet interval and masks plus the wait's masks, and that shot approves it.",
           "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
           "type": "string"
         },

@@ -77,7 +77,7 @@ var vocabulary = []Word{
 	{"allow_blank", map[string]string{"Shot": "AllowBlank"}, "boolean", "Explicitly permit a uniform checkpoint or an entirely transparent approved image; ignores masks when checking for blank frames.", nil, nil, nil, false},
 	{"shot", map[string]string{"Step": "Shot"}, "Shot", "Approved image comparison or update. With app.ready, the capture waits for the ready file to hold, and settles the screen again after a busy period.", nil, step, nil, false},
 	{"delay", map[string]string{"Wait": "Delay"}, "duration", "Fixed wait, for when no observable condition exists.", nil, wait, nil, false},
-	{"screen", map[string]string{"Wait": "Screen"}, "identifier", "Approved image name to wait for.", nil, wait, nil, false},
+	{"screen", map[string]string{"Wait": "Screen"}, "identifier", "Approved image name to wait for. Under kago snapshot update, while a later shot of the same scenario has not approved the image yet, the wait instead waits for the screen to settle, with settling's quiet interval and masks plus the wait's masks, and that shot approves it.", nil, wait, nil, false},
 }
 
 // expansionNote ends the meaning of every key whose value expands references.

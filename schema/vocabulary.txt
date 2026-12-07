@@ -46,4 +46,4 @@ wait | Step | Wait | required:  | choice: Step | qualifies:  | One waiting condi
 allow_blank | Shot | boolean | required:  | choice:  | qualifies:  | Explicitly permit a uniform checkpoint or an entirely transparent approved image; ignores masks when checking for blank frames.
 shot | Step | Shot | required:  | choice: Step | qualifies:  | Approved image comparison or update. With app.ready, the capture waits for the ready file to hold, and settles the screen again after a busy period.
 delay | Wait | duration | required:  | choice: Wait | qualifies:  | Fixed wait, for when no observable condition exists.
-screen | Wait | identifier | required:  | choice: Wait | qualifies:  | Approved image name to wait for.
+screen | Wait | identifier | required:  | choice: Wait | qualifies:  | Approved image name to wait for. Under kago snapshot update, while a later shot of the same scenario has not approved the image yet, the wait instead waits for the screen to settle, with settling's quiet interval and masks plus the wait's masks, and that shot approves it.
