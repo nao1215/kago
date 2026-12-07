@@ -1409,3 +1409,61 @@ func fixture(dir, app, name string) (string, error) {
 	// #nosec G703 -- Paths are fixtures and artifacts inside the test-owned temporary directory.
 	return path, os.WriteFile(path, []byte(source), 0600)
 }
+
+// TestHeadlessBorderRemovedAfterPresent checks a client that, like xeyes,
+// keeps the default one-pixel X11 border, shows its frame with a Present flip
+// and paints again only on exposure. The window manager removes the border
+// right after the client mapped; when the flip came first, XWayland shows the
+// window black, in GetImage and on the compositor alike, until the client
+// paints again. The race is lost in about half of the launches, so the test
+// launches several times and requires the painted frame each time.
+func TestHeadlessBorderRemovedAfterPresent(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	want := color.RGBA{R: 0x18, G: 0x30, B: 0x46, A: 255}
+	for launch := range 8 {
+		if pixel := presentedPixel(t, app); pixel != want {
+			t.Fatalf("launch %d: painted frame never captured: pixel %v want %v", launch, pixel, want)
+		}
+	}
+}
+
+// presentedPixel launches app with a border and Present and returns a pixel
+// of the first painted frame, or of the last frame when none was painted.
+func presentedPixel(t *testing.T, app string) color.RGBA {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	session, err := linux.New(ctx, 320, 240)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := session.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	if err := session.Launch(ctx, driver.App{Command: app, Env: map[string]string{"KAGO_BORDER": "1"}}); err != nil {
+		t.Fatal(err)
+	}
+	// Ample for a frame painted on the first exposure; a lost frame stays black for good.
+	deadline := time.After(3 * time.Second)
+	for {
+		frame, err := session.Capture(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pixel := frame.RGBAAt(5, 5)
+		if !engine.BlankFrame(frame) {
+			return pixel
+		}
+		select {
+		case <-deadline:
+			return pixel
+		case <-session.Changes():
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}

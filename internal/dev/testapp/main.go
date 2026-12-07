@@ -17,6 +17,8 @@ import (
 
 type application struct {
 	depth                     byte
+	border                    uint16
+	present                   byte
 	frameTicks                int
 	hidden                    bool
 	popup                     xproto.Window
@@ -101,6 +103,20 @@ func run() error {
 		a.wrapTicks = 10
 	}
 	a.gdkQueue = os.Getenv("KAGO_GDK_QUEUE") == "1"
+	if os.Getenv("KAGO_BORDER") == "1" {
+		// Like xeyes: keep the default one-pixel X11 border, present each
+		// frame with the Present extension and paint again only on exposure.
+		// The window manager removes the border after the first frame.
+		a.border = 1
+		ext, err := xproto.QueryExtension(c, 7, "Present").Reply()
+		if err != nil {
+			return err
+		}
+		if !ext.Present {
+			return errors.New("the X server has no Present extension")
+		}
+		a.present = ext.MajorOpcode
+	}
 	if os.Getenv("KAGO_DECOY") == "1" {
 		if err := a.openDecoy(); err != nil {
 			return err
@@ -200,7 +216,7 @@ func (a *application) create() error {
 	}
 	mask := uint32(xproto.CwBackPixel | xproto.CwBorderPixel | xproto.CwEventMask | xproto.CwColormap)
 	events := uint32(xproto.EventMaskExposure | xproto.EventMaskKeyPress | xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease | xproto.EventMaskPointerMotion | xproto.EventMaskStructureNotify | xproto.EventMaskFocusChange)
-	if err := xproto.CreateWindowChecked(a.c, a.depth, window, screen.Root, 0, 0, a.width, a.height, 0, xproto.WindowClassInputOutput, visual, mask, []uint32{0, 0, events, uint32(colormap)}).Check(); err != nil {
+	if err := xproto.CreateWindowChecked(a.c, a.depth, window, screen.Root, 0, 0, a.width, a.height, a.border, xproto.WindowClassInputOutput, visual, mask, []uint32{0, 0, events, uint32(colormap)}).Check(); err != nil {
 		return err
 	}
 	if err := a.identify(window); err != nil {
@@ -258,12 +274,32 @@ func (a *application) draw() error {
 	if err := a.paint(xproto.Drawable(a.buffer)); err != nil {
 		return err
 	}
+	if a.present != 0 {
+		return presentPixmap(a.c, a.present, a.window, a.buffer)
+	}
 	// Only the completed frame reaches the window and its damage subscribers.
 	if err := xproto.CopyAreaChecked(a.c, xproto.Drawable(a.buffer), xproto.Drawable(a.window), a.gc, 0, 0, 0, 0, a.width, a.height).Check(); err != nil {
 		return err
 	}
 
 	return nil
+}
+
+// presentPixmap sends PresentPixmap for the whole pixmap at the next frame;
+// xgb has no Present binding. A window-sized pixmap lets XWayland flip it.
+func presentPixmap(c *xgb.Conn, opcode byte, window xproto.Window, pixmap xproto.Pixmap) error {
+	const length = 72
+	buf := make([]byte, length)
+	buf[0] = opcode
+	buf[1] = 1 // PresentPixmap
+	xgb.Put16(buf[2:], length/4)
+	xgb.Put32(buf[4:], uint32(window))
+	xgb.Put32(buf[8:], uint32(pixmap))
+	// Serial, regions, offsets, CRTC, fences, options and MSC stay zero:
+	// present everything as soon as possible.
+	cookie := c.NewCookie(true, false)
+	c.NewRequest(buf, cookie)
+	return cookie.Check()
 }
 func (a *application) backBuffer() error {
 	if a.buffer != 0 && a.bufferWidth == a.width && a.bufferHeight == a.height {
@@ -344,6 +380,10 @@ func (a *application) event(event xgb.Event) error {
 		return nil
 	case xproto.ConfigureNotifyEvent:
 		if e.Window != a.window {
+			return nil
+		}
+		if a.border > 0 && e.Width == a.width && e.Height == a.height {
+			// Like Xt, a move or border change keeps the frame; only exposure repaints.
 			return nil
 		}
 		a.width = e.Width
