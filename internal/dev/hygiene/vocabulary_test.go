@@ -150,12 +150,15 @@ func TestErrorGoldenGuard(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	engineDir := fstest.MapFS{"spec.go": {Data: []byte("package engine\nfunc validateX() error { return fmt.Errorf(\"never shown %s\", x) }")}, "vocabulary.go": {Data: []byte("package engine")}, "variables.go": {Data: []byte("package engine")}}
-	issues := strings.Join(CheckErrorGolden(dir, engineDir), "\n")
+	specDir := fstest.MapFS{"validate.go": {Data: []byte("package spec\nfunc validateX() error { return fmt.Errorf(\"never shown %s\", x) }")}, "validate_test.go": {Data: []byte("package spec\nfunc checkY() error { return fmt.Errorf(\"test only %s\", x) }")}}
+	issues := strings.Join(CheckErrorGolden(dir, specDir), "\n")
 	for _, want := range []string{"bad.kago.yaml prints", "valid.kago.yaml loads without an error", `no error fixture shows "never shown %s"`} {
 		if !strings.Contains(issues, want) {
 			t.Fatal("accepted:", want, issues)
 		}
+	}
+	if strings.Contains(issues, "test only") {
+		t.Fatal("a test file's message was required in the golden:", issues)
 	}
 }
 

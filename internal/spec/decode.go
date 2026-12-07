@@ -1,0 +1,279 @@
+package spec
+
+import (
+	"errors"
+	"fmt"
+	"reflect"
+
+	"github.com/goccy/go-yaml"
+	"github.com/goccy/go-yaml/ast"
+)
+
+func shorthand(scope string) *Word {
+	allowed := false
+	for _, w := range vocabulary {
+		if w.Kind == scope && w.Bindings["Step"] != "" {
+			allowed = true
+		}
+	}
+	if !allowed {
+		return nil
+	}
+	var field *Word
+	for _, w := range scopeWords(scope) {
+		if in(w.Required, scope) {
+			if field != nil {
+				return nil
+			}
+			copyWord := w
+			field = &copyWord
+		}
+	}
+	return field
+}
+
+func nodeError(node ast.Node, format string, args ...any) error {
+	return fmt.Errorf("%d: %s", node.GetToken().Position.Line, fmt.Sprintf(format, args...))
+}
+
+// decoder records the source line of every decoded object by its address.
+type decoder map[uintptr]int
+
+func (d decoder) node(node ast.Node, dst reflect.Value) error {
+	if dst.Kind() == reflect.Pointer {
+		dst.Set(reflect.New(dst.Type().Elem()))
+		return d.node(node, dst.Elem())
+	}
+	if dst.Type() == durationType {
+		var text string
+		if err := decodeScalar(node, reflect.ValueOf(&text).Elem()); err != nil {
+			return err
+		}
+		d, err := ParseDuration(text)
+		if err != nil {
+			return nodeError(node, "%v", err)
+		}
+		dst.Set(reflect.ValueOf(d))
+		return nil
+	}
+	switch dst.Kind() {
+	case reflect.Struct:
+		return d.object(node, dst)
+	case reflect.Slice:
+		seq, ok := node.(*ast.SequenceNode)
+		if !ok {
+			return nodeError(node, "expected sequence")
+		}
+		dst.Set(reflect.MakeSlice(dst.Type(), len(seq.Values), len(seq.Values)))
+		for i, v := range seq.Values {
+			if err := d.node(v, dst.Index(i)); err != nil {
+				return err
+			}
+		}
+		return nil
+	case reflect.Map:
+		return d.stringMap(node, dst)
+	default:
+		return decodeScalar(node, dst)
+	}
+}
+
+func (d decoder) object(node ast.Node, dst reflect.Value) error {
+	d[dst.Addr().Pointer()] = node.GetToken().Position.Line
+	scope := dst.Type().Name()
+	if node.Type() == ast.StringType {
+		if word := shorthand(scope); word != nil {
+			field := dst.FieldByName(word.Bindings[scope])
+			if err := d.node(node, field); err != nil {
+				return err
+			}
+			return checkValue(*word, node, field)
+		}
+	}
+	mapping, ok := node.(ast.MapNode)
+	if !ok {
+		return nodeError(node, "expected %s mapping", scope)
+	}
+	fields := map[string]Word{}
+	for _, w := range scopeWords(scope) {
+		fields[w.Key] = w
+	}
+	seen := map[string]bool{}
+	values := map[string]ast.Node{}
+	it := mapping.MapRange()
+	for it.Next() {
+		key, ok := it.Key().(*ast.StringNode)
+		if !ok {
+			return nodeError(it.Key(), "expected string key")
+		}
+		word, ok := fields[key.Value]
+		if !ok {
+			return nodeError(key, "unknown key %q in %s", key.Value, scope)
+		}
+		if seen[key.Value] {
+			return nodeError(key, "duplicate key %q", key.Value)
+		}
+		seen[key.Value] = true
+		values[key.Value] = it.Value()
+		field := dst.FieldByName(word.Bindings[scope])
+		if err := d.node(it.Value(), field); err != nil {
+			return err
+		}
+		if err := checkValue(word, it.Value(), field); err != nil {
+			return err
+		}
+	}
+	if err := checkPresence(node, scope, seen); err != nil {
+		return err
+	}
+	return checkExpansions(scope, dst, values)
+}
+
+// checkExpansions rejects, in every expanding field of one object, a
+// reference to a name no scenario defines. With shell: true a command leaves
+// such a reference to the shell.
+func checkExpansions(scope string, dst reflect.Value, values map[string]ast.Node) error {
+	shell := dst.FieldByName("Shell")
+	for key, node := range values {
+		w := wordOf(key)
+		if !w.Expands || key == "command" && shell.IsValid() && !shell.IsNil() && shell.Elem().Bool() {
+			continue
+		}
+		field := dst.FieldByName(w.Bindings[scope])
+		if field.Kind() == reflect.Pointer {
+			field = field.Elem()
+		}
+		texts := []string{field.String()}
+		if field.Kind() == reflect.Map {
+			texts = texts[:0]
+			for _, k := range field.MapKeys() {
+				texts = append(texts, field.MapIndex(k).String())
+			}
+		}
+		for _, text := range texts {
+			if err := checkReferences(key, text); err != nil {
+				return nodeError(node, "%v", err)
+			}
+		}
+	}
+	return nil
+}
+
+// checkPresence enforces required keys and the single choice of an action or condition.
+func checkPresence(node ast.Node, scope string, seen map[string]bool) error {
+	choices, selected := 0, 0
+	for _, w := range scopeWords(scope) {
+		if in(w.Required, scope) && !seen[w.Key] {
+			return nodeError(node, "%s is required", w.Key)
+		}
+		if in(w.Choice, scope) {
+			choices++
+			if seen[w.Key] && !seen[w.Qualifies[scope]] {
+				selected++
+			}
+		}
+	}
+	if choices > 0 && selected != 1 {
+		return nodeError(node, "%s requires exactly one action or condition", scope)
+	}
+	return nil
+}
+
+func checkValue(w Word, node ast.Node, value reflect.Value) error {
+	if value.Kind() == reflect.Pointer {
+		value = value.Elem()
+	}
+	k := kinds[w.Kind]
+	if k.check == nil {
+		return nil
+	}
+	if err := k.check(value); err != nil {
+		return nodeError(node, "%s: %v", w.Key, err)
+	}
+	return nil
+}
+
+func (d decoder) stringMap(node ast.Node, dst reflect.Value) error {
+	mapping, ok := node.(ast.MapNode)
+	if !ok {
+		return nodeError(node, "expected string mapping")
+	}
+	dst.Set(reflect.MakeMap(dst.Type()))
+	it := mapping.MapRange()
+	for it.Next() {
+		key, ok := it.Key().(*ast.StringNode)
+		if !ok {
+			return nodeError(it.Key(), "expected string key")
+		}
+		k := reflect.ValueOf(key.Value)
+		if dst.MapIndex(k).IsValid() {
+			return nodeError(it.Key(), "duplicate key %q", key.Value)
+		}
+		value := reflect.New(dst.Type().Elem()).Elem()
+		if err := d.node(it.Value(), value); err != nil {
+			return err
+		}
+		dst.SetMapIndex(k, value)
+	}
+	return nil
+}
+
+func decodeScalar(node ast.Node, dst reflect.Value) error {
+	good := false
+	switch dst.Kind() {
+	case reflect.String:
+		good = node.Type() == ast.StringType || node.Type() == ast.LiteralType
+	case reflect.Bool:
+		good = node.Type() == ast.BoolType
+	case reflect.Int:
+		good = node.Type() == ast.IntegerType
+	case reflect.Float64:
+		good = node.Type() == ast.FloatType || node.Type() == ast.IntegerType
+	}
+	if !good {
+		return nodeError(node, "expected %s", dst.Kind())
+	}
+	return yaml.NodeToValue(node, dst.Addr().Interface())
+}
+
+// located attaches the decoded object an error is about, so the error can
+// name the object's source line.
+type located struct {
+	object uintptr
+	err    error
+}
+
+// Error returns the cause.
+func (l located) Error() string { return l.err.Error() }
+
+// Unwrap returns the cause.
+func (l located) Unwrap() error { return l.err }
+
+// at locates err at the decoded object that pointer addresses.
+func at(pointer any, err error) error {
+	if err == nil {
+		return nil
+	}
+	return located{object: reflect.ValueOf(pointer).Pointer(), err: err}
+}
+
+// line returns the source line of the innermost object err is located at, or 1.
+func (d decoder) line(err error) int {
+	line := 1
+	var l located
+	for errors.As(err, &l) {
+		if n, ok := d[l.object]; ok {
+			line = n
+		}
+		err = l.err
+	}
+	return line
+}
+
+func sourceError(path string, err error) error {
+	var located yaml.Error
+	if errors.As(err, &located) && located.GetToken() != nil {
+		return fmt.Errorf("%s:%d: %w", path, located.GetToken().Position.Line, err)
+	}
+	return fmt.Errorf("%s:1: %w", path, err)
+}

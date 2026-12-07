@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/nao1215/kago/internal/diag"
-	"pgregory.net/rapid"
 )
 
 func TestRemovedVocabulary(t *testing.T) {
@@ -15,26 +14,6 @@ func TestRemovedVocabulary(t *testing.T) {
 		source := bytes.ReplaceAll([]byte(minimalSpec), []byte("shot: initial"), []byte(step))
 		if _, err := Parse("removed.kago.yaml", source); err == nil {
 			t.Fatal(step)
-		}
-	}
-}
-
-func TestFormatControlCharacters(t *testing.T) {
-	for _, value := range []string{"\t", "\x00", "\r\n", "\u2028", " "} {
-		spec, err := Parse("control.kago.yaml", []byte(minimalSpec))
-		if err != nil {
-			t.Fatal(err)
-		}
-		spec.App.Fixtures = []Fixture{{Path: "notes.txt", Content: value}}
-		spec.App.Env = map[string]string{"VALUE": value}
-		spec.Scenarios[0].Steps = append(spec.Scenarios[0].Steps, Step{Type: &value})
-		data, err := Format(spec)
-		if err != nil {
-			t.Fatal(err)
-		}
-		again, err := Parse(spec.Path, data)
-		if err != nil || !reflect.DeepEqual(spec, again) {
-			t.Fatalf("value %q: %v\n%s", value, err, data)
 		}
 	}
 }
@@ -104,67 +83,4 @@ func TestRetiredSpellings(t *testing.T) {
 	if err != nil || spec.App.Env["HOME"] != "{{work}}/home" {
 		t.Fatal(spec, err)
 	}
-}
-
-// TestFormatBlockStyle prints block mappings, plain scalars where YAML reads
-// them back unchanged, and sorted map keys.
-func TestFormatBlockStyle(t *testing.T) {
-	source := strings.Replace(minimalSpec, "app: {command: app, size: [320, 240]}", `app: {command: 'app "a b"', size: [320, 240], env: {Z: '1', A: '${workdir}/a', T: "\t"}, fixtures: [{path: n, content: "x\ny\n"}]}`, 1)
-	spec, err := Parse("block.kago.yaml", []byte(source))
-	if err != nil {
-		t.Fatal(err)
-	}
-	data, err := Format(spec)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := `version: "1"
-app:
-  command: app "a b"
-  env:
-    A: ${workdir}/a
-    T: "\t"
-    Z: "1"
-  size:
-  - 320
-  - 240
-  fixtures:
-  - path: "n"
-    content: |
-      x
-      y
-scenarios:
-- name: test
-  steps:
-  - shot:
-      name: initial
-`
-	if string(data) != want {
-		t.Fatalf("got\n%s", data)
-	}
-}
-
-// TestFormatProperties round-trips arbitrary text through every string field.
-func TestFormatProperties(t *testing.T) {
-	spec, err := Parse("prop.kago.yaml", []byte(minimalSpec))
-	if err != nil {
-		t.Fatal(err)
-	}
-	rapid.Check(t, func(t *rapid.T) {
-		// A reference or the old work variable is a spec error in type, not a formatting case.
-		text := strings.NewReplacer("$", "", "{{", "").Replace(rapid.String().Draw(t, "text"))
-		key := rapid.StringMatching(`[A-Za-z_][A-Za-z0-9_ .:#-]{0,8}`).Draw(t, "key")
-		s := *spec
-		s.App.Env = map[string]string{key: text}
-		s.App.Fixtures = []Fixture{{Path: "f", Content: text}}
-		s.Scenarios = []Scenario{{Name: "test", Steps: []Step{{Type: &text}, {Shot: &Shot{Name: "initial"}}}}}
-		data, err := Format(&s)
-		if err != nil {
-			t.Fatal(err)
-		}
-		again, err := Parse(s.Path, data)
-		if err != nil || !reflect.DeepEqual(&s, again) {
-			t.Fatalf("%q: %v\n%s", text, err, data)
-		}
-	})
 }

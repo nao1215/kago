@@ -717,9 +717,6 @@ func litValue(lit *ast.BasicLit, ok bool) string {
 // with one error, and of errors.golden, the first line each one prints.
 const ErrorFixtures = "internal/dev/hygiene/testdata/errors"
 
-// specSources are the spec package files that load and validate specs.
-var specSources = []string{"spec.go", "vocabulary.go", "variables.go"}
-
 // verb matches one fmt verb of a format string.
 var verb = regexp.MustCompile(`%[-+# 0-9.]*[a-zA-Z]`)
 
@@ -727,7 +724,7 @@ var verb = regexp.MustCompile(`%[-+# 0-9.]*[a-zA-Z]`)
 // errors.golden, and requires every message format of a validate or check
 // function in the spec sources to occur in some golden line, so each spec
 // error is shown with its code and source line.
-func CheckErrorGolden(dir string, engineDir fs.FS) []string {
+func CheckErrorGolden(dir string, specDir fs.FS) []string {
 	// #nosec G304 -- The golden file is inside the repository being checked.
 	data, err := os.ReadFile(filepath.Join(dir, "errors.golden"))
 	if err != nil {
@@ -760,7 +757,7 @@ func CheckErrorGolden(dir string, engineDir fs.FS) []string {
 		issues = append(issues, "errors.golden lists "+name+", which does not exist")
 	}
 	messages := strings.Split(string(data), "\n")
-	for _, format := range specFormats(engineDir) {
+	for _, format := range specFormats(specDir) {
 		pattern := regexp.MustCompile(verb.ReplaceAllString(regexp.QuoteMeta(format), ".*"))
 		found := false
 		for _, m := range messages {
@@ -775,11 +772,18 @@ func CheckErrorGolden(dir string, engineDir fs.FS) []string {
 }
 
 // specFormats collects the message formats of fmt.Errorf in the validate and
-// check functions of the spec sources; a format of verbs alone is skipped.
-func specFormats(engineDir fs.FS) []string {
+// check functions of the spec package; a format of verbs alone is skipped.
+func specFormats(specDir fs.FS) []string {
+	names, err := fs.Glob(specDir, "*.go")
+	if err != nil {
+		return []string{err.Error()}
+	}
 	var formats []string
-	for _, name := range specSources {
-		data, err := fs.ReadFile(engineDir, name)
+	for _, name := range names {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		data, err := fs.ReadFile(specDir, name)
 		if err != nil {
 			return []string{err.Error()}
 		}
