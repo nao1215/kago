@@ -1,0 +1,38 @@
+# rosier, a picture and video viewer, over the sample library of its README.
+# Run doc/demo/prepare.sh first.
+version: '1'
+suite:
+  name: rosier-demo
+app:
+  command: /tmp/kago-demo/rosier
+  size: [1280, 800]
+  env:
+    LANG: en_US.UTF-8
+    LC_ALL: en_US.UTF-8
+    HOME: '${workdir}'
+    ROSIER_DB: '${workdir}/data/rosier.db'
+    ROSIER_BUSY_FILE: '${workdir}/busy'   # rosier writes busy or idle here
+    ROSIER_NO_BACKDROP: '1'               # no animated background
+  fixtures:
+  - path: data/rosier.db                  # indexed over /tmp/Pictures
+    from: /tmp/kago-demo/rosier.db
+  - path: data/session                    # the library sorted by Modified
+    content: "sort date\n"
+  ready:                                  # wait for idle before each input and shot
+    file: busy
+    equals: idle
+    stable_for: 500ms
+  quit:                                   # rosier exits when this file appears
+    file: busy.quit
+scenarios:
+- name: open-a-photo
+  steps:
+  - move: [640, 12]                       # the pointer off the tiles
+  - shot: library
+  - key: right
+  - key: right
+  - key: down
+  - key: enter
+  - shot: photo
+  - key: i
+  - shot: info
