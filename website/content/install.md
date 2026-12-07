@@ -3,7 +3,7 @@ title: "Install"
 description: "How to install kago and the Linux display dependencies it drives."
 ---
 
-kago runs on Linux. It needs Go 1.26 or later and four system packages:
+kago runs on Linux. It needs Go 1.26.9 or later and four system packages:
 
 | Package | Why kago needs it |
 |---|---|
