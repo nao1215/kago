@@ -1,0 +1,93 @@
+[
+  {
+    "code": "KGO2001",
+    "exit_code": 2,
+    "summary": "Invalid YAML document",
+    "detail": "A spec must be one well-formed YAML document.",
+    "fix": "Correct the YAML at the reported file and line."
+  },
+  {
+    "code": "KGO2002",
+    "exit_code": 2,
+    "summary": "Invalid spec value",
+    "detail": "A key, value, step or scenario violates the supported vocabulary.",
+    "fix": "Correct the named field using the generated schema and reference."
+  },
+  {
+    "code": "KGO3001",
+    "exit_code": 3,
+    "summary": "Invalid command invocation",
+    "detail": "The command, option or argument is not supported in this form.",
+    "fix": "Run kago help or the command with --help and correct its arguments."
+  },
+  {
+    "code": "KGO3002",
+    "exit_code": 3,
+    "summary": "No usable spec input",
+    "detail": "The selected paths cannot be read or contain no kago specs.",
+    "fix": "Check the paths, permissions and .kago.yaml filename suffix."
+  },
+  {
+    "code": "KGO3003",
+    "exit_code": 3,
+    "summary": "Unsupported operating system",
+    "detail": "kago drives applications through a private headless labwc and Xwayland display, and only that Linux driver exists so far. On other systems kago run and kago snapshot update stop before loading specs; fmt, explain, help and version work everywhere.",
+    "fix": "Run the scenarios on Linux, for example in a CI runner or container with labwc, Xwayland, wlr-randr and mesa-vulkan-drivers installed."
+  },
+  {
+    "code": "KGO3004",
+    "exit_code": 3,
+    "summary": "Unset environment variable",
+    "detail": "app.command, app.cwd or a type step references ${env:NAME}, and NAME is not set in kago's environment. kago refuses to hand the literal text to the application, and checks this before any scenario starts.",
+    "fix": "Set the variable before running kago, or write $${env:NAME} for the literal text."
+  },
+  {
+    "code": "KGO4001",
+    "exit_code": 4,
+    "summary": "Cannot allocate a socket runtime directory",
+    "detail": "The driver needs a private directory whose Unix socket paths fit the platform limit.",
+    "fix": "Provide a writable, short TMPDIR or XDG_RUNTIME_DIR, or make /tmp writable."
+  },
+  {
+    "code": "KGO4002",
+    "exit_code": 4,
+    "summary": "GUI execution failed",
+    "detail": "Launching, input, capture, waiting for app.ready or a wait, asking the application to quit through app.quit, or cleanup could not complete.",
+    "fix": "Inspect the scenario trace, application command, display dependencies and timeout settings."
+  },
+  {
+    "code": "KGO4003",
+    "exit_code": 4,
+    "summary": "Suspicious blank screenshot",
+    "detail": "A captured image is uniform, or an approved image is uniform or entirely transparent. Launch waits up to the settling timeout for a first non-blank frame, so the application usually has not presented a frame yet (GTK's GL renderer can take seconds with a cold shader cache) or draws nothing at that checkpoint.",
+    "fix": "Inspect the actual image and driver state; wait for app.ready or a file wait, raise settling.timeout, or use a longer stable interval. Use shot.allow_blank: true only when a blank image is the intended checkpoint, then approve it explicitly."
+  },
+  {
+    "code": "KGO4004",
+    "exit_code": 4,
+    "summary": "Missing Linux display dependencies",
+    "detail": "The Linux driver requires labwc, Xwayland, wlr-randr and a Mesa lavapipe Vulkan ICD. Startup checks all of them before launching any process.",
+    "fix": "On Debian/Ubuntu install: sudo apt install labwc xwayland wlr-randr mesa-vulkan-drivers. Ensure the executables are on PATH and the lavapipe ICD is installed under /usr/share/vulkan/icd.d/."
+  },
+  {
+    "code": "KGO4005",
+    "exit_code": 4,
+    "summary": "Application window size refused",
+    "detail": "The actual client dimensions differ from app.size. A WM_NORMAL_HINTS minimum larger than the request fails as soon as the client publishes it, before or after the requested size was first confirmed; without such hints the driver waits up to app.timeout. A subject shot whose window resized itself away from app.size also fails, so no baseline of another size is approved under the app.size directory.",
+    "fix": "Raise app.size to at least the reported minimum and observed client size, then approve baselines for the new size. Without minimum hints, check the application's sizing constraints; increase app.timeout only if resizing is still in progress."
+  },
+  {
+    "code": "KGO5001",
+    "exit_code": 5,
+    "summary": "Cannot persist output",
+    "detail": "A report or generated artifact could not be written.",
+    "fix": "Check output directory permissions and available disk space, then rerun."
+  },
+  {
+    "code": "KGO5002",
+    "exit_code": 5,
+    "summary": "Internal error",
+    "detail": "kago returned an error that no diagnostic describes, which is a defect in kago.",
+    "fix": "Report the command, the spec and the complete output to the kago issue tracker."
+  }
+]

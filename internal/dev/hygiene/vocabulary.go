@@ -373,6 +373,9 @@ func scanVocabulary(root string) map[string][]string {
 	if err := CheckDiagnostic(exit, output.String()); err != nil {
 		findings["K008"] = append(findings["K008"], err.Error())
 	}
+	if err := checkDiagnosticFile(root); err != nil {
+		findings["K008"] = append(findings["K008"], err.Error())
+	}
 	contracts := filepath.Join(root, "e2e/atago")
 	// #nosec G304 -- The path selects the repository's atago contract fixture.
 	data, err := os.ReadFile(filepath.Join(contracts, "cli.atago.yaml"))
