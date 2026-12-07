@@ -128,11 +128,23 @@ func (d *destroyed) take() []xproto.Window {
 // forgetDestroyed drops the per-window state of every window destroyed
 // before the last syncEvents. A window that reuses the id of a destroyed one
 // starts afresh: the server destroyed the damage object with the old window,
-// and the new one was neither sized, remapped nor given up on.
+// and the new one was neither sized, remapped nor given up on. A destroyed
+// subject, selected client or input recipient is forgotten too, so a window
+// that reuses its id is identified again through the subject filters
+// instead of keeping the old window's role.
 func (s *session) forgetDestroyed() {
 	for _, window := range s.destroyed.take() {
 		for _, state := range []map[xproto.Window]bool{s.watched, s.tracked, s.configured, s.remapped, s.abandoned, s.preexisting} {
 			delete(state, window)
+		}
+		if s.subject == window {
+			s.subject = 0
+		}
+		if s.window == window {
+			s.window, s.explicitWindow = 0, false
+		}
+		if s.recipient == window {
+			s.recipient = 0
 		}
 	}
 }
