@@ -3,9 +3,9 @@
 Output "/tmp/kago-demo/rec/terminal.mp4"
 
 Set Shell bash
-Set FontSize 26
-Set Width 720
-Set Height 600
+Set FontSize 22
+Set Width 1160
+Set Height 540
 Set Padding 24
 Set CursorBlink false
 Set Framerate 30
@@ -29,7 +29,7 @@ Sleep 500ms
 Show
 
 Sleep 800ms
-Type "kago run doc/demo/rosier.kago.yaml"
+Type "kago run --parallel 4 doc/demo/rosier.kago.yaml"
 Sleep 600ms
 Enter
 Wait+Screen@60s /(PASSED|FAILED)  [0-9]+ scenario/

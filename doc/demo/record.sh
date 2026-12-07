@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Records doc/img/demo.webp: the terminal running
-# `kago run doc/demo/rosier.kago.yaml` (vhs, demo.tape) next to the rosier
-# window inside kago's headless compositor (wf-recorder), at real speed.
+# `kago run --parallel 4 doc/demo/rosier.kago.yaml` (vhs, demo.tape) next to
+# a 2x2 grid of the rosier windows inside kago's headless compositors
+# (wf-recorder, one recording per scenario), at real speed.
 #
 #   doc/demo/record.sh
 #
@@ -14,7 +15,7 @@ rt=$root/rt
 rec=$root/rec
 [ -x "$root/rosier" ] || { echo "run doc/demo/prepare.sh first" >&2; exit 1; }
 # The terminal runs in $root, a short path, so kago's last line (the path of
-# its report) fits on one line. The spec and approved images are the
+# its report) stays short. The spec and approved images are the
 # repository's.
 (cd "$repo" && go build -o "$root/bin/kago" ./cmd/kago)
 rm -rf "$rt" "$rec" "$root/.kago" "$root/doc"
@@ -36,27 +37,33 @@ for name in ("default", "left_ptr"):
 PY
 cd "$root"
 
-# kago makes its display under TMPDIR (demo.tape points TMPDIR at $rt):
-# once its Wayland socket is there, record that compositor's only output
-# until the compositor goes away.
-watch_display() {
-  local sock=''
-  for _ in $(seq 1 1200); do
-    sock=$(find "$rt" -maxdepth 2 -name 'wayland-*' -type s 2>/dev/null | head -n 1)
-    [ -n "$sock" ] && break
-    sleep 0.05
+# Every scenario gets its own display under TMPDIR (demo.tape points TMPDIR
+# at $rt). Each time a new Wayland socket appears there, note the wall clock
+# and record that compositor's only output until it goes away; compose.py
+# puts each recording in a grid cell at that time.
+watch_displays() {
+  local n=0 seen=' ' sock
+  while [ ! -e "$rec/stop" ]; do
+    for sock in $(find "$rt" -maxdepth 2 -name 'wayland-*' -type s 2>/dev/null); do
+      case "$seen" in *" $sock "*) continue ;; esac
+      seen="$seen$sock "
+      n=$((n + 1))
+      date +%s.%N > "$rec/app-$n.started"
+      XDG_RUNTIME_DIR=$(dirname "$sock") WAYLAND_DISPLAY=$(basename "$sock") \
+        wf-recorder -y -c libx264 -p crf=12 -p preset=ultrafast -f "$rec/app-$n.mkv" > "$rec/wf-recorder-$n.log" 2>&1 &
+    done
+    sleep 0.02
   done
-  [ -n "$sock" ] || { echo "kago's display did not appear" >&2; return 1; }
-  date +%s.%N > "$rec/app-started"
-  XDG_RUNTIME_DIR=$(dirname "$sock") WAYLAND_DISPLAY=$(basename "$sock") \
-    wf-recorder -y -c libx264 -p crf=10 -p preset=veryfast -f "$rec/app.mkv" > "$rec/wf-recorder.log" 2>&1 || true
+  wait
 }
-watch_display &
+watch_displays &
 watcher=$!
-trap 'kill "$watcher" 2>/dev/null || true' EXIT
+trap 'touch "$rec/stop"; kill "$watcher" 2>/dev/null || true' EXIT
 
 vhs "$repo/doc/demo/demo.tape"
+touch "$rec/stop"
 wait "$watcher"
 trap - EXIT
+ls "$rec"/app-*.mkv > /dev/null || { echo "no display was recorded" >&2; exit 1; }
 
 python3 "$repo/doc/demo/compose.py" "$rec" "$repo/doc/img/demo.webp"

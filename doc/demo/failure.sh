@@ -15,7 +15,7 @@ go build -o bin/kago ./cmd/kago
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp -R doc/demo/__screens__ "$work/"
-sed 's/^  - key: down$/  - key: right\n  - key: down/' doc/demo/rosier.kago.yaml > "$work/rosier.kago.yaml"
+sed '0,/^  - key: down$/s//  - key: right\n  - key: down/' doc/demo/rosier.kago.yaml > "$work/rosier.kago.yaml"
 diff doc/demo/rosier.kago.yaml "$work/rosier.kago.yaml" || true
 if ./bin/kago run --artifacts-dir "$work/out" "$work/rosier.kago.yaml"; then
   echo "the changed spec passed; expected the photo shot to fail" >&2

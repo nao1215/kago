@@ -4,10 +4,10 @@ The README and the website show kago testing [rosier](https://github.com/nao1215
 
 | File | What it is | Made by |
 |:--|:--|:--|
-| `rosier.kago.yaml` | The spec: open the library, move the selection to the barn owl, open it, show its info panel | |
+| `rosier.kago.yaml` | The spec: 16 short scenarios over the library. `open-a-photo` moves the selection to the barn owl, opens it and shows its info panel; the others open other photos, zoom, split into 2 and 4 panes, go back to the library, open folders and change the sort order | |
 | `__screens__/` | Its approved images | `kago snapshot update doc/demo/rosier.kago.yaml` |
 | `../img/failed-shot/photo-*.png` | Approved, actual and difference of a failed `photo` shot | `failure.sh` |
-| `../img/demo.webp` | The terminal running the spec next to the rosier window, at real speed | `record.sh` |
+| `../img/demo.webp` | The terminal running the spec with `--parallel 4` next to the four rosier windows running at once, at real speed | `record.sh` |
 
 ## 1. Prepare rosier and the library
 
@@ -25,7 +25,7 @@ This makes `/tmp/Pictures` (the library without the `portraits` and `oneshots-4k
 kago snapshot update doc/demo/rosier.kago.yaml
 ```
 
-Look at all three images before committing them.
+Look at every image before committing them.
 
 ## 3. The failed shot
 
@@ -33,7 +33,7 @@ Look at all three images before committing them.
 doc/demo/failure.sh
 ```
 
-It runs a copy of the spec with one more `key: right` before `key: down`, so rosier opens the lotus instead of the barn owl and the `photo` shot fails. The three images kago writes for that shot are reduced to 256 colours and saved in `doc/img/failed-shot/`.
+It runs a copy of the spec with one more `key: right` before the first `key: down`, so rosier opens the lotus instead of the barn owl and the `photo` shot fails. The three images kago writes for that shot are reduced to 256 colours and saved in `doc/img/failed-shot/`.
 
 ## 4. The animation
 
@@ -43,4 +43,4 @@ Needs [vhs](https://github.com/charmbracelet/vhs), wf-recorder, ffmpeg and Pillo
 doc/demo/record.sh
 ```
 
-vhs plays `demo.tape`, which types `kago run doc/demo/rosier.kago.yaml` in `/tmp/kago-demo` (a short path, so the report path fits on one line). kago puts its private display under `TMPDIR`; record.sh waits for its Wayland socket there and records it with wf-recorder until kago closes it. `compose.py` lines up the two recordings on the wall clock (the shell writes down when the command started and when the prompt came back) and puts them side by side. Nothing is sped up.
+vhs plays `demo.tape`, which types `kago run --parallel 4 doc/demo/rosier.kago.yaml` in `/tmp/kago-demo` (a short path, so the report path stays short). Every scenario gets its own display under `TMPDIR`; record.sh watches for each new Wayland socket there and records that display with wf-recorder until kago closes it. `compose.py` lines up the terminal with the wall clock (the shell writes down when the command started and when the prompt came back) and puts each display's recording, from when its window shows to when it closes, in the first free cell of a 2x2 grid beside the terminal; a cell keeps its last picture until the next scenario takes it. Nothing is sped up.

@@ -36,3 +36,112 @@ scenarios:
   - shot: photo
   - key: i
   - shot: info
+- name: eagle-owl
+  steps:
+  - move: [640, 12]
+  - key: right
+  - key: enter
+  - shot: photo
+- name: sea-turtle
+  steps:
+  - move: [640, 12]
+  - key: right
+  - key: right
+  - key: enter
+  - shot: photo
+- name: sunflower
+  steps:
+  - move: [640, 12]
+  - key: right
+  - key: right
+  - key: right
+  - key: enter
+  - shot: photo
+- name: fox
+  steps:
+  - move: [640, 12]
+  - key: down
+  - key: down
+  - key: right
+  - key: right
+  - key: right
+  - key: enter
+  - shot: photo
+- name: sunset
+  steps:
+  - move: [640, 12]
+  - key: down
+  - key: down
+  - key: right
+  - key: enter
+  - shot: photo
+- name: cliff-info
+  steps:
+  - move: [640, 12]
+  - key: down
+  - key: enter
+  - key: i
+  - shot: info
+- name: zoom-in
+  steps:
+  - move: [540, 300]                      # where the owl's face will be
+  - key: right
+  - key: right
+  - key: down
+  - key: enter
+  - wheel: [540, 300, -3]                 # ctrl + wheel up zooms in at the pointer
+    mods: [ctrl]
+  - wait: {stable_for: 3s, timeout: 10s}  # the controls the wheel showed hide after 2.5s
+  - shot: zoomed
+- name: next-photo
+  steps:
+  - move: [640, 12]
+  - key: right
+  - key: right
+  - key: down
+  - key: enter
+  - key: right
+  - shot: next
+- name: two-panes
+  steps:
+  - move: [640, 12]
+  - key: right
+  - key: right
+  - key: down
+  - key: enter
+  - key: '2'
+  - shot: panes
+- name: four-panes
+  steps:
+  - move: [640, 12]
+  - key: right
+  - key: right
+  - key: down
+  - key: enter
+  - key: '4'
+  - shot: panes
+- name: back-to-library
+  steps:
+  - move: [640, 12]
+  - key: right
+  - key: right
+  - key: down
+  - key: enter
+  - key: esc
+  - shot: library
+- name: owls-folder
+  steps:
+  - click: [80, 504]                      # the owls folder in the sidebar
+  - shot: folder
+- name: turtles-folder
+  steps:
+  - click: [86, 674]                      # the turtles folder
+  - shot: folder
+- name: sort-by-name
+  steps:
+  - click: [885, 774]                     # Name in the sort bar
+  - shot: library
+- name: sort-by-taken
+  steps:
+  - click: [945, 774]                     # Taken in the sort bar
+  - shot: library

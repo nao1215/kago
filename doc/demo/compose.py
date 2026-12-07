@@ -1,23 +1,27 @@
-"""Puts record.sh's two recordings side by side, at the speed they happened.
+"""Puts record.sh's recordings side by side, at the speed they happened.
 
 Usage: compose.py <rec dir> <out.gif|out.webp>
 
-<rec dir> holds terminal.mp4 (vhs), app.mkv (wf-recorder) and three wall
-clock times: started (the command began), finished (the prompt came back)
-and app-started (wf-recorder began). The frame where the terminal last
-changes is the prompt coming back, which ties the terminal's time to the wall
-clock; the window then starts at app-started on that same clock. Nothing is
-sped up: before the display exists the right half is empty, and after kago
-closes it the window's last frame stays.
+<rec dir> holds terminal.mp4 (vhs), one app-N.mkv per scenario display
+(wf-recorder) with its app-N.started wall clock time, and two more wall
+clock times: started (the command began) and finished (the prompt came
+back). The frame where the terminal last changes is the prompt coming back,
+which ties the terminal's time to the wall clock. The right half is a 2x2
+grid, one cell per scenario running at once: a recording takes the first
+cell free once its window shows and keeps it until the window closes, then
+its last frame stays until the next window takes the cell. Nothing is sped
+up.
 """
-import os, subprocess, sys
+import glob, os, subprocess, sys
 
 from PIL import Image, ImageChops
 
-TERM_W, H = 720, 600   # demo.tape's size
-APP_W = 960            # the 1280x800 display, scaled to H
+TERM_W, H = 1160, 540  # demo.tape's size
+CELL_W, CELL_H = 432, 270  # a 1280x800 display, four to the H x 864 grid
+APP_W = 2 * CELL_W
+GAP = 2                # dark border around each cell
 FPS = 15
-SCALE = 1.0            # of the composed 1680x600
+SCALE = 1.0            # of the composed 2024x540
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 
 
@@ -50,44 +54,103 @@ def last_change(video):
     return at
 
 
+def length(video):
+    return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                                 video], check=True, capture_output=True, text=True).stdout)
+
+
+def shown(video):
+    """The start of the first and the end of the last frame that show a
+    window: before the application maps it and after kago closes it, the
+    compositor draws only its empty background."""
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "frame=pts_time",
+                          "-of", "csv=p=0", video], check=True, capture_output=True, text=True).stdout
+    times = [float(t.strip(",")) for t in out.split()]
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", video, "-vf", "scale=64:40", "-fps_mode", "passthrough", "-f", "rawvideo",
+                          "-pix_fmt", "gray", "-"], check=True, capture_output=True).stdout
+    size, drawn = 64 * 40, []
+    for i in range(min(len(times), len(raw) // size)):
+        frame = raw[i * size:(i + 1) * size]
+        if max(frame) - min(frame) > 24:
+            drawn.append(i)
+    if not drawn:
+        return 0.0, length(video)
+    last = drawn[-1]
+    return times[drawn[0]], times[last + 1] if last + 1 < len(times) else length(video)
+
+
+def cells(rec):
+    """Returns [video, start, cell, until, skip, span] per display recording:
+    the wall clock time its window first shows, the grid cell, when the next
+    recording takes that cell (or None), and the seconds of the recording
+    before the window shows and while it does."""
+    found = []
+    for video in glob.glob(os.path.join(rec, "app-*.mkv")):
+        recorded = read(video[:-len(".mkv")] + ".started")
+        first, last = shown(video)
+        found.append((recorded + first, recorded + last, first, last - first, video))
+    found.sort()
+    free = [float("-inf")] * 4   # when each cell's recording ends
+    placed = []
+    for start, end, skip, span, video in found:
+        idle = [i for i in range(4) if free[i] <= start + 0.05]
+        cell = idle[0] if idle else min(range(4), key=lambda i: free[i])
+        free[cell] = end
+        placed.append([video, start, cell, None, skip, span])
+    for i, p in enumerate(placed):
+        later = [q[1] for q in placed[i + 1:] if q[2] == p[2]]
+        p[3] = later[0] if later else None
+    return placed
+
+
 def main():
     rec, out = sys.argv[1], sys.argv[2]
-    term, app = os.path.join(rec, "terminal.mp4"), os.path.join(rec, "app.mkv")
-    started, finished, app_started = (read(os.path.join(rec, n)) for n in ("started", "finished", "app-started"))
+    term = os.path.join(rec, "terminal.mp4")
+    started, finished = (read(os.path.join(rec, n)) for n in ("started", "finished"))
     back = last_change(term)
     # Terminal time = wall clock - offset.
     offset = finished - back
-    app_at = app_started - offset
+    placed = cells(rec)
     # The animation opens with the command already typed: the typing before
     # it is cut, not sped up.
     lead = max(0.0, started - offset - 0.6)
     print(f"command ran {finished - started:.2f} s; prompt back at {back:.2f} s of the terminal; "
-          f"window recording starts at {app_at:.2f} s")
-    duration = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
-                                     term], check=True, capture_output=True, text=True).stdout)
+          f"{len(placed)} displays, the first at {placed[0][1] - offset:.2f} s")
+    duration = length(term)
     label = os.path.join(rec, "label.txt")
     with open(label, "w") as f:
-        f.write("kago's headless display")
+        f.write("kago's headless displays")
     w, h = round((TERM_W + APP_W) * SCALE / 2) * 2, round(H * SCALE / 2) * 2
     graph = (
         f"color=c=0x11111b:s={TERM_W + APP_W}x{H}:r={FPS}:d={duration:.3f}[bg];"
         f"[0:v]fps={FPS}[term];"
-        f"[1:v]scale={APP_W}:{H}:flags=lanczos,setpts=PTS-STARTPTS+{app_at:.3f}/TB,fps={FPS}[app];"
-        # Until kago starts its display, the right half says what will be there.
+        # Until kago starts a display, the right half says what will be there.
         f"[bg]drawtext=fontfile={FONT}:textfile={label}:fontcolor=0x6c7086:fontsize=26:"
-        f"x={TERM_W}+({APP_W}-tw)/2:y=(h-th)/2[bgt];"
-        f"[bgt][term]overlay=0:0[a];"
-        f"[a][app]overlay={TERM_W}:0:eof_action=repeat,scale={w}:{h}:flags=lanczos,"
-        f"trim=start={lead:.3f},setpts=PTS-STARTPTS"
+        f"x={TERM_W}+({APP_W}-tw)/2:y=(h-th)/2:enable='lt(t,{placed[0][1] - offset:.3f})'[bgt];"
+        f"[bgt][term]overlay=0:0[v0];"
     )
+    for i, (video, start, cell, until, skip, span) in enumerate(placed):
+        at = start - offset
+        x, y = TERM_W + (cell % 2) * CELL_W + GAP, (cell // 2) * CELL_H + GAP
+        enable = f"gte(t,{at:.3f})" + (f"*lt(t,{until - offset:.3f})" if until is not None else "")
+        graph += (f"[{i + 1}:v]scale={CELL_W - 2 * GAP}:{CELL_H - 2 * GAP}:flags=lanczos,"
+                  f"trim=start={skip:.3f}:end={skip + span:.3f},setpts=PTS-STARTPTS+{at:.3f}/TB,fps={FPS},"
+                  # The last frame stays until the next scenario takes the cell.
+                  f"tpad=stop_mode=clone:stop_duration={duration:.3f}[a{i}];"
+                  f"[v{i}][a{i}]overlay={x}:{y}:enable='{enable}'[v{i + 1}];")
+    graph += (f"[v{len(placed)}]scale={w}:{h}:flags=lanczos,"
+              f"trim=start={lead:.3f},setpts=PTS-STARTPTS")
+    inputs = ["-i", term]
+    for video, *_ in placed:
+        inputs += ["-i", video]
     if out.endswith(".gif"):
         graph += ",split[x][y];[x]palettegen=max_colors=256:stats_mode=diff[p];[y][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle"
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", term, "-i", app, "-filter_complex", graph, "-t",
+        subprocess.run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", graph, "-t",
                         f"{duration:.3f}", out], check=True)
     else:
         # ffmpeg's animated WebP loses the frame times, so Pillow writes it:
         # a frame equal to the one before adds its time to that one.
-        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", term, "-i", app, "-filter_complex", graph, "-t",
+        raw = subprocess.run(["ffmpeg", "-v", "error", *inputs, "-filter_complex", graph, "-t",
                               f"{duration:.3f}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                              check=True, capture_output=True).stdout
         size, shown, durations = w * h * 3, [], []
