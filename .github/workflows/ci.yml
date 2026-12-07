@@ -17,27 +17,6 @@ concurrency:
 # Each job is one make target so a failure names its area, and each stays well
 # under ten minutes. Setup is shared through .github/actions/setup-kago.
 jobs:
-  diag:
-    name: diag measured latency
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-kago
-        with:
-          gui: "true"
-      - run: |
-          make build
-          go build -o bin/kago-testapp ./internal/dev/testapp
-          KAGO_BIN=$PWD/bin/kago KAGO_TESTAPP=$PWD/bin/kago-testapp go test -v -tags=e2e -count=30 -timeout=50m -run 'TestHeadlessMeasuredAnimation|TestHeadlessMeasurements' ./internal/dev/integration > "$RUNNER_TEMP/diag.txt" 2>&1 || true
-          grep -E 'LATENCY|^--- FAIL|^ok|^FAIL' "$RUNNER_TEMP/diag.txt" || true
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: diag
-          path: ${{ runner.temp }}/diag.txt
-
   test:
     name: make test
     runs-on: ubuntu-latest

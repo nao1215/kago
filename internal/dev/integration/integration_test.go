@@ -562,7 +562,6 @@ func verifyLatency(t *testing.T, path, end string, measured ...time.Duration) {
 	}
 	spans = spans[len(spans)-len(measured):]
 	for i, m := range measured {
-		fmt.Printf("LATENCY %s %s sample %d measured %d app %d\n", t.Name(), end, i+1, m.Microseconds(), spans[i].Microseconds())
 		// Separate processes read the wall clock, so allow a millisecond of skew.
 		if m < spans[i]-time.Millisecond || m > spans[i]+latencySlack {
 			t.Fatalf("sample %d measured %s, the testapp took %s from reading the key to %s", i+1, m, spans[i], end)
