@@ -558,3 +558,62 @@ func testWorkdir(t *testing.T, path string) *workdir {
 	})
 	return &workdir{dir: dir, root: root}
 }
+
+// TestReadyFollowsALinkInsideTheWorkdir proves a probe file that is a
+// relative symbolic link to a file in a subdirectory of the workdir sees a
+// write to the target, which changes nothing in the link's own directory,
+// and sees the link retargeted to another file.
+func TestReadyFollowsALinkInsideTheWorkdir(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		change func(dir string) error
+	}{
+		{"target written", func(dir string) error {
+			return os.WriteFile(filepath.Join(dir, "state", "ready"), []byte("idle"), 0600)
+		}},
+		{"link retargeted", func(dir string) error {
+			if err := os.WriteFile(filepath.Join(dir, "other", "ready"), []byte("idle"), 0600); err != nil {
+				return err
+			}
+			if err := os.Symlink(filepath.Join("other", "ready"), filepath.Join(dir, "ready.new")); err != nil {
+				return err
+			}
+			return os.Rename(filepath.Join(dir, "ready.new"), filepath.Join(dir, "ready"))
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for _, sub := range []string{"state", "other"} {
+				if err := os.MkdirAll(filepath.Join(dir, sub), 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.WriteFile(filepath.Join(dir, "state", "ready"), []byte("busy"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(dir, "ready")
+			if err := os.Symlink(filepath.Join("state", "ready"), path); err != nil {
+				t.Fatal(err)
+			}
+			work := testWorkdir(t, path)
+			w, err := newFileWait(work, spec.Ready{File: path, Equals: "idle", StableFor: dur("10ms"), Timeout: dur("2s")}.Probe(), false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := w.close(); err != nil {
+					t.Error(err)
+				}
+			})
+			changed := make(chan error, 1)
+			timer := time.AfterFunc(50*time.Millisecond, func() { changed <- test.change(dir) })
+			defer timer.Stop()
+			if _, err := w.wait(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-changed; err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

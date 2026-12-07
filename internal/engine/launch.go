@@ -277,6 +277,34 @@ func (w *workdir) write(path string, data []byte) error {
 	}))
 }
 
+// maxLinks bounds the symbolic links target follows, as the kernel's limit does.
+const maxLinks = 40
+
+// target returns the file path leads to through the relative symbolic links
+// of its last element that stay in the work directory, read through root;
+// path itself when it is no such link.
+func (w *workdir) target(path string) string {
+	current := path
+	for range maxLinks {
+		name, err := w.name(current)
+		if err != nil {
+			return path
+		}
+		link, err := w.root.Readlink(name)
+		if err != nil {
+			break
+		}
+		if filepath.IsAbs(link) {
+			return path
+		}
+		current = filepath.Join(filepath.Dir(current), link)
+	}
+	if _, err := w.name(current); err != nil {
+		return path
+	}
+	return current
+}
+
 // name returns path relative to the work directory.
 func (w *workdir) name(path string) (string, error) {
 	name, err := filepath.Rel(w.dir, path)
