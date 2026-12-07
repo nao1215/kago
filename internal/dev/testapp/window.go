@@ -1,12 +1,17 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"strconv"
+	"time"
 
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
+	"github.com/nao1215/kago/internal/process"
 )
 
 func (a *application) create() error {
@@ -334,4 +339,88 @@ func (a *application) visual(screen *xproto.ScreenInfo) (xproto.Visualid, xproto
 		}
 	}
 	return 0, 0, fmt.Errorf("ARGB test requires a depth-32 TrueColor visual")
+}
+
+// startHelper starts a second process of the test application that opens a
+// dialog transient for the main window.
+func (a *application) startHelper() error {
+	executable, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	env := append(os.Environ(), fmt.Sprintf("KAGO_HELPER_FOR=%d", a.window))
+	_, err = process.Start(context.Background(), executable, nil, env, "", io.Discard)
+	return err
+}
+
+// helper runs the process startHelper starts. It maps a marked green dialog,
+// transient for the window owner names, that answers _NET_WM_PING. A key
+// press keeps it busy for 1.2 seconds before it repaints the dialog blue and
+// reads its next event, like a helper process that handles input slowly
+// while the main application stays responsive.
+func helper(c *xgb.Conn, owner string) error {
+	id, err := strconv.ParseUint(owner, 10, 32)
+	if err != nil {
+		return err
+	}
+	screen := xproto.Setup(c).DefaultScreen(c)
+	window, err := xproto.NewWindowId(c)
+	if err != nil {
+		return err
+	}
+	if err := xproto.CreateWindowChecked(c, screen.RootDepth, window, screen.Root, 60, 60, 160, 120, 0, xproto.WindowClassInputOutput, screen.RootVisual, xproto.CwBackPixel|xproto.CwEventMask, []uint32{0x27ae60, xproto.EventMaskKeyPress | xproto.EventMaskExposure}).Check(); err != nil {
+		return err
+	}
+	gc, err := xproto.NewGcontextId(c)
+	if err != nil {
+		return err
+	}
+	if err := xproto.CreateGCChecked(c, gc, xproto.Drawable(window), xproto.GcForeground, []uint32{0xffffff}).Check(); err != nil {
+		return err
+	}
+	a := application{c: c, window: window}
+	if err := a.supportPing(window); err != nil {
+		return err
+	}
+	name := "kago helper"
+	// #nosec G115 -- The title is a short constant.
+	if err := xproto.ChangePropertyChecked(c, xproto.PropModeReplace, window, xproto.AtomWmName, xproto.AtomString, 8, uint32(len(name)), []byte(name)).Check(); err != nil {
+		return err
+	}
+	data := make([]byte, 4)
+	xgb.Put32(data, uint32(id))
+	if err := xproto.ChangePropertyChecked(c, xproto.PropModeReplace, window, xproto.AtomWmTransientFor, xproto.AtomWindow, 32, 1, data).Check(); err != nil {
+		return err
+	}
+	if err := xproto.MapWindowChecked(c, window).Check(); err != nil {
+		return err
+	}
+	for {
+		event, err := c.WaitForEvent()
+		if err != nil || event == nil {
+			return err
+		}
+		switch e := event.(type) {
+		case xproto.ExposeEvent:
+			// A marker keeps the dialog's frames from being one colour.
+			if err := xproto.PolyFillRectangleChecked(c, xproto.Drawable(window), gc, []xproto.Rectangle{{X: 10, Y: 10, Width: 40, Height: 10}}).Check(); err != nil {
+				return err
+			}
+		case xproto.KeyPressEvent:
+			<-time.After(1200 * time.Millisecond)
+			if err := xproto.ChangeWindowAttributesChecked(c, window, xproto.CwBackPixel, []uint32{0x2980b9}).Check(); err != nil {
+				return err
+			}
+			if err := xproto.ClearAreaChecked(c, true, window, 0, 0, 0, 0).Check(); err != nil {
+				return err
+			}
+		case xproto.ClientMessageEvent:
+			if err := a.answerPing(e); err != nil {
+				if errors.Is(err, errClosed) {
+					return nil
+				}
+				return err
+			}
+		}
+	}
 }

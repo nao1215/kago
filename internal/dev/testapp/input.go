@@ -71,6 +71,8 @@ func (a *application) handleKey(code xproto.Keycode, target xproto.Window) error
 		state := a.state
 		time.AfterFunc(300*time.Millisecond, func() { a.changes <- state })
 		return nil
+	case 0xffc8:
+		return a.startHelper()
 	case 0xffc6:
 		return xproto.ConfigureWindowChecked(a.c, a.window, xproto.ConfigWindowWidth|xproto.ConfigWindowHeight, []uint32{400, 300}).Check()
 	case 0xffc4:

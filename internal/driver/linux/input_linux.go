@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jezek/xgb/xproto"
@@ -133,7 +134,20 @@ func (s *session) move(ctx context.Context, x, y int) error {
 	if err := xproto.WarpPointerChecked(s.conn, 0, s.root, 0, 0, 0, 0, translated.DstX, translated.DstY).Check(); err != nil {
 		return err
 	}
-	return awaitPointer(ctx, translated.DstX, translated.DstY, func() (*xproto.QueryPointerReply, error) { return xproto.QueryPointer(s.conn, s.root).Reply() })
+	// Pointer events reach the top-level client under the pointer, which
+	// can be another client's window above the selected one.
+	var under xproto.Window
+	err = awaitPointer(ctx, translated.DstX, translated.DstY, func() (*xproto.QueryPointerReply, error) {
+		pointer, err := xproto.QueryPointer(s.conn, s.root).Reply()
+		if err == nil {
+			under = pointer.Child
+		}
+		return pointer, err
+	})
+	if err == nil {
+		s.recipient = under
+	}
+	return err
 }
 
 // clickGap is the XTEST delay, in milliseconds, before each repeated press of
@@ -250,6 +264,7 @@ func (s *session) clicks(ctx context.Context, in driver.Input) error {
 
 // prepareInput runs within the deadline Input sets.
 func (s *session) prepareInput(ctx context.Context, keyboard bool) error {
+	s.recipient = 0
 	for {
 		// A replacement subject can appear after the step selected its window.
 		if err := s.awaitShown(ctx); err != nil {
@@ -299,19 +314,22 @@ func (s *session) typeRune(ctx context.Context, r rune) error {
 // errNoPing reports a client that does not advertise _NET_WM_PING.
 var errNoPing = errors.New("it does not support _NET_WM_PING")
 
-// AwaitInputRead pings the selected client twice, or the subject when the
-// selected client is gone, and waits for each answer. A toolkit answers while
-// reading its events, so the first answer follows every input event delivered
-// before the ping. GDK answers while it reads, before it handles the events
-// read with the ping, and reads again only after handling them, so the second
-// answer follows the handling of the input. A client without _NET_WM_PING (Xt
-// applications such as xeyes) returns at once.
+// AwaitInputRead pings the client that received the last input twice, or,
+// when that client is unknown or gone, the selected client and then the
+// subject, and waits for each answer. The receiving client can be another
+// process than the selected client, such as a helper's dialog transient for
+// it, and only its answer follows its reading of the input. A toolkit
+// answers while reading its events, so the first answer follows every input
+// event delivered before the ping. GDK answers while it reads, before it
+// handles the events read with the ping, and reads again only after handling
+// them, so the second answer follows the handling of the input. A client
+// without _NET_WM_PING (Xt applications such as xeyes) returns at once.
 func (s *session) AwaitInputRead(ctx context.Context) error {
 	return s.bounded(ctx, s.awaitInputRead)
 }
 
 func (s *session) awaitInputRead(ctx context.Context) error {
-	for _, window := range []xproto.Window{s.window, s.subject} {
+	for _, window := range fenceTargets(s.recipient, s.window, s.subject) {
 		err := s.ping(ctx, window)
 		if err == nil {
 			err = s.ping(ctx, window)
@@ -324,6 +342,18 @@ func (s *session) awaitInputRead(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// fenceTargets returns the windows to fence in order, without unknown (0)
+// or repeated windows.
+func fenceTargets(windows ...xproto.Window) []xproto.Window {
+	targets := make([]xproto.Window, 0, len(windows))
+	for _, window := range windows {
+		if window != 0 && !slices.Contains(targets, window) {
+			targets = append(targets, window)
+		}
+	}
+	return targets
 }
 
 // ActiveClient returns the window labwc reports in _NET_ACTIVE_WINDOW.

@@ -86,6 +86,9 @@ func run() error {
 	if os.Getenv("KAGO_BORDER") == "1" {
 		return present(c)
 	}
+	if owner := os.Getenv("KAGO_HELPER_FOR"); owner != "" {
+		return helper(c, owner)
+	}
 	a := application{markerAnimation: os.Getenv("KAGO_ANIMATE_MARKER") == "1", c: c, width: 320, height: 240, ready: os.Getenv("KAGO_READY"), quit: os.Getenv("KAGO_QUIT"), changes: make(chan uint32, 8)}
 	switch os.Getenv("KAGO_MIN_SIZE") {
 	case "1":

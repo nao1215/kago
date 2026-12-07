@@ -935,6 +935,32 @@ func TestHeadlessActiveWhileSubjectHidden(t *testing.T) {
 	verifyPixel(t, filepath.Join(base, "back.png"), color.RGBA{R: 0x18, G: 0x30, B: 0x46, A: 255})
 }
 
+// TestHeadlessFenceReachesTheFocusedHelper checks that the input fence waits
+// for the client that received the key: a dialog of a helper process,
+// transient for the subject, that handles the key slowly while the subject
+// answers at once.
+func TestHeadlessFenceReachesTheFocusedHelper(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "helper.kago.yaml")
+	// F11 starts the helper; its dialog turns blue 1.2s after a key.
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], timeout: 10s}\nsettling: {stable_for: 300ms, timeout: 15s}\nscenarios:\n  - name: helper\n    steps:\n      - key: f11\n      - shot: dialog\n        window: active\n      - key: x\n      - shot: typed\n        window: active\n", app)
+	// #nosec G703 -- The spec is written inside the test-owned temporary directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
+		t.Fatalf("helper dialog exit %d", code)
+	}
+	base := filepath.Join(dir, "__screens__", "linux-x11-320x240", "helper")
+	verifyPixel(t, filepath.Join(base, "dialog.png"), color.RGBA{R: 0x27, G: 0xae, B: 0x60, A: 255})
+	verifyPixel(t, filepath.Join(base, "typed.png"), color.RGBA{R: 0x29, G: 0x80, B: 0xb9, A: 255})
+}
+
 func TestHeadlessSelectedWindowBounds(t *testing.T) {
 	app := os.Getenv("KAGO_TESTAPP")
 	if app == "" {

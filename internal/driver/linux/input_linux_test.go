@@ -142,3 +142,21 @@ func TestHeldKeysReleaseTheirKeycodes(t *testing.T) {
 		t.Fatalf("released keycodes %v, want [38 37]", released)
 	}
 }
+
+func TestFenceTargets(t *testing.T) {
+	for _, test := range []struct {
+		name                         string
+		recipient, selected, subject xproto.Window
+		want                         []xproto.Window
+	}{
+		{"helper dialog", 30, 10, 10, []xproto.Window{30, 10}},
+		{"recipient unknown", 0, 20, 10, []xproto.Window{20, 10}},
+		{"selected client received", 20, 20, 10, []xproto.Window{20, 10}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := fenceTargets(test.recipient, test.selected, test.subject); !slices.Equal(got, test.want) {
+				t.Fatalf("got %v want %v", got, test.want)
+			}
+		})
+	}
+}

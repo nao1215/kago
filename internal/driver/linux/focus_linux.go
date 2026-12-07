@@ -32,7 +32,8 @@ func (s *session) activeClient() (xproto.Window, error) {
 // activate prepares the selected client for input. Keyboard input needs the
 // client active and focused; pointer input needs it on top of the stack. A
 // transient of the client (its dialog) counts as the client: kago never takes
-// focus or stacking from the application's own dialog.
+// focus or stacking from the application's own dialog. The client that
+// receives the keys is recorded for the input fence.
 func (s *session) activate(ctx context.Context, keyboard bool) error {
 	if !keyboard {
 		return s.raise(ctx)
@@ -42,6 +43,9 @@ func (s *session) activate(ctx context.Context, keyboard bool) error {
 		if err != nil {
 			return 0, 0, err
 		}
+		// Keys reach the focused client, which can be a transient of the
+		// selected client owned by another process.
+		s.recipient = s.focusAnchor(focus.Focus)
 		return s.inputOwner(s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW")), s.inputOwner(focus.Focus), nil
 	})
 }

@@ -67,15 +67,17 @@ type session struct {
 	conn             *xgb.Conn
 	// socket carries conn; end closes it. endMu guards it, ended and endErr,
 	// which the watchdog of bounded writes.
-	socket         net.Conn
-	endMu          sync.Mutex
-	ended          bool
-	endErr         error
-	timeout        time.Duration
-	root           xproto.Window
-	display        string
-	window         xproto.Window
-	subject        xproto.Window
+	socket  net.Conn
+	endMu   sync.Mutex
+	ended   bool
+	endErr  error
+	timeout time.Duration
+	root    xproto.Window
+	display string
+	window  xproto.Window
+	subject xproto.Window
+	// recipient is the client that received the last input, 0 when unknown.
+	recipient      xproto.Window
 	titlePattern   *regexp.Regexp
 	explicitWindow bool
 	capturedWindow xproto.Window
