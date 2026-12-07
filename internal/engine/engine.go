@@ -63,67 +63,95 @@ type execution struct {
 func Run(ctx context.Context, suite *spec.Spec, scenario spec.Scenario, factory driver.Factory, options Options) (result Result) {
 	start := time.Now()
 	result = Result{Name: scenario.Name, Spec: suite.Path}
-	defer func() { result.Duration = time.Since(start) }()
+	var out outcome
+	defer func() {
+		out.apply(&result)
+		result.Duration = time.Since(start)
+	}()
 	plan := suite.Resolve(scenario)
 	e := execution{suite: suite, scenario: scenario, app: plan.App, settling: plan.Settling, ready: plan.Probe, options: options, seen: map[string]bool{}, approved: map[string]bool{}}
 	defer func() { result.SnapshotsUpdated = e.updated }()
 	defer func() {
 		if e.work != nil {
-			if err := e.work.remove(); err != nil {
-				setFailure(&result, fmt.Errorf("%s; cleanup: %w", result.Error, err))
-			}
+			out.cleanup(e.work.remove())
 		}
 	}()
 	if err := e.prepare(); err != nil {
-		setFailure(&result, err)
+		out.fail(err)
 		return result
 	}
 	ctx = driver.WithOperationTimeout(ctx, plan.Timeout)
 	device, err := factory(ctx, e.app.Size[0], e.app.Size[1])
 	if err != nil {
-		setFailure(&result, err)
+		out.fail(err)
 		return result
 	}
 	e.device = device
-	defer func() {
-		if err := device.Close(); err != nil {
-			setFailure(&result, errors.Join(errors.New(result.Error), err))
-		}
-	}()
+	defer func() { out.cleanup(device.Close()) }()
 	if err := e.launch(ctx); err != nil {
-		setFailure(&result, err)
+		out.fail(err)
 		return result
 	}
 	defer func() {
 		note, err := e.stop(ctx)
 		result.Forced = note
-		if err != nil && result.Error == "" {
-			setFailure(&result, err)
-		}
+		out.fail(err)
 	}()
 	defer func() {
 		rss, err := device.Memory(ctx)
-		if err != nil {
-			if result.Error == "" {
-				setFailure(&result, err)
-			}
-		} else {
+		if err == nil {
 			result.RSSEnd = &rss
 		}
+		out.fail(err)
 	}()
 	if err := e.steps(ctx, scenario.Steps, &result); err != nil {
-		setFailure(&result, err)
+		out.fail(err)
 		return result
 	}
 	if err := checkGrowth(scenario, result.Steps); err != nil {
-		setFailure(&result, err)
+		out.fail(err)
 		return result
 	}
-
-	if err := e.extraBaselines(); err != nil {
-		setFailure(&result, err)
-	}
+	out.fail(e.extraBaselines())
 	return result
+}
+
+// outcome is a scenario's first failure and the cleanup failures after it.
+type outcome struct {
+	first error
+	after []error
+}
+
+// fail records err unless an earlier failure explains the scenario.
+func (o *outcome) fail(err error) {
+	if o.first == nil {
+		o.first = err
+	}
+}
+
+// cleanup records err as the failure, or after an earlier failure as a
+// cleanup failure that does not change that failure's class.
+func (o *outcome) cleanup(err error) {
+	if err == nil {
+		return
+	}
+	if o.first == nil {
+		o.first = err
+		return
+	}
+	o.after = append(o.after, err)
+}
+
+// apply sets the result's error and class from the first failure and lists
+// each cleanup failure on a line of its own after it.
+func (o outcome) apply(result *Result) {
+	if o.first == nil {
+		return
+	}
+	setFailure(result, o.first)
+	for _, err := range o.after {
+		result.Error += "\ncleanup: " + err.Error()
+	}
 }
 
 func (e *execution) steps(ctx context.Context, steps []spec.Step, result *Result) error {
