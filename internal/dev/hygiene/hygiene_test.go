@@ -6,8 +6,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
+	"github.com/nao1215/kago/internal/engine"
 	"github.com/nao1215/kago/internal/process"
 )
 
@@ -210,6 +212,21 @@ func TestWaitConditionGuard(t *testing.T) {
 	guard(t, "K028", "internal/engine/measurement.go", "package engine\nfunc (e *execution) measurementEnd(w Wait) bool { if w.Screen != \"\" { return true }; return w.condition() == conditionFile }")
 	guard(t, "K028", "internal/engine/engine.go", "package engine\nfunc (e *execution) wait(w Wait) error { return nil }")
 	guard(t, "K028", "internal/engine/engine.go", "package engine\nfunc pick(w Wait) int { switch { case !w.Delay.IsZero(): return 1 }; return 0 }")
+}
+
+func TestExpansionTable(t *testing.T) { rule(t, "K030") }
+func TestExpansionTableGuard(t *testing.T) {
+	words := []engine.Word{{Key: "type", Expands: true}, {Key: "name"}}
+	for name, source := range map[string]string{
+		"unexpanded":  "package engine\nfunc (e *execution) run() {}",
+		"unmarked":    "package engine\nfunc (e *execution) run(s Step) { e.expandField(\"type\", *s.Type); e.expandField(\"name\", s.Name) }",
+		"direct":      "package engine\nfunc (e *execution) run(s Step) { e.expandField(\"type\", *s.Type); e.vars.expand(s.Name) }",
+		"non-literal": "package engine\nfunc (e *execution) run(s Step, k string) { e.expandField(\"type\", *s.Type); e.expandField(k, s.Name) }",
+	} {
+		if len(CheckExpansionTable(fstest.MapFS{"engine.go": {Data: []byte(source)}}, words)) == 0 {
+			t.Error("accepted", name)
+		}
+	}
 }
 
 func TestPlatformWiring(t *testing.T) { rule(t, "K025") }

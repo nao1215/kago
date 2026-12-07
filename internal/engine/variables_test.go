@@ -142,9 +142,31 @@ func TestUnknownVariablesRejectedWhileParsing(t *testing.T) {
 			t.Errorf("%s: %v", patch, err)
 		}
 	}
-	source := strings.Replace(minimalSpec, "shot: initial", "type: '${nope}'", 1)
-	if _, err := Parse("vars.kago.yaml", []byte(source)); err == nil {
-		t.Fatal("type with an unknown variable accepted")
+	for _, step := range []string{"type: '${nope}'", "wait: {file: '${nope}'}", "wait: {file: f, equals: '${nope}'}"} {
+		source := strings.Replace(minimalSpec, "shot: initial", step, 1)
+		if _, err := Parse("vars.kago.yaml", []byte(source)); err == nil || !strings.Contains(err.Error(), "${nope}") {
+			t.Errorf("%s: %v", step, err)
+		}
+	}
+	// Every expanding field rejects an unknown name, on the line of its value.
+	for _, patch := range []string{
+		"command: app, env: {A: '${nope}'}",
+		"command: app, fixtures: [{path: '${nope}'}]",
+		"command: app, fixtures: [{path: a, content: '${nope}'}]",
+		"command: app, fixtures: [{path: a, from: '${nope}'}]",
+		"command: app, ready: {file: '${nope}'}",
+		"command: app, ready: {file: r, equals: '${nope}'}",
+		"command: app, quit: {file: '${nope}'}",
+	} {
+		source := strings.Replace(minimalSpec, "command: app", patch, 1)
+		_, err := Parse("vars.kago.yaml", []byte(source))
+		if err == nil || !strings.Contains(err.Error(), "vars.kago.yaml:2:") || !strings.Contains(err.Error(), "${nope}") {
+			t.Errorf("%s: %v", patch, err)
+		}
+	}
+	source := strings.Replace(minimalSpec, "command: app", "command: app, env: {A: '${env:HOME}${workdir}$${nope}'}", 1)
+	if _, err := Parse("vars.kago.yaml", []byte(source)); err != nil {
+		t.Fatal(err)
 	}
 }
 

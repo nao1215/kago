@@ -71,15 +71,24 @@ func (v variables) expand(in string) string {
 	})
 }
 
+// references names the live references in text: ${name} and ${env:NAME}, not
+// the escaped $${name}.
+func references(text string) []string {
+	var names []string
+	for _, m := range varRef.FindAllStringSubmatch(text, -1) {
+		if m[1] == "" {
+			names = append(names, m[2])
+		}
+	}
+	return names
+}
+
 // unresolved names the live references in in that nothing resolves.
 func (v variables) unresolved(in string) []string {
 	var names []string
-	for _, m := range varRef.FindAllStringSubmatch(in, -1) {
-		if m[1] != "" {
-			continue
-		}
-		if _, ok := v.resolve(m[2]); !ok {
-			names = append(names, m[2])
+	for _, name := range references(in) {
+		if _, ok := v.resolve(name); !ok {
+			names = append(names, name)
 		}
 	}
 	return names
@@ -89,18 +98,9 @@ func (v variables) unresolved(in string) []string {
 // expansion of in; single-pass expansion leaves them verbatim.
 func (v variables) leaked(in string) []string {
 	var names []string
-	for _, m := range varRef.FindAllStringSubmatch(in, -1) {
-		if m[1] != "" {
-			continue
-		}
-		value, ok := v.resolve(m[2])
-		if !ok {
-			continue
-		}
-		for _, inner := range varRef.FindAllStringSubmatch(value, -1) {
-			if inner[1] == "" {
-				names = append(names, inner[2])
-			}
+	for _, name := range references(in) {
+		if value, ok := v.resolve(name); ok {
+			names = append(names, references(value)...)
 		}
 	}
 	return names
@@ -132,18 +132,15 @@ func unknownVariable(field, name string) error {
 	return fmt.Errorf("%s references ${%s}, but no variable with that name is defined (%s, env:NAME); write $${%s} for the literal text", field, name, strings.Join(builtins, ", "), name)
 }
 
-// checkReferences rejects, while parsing, a reference in a guarded field to a
-// name that is neither built in nor an env: name; nothing could ever define it.
-func checkReferences(field, text string, shell bool) error {
-	if shell {
-		return nil
-	}
-	for _, m := range varRef.FindAllStringSubmatch(text, -1) {
-		if m[1] != "" || strings.HasPrefix(m[2], envPrefix) {
+// checkReferences rejects, while parsing, a reference to a name that is
+// neither built in nor an env: name; nothing could ever define it.
+func checkReferences(field, text string) error {
+	for _, name := range references(text) {
+		if strings.HasPrefix(name, envPrefix) {
 			continue
 		}
-		if i := sort.SearchStrings(builtins, m[2]); i == len(builtins) || builtins[i] != m[2] {
-			return unknownVariable(field, m[2])
+		if i := sort.SearchStrings(builtins, name); i == len(builtins) || builtins[i] != name {
+			return unknownVariable(field, name)
 		}
 	}
 	return nil
@@ -173,9 +170,6 @@ func commandLine(command string, shell bool) (string, []string, error) {
 // could never tokenize: without shell a shell operator would reach the
 // application as a literal argument.
 func checkCommand(command string, shell bool) error {
-	if err := checkReferences("app.command", command, shell); err != nil {
-		return err
-	}
 	if shell {
 		return nil
 	}

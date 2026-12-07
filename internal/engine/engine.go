@@ -228,13 +228,13 @@ func (e *execution) prepare() error {
 // fixture writes one fixture into the workdir as atago's fixture step does:
 // the path is confined to the workdir and from is read beside the spec.
 func (e *execution) fixture(f Fixture) error {
-	path, err := e.resolvePath("fixtures[].path", "workdir_file", f.Path)
+	path, err := e.resolvePath("fixtures[].path", "workdir_file", e.expandField("path", f.Path))
 	if err != nil {
 		return err
 	}
-	data := []byte(e.vars.expand(f.Content))
+	data := []byte(e.expandField("content", f.Content))
 	if f.From != "" {
-		from := e.vars.expand(f.From)
+		from := e.expandField("from", f.From)
 		// #nosec G304 -- The spec names the fixture source to copy.
 		data, err = os.ReadFile(specPath(e.vars[builtinSpecdir], from))
 		if err != nil {
@@ -247,7 +247,7 @@ func (e *execution) fixture(f Fixture) error {
 func (e *execution) launch(ctx context.Context) error {
 	env := map[string]string{}
 	for k, v := range e.app.Env {
-		env[k] = e.vars.expand(v)
+		env[k] = e.expandField("env", v)
 	}
 	if err := e.vars.guard("app.command", e.app.Command, e.app.Shell); err != nil {
 		return err
@@ -255,11 +255,11 @@ func (e *execution) launch(ctx context.Context) error {
 	if err := e.vars.guard("app.cwd", e.app.Cwd, false); err != nil {
 		return err
 	}
-	command, args, err := commandLine(e.vars.expand(e.app.Command), e.app.Shell)
+	command, args, err := commandLine(e.expandField("command", e.app.Command), e.app.Shell)
 	if err != nil {
 		return err
 	}
-	dir, err := e.resolvePath("app.cwd", "dir", e.app.Cwd)
+	dir, err := e.resolvePath("app.cwd", "dir", e.expandField("cwd", e.app.Cwd))
 	if err != nil {
 		return err
 	}
@@ -297,7 +297,7 @@ func (e *execution) stop(ctx context.Context) (string, error) {
 	grace, request := defaultCloseGrace, "WM_DELETE_WINDOW"
 	quit := e.app.Quit
 	if quit != nil {
-		path, err := e.resolvePath("app.quit.file", "workdir_file", quit.File)
+		path, err := e.resolvePath("app.quit.file", "workdir_file", e.expandField("file", quit.File))
 		if err != nil {
 			return "", err
 		}
@@ -557,7 +557,7 @@ func (e *execution) deliver(ctx context.Context, s Step, t *Trace) (time.Time, e
 		if err := e.vars.guard("type", in.Text, false); err != nil {
 			return time.Now(), err
 		}
-		in.Text = e.vars.expand(in.Text)
+		in.Text = e.expandField("type", in.Text)
 	}
 	start := time.Now()
 	err := e.device.Input(ctx, in)
@@ -721,9 +721,16 @@ func (e *execution) extraBaselines() error {
 	return nil
 }
 
-// resolvePath expands a path field and resolves it with its kind's resolver.
+// expandField expands the references in the value of the expanding key. It
+// is the engine's only expansion, so Word.Expands says exactly which values expand.
+func (e *execution) expandField(key, value string) string {
+	_ = key // K030 matches the literal keys of every call against Word.Expands.
+	return e.vars.expand(value)
+}
+
+// resolvePath resolves an expanded path field with its kind's resolver.
 func (e *execution) resolvePath(field, kind, path string) (string, error) {
-	resolved, err := resolvers[kind](e.work, e.vars.expand(path))
+	resolved, err := resolvers[kind](e.work, path)
 	if err != nil {
 		return "", fmt.Errorf("%s %w", field, err)
 	}
@@ -732,12 +739,12 @@ func (e *execution) resolvePath(field, kind, path string) (string, error) {
 
 // resolveProbe expands the probe's file and text and resolves the file in the scenario workdir.
 func (e *execution) resolveProbe(p probe) (probe, error) {
-	file, err := e.resolvePath(p.scope+".file", "workdir_file", p.file)
+	file, err := e.resolvePath(p.scope+".file", "workdir_file", e.expandField("file", p.file))
 	if err != nil {
 		return p, err
 	}
 	p.file = file
-	p.equals = e.vars.expand(p.equals)
+	p.equals = e.expandField("equals", p.equals)
 	return p, nil
 }
 

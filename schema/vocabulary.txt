@@ -5,20 +5,20 @@ settling | Scenario, Spec | Settling | required:  | choice:  | qualifies:  | Aut
 threshold | Shot, Spec | Threshold | required:  | choice:  | qualifies:  | Allowed channel delta and changed-pixel percentage.
 scenarios | Spec | Scenario[] | required: Spec | choice:  | qualifies:  | Isolated scenarios to execute.
 name | Scenario, Shot, Suite | identifier | required: Scenario, Shot, Suite | choice:  | qualifies:  | Filesystem-safe identifier that labels the object.
-command | App | string | required: App | choice:  | qualifies:  | Program to launch: tokenized and executed directly as atago's run.command, quoting included, unless shell is true; ${name} references expand first.
+command | App | string | required: App | choice:  | qualifies:  | Program to launch: tokenized and executed directly as atago's run.command, quoting included, unless shell is true. ${name} references expand.
 shell | App | boolean | required:  | choice:  | qualifies:  | Runs command through /bin/sh -c, as atago's shell: true does, for pipes, redirects and shell expansion.
-env | App | strings | required:  | choice:  | qualifies:  | Application environment overrides; values expand ${name} references.
-cwd | App | dir | required:  | choice:  | qualifies:  | Application working directory: an absolute directory, or a directory inside the scenario workdir.
+env | App | strings | required:  | choice:  | qualifies:  | Application environment overrides. ${name} references expand.
+cwd | App | dir | required:  | choice:  | qualifies:  | Application working directory: an absolute directory, or a directory inside the scenario workdir. ${name} references expand.
 window_title | App | regexp | required:  | choice:  | qualifies:  | Go regular expression filtering eligible initial or replacement subject titles. Omission accepts any title; focus changes never replace a live subject.
 size | App | size | required: App | choice:  | qualifies:  | Logical client width and height.
 ready | App | Ready | required:  | choice:  | qualifies:  | Readiness probe, atago's service ready on a file: the steps start once the file exists and is non-empty, or equals the given text.
 quit | App | Quit | required:  | choice:  | qualifies:  | Clean exit protocol: when the scenario ends kago creates the file and waits up to timeout for the application to exit. Without it kago sends WM_DELETE_WINDOW and waits one second, then SIGTERM, then SIGKILL after one second.
 fixtures | App | Fixture[] | required:  | choice:  | qualifies:  | Files written into the scenario workdir before launch, each in atago's fixture shape.
-path | Fixture | workdir_file | required: Fixture | choice:  | qualifies:  | The file to create in the scenario workdir.
-content | Fixture | string | required:  | choice:  | qualifies:  | Inline text content of the file; ${name} references expand.
-from | Fixture | string | required:  | choice:  | qualifies:  | Copies an existing file, resolved relative to the spec file's directory unless absolute.
-file | Quit, Ready, Wait | workdir_file | required: Ready, Quit | choice: Wait | qualifies:  | File in the scenario workdir. app.ready and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit.
-equals | Ready, Wait | string | required:  | choice:  | qualifies:  | Text the file must equal, with CRLF read as LF and one trailing newline ignored on both sides.
+path | Fixture | workdir_file | required: Fixture | choice:  | qualifies:  | The file to create in the scenario workdir. ${name} references expand.
+content | Fixture | string | required:  | choice:  | qualifies:  | Inline text content of the file. ${name} references expand.
+from | Fixture | string | required:  | choice:  | qualifies:  | Copies an existing file, resolved relative to the spec file's directory unless absolute. ${name} references expand.
+file | Quit, Ready, Wait | workdir_file | required: Ready, Quit | choice: Wait | qualifies:  | File in the scenario workdir. app.ready and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit. ${name} references expand.
+equals | Ready, Wait | string | required:  | choice:  | qualifies:  | Text the file must equal, with CRLF read as LF and one trailing newline ignored on both sides. ${name} references expand.
 timeout | App, Quit, Ready, Settling, Wait | duration | required:  | choice:  | qualifies:  | Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for stable_for and screen and to 5s for file; delay takes none.
 stable_for | Ready, Settling, Wait | duration | required:  | choice: Wait | qualifies: Wait.file | How long the observed state must hold without interruption: the file of app.ready or a file wait, or else the unmasked pixels. In a wait, stable_for alone is the visual condition; beside file it is how long the file must hold.
 after_input | Settling, Step | boolean | required:  | choice:  | qualifies:  | Whether input is followed by automatic settling.
@@ -34,7 +34,7 @@ rss_growth | Assert | RSSGrowth | required: Assert | choice:  | qualifies:  | Re
 after | RSSGrowth | metric_name | required: RSSGrowth | choice:  | qualifies:  | Repeated measurement whose first and last RSS samples are compared.
 at_most | RSSGrowth | ratio | required: RSSGrowth | choice:  | qualifies:  | Maximum last-to-first resident memory ratio.
 key | Step | chord | required:  | choice: Step | qualifies:  | Named key or chord to send, keys joined with '-' as in atago (ctrl-a, ctrl-shift-n, f10).
-type | Step | string | required:  | choice: Step | qualifies:  | Literal text to type.
+type | Step | string | required:  | choice: Step | qualifies:  | Literal text to type. ${name} references expand.
 click | Step | point | required:  | choice: Step | qualifies:  | Client position to click.
 button | Step | button | required:  | choice:  | qualifies:  | Click button: left, right or middle.
 times | Step | clicks | required:  | choice:  | qualifies:  | Presses the click button this many times as one click sequence: 1, or 2 for a double click.

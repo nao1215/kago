@@ -297,9 +297,6 @@ func validateApp(a App) error {
 	if err := checkCommand(a.Command, a.Shell); err != nil {
 		return err
 	}
-	if err := checkReferences("app.cwd", a.Cwd, false); err != nil {
-		return err
-	}
 	if a.Ready != nil {
 		p := probeOf(*a.Ready)
 		if err := holdWithin("app.ready", p.stableFor, p.timeout); err != nil {
@@ -340,11 +337,6 @@ func validateStep(s Step, app App) error {
 	}
 	if (s.Button != "" || s.Times != 0) && s.Click == nil {
 		return fmt.Errorf("button and times require click")
-	}
-	if s.Type != nil {
-		if err := checkReferences("type", *s.Type, false); err != nil {
-			return err
-		}
 	}
 	if s.Wait != nil {
 		return validateWait(*s.Wait)

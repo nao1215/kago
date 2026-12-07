@@ -23,6 +23,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K030", "expansion-table", "Word.Expands is the one list of fields whose ${name} references expand, so parsing checks exactly the fields running expands", "Expand through execution.expandField with the key as a literal, and set Expands on that word", "TestExpansionTable/TestExpansionTableGuard"},
 	{"K029", "checked-kinds", "Every value reaching a driver was checked while parsing, so a typo fails at load time and not inside a driver", "Give the kind a check in the kind table, or list it in uncheckedKinds with the reason free text is enough", "TestCheckedKinds/TestCheckedKindsGuard"},
 	{"K028", "wait-condition", "Which condition a wait selects is decided in one place, so execution and measurement cannot disagree", "Branch on Wait.condition() instead of the Wait fields delay, stable_for, screen and file", "TestWaitCondition/TestWaitConditionGuard"},
 	{"K025", "platform-wiring", "Only Linux builds import the Linux driver, so kago still builds for other systems", "Import internal/driver/linux from a _linux.go file or a file whose build constraint requires linux", "TestPlatformWiring/TestPlatformWiringGuard"},
@@ -185,6 +186,9 @@ func Scan(root string) (map[string][]string, error) {
 	}
 	if issues := CheckThirdparty(os.DirFS(filepath.Join(root, "e2e/thirdparty"))); len(issues) > 0 {
 		all["K015"] = issues
+	}
+	if issues := CheckExpansionTable(os.DirFS(filepath.Join(root, "internal/engine")), engine.Vocabulary()); len(issues) > 0 {
+		all["K030"] = issues
 	}
 	confined, err := os.OpenRoot(root)
 	if err != nil {
@@ -599,4 +603,80 @@ func checkWorkdirJoins(path string, f *ast.File, add func(string, string)) {
 		}
 		return true
 	})
+}
+
+// CheckExpansionTable requires the engine to expand references only through
+// expandField with a literal key, and the keys it expands to be exactly the
+// words whose Expands is set.
+func CheckExpansionTable(engineDir fs.FS, words []engine.Word) []string {
+	paths, err := fs.Glob(engineDir, "*.go")
+	if err != nil {
+		return []string{err.Error()}
+	}
+	expanded := map[string]bool{}
+	var issues []string
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		data, err := fs.ReadFile(engineDir, path)
+		if err != nil {
+			return []string{err.Error()}
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), path, data, 0)
+		if err != nil {
+			return []string{err.Error()}
+		}
+		for _, decl := range f.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok {
+				continue
+			}
+			ast.Inspect(fn, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				sel, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				switch {
+				case sel.Sel.Name == "expand" && fn.Name.Name != "expandField":
+					issues = append(issues, path+": "+fn.Name.Name+" expands references outside expandField")
+				case sel.Sel.Name == "expandField":
+					lit, ok := call.Args[0].(*ast.BasicLit)
+					key, _ := strconv.Unquote(litValue(lit, ok))
+					if key == "" {
+						issues = append(issues, path+": "+fn.Name.Name+" calls expandField without a literal key")
+					}
+					expanded[key] = true
+				}
+				return true
+			})
+		}
+	}
+	for _, w := range words {
+		if w.Expands && !expanded[w.Key] {
+			issues = append(issues, w.Key+" is marked Expands but the engine never expands it")
+		}
+		if !w.Expands && expanded[w.Key] {
+			issues = append(issues, w.Key+" is expanded by the engine but not marked Expands")
+		}
+		delete(expanded, w.Key)
+	}
+	for key := range expanded {
+		if key != "" {
+			issues = append(issues, "expandField names "+key+", which is not a vocabulary key")
+		}
+	}
+	return issues
+}
+
+// litValue returns the source text of a string literal, or "" for any other expression.
+func litValue(lit *ast.BasicLit, ok bool) string {
+	if !ok || lit.Kind != token.STRING {
+		return ""
+	}
+	return lit.Value
 }

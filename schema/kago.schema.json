@@ -4,18 +4,18 @@
       "additionalProperties": false,
       "properties": {
         "command": {
-          "description": "Program to launch: tokenized and executed directly as atago's run.command, quoting included, unless shell is true; ${name} references expand first.",
+          "description": "Program to launch: tokenized and executed directly as atago's run.command, quoting included, unless shell is true. ${name} references expand.",
           "type": "string"
         },
         "cwd": {
-          "description": "Application working directory: an absolute directory, or a directory inside the scenario workdir.",
+          "description": "Application working directory: an absolute directory, or a directory inside the scenario workdir. ${name} references expand.",
           "type": "string"
         },
         "env": {
           "additionalProperties": {
             "type": "string"
           },
-          "description": "Application environment overrides; values expand ${name} references.",
+          "description": "Application environment overrides. ${name} references expand.",
           "type": "object"
         },
         "fixtures": {
@@ -96,15 +96,15 @@
       "additionalProperties": false,
       "properties": {
         "content": {
-          "description": "Inline text content of the file; ${name} references expand.",
+          "description": "Inline text content of the file. ${name} references expand.",
           "type": "string"
         },
         "from": {
-          "description": "Copies an existing file, resolved relative to the spec file's directory unless absolute.",
+          "description": "Copies an existing file, resolved relative to the spec file's directory unless absolute. ${name} references expand.",
           "type": "string"
         },
         "path": {
-          "description": "The file to create in the scenario workdir.",
+          "description": "The file to create in the scenario workdir. ${name} references expand.",
           "type": "string"
         }
       },
@@ -117,7 +117,7 @@
       "additionalProperties": false,
       "properties": {
         "file": {
-          "description": "File in the scenario workdir. app.ready and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit.",
+          "description": "File in the scenario workdir. app.ready and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit. ${name} references expand.",
           "type": "string"
         },
         "timeout": {
@@ -159,11 +159,11 @@
       "additionalProperties": false,
       "properties": {
         "equals": {
-          "description": "Text the file must equal, with CRLF read as LF and one trailing newline ignored on both sides.",
+          "description": "Text the file must equal, with CRLF read as LF and one trailing newline ignored on both sides. ${name} references expand.",
           "type": "string"
         },
         "file": {
-          "description": "File in the scenario workdir. app.ready and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit.",
+          "description": "File in the scenario workdir. app.ready and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit. ${name} references expand.",
           "type": "string"
         },
         "stable_for": {
@@ -573,7 +573,7 @@
           "type": "integer"
         },
         "type": {
-          "description": "Literal text to type.",
+          "description": "Literal text to type. ${name} references expand.",
           "type": "string"
         },
         "wait": {
@@ -686,11 +686,11 @@
           "type": "string"
         },
         "equals": {
-          "description": "Text the file must equal, with CRLF read as LF and one trailing newline ignored on both sides.",
+          "description": "Text the file must equal, with CRLF read as LF and one trailing newline ignored on both sides. ${name} references expand.",
           "type": "string"
         },
         "file": {
-          "description": "File in the scenario workdir. app.ready and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit.",
+          "description": "File in the scenario workdir. app.ready and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit. ${name} references expand.",
           "type": "string"
         },
         "masks": {
