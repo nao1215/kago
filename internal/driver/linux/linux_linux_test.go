@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jezek/xgb"
+	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/process"
 )
 
@@ -347,4 +348,21 @@ func fakeError(code byte, r fakeRequest) []byte {
 	packet[1] = code
 	packet[10] = r.major
 	return packet
+}
+
+// TestNewRejectsUnsupportedSize proves a window size outside the frame limits
+// fails before a display session is started.
+func TestNewRejectsUnsupportedSize(t *testing.T) {
+	for _, size := range [][2]int{{0, 240}, {320, -1}, {1 << 20, 240}} {
+		want := driver.CheckSize(size[0], size[1])
+		if want == nil {
+			t.Fatalf("%v is a supported size", size)
+		}
+		if d, err := New(context.Background(), size[0], size[1]); err == nil || err.Error() != want.Error() {
+			if d != nil {
+				t.Error(d.Close())
+			}
+			t.Fatalf("New(%d, %d): %v, want %v", size[0], size[1], err, want)
+		}
+	}
 }

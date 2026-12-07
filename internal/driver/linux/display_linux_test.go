@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -172,5 +173,85 @@ func TestDependencyDiagnosticListsAllMissing(t *testing.T) {
 	}
 	if err := checkDependencies(func(string) error { return nil }, []string{"lavapipe.json"}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestWaitDisplay proves display startup returns the X11 and Wayland names
+// once the compositor printed both, even across separate writes, and that a
+// compositor that exits or never prints them fails with its output.
+func TestWaitDisplay(t *testing.T) {
+	for _, test := range []struct {
+		name, script, display, wayland, err string
+		timeout                             time.Duration
+	}{
+		{name: "both names", script: "echo WAYLAND_DISPLAY=wayland-7; sleep 0.1; echo 'xwayland is running on display :42'; exec sleep 30", display: ":42", wayland: "wayland-7", timeout: 10 * time.Second},
+		{name: "compositor exits", script: "echo 'labwc: no backend'; exit 1", err: "compositor exited: labwc: no backend", timeout: 10 * time.Second},
+		{name: "no Xwayland", script: "echo WAYLAND_DISPLAY=wayland-7; exec sleep 30", err: "display startup: context deadline exceeded: WAYLAND_DISPLAY=wayland-7", timeout: 300 * time.Millisecond},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			log := process.NewLog()
+			compositor, err := process.Start(context.Background(), "sh", []string{"-c", test.script}, os.Environ(), "", log, ownedProcess())
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if _, _, err := compositor.Stop(); err != nil {
+					t.Error(err)
+				}
+			})
+			ctx, cancel := context.WithTimeout(context.Background(), test.timeout)
+			defer cancel()
+			s := &session{log: log, compositor: compositor}
+			display, wayland, err := s.waitDisplay(ctx)
+			if test.err != "" {
+				if err == nil || !strings.Contains(err.Error(), test.err) {
+					t.Fatalf("error %v, want %q", err, test.err)
+				}
+				return
+			}
+			if err != nil || display != test.display || wayland != test.wayland {
+				t.Fatalf("waitDisplay = %q, %q, %v", display, wayland, err)
+			}
+		})
+	}
+}
+
+// TestConnectDisplayRejects proves a display name that is not a local display
+// number, or one with no X server, fails before any request is sent.
+func TestConnectDisplayRejects(t *testing.T) {
+	for _, display := range []string{"", ":", "3", ":3.0", "host:3", ":x"} {
+		if _, _, err := connectDisplay(context.Background(), display); err == nil || !strings.Contains(err.Error(), "unsupported X11 display") {
+			t.Errorf("%q: %v", display, err)
+		}
+	}
+	// No X server listens on this display number on a test host.
+	if conn, _, err := connectDisplay(context.Background(), ":65535"); err == nil {
+		conn.Close()
+		t.Fatal("connected to a display without a server")
+	}
+}
+
+// TestAdoptAfterEnd proves a socket adopted after the session ended is closed
+// at once and the caller learns why.
+func TestAdoptAfterEnd(t *testing.T) {
+	s := &session{timeout: time.Second}
+	if err := s.endedError(); err != nil {
+		t.Fatal("a live session reports an ended display", err)
+	}
+	s.end()
+	client, server := net.Pipe()
+	t.Cleanup(func() {
+		if err := ignoreClosed(server.Close()); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := s.adopt(client); err == nil || !strings.Contains(err.Error(), "kago ended the display session") {
+		t.Fatalf("adopt after end: %v", err)
+	}
+	if _, err := client.Write([]byte{0}); !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("adopted socket left open: %v", err)
+	}
+	if err := s.bounded(context.Background(), func(context.Context) error { t.Fatal("operation ran on an ended session"); return nil }); err == nil {
+		t.Fatal("bounded ran on an ended session")
 	}
 }

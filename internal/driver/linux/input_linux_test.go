@@ -94,6 +94,78 @@ func TestFailedPressAcknowledgementReleasesTheButton(t *testing.T) {
 	}
 }
 
+// pointerDisplay serves a display whose pointer is on the root's screen at
+// (0, 0) with no button down, where every client coordinate translates to
+// (0, 0).
+func pointerDisplay(t *testing.T) (*session, *fakeDisplay) {
+	t.Helper()
+	d := newFakeDisplay(t, func(r fakeRequest) []byte {
+		switch r.major {
+		case 38, 40: // QueryPointer, TranslateCoordinates
+			reply := fakeReply(nil)
+			reply[1] = 1
+			return reply
+		}
+		return nil
+	})
+	return &session{conn: d.conn, root: 1}, d
+}
+
+// xtestEvents lists the XTEST events d received as type and detail pairs.
+func xtestEvents(d *fakeDisplay) [][2]byte {
+	var events [][2]byte
+	for _, r := range d.matching(func(r fakeRequest) bool { return r.major == fakeExtensions["XTEST"] }) {
+		events = append(events, [2]byte{r.body[0], r.body[1]})
+	}
+	return events
+}
+
+// TestPointerRejectsMalformedInput proves a pointer input without the values
+// its kind needs fails without pressing a button, so no partial gesture
+// reaches the application.
+func TestPointerRejectsMalformedInput(t *testing.T) {
+	for _, test := range []struct {
+		in   driver.Input
+		want string
+	}{
+		{driver.Input{Kind: driver.Click}, "pointer action needs coordinates"},
+		{driver.Input{Kind: driver.Drag, Points: []int{1, 2}}, "drag needs four coordinates"},
+		{driver.Input{Kind: driver.Wheel, Points: []int{1, 2}}, "wheel needs three values"},
+		{driver.Input{Kind: "hover", Points: []int{1, 2}}, `unknown input "hover"`},
+	} {
+		t.Run(string(test.in.Kind), func(t *testing.T) {
+			s, d := pointerDisplay(t)
+			if err := s.pointer(context.Background(), test.in); err == nil || err.Error() != test.want {
+				t.Fatalf("error %v, want %q", err, test.want)
+			}
+			if events := xtestEvents(d); len(events) != 0 {
+				t.Fatalf("sent %v for a malformed input", events)
+			}
+		})
+	}
+}
+
+// TestWheelNotches proves a wheel input sends one press and release of
+// button 5 per notch down and of button 4 per notch up.
+func TestWheelNotches(t *testing.T) {
+	for _, test := range []struct {
+		notches int
+		button  byte
+	}{{3, 5}, {-2, 4}} {
+		s, d := pointerDisplay(t)
+		if err := s.pointer(context.Background(), driver.Input{Kind: driver.Wheel, Points: []int{0, 0, test.notches}}); err != nil {
+			t.Fatal(err)
+		}
+		var want [][2]byte
+		for range max(test.notches, -test.notches) {
+			want = append(want, [2]byte{xproto.ButtonPress, test.button}, [2]byte{xproto.ButtonRelease, test.button})
+		}
+		if got := xtestEvents(d); !slices.Equal(got, want) {
+			t.Fatalf("%d notches sent %v, want %v", test.notches, got, want)
+		}
+	}
+}
+
 // remappingDisplay serves a keymap with one keysym per keycode that holds
 // Control_L at keycode 37 and "a" at 38. When the client presses keycode 37,
 // Control_L moves to keycode 50 and s sees a keymap change, as when an

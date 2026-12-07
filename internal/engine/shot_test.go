@@ -306,3 +306,32 @@ func TestScreenWaitTreatsAnotherSizeAsNotMatchedYet(t *testing.T) {
 		})
 	}
 }
+
+// TestShotReportsUnsavableEvidence proves a checkpoint whose capture or
+// approved image cannot be saved fails as an execution error, so a broken
+// output directory is never read as a visual mismatch or a passed approval.
+func TestShotReportsUnsavableEvidence(t *testing.T) {
+	blocked := func(t *testing.T, path string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte("not a directory"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Run("artifacts", func(t *testing.T) {
+		suite, options := makeSpec(t)
+		blocked(t, options.Artifacts)
+		r := runFake(t, suite, options, newFake())
+		if !r.Execution || !strings.Contains(r.Error, "not a directory") {
+			t.Fatalf("unsavable capture: %+v", r)
+		}
+	})
+	t.Run("approval", func(t *testing.T) {
+		suite, options := makeSpec(t)
+		options.Update = true
+		blocked(t, filepath.Join(filepath.Dir(suite.Path), "__screens__"))
+		r := runFake(t, suite, options, newFake())
+		if !r.Execution || !strings.Contains(r.Error, "__screens__") || r.SnapshotsUpdated != 0 {
+			t.Fatalf("unsavable approval: %+v", r)
+		}
+	})
+}

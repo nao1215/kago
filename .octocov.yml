@@ -8,6 +8,9 @@ coverage:
   # the GUI tests drive, and cmd/internal/kagodev, the command that runs the
   # repository-rule tests. The README badge is drawn by
   # nao1215/octocovs-central-repo from the report stored below.
+  # Below 90% octocov exits non-zero, which fails coverage.yml on main and on
+  # pull requests; the pull request comment shows the number either way.
+  acceptable: 90%
 diff:
   datastores:
     - artifact://${GITHUB_REPOSITORY}

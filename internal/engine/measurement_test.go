@@ -101,6 +101,21 @@ func TestMetricBoundaries(t *testing.T) {
 	if err := WriteMetrics(dir, []Result{{Name: "ok", RSSEnd: &rss}}); err == nil {
 		t.Fatal("directory overwritten")
 	}
+	// Without samples there is nothing to write: an absent output stays
+	// absent, and a directory at the output path is refused, not removed.
+	missing := filepath.Join(t.TempDir(), "metrics.json")
+	if err := WriteMetrics(missing, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(missing); !os.IsNotExist(err) {
+		t.Fatal("metrics written without samples", err)
+	}
+	if err := WriteMetrics(dir, nil); err == nil || !strings.Contains(err.Error(), "metrics output is a directory") {
+		t.Fatalf("directory output without samples: %v", err)
+	}
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		t.Fatal("directory output removed", err)
+	}
 }
 
 type measuredDriver struct {

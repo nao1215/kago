@@ -36,6 +36,28 @@ func TestReportEscapesContent(t *testing.T) {
 	}
 }
 
+// TestReportReplaceFailure proves a report that cannot replace its file fails
+// and leaves neither a partial report nor its temporary file behind.
+func TestReportReplaceFailure(t *testing.T) {
+	dir := t.TempDir()
+	// A non-empty directory where report.json goes cannot be renamed over.
+	if err := os.MkdirAll(filepath.Join(dir, "report.json", "keep"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteReport(dir, []Result{{Name: "case"}}); err == nil {
+		t.Fatal("report replaced a directory")
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if entry.Name() != "report.json" {
+			t.Fatalf("left %s behind", entry.Name())
+		}
+	}
+}
+
 func TestReportMeasurements(t *testing.T) {
 	dir := t.TempDir()
 	rss := uint64(8192)

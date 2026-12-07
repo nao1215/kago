@@ -52,4 +52,14 @@ func TestBindingEquivalenceGuard(t *testing.T) {
 	if len(CheckBindingEquivalence(words, spec.Kinds(), spec.Parse)) == 0 {
 		t.Fatal("reused key without boundary samples accepted")
 	}
+	// A scope without a spec template cannot be checked, which both checks report.
+	unbound := []spec.Word{{Key: "file", Kind: "workdir_file", Bindings: map[string]string{"Wait": "File", "Nowhere": "File"}}}
+	for name, issues := range map[string][]string{
+		"equivalence": CheckBindingEquivalence(unbound, spec.Kinds(), spec.Parse),
+		"resolve":     CheckResolve(unbound, spec.Kinds(), spec.Parse),
+	} {
+		if !strings.Contains(strings.Join(issues, "\n"), "file: no binding template for scope Nowhere") {
+			t.Errorf("%s: scope without a template accepted: %q", name, issues)
+		}
+	}
 }
