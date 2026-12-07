@@ -50,7 +50,7 @@ func (e *execution) fixture(f spec.Fixture) error {
 		if err != nil {
 			return err
 		}
-		data, err = readRegular(os.OpenFile, from, unbounded)
+		data, err = readRegular(nil, from, unbounded)
 		if err != nil {
 			return fmt.Errorf("fixture %q: copy from %q: %w", f.Path, f.From, err)
 		}
@@ -246,7 +246,7 @@ func (w *workdir) read(path string, limit int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, err := readRegular(w.root.OpenFile, name, limit)
+	data, err := readRegular(w.root, name, limit)
 	return data, escaped(path, err)
 }
 

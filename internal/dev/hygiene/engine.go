@@ -51,13 +51,20 @@ func checkDefaults(path string, f *ast.File, add func(string, string)) {
 
 var fileCreators = map[string]bool{"Create": true, "WriteFile": true, "CreateTemp": true, "OpenFile": true}
 
-// checkOutputs rejects engine file creation outside writeFile.
+// filesPath holds the engine's file openers.
+const filesPath = "internal/engine/files.go"
+
+// fileOpeners are the functions of filesPath that may open a file by name:
+// writeFile replaces outputs atomically, readRegular reads without blocking.
+var fileOpeners = map[string]bool{"writeFile": true, "readRegular": true}
+
+// checkOutputs rejects engine file creation outside writeFile and readRegular in filesPath.
 func checkOutputs(path string, f *ast.File, add func(string, string)) {
 	if !strings.HasPrefix(path, "internal/engine/") || strings.HasSuffix(path, "_test.go") {
 		return
 	}
 	for _, decl := range f.Decls {
-		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Name.Name == "writeFile" && fn.Recv == nil {
+		if fn, ok := decl.(*ast.FuncDecl); ok && fileOpeners[fn.Name.Name] && fn.Recv == nil && path == filesPath {
 			continue
 		}
 		ast.Inspect(decl, func(n ast.Node) bool {
@@ -66,7 +73,7 @@ func checkOutputs(path string, f *ast.File, add func(string, string)) {
 				return true
 			}
 			if ident, ok := s.X.(*ast.Ident); ok && ident.Name == "os" {
-				add("K018", "os."+s.Sel.Name+" outside writeFile")
+				add("K018", "os."+s.Sel.Name+" outside writeFile and readRegular in "+filesPath)
 			}
 			return true
 		})

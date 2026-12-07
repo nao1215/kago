@@ -100,20 +100,21 @@ func savePNG(path string, img *image.RGBA) error {
 // file, such as a FIFO, a socket or a device.
 var errNotRegular = errors.New("is not a regular file")
 
-// opener opens a file as os.OpenFile does; os.Root.OpenFile opens one
-// beneath a root directory.
-type opener func(name string, flag int, perm fs.FileMode) (*os.File, error)
-
 // unbounded is the limit of readRegular for a file read whole, such as a
 // fixture source the spec author chose.
 const unbounded = math.MaxInt64 - 1
 
-// readRegular reads the regular file at path, with open opening it, and fails
-// when it holds more than limit bytes. The open does not block: a FIFO with no
+// readRegular reads the regular file at path, beneath root unless root is
+// nil, and fails when it holds more than limit bytes. It is the engine's one
+// open of a file by name besides writeFile, and it opens for reading only. The open does not block: a FIFO with no
 // writer, which a blocking open waits on for good, is opened, found not to be
 // a regular file and closed, and the error is an *fs.PathError wrapping
 // errNotRegular.
-func readRegular(open opener, path string, limit int64) (data []byte, err error) {
+func readRegular(root *os.Root, path string, limit int64) (data []byte, err error) {
+	open := os.OpenFile
+	if root != nil {
+		open = root.OpenFile
+	}
 	file, err := open(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
