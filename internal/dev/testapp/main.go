@@ -326,6 +326,12 @@ func (a *application) handleKey(code xproto.Keycode, target xproto.Window) error
 	if err := a.receive(rune(sym)); err != nil {
 		return err
 	}
+	if sym == 0xffc7 && a.secondary != 0 {
+		// Hide the main window until the second client closes, like a
+		// wizard that replaces the main window.
+		a.hidden = true
+		return xproto.UnmapWindowChecked(a.c, a.window).Check()
+	}
 	if target == a.secondary && sym != 0xff1b {
 		if err := xproto.ChangeWindowAttributesChecked(a.c, target, xproto.CwBackPixel, []uint32{0x2980b9}).Check(); err != nil {
 			return err
@@ -366,6 +372,10 @@ func (a *application) handleKey(code xproto.Keycode, target xproto.Window) error
 		if a.secondary != 0 {
 			err := xproto.DestroyWindowChecked(a.c, a.secondary).Check()
 			a.secondary = 0
+			if a.hidden {
+				a.hidden = false
+				err = errors.Join(err, xproto.MapWindowChecked(a.c, a.window).Check())
+			}
 			return err
 		}
 		a.state = 1
