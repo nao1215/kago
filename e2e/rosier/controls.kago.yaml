@@ -76,16 +76,24 @@ scenarios:
   - click:
     - 500
     - 759
+  # The heart, then three stars, as the flow's comment says. The flow's
+  # points (860, 891, 844) miss both on this bar, and rosier's own approved
+  # image shows neither set. Hovering the star opens the row to five; the
+  # row grows to the left over 150ms, so a click that also opens it races
+  # that growth. The move opens it and settles, then the click hits the
+  # third star of the open row, and the next move closes the row before
+  # the drag, so the volume slider is back where the drag starts.
   - click:
-    - 860
+    - 815
     - 759
   - move:
-    - 891
+    - 847
     - 759
-  - wait:
-      delay: 400ms
   - click:
-    - 844
+    - 800
+    - 759
+  - move:
+    - 1050
     - 759
   - drag:
     - 1050

@@ -372,7 +372,13 @@ func TestHeadlessMeasurements(t *testing.T) {
 	}
 	artifacts := filepath.Join(dir, "trace")
 	metrics := filepath.Join(dir, "metrics.json")
+	timeline := filepath.Join(dir, "timeline")
+	t.Setenv("KAGO_TIMELINE", timeline)
 	for _, kago := range []func(*testing.T, string, string, ...string) int{approve, invoke} {
+		// #nosec G703 -- The timeline is inside this test's temporary directory.
+		if err := os.Remove(timeline); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
 		if code := kago(t, path, artifacts, "--metrics-out", metrics, "--parallel", "8"); code != 0 {
 			t.Fatalf("measured run exit %d", code)
 		}
@@ -387,13 +393,10 @@ func TestHeadlessMeasurements(t *testing.T) {
 	if err := json.Unmarshal(data, &results); err != nil {
 		t.Fatal(err)
 	}
-	samples := 0
+	var samples []time.Duration
 	for _, step := range results[0].Steps {
 		if m := step.Measurement; m != nil {
-			samples++
-			if m.Duration < 200*time.Millisecond || m.Duration > 350*time.Millisecond {
-				t.Fatalf("250ms redraw measured as %s", m.Duration)
-			}
+			samples = append(samples, m.Duration)
 			if step.WaitDuration-m.Duration < 350*time.Millisecond {
 				t.Fatal("quiet period missing from wait")
 			}
@@ -402,9 +405,10 @@ func TestHeadlessMeasurements(t *testing.T) {
 			}
 		}
 	}
-	if samples != 3 {
+	if len(samples) != 3 {
 		t.Fatal("missing repeated samples", samples)
 	}
+	verifyLatency(t, timeline, "drawn", samples...)
 	// #nosec G304 G703 -- The fixture is inside the test-owned directory.
 	source, err := os.ReadFile(path)
 	if err != nil {
@@ -472,7 +476,13 @@ func TestHeadlessMeasuredAnimation(t *testing.T) {
 				t.Fatal(err)
 			}
 			artifacts := filepath.Join(dir, "trace")
+			timeline := filepath.Join(dir, "timeline")
+			t.Setenv("KAGO_TIMELINE", timeline)
 			for _, kago := range []func(*testing.T, string, string, ...string) int{approve, invoke} {
+				// #nosec G703 -- The timeline is inside this test's temporary directory.
+				if err := os.Remove(timeline); err != nil && !os.IsNotExist(err) {
+					t.Fatal(err)
+				}
 				if code := kago(t, path, artifacts); code != 0 {
 					t.Fatalf("measured animation exit %d", code)
 				}
@@ -488,16 +498,74 @@ func TestHeadlessMeasuredAnimation(t *testing.T) {
 			}
 			steps := results[0].Steps
 			m := steps[3].Measurement
-			if len(steps) != 6 || m == nil || m.RSS == 0 || m.Duration < 200*time.Millisecond || m.Duration > 350*time.Millisecond {
+			if len(steps) != 6 || m == nil || m.RSS == 0 {
 				t.Fatalf("animation completion measurement: %+v", m)
 			}
+			// The file wait completes when idle is written, the others when the redraw shows.
+			end := "drawn"
+			if name == "file" {
+				end = "idle"
+			}
+			verifyLatency(t, timeline, end, m.Duration)
 			if name == "file" && steps[4].WaitDuration+steps[3].InputDuration-m.Duration < 450*time.Millisecond {
 				t.Fatal("file hold was added to measured latency or not confirmed")
+			}
+			if name == "stable_for" && steps[4].WaitDuration-m.Duration < 350*time.Millisecond {
+				t.Fatal("quiet period was added to measured latency or not confirmed")
 			}
 			if steps[3].WaitDuration != 0 || steps[4].WaitDuration == 0 {
 				t.Fatal("completion wait was duplicated or omitted")
 			}
 		})
+	}
+}
+
+// latencySlack bounds how much later than the application's own redraw kago
+// may report it: delivering the key before the application reads it, and
+// observing the redraw. On CI both took under 2ms in 138 samples, while the
+// runner sometimes stalled the application or the X server for hundreds of
+// milliseconds, which a fixed bound on the measured duration cannot tell
+// from a measurement that includes the quiet period or a hold.
+const latencySlack = 100 * time.Millisecond
+
+// verifyLatency compares measured, the samples of a scenario in order, with
+// the testapp's timeline, which records when it read each delayed redraw key
+// (input) and when it wrote idle and drew the redraw. The last samples pair
+// with the last keys, because a scenario may press a delayed redraw key
+// before its measured ones. kago's measurement starts before the key is read
+// and ends after the end event, and adds no more than latencySlack.
+func verifyLatency(t *testing.T, path, end string, measured ...time.Duration) {
+	t.Helper()
+	// #nosec G304 -- The timeline is inside this test's temporary directory.
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spans []time.Duration
+	var input int64
+	for line := range strings.Lines(string(data)) {
+		var event string
+		var nanos int64
+		if _, err := fmt.Sscanf(line, "%s %d", &event, &nanos); err != nil {
+			t.Fatal(err)
+		}
+		switch {
+		case event == "input":
+			input = nanos
+		case event == end && input != 0:
+			spans = append(spans, time.Duration(nanos-input))
+			input = 0
+		}
+	}
+	if len(spans) < len(measured) {
+		t.Fatalf("incomplete testapp timeline for %d samples:\n%s", len(measured), data)
+	}
+	spans = spans[len(spans)-len(measured):]
+	for i, m := range measured {
+		// Separate processes read the wall clock, so allow a millisecond of skew.
+		if m < spans[i]-time.Millisecond || m > spans[i]+latencySlack {
+			t.Fatalf("sample %d measured %s, the testapp took %s from reading the key to %s", i+1, m, spans[i], end)
+		}
 	}
 }
 

@@ -137,7 +137,13 @@ func run() error {
 			if err := a.signal("idle"); err != nil {
 				return err
 			}
+			if err := timeline("idle", time.Now()); err != nil {
+				return err
+			}
 			if err := a.draw(); err != nil {
+				return err
+			}
+			if err := timeline("drawn", time.Now()); err != nil {
 				return err
 			}
 		case <-ticker.C:
@@ -242,7 +248,7 @@ func (a *application) event(event xgb.Event) error {
 		a.height = e.Height
 		return a.draw()
 	case xproto.MappingNotifyEvent:
-		return logEvent("mapping")
+		return receipt("KAGO_EVENT_LOG", "mapping")
 	case xproto.FocusOutEvent:
 		if os.Getenv("KAGO_SLOW_BACKDROP") != "1" || e.Event != a.window || e.Mode != xproto.NotifyModeNormal || a.secondary == 0 {
 			return nil
@@ -253,17 +259,17 @@ func (a *application) event(event xgb.Event) error {
 		a.state = 9
 		return a.draw()
 	case xproto.KeyPressEvent:
-		if err := logEvent("key"); err != nil {
+		if err := receipt("KAGO_EVENT_LOG", "key"); err != nil {
 			return err
 		}
 		return a.key(e.Detail, e.Event)
 	case xproto.ClientMessageEvent:
 		return a.answerPing(e)
 	case xproto.ButtonPressEvent:
-		if err := logEvent(fmt.Sprintf("press@%d", e.Time)); err != nil {
+		if err := receipt("KAGO_EVENT_LOG", fmt.Sprintf("press@%d", e.Time)); err != nil {
 			return err
 		}
-		if err := a.pointerReceipt("press", e.EventX, e.EventY); err != nil {
+		if err := receipt("KAGO_POINTER_EVENTS", fmt.Sprintf("press %d %d", e.EventX, e.EventY)); err != nil {
 			return err
 		}
 		a.pressed = e.Detail == 1
@@ -279,7 +285,7 @@ func (a *application) event(event xgb.Event) error {
 		}
 		return a.draw()
 	case xproto.ButtonReleaseEvent:
-		if err := a.pointerReceipt("release", e.EventX, e.EventY); err != nil {
+		if err := receipt("KAGO_POINTER_EVENTS", fmt.Sprintf("release %d %d", e.EventX, e.EventY)); err != nil {
 			return err
 		}
 		a.pressed = false
@@ -292,6 +298,7 @@ func (a *application) event(event xgb.Event) error {
 	return nil
 }
 func (a *application) key(code xproto.Keycode, target xproto.Window) error {
+	received := time.Now()
 	if os.Getenv("KAGO_TRACE_INPUTS") == "1" {
 		defer func() {
 			_, _ = fmt.Fprintf(os.Stdout, "keycode=%d state=%d marker=%t animation=%t\n", code, a.state, a.marker, a.markerAnimation)
@@ -325,6 +332,9 @@ func (a *application) key(code xproto.Keycode, target xproto.Window) error {
 	case 'd', 'g':
 		if mapping.Keysyms[0] == 'g' {
 			a.markerAnimation = true
+		}
+		if err := timeline("input", received); err != nil {
+			return err
 		}
 		if err := a.signal("busy"); err != nil {
 			return err
@@ -448,37 +458,26 @@ func (a *application) tick() error {
 
 func init() { xgb.Logger.SetOutput(io.Discard) }
 
-func (a *application) pointerReceipt(kind string, x, y int16) error {
-	path := os.Getenv("KAGO_POINTER_EVENTS")
-	if path == "" {
-		return nil
-	}
-	// #nosec G304 G703 -- This test process explicitly receives its receipt path from the caller.
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
-	if err != nil {
-		return err
-	}
-	_, err = fmt.Fprintf(file, "%s %d %d\n", kind, x, y)
-	closeErr := file.Close()
-	if err != nil {
-		return err
-	}
-	return closeErr
-}
-
-// logEvent appends kind to the KAGO_EVENT_LOG file, recording the order in
+// receipt appends line to the file the environment variable names, if any.
+// KAGO_POINTER_EVENTS receives pointer positions; KAGO_EVENT_LOG the order in
 // which keymap changes, key presses and button presses (with their server
-// time) reach the client.
-func logEvent(kind string) error {
-	path := os.Getenv("KAGO_EVENT_LOG")
+// time) reach the client; KAGO_TIMELINE when a delayed redraw key was read
+// and when its idle signal and redraw happened, in Unix nanoseconds, so a
+// test can compare kago's measured latency with the application's own.
+func receipt(variable, line string) error {
+	path := os.Getenv(variable)
 	if path == "" {
 		return nil
 	}
-	// #nosec G302 G304 G703 -- KAGO_EVENT_LOG explicitly selects this test process's log file.
+	// #nosec G302 G304 G703 -- The variable explicitly selects this test process's receipt file.
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintln(f, kind)
+	_, err = fmt.Fprintln(f, line)
 	return errors.Join(err, f.Close())
+}
+
+func timeline(event string, at time.Time) error {
+	return receipt("KAGO_TIMELINE", fmt.Sprintf("%s %d", event, at.UnixNano()))
 }
