@@ -840,3 +840,35 @@ func TestShotWaitsForAppReady(t *testing.T) {
 		})
 	}
 }
+
+// TestStepStableForReplacesQuietInterval proves an input step's stable_for
+// replaces the settling quiet interval for that input only: the application
+// repaints after a pause longer than the suite's interval.
+func TestStepStableForReplacesQuietInterval(t *testing.T) {
+	for _, test := range []struct {
+		quiet string
+		red   bool
+	}{{"", false}, {"300ms", true}} {
+		spec, options := makeSpec(t)
+		options.Update = true
+		key := "load"
+		step := Step{Key: &key}
+		if test.quiet != "" {
+			step.StableFor = dur(test.quiet)
+		}
+		spec.App.Env = map[string]string{"READY": "${workdir}/ready"}
+		spec.Scenarios[0].Steps = []Step{step, {Shot: &Shot{Name: "loaded"}}}
+		device := &busyApp{fakeDriver: newFake(), work: 100 * time.Millisecond}
+		result := Run(context.Background(), spec, spec.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+		if result.Error != "" {
+			t.Fatal(result.Error)
+		}
+		frame, err := loadPNG(filepath.Join(filepath.Dir(spec.Path), "__screens__", "test-8x8", spec.Scenarios[0].Name, "loaded.png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if red := frame.RGBAAt(1, 1).R == 255; red != test.red {
+			t.Fatalf("stable_for %q: captured red=%t, want %t", test.quiet, red, test.red)
+		}
+	}
+}

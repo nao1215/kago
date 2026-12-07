@@ -82,7 +82,7 @@ func (e *execution) measuredInput(ctx context.Context, s Step, trace *Trace, com
 		return err
 	}
 	waitStart := time.Now()
-	last, err := e.measurementEnd(ctx, before, start, completion, file)
+	last, err := e.measurementEnd(ctx, e.settling.of(s), before, start, completion, file)
 	trace.WaitDuration = time.Since(waitStart)
 	trace.Reason = "measured stable after input"
 	if completion != nil {
@@ -204,8 +204,7 @@ func removeEmptyMetrics(path string) error {
 	return os.Remove(path)
 }
 
-func (e *execution) measurementEnd(ctx context.Context, before *image.RGBA, start time.Time, completion *Trace, file *fileWait) (time.Time, error) {
-	stability := e.settling
+func (e *execution) measurementEnd(ctx context.Context, stability settleRule, before *image.RGBA, start time.Time, completion *Trace, file *fileWait) (time.Time, error) {
 	if completion != nil {
 		w := *completion.Step.Wait
 		c := w.condition()

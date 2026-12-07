@@ -1,0 +1,7 @@
+version: '1'
+app: {command: app, size: [320, 240]}
+scenarios:
+  - name: s
+    steps:
+      - {key: x, measure: op, stable_for: 1s}
+      - wait: {stable_for: 1s}

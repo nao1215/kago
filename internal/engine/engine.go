@@ -504,7 +504,7 @@ func (e *execution) action(ctx context.Context, s Step, t *Trace, completion *Tr
 		if e.settling.after(s) {
 			t.Reason = "stable after input"
 			waitStart := time.Now()
-			err := e.settleAfterInput(ctx)
+			err := e.settleAfterInput(ctx, e.settling.of(s))
 			t.WaitDuration = time.Since(waitStart)
 			return err
 		}
@@ -577,20 +577,20 @@ const activationRounds = 3
 // active client changed meanwhile, such as a dialog opening or closing, it
 // fences and settles again, because toolkits repaint the active and inactive
 // state only after reading the focus change.
-func (e *execution) settleAfterInput(ctx context.Context) error {
+func (e *execution) settleAfterInput(ctx context.Context, rule settleRule) error {
 	fence, ok := e.device.(driver.InputFence)
 	if !ok {
-		return e.stable(ctx, e.settling)
+		return e.stable(ctx, rule)
 	}
 	for round := 1; ; round++ {
 		active := fence.ActiveClient()
-		read, cancel := context.WithTimeout(ctx, e.settling.timeout)
+		read, cancel := context.WithTimeout(ctx, rule.timeout)
 		err := fence.AwaitInputRead(read)
 		cancel()
 		if err != nil {
 			return err
 		}
-		if err := e.stable(ctx, e.settling); err != nil {
+		if err := e.stable(ctx, rule); err != nil {
 			return err
 		}
 		if round == activationRounds || fence.ActiveClient() == active {

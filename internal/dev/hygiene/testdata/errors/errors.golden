@@ -22,5 +22,9 @@ rss-growth-once.kago.yaml KGO2002: rss-growth-once.kago.yaml:5: s: rss_growth.me
 settling-hold.kago.yaml KGO2002: settling-hold.kago.yaml:3: settling.stable_for exceeds settling.timeout
 size-missing.kago.yaml KGO2002: size-missing.kago.yaml:2: s: app.size is required
 size-too-large.kago.yaml KGO2002: size-too-large.kago.yaml:2: size: app.size requires dimensions in 1..8192 and at most 32000000 pixels
+step-stable-for-hold.kago.yaml KGO2002: step-stable-for-hold.kago.yaml:7: s: stable_for on a step exceeds settling.timeout
+step-stable-for-measured.kago.yaml KGO2002: step-stable-for-measured.kago.yaml:6: s: stable_for on a measured input is unused: the following wait completes it
+step-stable-for-without-input.kago.yaml KGO2002: step-stable-for-without-input.kago.yaml:7: s: stable_for on a step requires input
+step-stable-for-without-settling.kago.yaml KGO2002: step-stable-for-without-settling.kago.yaml:6: s: stable_for on a step sets the quiet interval of its automatic settling, which after_input: false turns off
 wheel-notches.kago.yaml KGO2002: wheel-notches.kago.yaml:6: wheel: wheel notches exceed 1000
 window-on-repeat.kago.yaml KGO2002: window-on-repeat.kago.yaml:6: s: window belongs on individual repeated steps
