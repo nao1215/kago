@@ -139,7 +139,13 @@ jobs:
         run: e2e/rosier/prepare.sh "$RUNNER_TEMP/rosier/target/release/rosier" "$RUNNER_TEMP/rosier"
       - name: Compare with the approved images
         if: ${{ !inputs.approve }}
-        run: bin/kago run --keep-shots --artifacts-dir "$RUNNER_TEMP/kago" "e2e/rosier/$SPEC.kago.yaml"
+        run: |
+          fails=0
+          for i in $(seq 1 12); do
+            if bin/kago run --keep-shots --artifacts-dir "$RUNNER_TEMP/kago-$i" "e2e/rosier/$SPEC.kago.yaml" > "$RUNNER_TEMP/out-$i.txt" 2>&1; then echo "run $i pass"; else echo "run $i FAIL"; cat "$RUNNER_TEMP/out-$i.txt"; fails=$((fails+1)); cp -R "$RUNNER_TEMP/kago-$i" "$RUNNER_TEMP/kago"; fi
+          done
+          echo "failures: $fails"
+          test "$fails" -eq 0
       - name: Approve new images
         if: ${{ inputs.approve }}
         run: bin/kago snapshot update --artifacts-dir "$RUNNER_TEMP/kago" "e2e/rosier/$SPEC.kago.yaml"
