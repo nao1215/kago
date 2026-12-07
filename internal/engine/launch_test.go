@@ -277,3 +277,19 @@ func TestStop(t *testing.T) {
 		t.Fatalf("ignored quit file: %+v", r)
 	}
 }
+
+// TestFixtureFromFIFO proves a fixture copied from a FIFO with no writer
+// fails the scenario instead of blocking it.
+func TestFixtureFromFIFO(t *testing.T) {
+	suite, options := makeSpec(t)
+	mkfifo(t, filepath.Join(filepath.Dir(suite.Path), "pipe"))
+	suite.App.Fixtures = []spec.Fixture{{Path: "copy", From: "pipe"}}
+	factory := func(context.Context, int, int) (driver.Driver, error) { return newFake(), nil }
+	var r Result
+	if err := within(t, func() error { r = Run(context.Background(), suite, suite.Scenarios[0], factory, options); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if !r.Execution || !strings.Contains(r.Error, "not a regular file") {
+		t.Fatalf("FIFO fixture accepted: %+v", r)
+	}
+}

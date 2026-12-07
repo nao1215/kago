@@ -12,9 +12,11 @@ import (
 )
 
 // Input injects events into the private display.
-func (s *session) Input(ctx context.Context, in driver.Input) (err error) {
-	ctx, cancel := context.WithTimeout(ctx, driver.OperationTimeout(ctx))
-	defer cancel()
+func (s *session) Input(ctx context.Context, in driver.Input) error {
+	return s.bounded(ctx, func(ctx context.Context) error { return s.input(ctx, in) })
+}
+
+func (s *session) input(ctx context.Context, in driver.Input) (err error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -298,6 +300,10 @@ var errNoPing = errors.New("it does not support _NET_WM_PING")
 // answer follows the handling of the input. A client without _NET_WM_PING (Xt
 // applications such as xeyes) returns at once.
 func (s *session) AwaitInputRead(ctx context.Context) error {
+	return s.bounded(ctx, s.awaitInputRead)
+}
+
+func (s *session) awaitInputRead(ctx context.Context) error {
 	for _, window := range []xproto.Window{s.window, s.subject} {
 		err := s.ping(ctx, window)
 		if err == nil {
@@ -314,8 +320,16 @@ func (s *session) AwaitInputRead(ctx context.Context) error {
 }
 
 // ActiveClient returns the window labwc reports in _NET_ACTIVE_WINDOW.
+// It reports 0 when the display session ended; the next operation reports why.
 func (s *session) ActiveClient() uint64 {
-	return uint64(s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW"))
+	var active xproto.Window
+	if err := s.bounded(context.Background(), func(context.Context) error {
+		active = s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW")
+		return nil
+	}); err != nil {
+		return 0
+	}
+	return uint64(active)
 }
 
 // ping sends _NET_WM_PING to window and waits for its reply. A client answers

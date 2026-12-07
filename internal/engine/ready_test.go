@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/process"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -477,5 +478,44 @@ func TestUnsettledInputIsFencedBeforeReadiness(t *testing.T) {
 				t.Fatalf("the shot accepted the idle written before the input (fenced %d times)", device.fences)
 			}
 		})
+	}
+}
+
+// mkfifo creates a FIFO that no process writes to.
+func mkfifo(t *testing.T, path string) {
+	t.Helper()
+	if out, err := process.Run(context.Background(), "", os.Environ(), "mkfifo", path); err != nil {
+		t.Fatalf("mkfifo: %v: %s", err, out)
+	}
+}
+
+// within fails the test when call does not return within five seconds, and
+// returns its error otherwise.
+func within(t *testing.T, call func() error) error {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() { done <- call() }()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(5 * time.Second):
+		t.Fatal("blocked past five seconds")
+		return nil
+	}
+}
+
+// TestProbeRejectsFIFO proves a probe file that is a FIFO with no writer is
+// rejected at once: opening it to read would block past every timeout.
+func TestProbeRejectsFIFO(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ready")
+	mkfifo(t, path)
+	p := spec.Ready{File: path, Timeout: dur("1s")}.Probe()
+	for name, call := range map[string]func() error{
+		"wait":         func() error { _, err := waitFile(context.Background(), p); return err },
+		"already held": func() error { _, err := alreadyHeld(p); return err },
+	} {
+		if err := within(t, call); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+			t.Fatalf("%s: %v", name, err)
+		}
 	}
 }

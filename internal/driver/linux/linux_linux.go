@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -61,22 +62,29 @@ type session struct {
 	compositor       *process.Child
 	app              *process.Child
 	conn             *xgb.Conn
-	root             xproto.Window
-	display          string
-	window           xproto.Window
-	subject          xproto.Window
-	titlePattern     *regexp.Regexp
-	explicitWindow   bool
-	capturedWindow   xproto.Window
-	atoms            map[string]xproto.Atom
-	changes          chan struct{}
-	eventsDone       chan struct{}
-	log              *process.Log
-	width, height    int
-	repaintMu        sync.Mutex
-	repaintErr       error
-	closeOnce        sync.Once
-	closeErr         error
+	// socket carries conn; end closes it. endMu guards it, ended and endErr,
+	// which the watchdog of bounded writes.
+	socket         net.Conn
+	endMu          sync.Mutex
+	ended          bool
+	endErr         error
+	timeout        time.Duration
+	root           xproto.Window
+	display        string
+	window         xproto.Window
+	subject        xproto.Window
+	titlePattern   *regexp.Regexp
+	explicitWindow bool
+	capturedWindow xproto.Window
+	atoms          map[string]xproto.Atom
+	changes        chan struct{}
+	eventsDone     chan struct{}
+	log            *process.Log
+	width, height  int
+	repaintMu      sync.Mutex
+	repaintErr     error
+	closeOnce      sync.Once
+	closeErr       error
 }
 
 // New starts an isolated compositor and XWayland server.
@@ -95,7 +103,7 @@ func New(ctx context.Context, width, height int) (driver.Driver, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &session{icd: paths[0], atoms: map[string]xproto.Atom{}, watched: map[xproto.Window]bool{}, runtime: dir, width: width, height: height, changes: make(chan struct{}, 1), pongs: make(chan uint32, 4), log: process.NewLog(), appLog: process.NewLog()}
+	s := &session{timeout: driver.OperationTimeout(ctx), icd: paths[0], atoms: map[string]xproto.Atom{}, watched: map[xproto.Window]bool{}, runtime: dir, width: width, height: height, changes: make(chan struct{}, 1), pongs: make(chan uint32, 4), log: process.NewLog(), appLog: process.NewLog()}
 	if err := s.start(ctx); err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
@@ -118,8 +126,11 @@ func (s *session) start(ctx context.Context) error {
 		return err
 	}
 	s.compositor = child
-	timeout, cancel := context.WithTimeout(ctx, driver.OperationTimeout(ctx))
-	defer cancel()
+	return s.bounded(ctx, s.connect)
+}
+
+// connect waits for the display the compositor started and prepares it.
+func (s *session) connect(timeout context.Context) error {
 	display, wayland, err := s.waitDisplay(timeout)
 	if err != nil {
 		return err
@@ -130,8 +141,12 @@ func (s *session) start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("output size: %w: %s", err, output)
 	}
-	s.conn, err = connectDisplay(display)
+	conn, socket, err := connectDisplay(timeout, display)
 	if err != nil {
+		return err
+	}
+	s.conn = conn
+	if err := s.adopt(socket); err != nil {
 		return err
 	}
 	s.root = xproto.Setup(s.conn).DefaultScreen(s.conn).Root
@@ -300,6 +315,12 @@ func (s *session) pong(message xproto.ClientMessageEvent) {
 
 // Launch discovers new client windows on the exclusively owned display.
 func (s *session) Launch(ctx context.Context, app driver.App) error {
+	return s.bounded(ctx, func(timeout context.Context) error { return s.launch(ctx, timeout, app) })
+}
+
+// launch starts the application, which lives as long as ctx, and waits
+// within timeout for its client window.
+func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 	pattern, err := regexp.Compile(app.WindowTitle)
 	if err != nil {
 		return err
@@ -322,8 +343,6 @@ func (s *session) Launch(ctx context.Context, app driver.App) error {
 		return err
 	}
 	s.app = child
-	timeout, cancel := context.WithTimeout(ctx, driver.OperationTimeout(ctx))
-	defer cancel()
 	if err := s.refreshTarget(timeout); err != nil {
 		pattern := ""
 		if s.titlePattern != nil {
@@ -341,10 +360,13 @@ const closeRequest = "WM_DELETE_WINDOW"
 const closeGrace = time.Second
 
 // Stop sends closeRequest to the application's windows unless the engine
-// asked it to quit, waits for its process to exit, and then stops its process
-// group. An application with no window that accepts the request is stopped at
-// once. An application that exited before any signal reports its exit status
-// or the signal that ended it.
+// asked it to quit, waits until every process of its process group exited,
+// and then stops the group. A launcher that exited does not end the wait
+// while the application it started is left in the group, and a signal sent
+// to that application is reported. An application with no window that
+// accepts the request is stopped at once. An application that exited before
+// any signal reports the exit status of the launched process or the signal
+// that ended it.
 func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, error) {
 	if s.app == nil {
 		return driver.Exit{}, nil
@@ -353,7 +375,12 @@ func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, er
 	grace := quit
 	if quit == 0 {
 		exit.Request, exit.Grace, grace = closeRequest, closeGrace, closeGrace
-		sent, err := s.closeWindows()
+		var sent int
+		err := s.bounded(ctx, func(context.Context) error {
+			var err error
+			sent, err = s.closeWindows()
+			return err
+		})
 		if err != nil {
 			return exit, err
 		}
@@ -363,10 +390,7 @@ func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, er
 	}
 	wait, cancel := context.WithTimeout(ctx, grace)
 	defer cancel()
-	select {
-	case <-s.app.Done():
-	case <-wait.Done():
-	}
+	s.app.AwaitExit(wait)
 	terminated, killed, err := s.app.Stop()
 	switch {
 	case killed:
@@ -395,16 +419,14 @@ func (s *session) Close() error {
 			_, _, err := s.app.Stop()
 			failures = append(failures, err)
 		}
-		if s.conn != nil {
-			s.conn.Close()
-		}
-		if s.eventsDone != nil {
-			<-s.eventsDone
-		}
-		if s.compositor != nil {
-			_, _, err := s.compositor.Stop()
-			failures = append(failures, err)
-		}
+		// Closing the socket, not conn, takes no round trip, so a server that
+		// does not answer cannot hold teardown; stopping the compositor's
+		// group ends Xwayland.
+		s.end()
+		s.endMu.Lock()
+		failures = append(failures, s.endErr)
+		s.endMu.Unlock()
+		failures = append(failures, s.awaitEvents())
 		s.closeErr = errors.Join(append(failures, os.RemoveAll(s.runtime))...)
 	})
 	return s.closeErr
@@ -413,7 +435,15 @@ func (s *session) Close() error {
 // Inspect reports client geometry, pointer routing, focus and damage count.
 // It only queries the display: it never waits for, selects or resizes a client,
 // and a vanished window is reported rather than awaited.
-func (s *session) Inspect(ctx context.Context) (map[string]any, error) {
+func (s *session) Inspect(ctx context.Context) (state map[string]any, err error) {
+	err = s.bounded(ctx, func(ctx context.Context) error {
+		state, err = s.inspect(ctx)
+		return err
+	})
+	return state, err
+}
+
+func (s *session) inspect(ctx context.Context) (map[string]any, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

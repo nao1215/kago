@@ -1,12 +1,15 @@
 package spec
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/nao1215/kago/internal/process"
 	"pgregory.net/rapid"
 )
 
@@ -108,5 +111,29 @@ func TestLoadLines(t *testing.T) {
 	}
 	if _, _, err := LoadLines(filepath.Join(t.TempDir(), "missing.kago.yaml")); err == nil {
 		t.Fatal("missing file accepted")
+	}
+}
+
+// TestLoadRejectsFIFOFixture proves a fixture source that is a FIFO with no
+// writer fails loading instead of blocking it.
+func TestLoadRejectsFIFOFixture(t *testing.T) {
+	dir := t.TempDir()
+	if out, err := process.Run(context.Background(), "", os.Environ(), "mkfifo", filepath.Join(dir, "pipe")); err != nil {
+		t.Fatalf("mkfifo: %v: %s", err, out)
+	}
+	path := filepath.Join(dir, "a.kago.yaml")
+	source := strings.Replace(minimalSpec, "command: app", "command: app, fixtures: [{path: copy, from: pipe}]", 1)
+	if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { _, err := Load(path); done <- err }()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "not a regular file") {
+			t.Fatalf("FIFO fixture source: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Load blocked on a FIFO fixture source")
 	}
 }

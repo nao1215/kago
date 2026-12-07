@@ -21,7 +21,15 @@ type residentProcess struct {
 }
 
 // Memory sums RSS over a /proc process-tree snapshot, counting shared pages per process, not PSS.
-func (s *session) Memory(ctx context.Context) (uint64, error) {
+func (s *session) Memory(ctx context.Context) (rss uint64, err error) {
+	err = s.bounded(ctx, func(ctx context.Context) error {
+		rss, err = s.memory(ctx)
+		return err
+	})
+	return rss, err
+}
+
+func (s *session) memory(ctx context.Context) (uint64, error) {
 	if s.app == nil {
 		return 0, fmt.Errorf("application not launched")
 	}

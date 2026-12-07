@@ -279,12 +279,16 @@ type Exit struct {
 
 // Stopper ends the application before Close, so it can exit cleanly.
 type Stopper interface {
-	// Stop waits for the application process to exit. With quit zero the
-	// driver first asks the application to close its windows and waits its
-	// own grace, reported in Exit; otherwise the engine already asked the
-	// application to quit and quit bounds the wait. An application still
-	// running after the wait, or with no window that accepts the driver's
-	// request, is terminated, and killed one second later.
+	// Stop waits for the application's processes to exit: the launched
+	// process and the processes the driver owns with it, so a launcher that
+	// exited does not end the wait. A descendant that left the owned tree,
+	// such as one that started a new session, is neither awaited nor
+	// signaled. With quit zero the driver first asks the application to
+	// close its windows and waits its own grace, reported in Exit; otherwise
+	// the engine already asked the application to quit and quit bounds the
+	// wait. An application still running after the wait, or with no window
+	// that accepts the driver's request, is terminated, and killed one
+	// second later.
 	Stop(ctx context.Context, quit time.Duration) (Exit, error)
 }
 

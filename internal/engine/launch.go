@@ -2,7 +2,9 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -43,8 +45,7 @@ func (e *execution) fixture(f spec.Fixture) error {
 		if err != nil {
 			return err
 		}
-		// #nosec G304 -- The spec names the fixture source to copy.
-		data, err = os.ReadFile(from)
+		data, err = readFixture(from)
 		if err != nil {
 			return fmt.Errorf("fixture %q: copy from %q: %w", f.Path, f.From, err)
 		}
@@ -53,6 +54,16 @@ func (e *execution) fixture(f spec.Fixture) error {
 		return fmt.Errorf("fixture %q: %w", f.Path, err)
 	}
 	return nil
+}
+
+// readFixture reads a fixture source that must be a regular file.
+func readFixture(path string) (data []byte, err error) {
+	file, err := spec.OpenRegular(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, file.Close()) }()
+	return io.ReadAll(file)
 }
 
 func (e *execution) launch(ctx context.Context) error {

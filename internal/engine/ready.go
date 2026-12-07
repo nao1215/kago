@@ -104,6 +104,10 @@ func (r *fileWait) observe(event fsnotify.Event) error {
 	return r.state.check()
 }
 
+// probeLimit bounds a read of a probe file: an application reports its state
+// in a few bytes.
+const probeLimit = 1 << 20
+
 // fileHold tracks how long the probe file has held without interruption, and
 // whether it was written or read not holding since the watch started.
 type fileHold struct {
@@ -116,7 +120,7 @@ type fileHold struct {
 }
 
 func (s *fileHold) check() error {
-	data, err := os.ReadFile(s.probe.Path)
+	data, err := spec.ReadRegular(s.probe.Path, probeLimit)
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
@@ -148,7 +152,7 @@ func (s *fileHold) check() error {
 // modification time, so a write in between makes the time recent and the
 // answer false.
 func alreadyHeld(p spec.Probe) (bool, error) {
-	data, err := os.ReadFile(p.Path)
+	data, err := spec.ReadRegular(p.Path, probeLimit)
 	if os.IsNotExist(err) {
 		return false, nil
 	}

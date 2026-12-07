@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/jezek/xgb"
@@ -216,22 +215,16 @@ func (s *session) refreshIdentity() (bool, error) {
 // its process group have exited. A launcher that exits after starting the real
 // client in its own group is not gone.
 func (s *session) applicationGone() bool {
-	if s.app == nil {
-		return false
-	}
-	select {
-	case <-s.app.Done():
-	default:
-		return false
-	}
-	return syscall.Kill(-s.app.PID(), 0) == syscall.ESRCH
+	return s.app != nil && !s.app.Running()
 }
 
 // SelectWindow freezes the subject or active application client for one engine step.
 func (s *session) SelectWindow(ctx context.Context, target driver.Window) error {
+	return s.bounded(ctx, func(ctx context.Context) error { return s.selectWindow(ctx, target) })
+}
+
+func (s *session) selectWindow(ctx context.Context, target driver.Window) error {
 	s.explicitWindow = false
-	ctx, cancel := context.WithTimeout(ctx, driver.OperationTimeout(ctx))
-	defer cancel()
 	if err := s.awaitShown(ctx); err != nil {
 		return err
 	}
