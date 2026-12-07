@@ -1412,29 +1412,32 @@ func fixture(dir, app, name string) (string, error) {
 
 // TestHeadlessBorderRemovedAfterPresent checks a client that, like xeyes,
 // keeps the default one-pixel X11 border, shows its frame with a Present flip
-// and paints again only on exposure. The window manager removes the border
-// right after the client mapped; when the flip came first, XWayland shows the
-// window black, in GetImage and on the compositor alike, until the client
-// paints again. The race is lost in about half of the launches, so the test
-// launches several times and requires the painted frame each time.
+// and paints again only on exposure. XWayland places the flipped pixmap at the
+// border's origin, and when the window manager removes the border right after
+// the client mapped, the frame stays shifted by one pixel, or in a few launches
+// turns black, until the client paints again. The test application fills its
+// whole frame, so every corner shows the fill only when the frame is in place.
 func TestHeadlessBorderRemovedAfterPresent(t *testing.T) {
 	app := os.Getenv("KAGO_TESTAPP")
 	if app == "" {
 		t.Fatal("KAGO_TESTAPP must identify the built test application")
 	}
 	want := color.RGBA{R: 0x18, G: 0x30, B: 0x46, A: 255}
-	for launch := range 8 {
-		if pixel := presentedPixel(t, app); pixel != want {
-			t.Fatalf("launch %d: painted frame never captured: pixel %v want %v", launch, pixel, want)
+	for launch := range 3 {
+		frame := presentedFrame(t, app)
+		for _, corner := range []image.Point{{0, 0}, {319, 0}, {0, 239}, {319, 239}} {
+			if pixel := frame.RGBAAt(corner.X, corner.Y); pixel != want {
+				t.Fatalf("launch %d: pixel %v at %v, want %v: the presented frame is not in place", launch, pixel, corner, want)
+			}
 		}
 	}
 }
 
-// presentedPixel launches app with a border and Present and returns a pixel
-// of the frame shown once the window has been quiet for half a second. The
-// window turns black only after the window manager removed the border, so an
-// early frame proves nothing.
-func presentedPixel(t *testing.T, app string) color.RGBA {
+// presentedFrame launches app with a border and Present and returns the frame
+// shown once the window has been quiet for half a second. The frame goes wrong
+// only after the window manager removed the border, so an early frame proves
+// nothing.
+func presentedFrame(t *testing.T, app string) *image.RGBA {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -1466,5 +1469,5 @@ func presentedPixel(t *testing.T, app string) color.RGBA {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return frame.RGBAAt(5, 5)
+	return frame
 }
