@@ -5,7 +5,7 @@ run:
   build-tags: [e2e]
 linters:
   default: none
-  enable: [unused, dupl, depguard, revive, errcheck, gosec, govet, ineffassign, staticcheck]
+  enable: [unused, unparam, dupl, depguard, revive, errcheck, gosec, govet, ineffassign, staticcheck]
   settings:
     depguard:
       # The only list of banned imports; package edges live in .go-arch-lint.yml.

@@ -487,7 +487,7 @@ type scalar string
 // MarshalYAML lets go-yaml print text in context when that spelling reads
 // back as the same string, and double-quotes it otherwise.
 func (s scalar) MarshalYAML() (any, error) {
-	if _, ok := plainScalar(string(s)); ok {
+	if plainScalar(string(s)) {
 		return string(s), nil
 	}
 	return quoted(s), nil
@@ -498,23 +498,20 @@ type quoted string
 // MarshalYAML double-quotes the text with JSON escapes.
 func (s quoted) MarshalYAML() ([]byte, error) { return json.Marshal(string(s)) }
 
-// plainScalar returns go-yaml's own spelling of text when it reads back
-// unchanged and holds no control character other than a newline.
-func plainScalar(text string) ([]byte, bool) {
+// plainScalar reports whether go-yaml's own spelling of text reads back
+// unchanged and text holds no control character other than a newline.
+func plainScalar(text string) bool {
 	for _, r := range text {
 		if r != '\n' && (r < ' ' || r == 0x7f || r == '\u2028' || r == '\u2029' || r == '\u0085') {
-			return nil, false
+			return false
 		}
 	}
 	data, err := yaml.Marshal(text)
 	if err != nil {
-		return nil, false
+		return false
 	}
 	var back string
-	if err := yaml.Unmarshal(data, &back); err != nil || back != text {
-		return nil, false
-	}
-	return data, true
+	return yaml.Unmarshal(data, &back) == nil && back == text
 }
 
 // blockMap prints a string map in block style with sorted keys; a key that
@@ -522,7 +519,7 @@ func plainScalar(text string) ([]byte, bool) {
 func blockMap(m map[string]string) any {
 	keys := make([]string, 0, len(m))
 	for key := range m {
-		if _, ok := plainScalar(key); !ok || strings.Contains(key, "\n") {
+		if !plainScalar(key) || strings.Contains(key, "\n") {
 			return flowMap(m)
 		}
 		keys = append(keys, key)

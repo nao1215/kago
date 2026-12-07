@@ -597,25 +597,26 @@ func bindingSpec(scope, key, value string) (string, func(*engine.Spec) reflect.V
 	default:
 		return "", nil, false
 	}
-	if _, ok := scenario.lookup("steps"); !ok {
+	if !scenario.has("steps") {
 		scenario = scenario.set("steps", "["+stepValue+"]")
 	}
-	if _, ok := top.lookup("app"); !ok {
+	if !top.has("app") {
 		top = top.set("app", app.String())
 	}
-	if _, ok := top.lookup("scenarios"); !ok {
+	if !top.has("scenarios") {
 		top = top.set("scenarios", "["+scenario.String()+"]")
 	}
 	return top.String(), locate, true
 }
 
-func (p pairs) lookup(key string) (string, bool) {
+// has reports whether the pairs set key.
+func (p pairs) has(key string) bool {
 	for _, kv := range p {
 		if kv[0] == key {
-			return kv[1], true
+			return true
 		}
 	}
-	return "", false
+	return false
 }
 
 // CheckBindingEquivalence parses every boundary sample of a reused key's kind in
