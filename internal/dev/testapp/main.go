@@ -30,7 +30,8 @@ type application struct {
 	decoyOpened               bool
 	secondaryTicks            int
 	secondaryExposed          bool
-	protocols, ping           xproto.Atom
+	protocols, ping, delete   xproto.Atom
+	quit                      string
 	c                         *xgb.Conn
 	window                    xproto.Window
 	gc                        xproto.Gcontext
@@ -46,8 +47,11 @@ type application struct {
 	bufferWidth, bufferHeight uint16
 }
 
+// errClosed ends the application cleanly after WM_DELETE_WINDOW.
+var errClosed = errors.New("closed by WM_DELETE_WINDOW")
+
 func main() {
-	if err := run(); err != nil {
+	if err := run(); err != nil && !errors.Is(err, errClosed) {
 		_, _ = fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
@@ -80,7 +84,7 @@ func run() error {
 	if os.Getenv("KAGO_BORDER") == "1" {
 		return present(c)
 	}
-	a := application{markerAnimation: os.Getenv("KAGO_ANIMATE_MARKER") == "1", c: c, width: 320, height: 240, ready: os.Getenv("KAGO_READY"), changes: make(chan uint32, 8)}
+	a := application{markerAnimation: os.Getenv("KAGO_ANIMATE_MARKER") == "1", c: c, width: 320, height: 240, ready: os.Getenv("KAGO_READY"), quit: os.Getenv("KAGO_QUIT"), changes: make(chan uint32, 8)}
 	switch os.Getenv("KAGO_MIN_SIZE") {
 	case "1":
 		a.width, a.height = 400, 300
@@ -137,6 +141,10 @@ func run() error {
 				return err
 			}
 		case <-ticker.C:
+			// KAGO_QUIT names a file whose creation asks for a clean exit, as rosier's quit file does.
+			if _, err := os.Stat(a.quit); a.quit != "" && err == nil {
+				return nil
+			}
 			if err := a.tick(); err != nil {
 				return err
 			}
@@ -705,14 +713,29 @@ func (a *application) supportPing(window xproto.Window) error {
 	if err != nil {
 		return err
 	}
-	a.protocols, a.ping = protocols.Atom, ping.Atom
-	data := make([]byte, 4)
-	xgb.Put32(data, uint32(ping.Atom))
-	return xproto.ChangePropertyChecked(a.c, xproto.PropModeReplace, window, protocols.Atom, xproto.AtomAtom, 32, 1, data).Check()
+	deleteWindow, err := xproto.InternAtom(a.c, false, 16, "WM_DELETE_WINDOW").Reply()
+	if err != nil {
+		return err
+	}
+	a.protocols, a.ping, a.delete = protocols.Atom, ping.Atom, deleteWindow.Atom
+	// KAGO_DELETE=none leaves WM_DELETE_WINDOW out; KAGO_DELETE=ignore lists it but ignores the request.
+	supported := []xproto.Atom{ping.Atom}
+	if os.Getenv("KAGO_DELETE") != "none" {
+		supported = append(supported, deleteWindow.Atom)
+	}
+	data := make([]byte, 4*len(supported))
+	for i, atom := range supported {
+		xgb.Put32(data[4*i:], uint32(atom))
+	}
+	// #nosec G115 -- At most two atoms.
+	return xproto.ChangePropertyChecked(a.c, xproto.PropModeReplace, window, protocols.Atom, xproto.AtomAtom, 32, uint32(len(supported)), data).Check()
 }
 
 // answerPing returns a _NET_WM_PING to the root window after every earlier event was handled.
 func (a *application) answerPing(e xproto.ClientMessageEvent) error {
+	if e.Type == a.protocols && e.Format == 32 && xproto.Atom(e.Data.Data32[0]) == a.delete && os.Getenv("KAGO_DELETE") != "ignore" {
+		return errClosed
+	}
 	if e.Type != a.protocols || e.Format != 32 || xproto.Atom(e.Data.Data32[0]) != a.ping {
 		return nil
 	}

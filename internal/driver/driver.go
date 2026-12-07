@@ -168,9 +168,9 @@ var Windows = []Window{Subject, Active}
 type App struct {
 	// WindowTitle filters initial and replacement subject titles; empty accepts any title.
 	WindowTitle string
-	// Command is the executable path.
+	// Command is the program the engine resolved from the spec's command.
 	Command string
-	// Args contains arguments without shell interpretation.
+	// Args are passed to Command as they are.
 	Args []string
 	// Env contains application environment overrides.
 	Env map[string]string
@@ -239,6 +239,26 @@ type InputFence interface {
 type WindowSelector interface {
 	// SelectWindow selects subject (also the empty default) or the currently active application client.
 	SelectWindow(context.Context, Window) error
+}
+
+// Exit tells how an application ended when the driver stopped it.
+type Exit struct {
+	// Signal names the signals the driver had to send, such as "SIGTERM" or
+	// "SIGTERM, then SIGKILL"; empty when the application exited on its own.
+	Signal string
+	// Unrequested reports that no window accepted the driver's close request,
+	// so the driver signaled the application without waiting.
+	Unrequested bool
+}
+
+// Stopper ends the application before Close, so it can exit cleanly.
+type Stopper interface {
+	// Stop waits up to grace for the application process to exit, first
+	// asking it to close its windows (WM_DELETE_WINDOW on X11) unless asked
+	// reports that the engine already asked it to quit. An application still
+	// running after grace, or with no window that accepts the request, is
+	// terminated, and killed one second later.
+	Stop(ctx context.Context, asked bool, grace time.Duration) (Exit, error)
 }
 
 // DefaultOperationTimeout bounds each driver operation when no timeout was configured.

@@ -41,19 +41,22 @@ var vocabulary = []Word{
 	{"threshold", map[string]string{"Spec": "Compare", "Shot": "Threshold"}, "Threshold", "Allowed channel delta and changed-pixel percentage.", nil, nil},
 	{"scenarios", map[string]string{"Spec": "Scenarios"}, "Scenario[]", "Isolated scenarios to execute.", []string{"Spec"}, nil},
 	{"name", map[string]string{"Suite": "Name", "Scenario": "Name", "Shot": "Name"}, "identifier", "Filesystem-safe identifier that labels the object.", []string{"Scenario", "Shot", "Suite"}, nil},
-	{"command", map[string]string{"App": "Command"}, "string", "Executable to launch without a shell.", []string{"App"}, nil},
-	{"args", map[string]string{"App": "Args"}, "string[]", "Literal application arguments.", nil, nil},
-	{"env", map[string]string{"App": "Env"}, "strings", "Application environment overrides.", nil, nil},
-	{"cwd", map[string]string{"App": "Cwd"}, "string", "Application working directory, relative to the spec.", nil, nil},
+	{"command", map[string]string{"App": "Command"}, "string", "Program to launch: tokenized and executed directly as atago's run.command, quoting included, unless shell is true; ${name} references expand first.", []string{"App"}, nil},
+	{"shell", map[string]string{"App": "Shell"}, "boolean", "Runs command through /bin/sh -c, as atago's shell: true does, for pipes, redirects and shell expansion.", nil, nil},
+	{"env", map[string]string{"App": "Env"}, "strings", "Application environment overrides; values expand ${name} references.", nil, nil},
+	{"cwd", map[string]string{"App": "Cwd"}, "workdir_path", "Application working directory, relative to the scenario workdir unless absolute.", nil, nil},
 	{"window_title", map[string]string{"App": "WindowTitle"}, "regexp", "Go regular expression filtering eligible initial or replacement subject titles. Omission accepts any title; focus changes never replace a live subject.", nil, nil},
 	{"size", map[string]string{"App": "Size"}, "size", "Logical client width and height.", []string{"App"}, nil},
-	{"signal", map[string]string{"App": "Ready"}, "Signal", "Application readiness file contract.", nil, nil},
-	{"copy_files", map[string]string{"App": "CopyFiles"}, "work_files", "Work destinations mapped to source filenames.", nil, nil},
-	{"files", map[string]string{"App": "Files"}, "work_files", "Work destinations mapped to text contents.", nil, nil},
-	{"file", map[string]string{"Signal": "File"}, "string", "Signal filename, relative to the application working directory.", []string{"Signal"}, nil},
-	{"value", map[string]string{"Signal": "Value"}, "string", "Expected signal content after trimming whitespace.", []string{"Signal"}, nil},
-	{"timeout", map[string]string{"App": "Timeout", "Signal": "Timeout", "Stability": "Timeout", "Wait": "Timeout"}, "duration", "Maximum time allowed for the condition or each driver operation; does not limit the application lifetime.", nil, nil},
-	{"stable_for", map[string]string{"Signal": "StableFor", "Stability": "StableFor", "Wait": "StableFor"}, "duration", "How long the observed state must hold without interruption: the signal's value, or the unmasked pixels.", nil, wait},
+	{"ready", map[string]string{"App": "Ready"}, "Ready", "Readiness probe, atago's service ready on a file: the steps start once the file exists and is non-empty, or equals the given text.", nil, nil},
+	{"quit", map[string]string{"App": "Quit"}, "Quit", "Clean exit protocol: when the scenario ends kago creates the file and waits up to timeout for the application to exit. Without it kago sends WM_DELETE_WINDOW and waits one second, then SIGTERM, then SIGKILL after one second.", nil, nil},
+	{"fixtures", map[string]string{"App": "Fixtures"}, "Fixture[]", "Files written into the scenario workdir before launch, each in atago's fixture shape.", nil, nil},
+	{"path", map[string]string{"Fixture": "Path"}, "workdir_path", "The file to create, relative to the scenario workdir.", []string{"Fixture"}, nil},
+	{"content", map[string]string{"Fixture": "Content"}, "string", "Inline text content of the file; ${name} references expand.", nil, nil},
+	{"from", map[string]string{"Fixture": "From"}, "string", "Copies an existing file, resolved relative to the spec file's directory unless absolute.", nil, nil},
+	{"file", map[string]string{"Ready": "File", "Quit": "File"}, "workdir_path", "File relative to the scenario workdir: the readiness file kago reads, or the file kago creates to ask the application to quit.", []string{"Ready", "Quit"}, nil},
+	{"equals", map[string]string{"Ready": "Equals"}, "string", "Text the readiness file must equal, with CRLF read as LF and one trailing newline ignored on both sides.", nil, nil},
+	{"timeout", map[string]string{"App": "Timeout", "Ready": "Timeout", "Quit": "Timeout", "Stability": "Timeout", "Wait": "Timeout"}, "duration", "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime.", nil, nil},
+	{"stable_for", map[string]string{"Ready": "StableFor", "Stability": "StableFor", "Wait": "StableFor"}, "duration", "How long the observed state must hold without interruption: the readiness file, or the unmasked pixels.", nil, wait},
 	{"after_input", map[string]string{"Stability": "AfterInput", "Step": "AfterInput"}, "boolean", "Whether input is followed by automatic settling.", nil, nil},
 	{"masks", map[string]string{"Stability": "Masks", "Wait": "Masks", "Shot": "Masks"}, "rectangles", "Client rectangles excluded from visual changes.", nil, nil},
 	{"channel", map[string]string{"Threshold": "Channel"}, "channel", "Largest permitted RGB channel delta, 0 through 255.", nil, nil},
@@ -80,7 +83,7 @@ var vocabulary = []Word{
 	{"allow_blank", map[string]string{"Shot": "AllowBlank"}, "boolean", "Explicitly permit a uniform checkpoint or an entirely transparent approved image; ignores masks when checking for blank frames.", nil, nil},
 	{"shot", map[string]string{"Step": "Shot"}, "Shot", "Approved image comparison or update.", nil, step},
 	{"delay", map[string]string{"Wait": "Delay"}, "duration", "Fixed wait, for when no observable condition exists.", nil, wait},
-	{"ready", map[string]string{"Wait": "Ready"}, "true", "Wait for the configured application signal.", nil, wait},
+	{"app_ready", map[string]string{"Wait": "AppReady"}, "true", "Wait until app.ready holds again.", nil, wait},
 	{"screen", map[string]string{"Wait": "Screen"}, "identifier", "Approved image name to wait for.", nil, wait},
 }
 
@@ -205,6 +208,9 @@ func decodeObject(node ast.Node, dst reflect.Value) error {
 			return nodeError(it.Key(), "expected string key")
 		}
 		word, ok := fields[key.Value]
+		if hint, removed := removedKeys[scope][key.Value]; !ok && removed {
+			return nodeError(key, "%s.%s was removed; %s", strings.ToLower(scope), key.Value, hint)
+		}
 		if !ok {
 			return nodeError(key, "unknown key %q in %s", key.Value, scope)
 		}
@@ -279,6 +285,22 @@ func decodeMap(node ast.Node, dst reflect.Value) error {
 	}
 	return nil
 }
+
+// removedKeys names, by scope, the keys kago spelled differently before it
+// adopted atago's spelling, and what to write instead.
+var removedKeys = map[string]map[string]string{
+	"App": {
+		"args":       "write the arguments in command, which is tokenized as atago tokenizes run.command",
+		"signal":     "write ready: {file: ..., equals: ...} as atago's service ready",
+		"files":      "write fixtures: [{path: ..., content: ...}] as atago's fixture",
+		"copy_files": "write fixtures: [{path: ..., from: ...}] as atago's fixture",
+	},
+	"Wait": {"ready": "write app_ready: true"},
+}
+
+// oldWorkVariable is the spelling ${workdir} replaced.
+const oldWorkVariable = "{{work}}"
+
 func decodeScalar(node ast.Node, dst reflect.Value) error {
 	good := false
 	switch dst.Kind() {
@@ -294,7 +316,13 @@ func decodeScalar(node ast.Node, dst reflect.Value) error {
 	if !good {
 		return nodeError(node, "expected %s", dst.Kind())
 	}
-	return yaml.NodeToValue(node, dst.Addr().Interface())
+	if err := yaml.NodeToValue(node, dst.Addr().Interface()); err != nil {
+		return err
+	}
+	if dst.Kind() == reflect.String && strings.Contains(dst.String(), oldWorkVariable) {
+		return nodeError(node, "%s was replaced by atago's ${workdir}", oldWorkVariable)
+	}
+	return nil
 }
 
 // Format prints the canonical mapping form using vocabulary order.
@@ -304,7 +332,7 @@ func canonical(value reflect.Value) any {
 		return canonical(value.Elem())
 	}
 	if value.Type() == durationType {
-		return quoted(value.Interface().(Duration).String())
+		return scalar(value.Interface().(Duration).String())
 	}
 	switch value.Kind() {
 	case reflect.Struct:
@@ -317,9 +345,9 @@ func canonical(value reflect.Value) any {
 		}
 		return result
 	case reflect.Map:
-		return quotedMap(value.Interface().(map[string]string))
+		return blockMap(value.Interface().(map[string]string))
 	case reflect.String:
-		return quoted(value.String())
+		return scalar(value.String())
 	case reflect.Slice:
 		result := make([]any, value.Len())
 		for i := range result {
@@ -397,15 +425,66 @@ func schemaObject(scope string) map[string]any {
 	return object
 }
 
+// scalar is a string printed plain or as a block literal where YAML reads it
+// back unchanged, and double-quoted otherwise, so control characters and
+// surrounding whitespace survive.
+type scalar string
+
+// MarshalYAML lets go-yaml print text in context when that spelling reads
+// back as the same string, and double-quotes it otherwise.
+func (s scalar) MarshalYAML() (any, error) {
+	if _, ok := plainScalar(string(s)); ok {
+		return string(s), nil
+	}
+	return quoted(s), nil
+}
+
 type quoted string
 
-// MarshalYAML preserves control characters and whitespace as a quoted scalar.
+// MarshalYAML double-quotes the text with JSON escapes.
 func (s quoted) MarshalYAML() ([]byte, error) { return json.Marshal(string(s)) }
 
-type quotedMap map[string]string
+// plainScalar returns go-yaml's own spelling of text when it reads back
+// unchanged and holds no control character other than a newline.
+func plainScalar(text string) ([]byte, bool) {
+	for _, r := range text {
+		if r != '\n' && (r < ' ' || r == 0x7f || r == '\u2028' || r == '\u2029' || r == '\u0085') {
+			return nil, false
+		}
+	}
+	data, err := yaml.Marshal(text)
+	if err != nil {
+		return nil, false
+	}
+	var back string
+	if err := yaml.Unmarshal(data, &back); err != nil || back != text {
+		return nil, false
+	}
+	return data, true
+}
 
-// MarshalYAML quotes arbitrary file contents, environment values and mapping keys.
-func (m quotedMap) MarshalYAML() ([]byte, error) { return json.Marshal(map[string]string(m)) }
+// blockMap prints a string map in block style with sorted keys; a key that
+// cannot be printed plainly makes the whole map a quoted flow mapping.
+func blockMap(m map[string]string) any {
+	keys := make([]string, 0, len(m))
+	for key := range m {
+		if _, ok := plainScalar(key); !ok || strings.Contains(key, "\n") {
+			return flowMap(m)
+		}
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	items := yaml.MapSlice{}
+	for _, key := range keys {
+		items = append(items, yaml.MapItem{Key: key, Value: scalar(m[key])})
+	}
+	return items
+}
+
+type flowMap map[string]string
+
+// MarshalYAML quotes every key and value as a JSON object.
+func (m flowMap) MarshalYAML() ([]byte, error) { return json.Marshal(map[string]string(m)) }
 
 // kind is one value contract: the Go type of every bound field, its JSON
 // Schema, the check decoding applies, and YAML samples on both sides of its edges.
@@ -543,13 +622,13 @@ var kinds = map[string]kind{
 		_, err := driver.ParseChord(v.String())
 		return err
 	}, []string{`ctrl-a`, `'-'`, `enter`, `A`, `ctrl+a`, `ctrl-`, `Escape`, `''`}},
-	"string[]":   {reflect.TypeFor[[]string](), shape(map[string]any{"type": "array", "items": map[string]any{"type": "string"}}), nil, []string{`[a, b]`, `[]`, `[1]`, `x`}},
-	"strings":    {stringsType, shape(map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}), nil, []string{`{A: b}`, `{}`, `{A: 1}`, `[a]`}},
-	"work_files": {stringsType, shape(map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}), checkWorkFiles, []string{`{a.txt: x}`, `{'{{work}}/a': x}`, `{../a: x}`, `{/abs: x}`}},
-	"size":       {intsType, shape(integers(2, map[string]any{"minimum": 1, "maximum": driver.MaxSide}, map[string]any{"minimum": 1, "maximum": driver.MaxSide})), checkSize, []string{`[1, 1]`, `[8192, 3906]`, `[0, 1]`, `[8193, 1]`, `[8192, 8192]`, `[1]`}},
-	"point":      {intsType, shape(integers(2, atLeast(0), atLeast(0))), coordinates(2, 2), []string{`[0, 0]`, `[-1, 0]`, `[1]`, `[1, 2, 3]`}},
-	"drag":       {intsType, shape(integers(4, atLeast(0), atLeast(0), atLeast(0), atLeast(0))), coordinates(4, 4), []string{`[0, 0, 1, 1]`, `[0, 0, -1, 1]`, `[0, 0, 1]`}},
-	"wheel":      {intsType, shape(integers(3, atLeast(0), atLeast(0), map[string]any{"minimum": -maxNotches, "maximum": maxNotches})), checkWheel, []string{`[0, 0, 1]`, `[0, 0, -1000]`, `[0, 0, 1001]`, `[-1, 0, 1]`, `[0, 0]`}},
+	"string[]":     {reflect.TypeFor[[]string](), shape(map[string]any{"type": "array", "items": map[string]any{"type": "string"}}), nil, []string{`[a, b]`, `[]`, `[1]`, `x`}},
+	"strings":      {stringsType, shape(map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}), nil, []string{`{A: b}`, `{}`, `{A: 1}`, `[a]`}},
+	"workdir_path": {stringType, shape(map[string]any{"type": "string"}), checkWorkdirPath, []string{`a.txt`, `'${workdir}/a'`, `../a`, `/abs`, `a/../../b`}},
+	"size":         {intsType, shape(integers(2, map[string]any{"minimum": 1, "maximum": driver.MaxSide}, map[string]any{"minimum": 1, "maximum": driver.MaxSide})), checkSize, []string{`[1, 1]`, `[8192, 3906]`, `[0, 1]`, `[8193, 1]`, `[8192, 8192]`, `[1]`}},
+	"point":        {intsType, shape(integers(2, atLeast(0), atLeast(0))), coordinates(2, 2), []string{`[0, 0]`, `[-1, 0]`, `[1]`, `[1, 2, 3]`}},
+	"drag":         {intsType, shape(integers(4, atLeast(0), atLeast(0), atLeast(0), atLeast(0))), coordinates(4, 4), []string{`[0, 0, 1, 1]`, `[0, 0, -1, 1]`, `[0, 0, 1]`}},
+	"wheel":        {intsType, shape(integers(3, atLeast(0), atLeast(0), map[string]any{"minimum": -maxNotches, "maximum": maxNotches})), checkWheel, []string{`[0, 0, 1]`, `[0, 0, -1000]`, `[0, 0, 1001]`, `[-1, 0, 1]`, `[0, 0]`}},
 	"rectangles": {reflect.TypeFor[[][]int](), shape(map[string]any{"type": "array", "items": integers(4, atLeast(0), atLeast(0), atLeast(1), atLeast(1))}), func(v reflect.Value) error {
 		return validateMasks(v.Interface().([][]int))
 	}, []string{`[[0, 0, 1, 1]]`, `[]`, `[[0, 0, 0, 1]]`, `[[-1, 0, 1, 1]]`, `[[0, 0, 1]]`}},
@@ -587,7 +666,9 @@ var kinds = map[string]kind{
 	}, []string{`0`, `1`, `1000`, `1001`}},
 	"Suite":      ref("Suite", reflect.TypeFor[Suite]()),
 	"App":        ref("App", reflect.TypeFor[App](), `{command: app, size: [320, 240]}`, `{command: app}`, `{size: [1, 1]}`, `{}`, `x`),
-	"Signal":     ref("Signal", reflect.TypeFor[Signal]()),
+	"Ready":      ref("Ready", reflect.TypeFor[Ready]()),
+	"Quit":       ref("Quit", reflect.TypeFor[Quit]()),
+	"Fixture[]":  list("Fixture", reflect.TypeFor[[]Fixture](), `[{path: a}]`, `[]`, `x`),
 	"Stability":  ref("Stability", reflect.TypeFor[Stability](), `{}`, `{timeout: 1s}`, `{stable_for: 2s, timeout: 1s}`, `x`),
 	"Threshold":  ref("Threshold", reflect.TypeFor[Threshold](), `{channel: 1}`, `{}`, `{percent: 101}`, `x`),
 	"Repeat":     ref("Repeat", reflect.TypeFor[Repeat]()),

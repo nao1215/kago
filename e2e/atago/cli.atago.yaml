@@ -58,7 +58,11 @@ scenarios:
           path: source.kago.yaml
           content: |
             version: '1'
-            app: {command: app, size: [320, 240]}
+            app:
+              command: app --title "a b"
+              size: [320, 240]
+              env: {HOME: '$${workdir}/home', A: x}
+              fixtures: [{path: notes.txt, content: "one\ntwo\n"}]
             scenarios:
               - name: format
                 steps:
@@ -83,7 +87,7 @@ scenarios:
             app:
               command: unused
               size: [320, 240]
-              copy_files: {target: missing.txt}
+              fixtures: [{path: target, from: missing.txt}]
             scenarios:
               - name: failure
                 steps: [{shot: initial}]

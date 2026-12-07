@@ -6,10 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"reflect"
 	"regexp"
-	"strings"
 	"time"
 
 	"github.com/goccy/go-yaml"
@@ -48,34 +46,55 @@ type App struct {
 	WindowTitle string
 	// Timeout bounds each driver startup, window, input and capture operation.
 	Timeout Duration
-	// Command names an executable without shell expansion.
+	// Command is tokenized and executed directly, as atago's run.command, unless Shell is set.
 	Command string
-	// Args contains literal arguments.
-	Args []string
+	// Shell runs Command through /bin/sh -c.
+	Shell bool
 	// Env overrides environment entries.
 	Env map[string]string
-	// Cwd is relative to the spec directory unless absolute.
+	// Cwd is relative to the scenario workdir unless absolute.
 	Cwd string
 	// Size is the logical client width and height.
 	Size []int
-	// Ready is an optional application signal before steps begin.
-	Ready *Signal
-	// CopyFiles maps work-relative destinations to source files relative to the spec.
-	CopyFiles map[string]string
-	// Files creates text files within the scenario work directory.
-	Files map[string]string
+	// Ready is an optional readiness probe before steps begin.
+	Ready *Ready
+	// Quit asks the application to exit cleanly when the scenario ends.
+	Quit *Quit
+	// Fixtures are written into the scenario workdir before launch.
+	Fixtures []Fixture
 }
 
-// Signal describes a file whose complete content must remain equal to Value.
-type Signal struct {
-	// File locates the application signal.
+// Ready is atago's service readiness probe on a file: ready once the file
+// exists and is non-empty, or holds Equals, for StableFor without interruption.
+type Ready struct {
+	// File is relative to the scenario workdir.
 	File string
-	// Value is compared after trimming surrounding whitespace.
-	Value string
-	// StableFor is how long the value must hold without interruption.
+	// Equals is compared with CRLF read as LF and one trailing newline ignored on both sides.
+	Equals string
+	// StableFor is how long the file must stay ready without interruption.
 	StableFor Duration
 	// Timeout bounds the wait.
 	Timeout Duration
+}
+
+// Quit is a clean exit protocol: kago creates File and waits up to Timeout
+// for the application to exit.
+type Quit struct {
+	// File is relative to the scenario workdir.
+	File string
+	// Timeout bounds the wait for the exit.
+	Timeout Duration
+}
+
+// Fixture is atago's fixture: a file written into the scenario workdir from
+// inline Content or copied From a file beside the spec.
+type Fixture struct {
+	// Path is relative to the scenario workdir.
+	Path string `json:"path"`
+	// Content is the inline text of the file.
+	Content string `json:"content,omitempty"`
+	// From is a source file relative to the spec directory unless absolute.
+	From string `json:"from,omitempty"`
 }
 
 // Stability configures the quiet interval and deadline.
@@ -187,8 +206,8 @@ type Wait struct {
 	Delay Duration `json:"delay,omitzero"`
 	// StableFor requests an interval without unmasked changes.
 	StableFor Duration `json:"stable_for,omitzero"`
-	// Ready waits for the application's configured signal.
-	Ready bool `json:"ready,omitempty"`
+	// AppReady waits until app.ready holds again.
+	AppReady bool `json:"app_ready,omitempty"`
 	// Screen selects an approved checkpoint to wait for.
 	Screen string `json:"screen,omitempty"`
 	// Timeout bounds the selected condition.
@@ -273,9 +292,20 @@ func validateApp(a App) error {
 	if a.Command == "" {
 		return fmt.Errorf("app.command is required")
 	}
+	if err := checkCommand(a.Command, a.Shell); err != nil {
+		return err
+	}
+	if err := checkReferences("app.cwd", a.Cwd, false); err != nil {
+		return err
+	}
 	if a.Ready != nil {
 		if r := readinessOf(*a.Ready); r.stableFor > r.timeout {
-			return fmt.Errorf("signal stable_for exceeds timeout")
+			return fmt.Errorf("ready stable_for exceeds timeout")
+		}
+	}
+	for _, f := range a.Fixtures {
+		if f.Content != "" && f.From != "" {
+			return fmt.Errorf("fixture %s sets both content and from; set exactly one source", f.Path)
 		}
 	}
 	return nil
@@ -306,6 +336,11 @@ func validateStep(s Step, app App) error {
 	}
 	if (s.Button != "" || s.Times != 0) && s.Click == nil {
 		return fmt.Errorf("button and times require click")
+	}
+	if s.Type != nil {
+		if err := checkReferences("type", *s.Type, false); err != nil {
+			return err
+		}
 	}
 	if s.Wait != nil {
 		return validateWait(*s.Wait, app)
@@ -345,8 +380,8 @@ func validateMasks(masks [][]int) error {
 }
 
 func validateWait(w Wait, app App) error {
-	if w.Ready && app.Ready == nil {
-		return fmt.Errorf("wait.ready requires app.signal")
+	if w.AppReady && app.Ready == nil {
+		return fmt.Errorf("wait.app_ready requires app.ready")
 	}
 	if len(w.Masks) > 0 && w.StableFor.IsZero() && w.Screen == "" {
 		return fmt.Errorf("masks require stable_for or screen")
@@ -366,11 +401,10 @@ func checkIdentifier(v reflect.Value) error {
 	return nil
 }
 
-func checkWorkFiles(v reflect.Value) error {
-	for _, key := range v.MapKeys() {
-		if !filepath.IsLocal(strings.TrimPrefix(key.String(), "{{work}}/")) {
-			return fmt.Errorf("setup file must stay within work: %s", key.String())
-		}
+// checkWorkdirPath rejects a relative path that walks out of the scenario workdir.
+func checkWorkdirPath(v reflect.Value) error {
+	if escapesWorkdir(v.String()) {
+		return fmt.Errorf("%q escapes the scenario workdir (no ../ traversal)", v.String())
 	}
 	return nil
 }
@@ -515,15 +549,18 @@ const (
 	defaultTimeout       = driver.DefaultOperationTimeout
 	defaultSettleTimeout = 10 * time.Second
 	defaultStableFor     = 100 * time.Millisecond
-	defaultSignalTimeout = 60 * time.Second
+	defaultReadyTimeout  = 5 * time.Second
+	defaultQuitTimeout   = 10 * time.Second
+	defaultCloseGrace    = time.Second
 	defaultChannel       = 40
 	defaultPercent       = 0.05
 )
 
 // defaults lists the schema default of each omitted key by scope.
 var defaults = map[string]map[string]any{
-	"App":       {"timeout": defaultTimeout},
-	"Signal":    {"stable_for": defaultStableFor, "timeout": defaultSignalTimeout},
+	"App":       {"timeout": defaultTimeout, "shell": false},
+	"Ready":     {"timeout": defaultReadyTimeout},
+	"Quit":      {"timeout": defaultQuitTimeout},
 	"Stability": {"stable_for": defaultStableFor, "timeout": defaultSettleTimeout, "after_input": true},
 	"Threshold": {"channel": defaultChannel, "percent": defaultPercent},
 	"Step":      {"button": "left", "times": 1},
@@ -602,14 +639,15 @@ func waitSettling(w Wait) settling {
 	return settling{stableFor: w.StableFor.Or(defaultStableFor), timeout: w.Timeout.Or(defaultSettleTimeout), masks: w.Masks}
 }
 
-// readiness is an application signal with every default applied.
+// readiness is a readiness probe with every default applied; an empty
+// equals accepts any non-empty content, as atago's ready.file does.
 type readiness struct {
-	file, value        string
+	file, equals       string
 	stableFor, timeout time.Duration
 }
 
-func readinessOf(s Signal) readiness {
-	return readiness{file: s.File, value: s.Value, stableFor: s.StableFor.Or(defaultStableFor), timeout: s.Timeout.Or(defaultSignalTimeout)}
+func readinessOf(r Ready) readiness {
+	return readiness{file: r.File, equals: r.Equals, stableFor: r.StableFor.Or(0), timeout: r.Timeout.Or(defaultReadyTimeout)}
 }
 
 // resolved is one scenario's effective launch, settling and readiness.

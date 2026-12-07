@@ -30,6 +30,11 @@ PACKAGES = {
 }
 
 
+def argv_of(app):
+    """Tokenize an app command as kago does, with ${specdir} resolved."""
+    return shlex.split(app['command'].replace('${specdir}', str(SPECS)))
+
+
 def available(command):
     if '/' in command:
         path = Path(command)
@@ -133,9 +138,9 @@ def prepare(name, output):
             raise RuntimeError(f'build failed; see {record["log"]}')
     document = yaml.safe_load((SPECS / (name+'.kago.yaml')).read_text())
     apps = [document['app']] + [scenario['app'] for scenario in document['scenarios'] if 'app' in scenario]
-    missing = [app['command'] for app in apps if not available(app['command'])]
+    missing = [argv_of(app)[0] for app in apps if not available(argv_of(app)[0])]
     for app in apps:
-        args = app.get('args', [])
+        args = argv_of(app)[1:]
         if '--child' in args:
             command = args[args.index('--')+1]
             if not available(command): missing.append(command)
@@ -151,15 +156,20 @@ def phases(mode):
             'verify': ['approve'] + [f'check-{n}' for n in range(1, 6)]}[mode]
 
 
+def resolve_specdir(value):
+    """Replace ${specdir} with the directory of the committed specs, in every string."""
+    if isinstance(value, dict): return {key: resolve_specdir(item) for key, item in value.items()}
+    if isinstance(value, list): return [resolve_specdir(item) for item in value]
+    if isinstance(value, str): return value.replace('${specdir}', str(SPECS))
+    return value
+
+
 def staged_spec(name, document, output, fresh):
-    # Resolve only path bases; the isolated work paths and all steps are preserved.
+    # Resolve only paths relative to the committed specs; the workdir paths and all steps are preserved.
+    document.update(resolve_specdir(document))
     for app in [document['app']] + [s['app'] for s in document['scenarios'] if 'app' in s]:
-        cwd = Path(app.get('cwd', '.'))
-        if not cwd.is_absolute() and '{{work}}' not in str(cwd): cwd = SPECS / cwd
-        app['cwd'] = str(cwd)
-        if '/' in app['command'] and not Path(app['command']).is_absolute():
-            app['command'] = str(cwd / app['command'])
-        app['copy_files'] = {key: str((SPECS / value).resolve()) for key, value in app.get('copy_files', {}).items()}
+        for fixture in app.get('fixtures', []):
+            if 'from' in fixture: fixture['from'] = str((SPECS / fixture['from']).resolve())
     path = output / 'spec' / (name+'.kago.yaml')
     path.parent.mkdir(parents=True, exist_ok=True)
     yaml.SafeDumper.ignore_aliases = lambda self, value: True

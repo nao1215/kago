@@ -21,7 +21,11 @@ scenarios:
             path: __screens__/linux-x11-320x240/pixels/state.png
             exists: true
       - run: {command: '${specdir}/../../bin/kago run --parallel 1 --artifacts-dir passing test.kago.yaml'}
-      - assert: {exit_code: 0}
+      - assert:
+          exit_code: 0
+          file:
+            path: passing/__screens__/linux-x11-320x240/pixels/state.png
+            exists: true
       - fixture:
           path: test.kago.yaml
           content: |

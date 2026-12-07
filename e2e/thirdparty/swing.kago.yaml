@@ -10,14 +10,8 @@ version: '1'
 suite:
   name: swing-third-party-contracts
 app:
-  command: java
-  args:
-  - -Duser.language=en
-  - -Duser.country=US
-  - -cp
-  - ../../bin/thirdparty
-  - SwingProbe
-  cwd: .
+  command: java -Duser.language=en -Duser.country=US -cp ../../bin/thirdparty SwingProbe
+  cwd: ${specdir}
   size:
   - 1024
   - 768
@@ -25,11 +19,11 @@ app:
     # labwc does not reparent X11 clients; without this AWT never paints its
     # frames and guesses decoration insets (1014x738 for a 1024x768 frame).
     _JAVA_AWT_WM_NONREPARENTING: '1'
-    HOME: '{{work}}/home'
-    XDG_CONFIG_HOME: '{{work}}/config'
-    XDG_DATA_HOME: '{{work}}/data'
-    XDG_CACHE_HOME: '{{work}}/cache'
-    XDG_STATE_HOME: '{{work}}/state'
+    HOME: '${workdir}/home'
+    XDG_CONFIG_HOME: '${workdir}/config'
+    XDG_DATA_HOME: '${workdir}/data'
+    XDG_CACHE_HOME: '${workdir}/cache'
+    XDG_STATE_HOME: '${workdir}/state'
     LANG: C.UTF-8
     LC_ALL: C.UTF-8
     TZ: UTC
@@ -42,31 +36,25 @@ app:
     GSETTINGS_BACKEND: memory
     SDL_VIDEODRIVER: x11
     WINIT_UNIX_BACKEND: x11
-    DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
-  files:
-    home/.keep: ''
-    config/.keep: ''
-    data/.keep: ''
-    cache/.keep: ''
-    state/.keep: ''
-    config/gtk-3.0/settings.ini: '[Settings]
-
+    DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+  fixtures:
+  - path: home/.keep
+  - path: config/.keep
+  - path: data/.keep
+  - path: cache/.keep
+  - path: state/.keep
+  - path: config/gtk-3.0/settings.ini
+    content: |
+      [Settings]
       gtk-theme-name=Adwaita
-
       gtk-application-prefer-dark-theme=false
-
       gtk-cursor-blink=false
-
-      '
-    config/gtk-4.0/settings.ini: '[Settings]
-
+  - path: config/gtk-4.0/settings.ini
+    content: |
+      [Settings]
       gtk-theme-name=Adwaita
-
       gtk-application-prefer-dark-theme=false
-
       gtk-cursor-blink=false
-
-      '
   timeout: 60s
 settling:
   stable_for: 400ms
@@ -145,15 +133,8 @@ scenarios:
     window: active
 - name: swing-cursor
   app:
-    command: java
-    args:
-    - -Dkago.cursor=true
-    - -Duser.language=en
-    - -Duser.country=US
-    - -cp
-    - ../../bin/thirdparty
-    - SwingProbe
-    cwd: .
+    command: java -Dkago.cursor=true -Duser.language=en -Duser.country=US -cp ../../bin/thirdparty SwingProbe
+    cwd: ${specdir}
     size:
     - 1024
     - 768
@@ -161,11 +142,11 @@ scenarios:
       # labwc does not reparent X11 clients; without this AWT never paints its
       # frames and guesses decoration insets (1014x738 for a 1024x768 frame).
       _JAVA_AWT_WM_NONREPARENTING: '1'
-      HOME: '{{work}}/home'
-      XDG_CONFIG_HOME: '{{work}}/config'
-      XDG_DATA_HOME: '{{work}}/data'
-      XDG_CACHE_HOME: '{{work}}/cache'
-      XDG_STATE_HOME: '{{work}}/state'
+      HOME: '${workdir}/home'
+      XDG_CONFIG_HOME: '${workdir}/config'
+      XDG_DATA_HOME: '${workdir}/data'
+      XDG_CACHE_HOME: '${workdir}/cache'
+      XDG_STATE_HOME: '${workdir}/state'
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
       TZ: UTC
@@ -178,31 +159,25 @@ scenarios:
       GSETTINGS_BACKEND: memory
       SDL_VIDEODRIVER: x11
       WINIT_UNIX_BACKEND: x11
-      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
-    files:
-      home/.keep: ''
-      config/.keep: ''
-      data/.keep: ''
-      cache/.keep: ''
-      state/.keep: ''
-      config/gtk-3.0/settings.ini: '[Settings]
-
+      DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+    fixtures:
+    - path: home/.keep
+    - path: config/.keep
+    - path: data/.keep
+    - path: cache/.keep
+    - path: state/.keep
+    - path: config/gtk-3.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=true
-
-        '
-      config/gtk-4.0/settings.ini: '[Settings]
-
+    - path: config/gtk-4.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=true
-
-        '
     timeout: 60s
   settling:
     stable_for: 800ms
@@ -225,18 +200,8 @@ scenarios:
         - 26
 - name: swing-child-process
   app:
-    command: /usr/bin/python3
-    args:
-    - fixtures/launch.py
-    - --child
-    - --
-    - java
-    - -Duser.language=en
-    - -Duser.country=US
-    - -cp
-    - ../../bin/thirdparty
-    - SwingProbe
-    cwd: .
+    command: /usr/bin/python3 fixtures/launch.py --child -- java -Duser.language=en -Duser.country=US -cp ../../bin/thirdparty SwingProbe
+    cwd: ${specdir}
     size:
     - 1024
     - 768
@@ -244,11 +209,11 @@ scenarios:
       # labwc does not reparent X11 clients; without this AWT never paints its
       # frames and guesses decoration insets (1014x738 for a 1024x768 frame).
       _JAVA_AWT_WM_NONREPARENTING: '1'
-      HOME: '{{work}}/home'
-      XDG_CONFIG_HOME: '{{work}}/config'
-      XDG_DATA_HOME: '{{work}}/data'
-      XDG_CACHE_HOME: '{{work}}/cache'
-      XDG_STATE_HOME: '{{work}}/state'
+      HOME: '${workdir}/home'
+      XDG_CONFIG_HOME: '${workdir}/config'
+      XDG_DATA_HOME: '${workdir}/data'
+      XDG_CACHE_HOME: '${workdir}/cache'
+      XDG_STATE_HOME: '${workdir}/state'
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
       TZ: UTC
@@ -261,50 +226,32 @@ scenarios:
       GSETTINGS_BACKEND: memory
       SDL_VIDEODRIVER: x11
       WINIT_UNIX_BACKEND: x11
-      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
-    files:
-      home/.keep: ''
-      config/.keep: ''
-      data/.keep: ''
-      cache/.keep: ''
-      state/.keep: ''
-      config/gtk-3.0/settings.ini: '[Settings]
-
+      DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+    fixtures:
+    - path: home/.keep
+    - path: config/.keep
+    - path: data/.keep
+    - path: cache/.keep
+    - path: state/.keep
+    - path: config/gtk-3.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
-      config/gtk-4.0/settings.ini: '[Settings]
-
+    - path: config/gtk-4.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
     timeout: 60s
   steps:
   - shot: feature-child-process
 - name: swing-splash
   app:
-    command: /usr/bin/python3
-    args:
-    - fixtures/launch.py
-    - --child
-    - --splash
-    - Swing
-    - --
-    - java
-    - -Duser.language=en
-    - -Duser.country=US
-    - -cp
-    - ../../bin/thirdparty
-    - SwingProbe
-    cwd: .
+    command: /usr/bin/python3 fixtures/launch.py --child --splash Swing -- java -Duser.language=en -Duser.country=US -cp ../../bin/thirdparty SwingProbe
+    cwd: ${specdir}
     size:
     - 1024
     - 768
@@ -312,11 +259,11 @@ scenarios:
       # labwc does not reparent X11 clients; without this AWT never paints its
       # frames and guesses decoration insets (1014x738 for a 1024x768 frame).
       _JAVA_AWT_WM_NONREPARENTING: '1'
-      HOME: '{{work}}/home'
-      XDG_CONFIG_HOME: '{{work}}/config'
-      XDG_DATA_HOME: '{{work}}/data'
-      XDG_CACHE_HOME: '{{work}}/cache'
-      XDG_STATE_HOME: '{{work}}/state'
+      HOME: '${workdir}/home'
+      XDG_CONFIG_HOME: '${workdir}/config'
+      XDG_DATA_HOME: '${workdir}/data'
+      XDG_CACHE_HOME: '${workdir}/cache'
+      XDG_STATE_HOME: '${workdir}/state'
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
       TZ: UTC
@@ -329,31 +276,25 @@ scenarios:
       GSETTINGS_BACKEND: memory
       SDL_VIDEODRIVER: x11
       WINIT_UNIX_BACKEND: x11
-      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
-    files:
-      home/.keep: ''
-      config/.keep: ''
-      data/.keep: ''
-      cache/.keep: ''
-      state/.keep: ''
-      config/gtk-3.0/settings.ini: '[Settings]
-
+      DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+    fixtures:
+    - path: home/.keep
+    - path: config/.keep
+    - path: data/.keep
+    - path: cache/.keep
+    - path: state/.keep
+    - path: config/gtk-3.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
-      config/gtk-4.0/settings.ini: '[Settings]
-
+    - path: config/gtk-4.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
     timeout: 60s
   steps:
   - shot: feature-splash

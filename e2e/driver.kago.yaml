@@ -7,11 +7,11 @@ app:
   - 320
   - 240
   env:
-    KAGO_READY: '{{work}}/ready'
+    KAGO_READY: '${workdir}/ready'
     KAGO_TRACE_INPUTS: '1'
-  signal:
-    file: '{{work}}/ready'
-    value: idle
+  ready:
+    file: "${workdir}/ready"
+    equals: idle
     stable_for: 40ms
     timeout: 3s
 scenarios:
@@ -63,14 +63,14 @@ scenarios:
   - shot: wheel-down
   - key: d
   - wait:
-      ready: true
+      app_ready: true
   - shot: delayed
   - key: a
   - wait:
       stable_for: 70ms
       timeout: 2s
   - wait:
-      ready: true
+      app_ready: true
   - shot: animation-finished
   - shot:
       name: masked

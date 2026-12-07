@@ -13,28 +13,30 @@ app:
     LANG: en_US.UTF-8
     LC_ALL: en_US.UTF-8
     LANGUAGE: en
-    HOME: '{{work}}'
-    XDG_DATA_HOME: '{{work}}/share'
-    XDG_CONFIG_HOME: '{{work}}/config'
-    XDG_CACHE_HOME: '{{work}}/cache'
-    ROSIER_DB: '{{work}}/data/rosier.db'
-    ROSIER_BUSY_FILE: '{{work}}/busy'
+    HOME: '${workdir}'
+    XDG_DATA_HOME: '${workdir}/share'
+    XDG_CONFIG_HOME: '${workdir}/config'
+    XDG_CACHE_HOME: '${workdir}/cache'
+    ROSIER_DB: '${workdir}/data/rosier.db'
+    ROSIER_BUSY_FILE: '${workdir}/busy'
     ROSIER_SERIAL_THUMBS: '1'
     ROSIER_NO_BACKDROP: '1'
-  files:
-    data/session: '
-
-      '
-    cache/.keep: ''
-    share/.keep: ''
-    config/.keep: ''
-  signal:
-    file: '{{work}}/busy'
-    value: idle
+  fixtures:
+  - path: data/session
+    content: "\n"
+  - path: cache/.keep
+  - path: share/.keep
+  - path: config/.keep
+  - path: data/rosier.db
+    from: /tmp/kago-rosier/rosier.db
+  ready:
+    file: busy
+    equals: idle
     stable_for: 500ms
     timeout: 60s
-  copy_files:
-    data/rosier.db: /tmp/kago-rosier/rosier.db
+  quit:
+    file: busy.quit
+    timeout: 10s
 settling:
   stable_for: 350ms
   timeout: 60s
@@ -51,13 +53,13 @@ scenarios:
     - 900
     - 12
   - wait:
-      ready: true
+      app_ready: true
   - key: right
   - key: right
   - key: right
   - key: enter
   - wait:
-      ready: true
+      app_ready: true
   - shot: single
   - move:
     - 640
@@ -99,14 +101,14 @@ scenarios:
     - 12
   - key: '0'
   - wait:
-      ready: true
+      app_ready: true
   - wait:
       delay: 3000ms
   - shot: actual-size
   - key: z
   - key: right
   - wait:
-      ready: true
+      app_ready: true
   - move:
     - 640
     - 400
@@ -122,17 +124,17 @@ scenarios:
   - key: '0'
   - key: '2'
   - wait:
-      ready: true
+      app_ready: true
   - shot: split-2-stacked
   - key: '2'
   - wait:
-      ready: true
+      app_ready: true
   - shot: split-2-side
   - click:
     - 960
     - 456
   - wait:
-      ready: true
+      app_ready: true
   - shot: picking-for-pane-2
   - click:
     - 888
@@ -141,7 +143,7 @@ scenarios:
     - 900
     - 12
   - wait:
-      ready: true
+      app_ready: true
   - wait:
       delay: 3s
   - shot: split-2-filled
@@ -170,17 +172,17 @@ scenarios:
       delay: 3500ms
   - key: '4'
   - wait:
-      ready: true
+      app_ready: true
   - shot: split-4
   - key: '1'
   - wait:
-      ready: true
+      app_ready: true
   - wheel:
     - 640
     - 400
     - 1
   - wait:
-      ready: true
+      app_ready: true
   - wheel:
     - 640
     - 400
@@ -188,15 +190,15 @@ scenarios:
     mods:
     - ctrl
   - wait:
-      ready: true
+      app_ready: true
   - shot: wheel-zoom
   - key: esc
   - wait:
-      ready: true
+      app_ready: true
   - shot: back-in-library
   - key: enter
   - wait:
-      ready: true
+      app_ready: true
   - move:
     - 640
     - 400
@@ -230,4 +232,4 @@ scenarios:
     - 759
   - key: esc
   - wait:
-      ready: true
+      app_ready: true

@@ -21,7 +21,10 @@ import (
 	"github.com/nao1215/kago/internal/engine"
 )
 
-var synonyms = [][]string{{"timeout", "deadline", "limit"}, {"wait", "pause", "sleep"}, {"mask", "masks", "ignore", "exclude"}, {"threshold", "tolerance"}, {"path", "file"}, {"size", "dimensions"}, {"name", "id"}, {"equals", "is", "match"}}
+// synonyms lists spellings of one concept. path and file are not a group:
+// atago names a fixture's destination path and a ready probe's file, and kago
+// keeps both of atago's spellings.
+var synonyms = [][]string{{"timeout", "deadline", "limit"}, {"wait", "pause", "sleep"}, {"mask", "masks", "ignore", "exclude"}, {"threshold", "tolerance"}, {"size", "dimensions"}, {"name", "id"}, {"equals", "is", "match"}}
 
 // CheckVocabulary rejects duplicate spellings, conflicting scope contracts and kinds outside the kind table.
 func CheckVocabulary(words []engine.Word, kinds []engine.Kind) map[string][]string {
@@ -400,9 +403,12 @@ func bindingSpec(scope, key, value string) (string, func(*engine.Spec) reflect.V
 	case "App":
 		app = app.set(key, value)
 		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.App).Elem() }
-	case "Signal":
-		app = app.set("signal", pairs{{"file", "ready"}, {"value", "idle"}, {"timeout", "1h"}, {"stable_for", "1ns"}}.set(key, value).String())
+	case "Ready":
+		app = app.set("ready", pairs{{"file", "ready"}, {"timeout", "1h"}, {"stable_for", "1ns"}}.set(key, value).String())
 		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(s.App.Ready).Elem() }
+	case "Quit":
+		app = app.set("quit", pairs{{"file", "quit"}}.set(key, value).String())
+		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(s.App.Quit).Elem() }
 	case "Stability":
 		top = top.set("settling", pairs{{"timeout", "1h"}, {"stable_for", "1ns"}}.set(key, value).String())
 		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.Stable).Elem() }

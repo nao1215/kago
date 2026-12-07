@@ -16,6 +16,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/composite"
@@ -38,6 +39,7 @@ var (
 	_ driver.WindowSelector = (*session)(nil)
 	_ driver.Inspector      = (*session)(nil)
 	_ driver.InputFence     = (*session)(nil)
+	_ driver.Stopper        = (*session)(nil)
 )
 
 type session struct {
@@ -385,6 +387,38 @@ func (s *session) Launch(ctx context.Context, app driver.App) error {
 		return fmt.Errorf("window discovery: %w; subject=%d window_title=%q windows=%s; application output: %s", err, s.subject, pattern, s.describeClients(), s.appLog.String())
 	}
 	return nil
+}
+
+// Stop asks the application to close its windows unless asked, waits up to
+// grace for its process to exit, and then stops its process group. An
+// application with no window that accepts the request is stopped at once.
+func (s *session) Stop(ctx context.Context, asked bool, grace time.Duration) (driver.Exit, error) {
+	if s.app == nil {
+		return driver.Exit{}, nil
+	}
+	var exit driver.Exit
+	if !asked {
+		sent, err := s.closeWindows()
+		if err != nil {
+			return exit, err
+		}
+		if sent == 0 {
+			grace, exit.Unrequested = 0, true
+		}
+	}
+	wait, cancel := context.WithTimeout(ctx, grace)
+	defer cancel()
+	select {
+	case <-s.app.Done():
+	case <-wait.Done():
+	}
+	switch terminated, killed := s.app.Stop(); {
+	case killed:
+		exit.Signal = "SIGTERM, then SIGKILL"
+	case terminated:
+		exit.Signal = "SIGTERM"
+	}
+	return exit, nil
 }
 
 // Changes reports XDamage notifications for the application window.

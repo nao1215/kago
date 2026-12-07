@@ -161,7 +161,16 @@ var atagoCounterparts = map[string]string{
 	"scenarios":  "root",
 	"name":       "scenario",
 	"steps":      "scenario",
-	"env":        "run",
+	"command":    "service",
+	"shell":      "service",
+	"cwd":        "service",
+	"env":        "service",
+	"ready":      "service",
+	"file":       "service.ready",
+	"equals":     "streamMatchers",
+	"path":       "fixture",
+	"content":    "fixture",
+	"from":       "fixture",
 	"timeout":    "expectScreen",
 	"assert":     "step",
 	"repeat":     "pty.session",
@@ -172,20 +181,13 @@ var atagoCounterparts = map[string]string{
 	"mods":       "pty.session.send.mouse",
 	"stable_for": "expectScreen",
 	"delay":      "service.ready",
-	"file":       "service.ready",
 	"wait":       "signal",
 }
 
 // atagoExceptions lists kago keys that atago spells the same way with another
 // kind or meaning, and why kago keeps its own.
 var atagoExceptions = map[string]string{
-	"command": "atago tokenizes command into a program and its arguments (or runs it through a shell); kago runs command as one executable path and takes arguments from args, so paths with spaces need no quoting",
-	"cwd":     "atago resolves cwd against the scenario workdir; kago resolves it against the spec directory, because third-party specs launch scripts that sit beside the spec, and {{work}} names the work directory",
 	"size":    "atago's size is a file length in bytes; kago's size is the window's client [width, height]",
-	"signal":  "atago's signal sends a POSIX signal to a service; kago's signal is the readiness file the application writes (atago's service.ready.file)",
-	"ready":   "atago's ready defines a service's readiness probe; kago's ready is the wait condition that checks app.signal again",
-	"files":   "atago's files lists multipart uploads of an http step; kago's files seeds the work directory with text, which atago does with fixture steps",
-	"value":   "atago's value matches or types a browser value; kago's value is the text the readiness file must hold",
 	"window":  "atago's window is the observation period of an images assertion; kago's window selects the subject or the active client for one step",
 	"measure": "atago's measure picks a geometry unit; kago's measure names a latency and memory metric",
 	"type":    "atago's type selects a runner or generator kind; kago's type types literal text, which atago writes with send (send also carries keys, pastes and mouse events that kago keeps as separate actions)",

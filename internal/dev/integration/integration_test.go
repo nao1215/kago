@@ -445,7 +445,7 @@ func TestHeadlessMeasuredAnimation(t *testing.T) {
 		t.Fatal("KAGO_TESTAPP must identify the built test application")
 	}
 	for _, wait := range []string{
-		"{ready: true}",
+		"{app_ready: true}",
 		"{stable_for: 350ms, timeout: 2s, masks: [[290, 210, 30, 30]]}",
 		"{screen: target, timeout: 2s, masks: [[290, 210, 30, 30]]}",
 	} {
@@ -453,7 +453,7 @@ func TestHeadlessMeasuredAnimation(t *testing.T) {
 			dir := t.TempDir()
 			retainFailure(t, dir)
 			path := filepath.Join(dir, "animation.kago.yaml")
-			source := "version: '1'\napp:\n  command: " + app + "\n  size: [320, 240]\n  env: {KAGO_READY: '{{work}}/ready'}\n  signal: {file: '{{work}}/ready', value: idle, stable_for: 450ms, timeout: 2s}\nsettling: {stable_for: 400ms, timeout: 15s}\nscenarios:\n  - name: animation\n    steps:\n      - key: d\n      - shot: target\n      - key: r\n      - key: g\n        measure: redraw\n      - wait: " + wait + "\n      - shot: {name: final, masks: [[290, 210, 30, 30]]}\n"
+			source := "version: '1'\napp:\n  command: " + app + "\n  size: [320, 240]\n  env: {KAGO_READY: '${workdir}/ready'}\n  ready: {file: ready, equals: idle, stable_for: 450ms, timeout: 2s}\nsettling: {stable_for: 400ms, timeout: 15s}\nscenarios:\n  - name: animation\n    steps:\n      - key: d\n      - shot: target\n      - key: r\n      - key: g\n        measure: redraw\n      - wait: " + wait + "\n      - shot: {name: final, masks: [[290, 210, 30, 30]]}\n"
 			// #nosec G703 -- The fixture is written inside this test's temporary directory.
 			if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 				t.Fatal(err)
@@ -478,7 +478,7 @@ func TestHeadlessMeasuredAnimation(t *testing.T) {
 			if len(steps) != 6 || m == nil || m.RSS == 0 || m.Duration < 200*time.Millisecond || m.Duration > 350*time.Millisecond {
 				t.Fatalf("animation completion measurement: %+v", m)
 			}
-			if wait == "{ready: true}" && steps[4].WaitDuration+steps[3].InputDuration-m.Duration < 450*time.Millisecond {
+			if wait == "{app_ready: true}" && steps[4].WaitDuration+steps[3].InputDuration-m.Duration < 450*time.Millisecond {
 				t.Fatal("ready hold was added to measured latency or not confirmed")
 			}
 			if steps[3].WaitDuration != 0 || steps[4].WaitDuration == 0 {
@@ -849,11 +849,11 @@ func TestHeadlessARGBAndBlankCapture(t *testing.T) {
 		dir := t.TempDir()
 		retainFailure(t, dir)
 		path := filepath.Join(dir, "argb.kago.yaml")
-		env := "KAGO_ARGB: '1', KAGO_READY: '{{work}}/ready'"
+		env := "KAGO_ARGB: '1', KAGO_READY: '${workdir}/ready'"
 		if blank {
 			env += ", KAGO_BLANK: '1'"
 		}
-		source := fmt.Sprintf("version: '1'\napp:\n  command: %q\n  size: [320, 240]\n  timeout: 45s\n  env: {%s}\n  signal: {file: '{{work}}/ready', value: idle, stable_for: 40ms, timeout: 10s}\nsettling: {timeout: 3s}\nscenarios:\n  - name: argb\n    steps:\n      - shot: initial\n      - key: x\n      - shot: changed\n", app, env)
+		source := fmt.Sprintf("version: '1'\napp:\n  command: %q\n  size: [320, 240]\n  timeout: 45s\n  env: {%s}\n  ready: {file: ready, equals: idle, stable_for: 40ms, timeout: 10s}\nsettling: {timeout: 3s}\nscenarios:\n  - name: argb\n    steps:\n      - shot: initial\n      - key: x\n      - shot: changed\n", app, env)
 		// #nosec G703 -- The fixture is written inside the test-owned temporary directory.
 		if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 			t.Fatal(err)
@@ -1470,4 +1470,52 @@ func presentedFrame(t *testing.T, app string) *image.RGBA {
 		t.Fatal(err)
 	}
 	return frame
+}
+
+// TestHeadlessStop ends the test application the ways a scenario can: it
+// closes on WM_DELETE_WINDOW, it ignores the request or never accepts it and
+// is signaled with a note, it exits after creating the app.quit file, and a
+// quit file it ignores fails the scenario.
+func TestHeadlessStop(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	for name, test := range map[string]struct {
+		app, forced string
+		code        int
+	}{
+		"delete":      {app: "env: {}"},
+		"ignored":     {app: "env: {KAGO_DELETE: ignore}", forced: "did not exit within 1s after WM_DELETE_WINDOW; kago sent SIGTERM"},
+		"unsupported": {app: "env: {KAGO_DELETE: none}", forced: "no application window accepts WM_DELETE_WINDOW; kago sent SIGTERM"},
+		"quit":        {app: "env: {KAGO_DELETE: none, KAGO_QUIT: '${workdir}/busy.quit'}, quit: {file: busy.quit, timeout: 5s}"},
+		"quit-missed": {app: "env: {KAGO_DELETE: none}, quit: {file: busy.quit, timeout: 500ms}", forced: "did not exit within 500ms after kago created", code: 4},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			retainFailure(t, dir)
+			path := filepath.Join(dir, "stop.kago.yaml")
+			source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], %s}\nsettling: {stable_for: 300ms, timeout: 15s}\nscenarios: [{name: stop, steps: [{key: x}]}]\n", app, test.app)
+			// #nosec G703 -- The fixture is written inside the test-owned temporary directory.
+			if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+				t.Fatal(err)
+			}
+			artifacts := filepath.Join(dir, "trace")
+			if code := invoke(t, path, artifacts); code != test.code {
+				t.Fatalf("exit %d, want %d", code, test.code)
+			}
+			// #nosec G304 -- The report lies in the test-owned temporary directory.
+			data, err := os.ReadFile(filepath.Join(artifacts, "report.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var results []engine.Result
+			if err := json.Unmarshal(data, &results); err != nil {
+				t.Fatal(err)
+			}
+			if got := results[0].Forced; test.forced == "" && got != "" || !strings.Contains(got, test.forced) {
+				t.Fatalf("forced stop %q, want %q", got, test.forced)
+			}
+		})
+	}
 }

@@ -3,45 +3,41 @@
     "App": {
       "additionalProperties": false,
       "properties": {
-        "args": {
-          "description": "Literal application arguments.",
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
         "command": {
-          "description": "Executable to launch without a shell.",
+          "description": "Program to launch: tokenized and executed directly as atago's run.command, quoting included, unless shell is true; ${name} references expand first.",
           "type": "string"
         },
-        "copy_files": {
-          "additionalProperties": {
-            "type": "string"
-          },
-          "description": "Work destinations mapped to source filenames.",
-          "type": "object"
-        },
         "cwd": {
-          "description": "Application working directory, relative to the spec.",
+          "description": "Application working directory, relative to the scenario workdir unless absolute.",
           "type": "string"
         },
         "env": {
           "additionalProperties": {
             "type": "string"
           },
-          "description": "Application environment overrides.",
+          "description": "Application environment overrides; values expand ${name} references.",
           "type": "object"
         },
-        "files": {
-          "additionalProperties": {
-            "type": "string"
+        "fixtures": {
+          "description": "Files written into the scenario workdir before launch, each in atago's fixture shape.",
+          "items": {
+            "$ref": "#/$defs/Fixture"
           },
-          "description": "Work destinations mapped to text contents.",
-          "type": "object"
+          "minItems": 1,
+          "type": "array"
         },
-        "signal": {
-          "$ref": "#/$defs/Signal",
-          "description": "Application readiness file contract."
+        "quit": {
+          "$ref": "#/$defs/Quit",
+          "description": "Clean exit protocol: when the scenario ends kago creates the file and waits up to timeout for the application to exit. Without it kago sends WM_DELETE_WINDOW and waits one second, then SIGTERM, then SIGKILL after one second."
+        },
+        "ready": {
+          "$ref": "#/$defs/Ready",
+          "description": "Readiness probe, atago's service ready on a file: the steps start once the file exists and is non-empty, or equals the given text."
+        },
+        "shell": {
+          "default": false,
+          "description": "Runs command through /bin/sh -c, as atago's shell: true does, for pipes, redirects and shell expansion.",
+          "type": "boolean"
         },
         "size": {
           "description": "Logical client width and height.",
@@ -64,7 +60,7 @@
         },
         "timeout": {
           "default": "30s",
-          "description": "Maximum time allowed for the condition or each driver operation; does not limit the application lifetime.",
+          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -96,6 +92,49 @@
       ],
       "type": "object"
     },
+    "Fixture": {
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "description": "Inline text content of the file; ${name} references expand.",
+          "type": "string"
+        },
+        "from": {
+          "description": "Copies an existing file, resolved relative to the spec file's directory unless absolute.",
+          "type": "string"
+        },
+        "path": {
+          "description": "The file to create, relative to the scenario workdir.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "Quit": {
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "description": "File relative to the scenario workdir: the readiness file kago reads, or the file kago creates to ask the application to quit.",
+          "type": "string"
+        },
+        "timeout": {
+          "default": "10s",
+          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
+          "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "type": "object"
+    },
     "RSSGrowth": {
       "additionalProperties": false,
       "properties": {
@@ -113,6 +152,40 @@
       "required": [
         "after",
         "at_most"
+      ],
+      "type": "object"
+    },
+    "Ready": {
+      "additionalProperties": false,
+      "properties": {
+        "equals": {
+          "description": "Text the readiness file must equal, with CRLF read as LF and one trailing newline ignored on both sides.",
+          "type": "string"
+        },
+        "file": {
+          "description": "File relative to the scenario workdir: the readiness file kago reads, or the file kago creates to ask the application to quit.",
+          "type": "string"
+        },
+        "stable_for": {
+          "description": "How long the observed state must hold without interruption: the readiness file, or the unmasked pixels.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
+          "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
+          "type": "string"
+        },
+        "timeout": {
+          "default": "5s",
+          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
+          "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file"
       ],
       "type": "object"
     },
@@ -236,42 +309,6 @@
         }
       ]
     },
-    "Signal": {
-      "additionalProperties": false,
-      "properties": {
-        "file": {
-          "description": "Signal filename, relative to the application working directory.",
-          "type": "string"
-        },
-        "stable_for": {
-          "default": "100ms",
-          "description": "How long the observed state must hold without interruption: the signal's value, or the unmasked pixels.",
-          "not": {
-            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
-          },
-          "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
-          "type": "string"
-        },
-        "timeout": {
-          "default": "1m0s",
-          "description": "Maximum time allowed for the condition or each driver operation; does not limit the application lifetime.",
-          "not": {
-            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
-          },
-          "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
-          "type": "string"
-        },
-        "value": {
-          "description": "Expected signal content after trimming whitespace.",
-          "type": "string"
-        }
-      },
-      "required": [
-        "file",
-        "value"
-      ],
-      "type": "object"
-    },
     "Spec": {
       "additionalProperties": false,
       "properties": {
@@ -350,7 +387,7 @@
         },
         "stable_for": {
           "default": "100ms",
-          "description": "How long the observed state must hold without interruption: the signal's value, or the unmasked pixels.",
+          "description": "How long the observed state must hold without interruption: the readiness file, or the unmasked pixels.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -359,7 +396,7 @@
         },
         "timeout": {
           "default": "10s",
-          "description": "Maximum time allowed for the condition or each driver operation; does not limit the application lifetime.",
+          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -618,7 +655,7 @@
         },
         {
           "required": [
-            "ready"
+            "app_ready"
           ]
         },
         {
@@ -628,6 +665,10 @@
         }
       ],
       "properties": {
+        "app_ready": {
+          "const": true,
+          "description": "Wait until app.ready holds again."
+        },
         "delay": {
           "description": "Fixed wait, for when no observable condition exists.",
           "not": {
@@ -666,17 +707,13 @@
           },
           "type": "array"
         },
-        "ready": {
-          "const": true,
-          "description": "Wait for the configured application signal."
-        },
         "screen": {
           "description": "Approved image name to wait for.",
           "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
           "type": "string"
         },
         "stable_for": {
-          "description": "How long the observed state must hold without interruption: the signal's value, or the unmasked pixels.",
+          "description": "How long the observed state must hold without interruption: the readiness file, or the unmasked pixels.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -684,7 +721,7 @@
           "type": "string"
         },
         "timeout": {
-          "description": "Maximum time allowed for the condition or each driver operation; does not limit the application lifetime.",
+          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },

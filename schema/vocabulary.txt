@@ -5,19 +5,22 @@ settling | Scenario, Spec | Stability | required:  | choice:  | Automatic visual
 threshold | Shot, Spec | Threshold | required:  | choice:  | Allowed channel delta and changed-pixel percentage.
 scenarios | Spec | Scenario[] | required: Spec | choice:  | Isolated scenarios to execute.
 name | Scenario, Shot, Suite | identifier | required: Scenario, Shot, Suite | choice:  | Filesystem-safe identifier that labels the object.
-command | App | string | required: App | choice:  | Executable to launch without a shell.
-args | App | string[] | required:  | choice:  | Literal application arguments.
-env | App | strings | required:  | choice:  | Application environment overrides.
-cwd | App | string | required:  | choice:  | Application working directory, relative to the spec.
+command | App | string | required: App | choice:  | Program to launch: tokenized and executed directly as atago's run.command, quoting included, unless shell is true; ${name} references expand first.
+shell | App | boolean | required:  | choice:  | Runs command through /bin/sh -c, as atago's shell: true does, for pipes, redirects and shell expansion.
+env | App | strings | required:  | choice:  | Application environment overrides; values expand ${name} references.
+cwd | App | workdir_path | required:  | choice:  | Application working directory, relative to the scenario workdir unless absolute.
 window_title | App | regexp | required:  | choice:  | Go regular expression filtering eligible initial or replacement subject titles. Omission accepts any title; focus changes never replace a live subject.
 size | App | size | required: App | choice:  | Logical client width and height.
-signal | App | Signal | required:  | choice:  | Application readiness file contract.
-copy_files | App | work_files | required:  | choice:  | Work destinations mapped to source filenames.
-files | App | work_files | required:  | choice:  | Work destinations mapped to text contents.
-file | Signal | string | required: Signal | choice:  | Signal filename, relative to the application working directory.
-value | Signal | string | required: Signal | choice:  | Expected signal content after trimming whitespace.
-timeout | App, Signal, Stability, Wait | duration | required:  | choice:  | Maximum time allowed for the condition or each driver operation; does not limit the application lifetime.
-stable_for | Signal, Stability, Wait | duration | required:  | choice: Wait | How long the observed state must hold without interruption: the signal's value, or the unmasked pixels.
+ready | App | Ready | required:  | choice:  | Readiness probe, atago's service ready on a file: the steps start once the file exists and is non-empty, or equals the given text.
+quit | App | Quit | required:  | choice:  | Clean exit protocol: when the scenario ends kago creates the file and waits up to timeout for the application to exit. Without it kago sends WM_DELETE_WINDOW and waits one second, then SIGTERM, then SIGKILL after one second.
+fixtures | App | Fixture[] | required:  | choice:  | Files written into the scenario workdir before launch, each in atago's fixture shape.
+path | Fixture | workdir_path | required: Fixture | choice:  | The file to create, relative to the scenario workdir.
+content | Fixture | string | required:  | choice:  | Inline text content of the file; ${name} references expand.
+from | Fixture | string | required:  | choice:  | Copies an existing file, resolved relative to the spec file's directory unless absolute.
+file | Quit, Ready | workdir_path | required: Ready, Quit | choice:  | File relative to the scenario workdir: the readiness file kago reads, or the file kago creates to ask the application to quit.
+equals | Ready | string | required:  | choice:  | Text the readiness file must equal, with CRLF read as LF and one trailing newline ignored on both sides.
+timeout | App, Quit, Ready, Stability, Wait | duration | required:  | choice:  | Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime.
+stable_for | Ready, Stability, Wait | duration | required:  | choice: Wait | How long the observed state must hold without interruption: the readiness file, or the unmasked pixels.
 after_input | Stability, Step | boolean | required:  | choice:  | Whether input is followed by automatic settling.
 masks | Shot, Stability, Wait | rectangles | required:  | choice:  | Client rectangles excluded from visual changes.
 channel | Threshold | channel | required:  | choice:  | Largest permitted RGB channel delta, 0 through 255.
@@ -44,5 +47,5 @@ wait | Step | Wait | required:  | choice: Step | One waiting condition.
 allow_blank | Shot | boolean | required:  | choice:  | Explicitly permit a uniform checkpoint or an entirely transparent approved image; ignores masks when checking for blank frames.
 shot | Step | Shot | required:  | choice: Step | Approved image comparison or update.
 delay | Wait | duration | required:  | choice: Wait | Fixed wait, for when no observable condition exists.
-ready | Wait | true | required:  | choice: Wait | Wait for the configured application signal.
+app_ready | Wait | true | required:  | choice: Wait | Wait until app.ready holds again.
 screen | Wait | identifier | required:  | choice: Wait | Approved image name to wait for.

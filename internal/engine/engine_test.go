@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -25,10 +26,14 @@ type fakeDriver struct {
 	launchErr  error
 	captureErr error
 	launched   driver.App
+	launchHook func(driver.App)
 }
 
 func (f *fakeDriver) Launch(_ context.Context, a driver.App) error {
 	f.launched = a
+	if f.launchHook != nil {
+		f.launchHook(a)
+	}
 	return f.launchErr
 }
 func (f *fakeDriver) Resize(context.Context, int, int) error { return nil }
@@ -194,18 +199,18 @@ func TestInputUntilAndCleanup(t *testing.T) {
 }
 func TestSetupExpansion(t *testing.T) {
 	spec, options := makeSpec(t)
-	spec.App.Files = map[string]string{"config/session": "path {{work}}"}
-	spec.App.Env = map[string]string{"DATA": "{{work}}/data"}
+	spec.App.Fixtures = []Fixture{{Path: "config/session", Content: "path ${workdir}"}}
+	spec.App.Env = map[string]string{"DATA": "${workdir}/data"}
 	options.Update = true
 	f := newFake()
 	r := runFake(t, spec, options, f)
 	if r.Error != "" {
 		t.Fatal(r)
 	}
-	if !strings.HasSuffix(f.launched.Env["DATA"], "/data") || strings.Contains(f.launched.Env["DATA"], "{{work}}") {
+	if !strings.HasSuffix(f.launched.Env["DATA"], "/data") || strings.Contains(f.launched.Env["DATA"], "${workdir}") {
 		t.Fatal(f.launched.Env)
 	}
-	spec.App.Files = map[string]string{"../escape": "invalid"}
+	spec.App.Fixtures = []Fixture{{Path: "/escape", Content: "invalid"}}
 	if r := Run(context.Background(), spec, spec.Scenarios[0], nil, options); !r.Execution {
 		t.Fatal("setup path escaped")
 	}
@@ -566,5 +571,179 @@ func TestExecutionErrorSize(t *testing.T) {
 	}
 	if code, _ := diag.Of(executionError(errors.New("x"))); code != diag.Execution {
 		t.Fatal("plain error not an execution diagnostic")
+	}
+}
+
+// TestLaunchResolvesCommandAndCwd proves the command is tokenized after
+// expansion and cwd resolves in the scenario workdir, as atago's run does.
+func TestLaunchResolvesCommandAndCwd(t *testing.T) {
+	for cwd, want := range map[string]string{"": "", "sub": "sub", "${workdir}/sub": "sub", "/abs": "/abs"} {
+		spec, options := makeSpec(t)
+		spec.App.Command = `app --title "a b" --dir=${workdir} ${scenario}`
+		spec.App.Cwd = cwd
+		f := newFake()
+		var work string
+		f.launchHook = func(a driver.App) { work = a.Args[2][len("--dir="):] }
+		if r := runFake(t, spec, options, f); r.Error == "" {
+			t.Fatal("missing baseline must fail after launch")
+		}
+		if f.launched.Command != "app" || !reflect.DeepEqual(f.launched.Args[:2], []string{"--title", "a b"}) || f.launched.Args[3] != "test" {
+			t.Fatalf("argv %s %q", f.launched.Command, f.launched.Args)
+		}
+		if want != "/abs" {
+			want = filepath.Join(work, want)
+		}
+		if f.launched.Dir != want {
+			t.Fatalf("cwd %q resolved to %q, want %q", cwd, f.launched.Dir, want)
+		}
+	}
+	spec, options := makeSpec(t)
+	spec.App.Command, spec.App.Shell = "app | tee ${workdir}/log", true
+	f := newFake()
+	runFake(t, spec, options, f)
+	if f.launched.Command != "/bin/sh" || f.launched.Args[0] != "-c" || !strings.HasPrefix(f.launched.Args[1], "app | tee /") {
+		t.Fatalf("shell launch %s %q", f.launched.Command, f.launched.Args)
+	}
+	spec.App.Command, spec.App.Shell = "app ${env:KAGO_TEST_UNSET_X}", false
+	if r := runFake(t, spec, options, newFake()); !strings.Contains(r.Error, "KAGO_TEST_UNSET_X is not set") {
+		t.Fatal(r.Error)
+	}
+}
+
+// TestFixtures writes inline and copied fixtures into the workdir and rejects
+// a path outside it and a missing source.
+func TestFixtures(t *testing.T) {
+	spec, options := makeSpec(t)
+	if err := os.WriteFile(filepath.Join(filepath.Dir(spec.Path), "source.txt"), []byte("copied ${workdir}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	spec.App.Fixtures = []Fixture{{Path: "a/inline.txt", Content: "dir ${workdir}"}, {Path: "${workdir}/copy.txt", From: "source.txt"}, {Path: "empty"}}
+	f := newFake()
+	contents := map[string]string{}
+	f.launchHook = func(a driver.App) {
+		for _, name := range []string{"a/inline.txt", "copy.txt", "empty"} {
+			// #nosec G304 -- The fixture lies in the scenario workdir of this test.
+			data, err := os.ReadFile(filepath.Join(a.Dir, name))
+			if err != nil {
+				t.Error(err)
+			}
+			contents[name] = string(data)
+		}
+		contents["work"] = a.Dir
+	}
+	runFake(t, spec, options, f)
+	if contents["a/inline.txt"] != "dir "+contents["work"] || contents["copy.txt"] != "copied ${workdir}" || contents["empty"] != "" {
+		t.Fatal(contents)
+	}
+	for _, fixture := range []Fixture{{Path: "/elsewhere", Content: "x"}, {Path: "x", From: "missing.txt"}} {
+		spec.App.Fixtures = []Fixture{fixture}
+		if r := Run(context.Background(), spec, spec.Scenarios[0], nil, options); !r.Execution {
+			t.Fatalf("%+v accepted: %v", fixture, r)
+		}
+	}
+	for _, patch := range []string{"fixtures: [{path: ../x}]", "fixtures: [{path: x, content: a, from: b}]", "fixtures: [{content: a}]"} {
+		source := strings.Replace(minimalSpec, "command: app", "command: app, "+patch, 1)
+		if _, err := Parse("fixtures.kago.yaml", []byte(source)); err == nil {
+			t.Fatalf("%s accepted", patch)
+		}
+	}
+}
+
+// stoppingDriver records the stop request and exits as configured.
+type stoppingDriver struct {
+	*fakeDriver
+	asked bool
+	grace time.Duration
+	exit  driver.Exit
+	quit  string
+}
+
+func (d *stoppingDriver) Stop(_ context.Context, asked bool, grace time.Duration) (driver.Exit, error) {
+	d.asked, d.grace = asked, grace
+	if asked {
+		if _, err := os.Stat(d.quit); err != nil {
+			return driver.Exit{Signal: "SIGTERM"}, nil
+		}
+	}
+	return d.exit, nil
+}
+
+func TestStop(t *testing.T) {
+	run := func(spec *Spec, options Options, d *stoppingDriver) Result {
+		d.launchHook = func(a driver.App) { d.quit = filepath.Join(a.Dir, "busy.quit") }
+		return Run(context.Background(), spec, spec.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
+	}
+	spec, options := makeSpec(t)
+	options.Update = true
+	graceful := &stoppingDriver{fakeDriver: newFake()}
+	if r := run(spec, options, graceful); r.Error != "" || r.Forced != "" || graceful.asked || graceful.grace != defaultCloseGrace {
+		t.Fatalf("default stop: %+v %+v", r, graceful)
+	}
+	forced := &stoppingDriver{fakeDriver: newFake(), exit: driver.Exit{Signal: "SIGTERM, then SIGKILL"}}
+	if r := run(spec, options, forced); r.Error != "" || !strings.Contains(r.Forced, "WM_DELETE_WINDOW; kago sent SIGTERM, then SIGKILL") {
+		t.Fatalf("forced stop: %+v", r)
+	}
+	unrequested := &stoppingDriver{fakeDriver: newFake(), exit: driver.Exit{Signal: "SIGTERM", Unrequested: true}}
+	if r := run(spec, options, unrequested); !strings.Contains(r.Forced, "no application window accepts WM_DELETE_WINDOW") {
+		t.Fatalf("unrequested stop: %+v", r)
+	}
+	spec.App.Quit = &Quit{File: "busy.quit", Timeout: dur("3s")}
+	quit := &stoppingDriver{fakeDriver: newFake()}
+	if r := run(spec, options, quit); r.Error != "" || r.Forced != "" || !quit.asked || quit.grace != 3*time.Second {
+		t.Fatalf("quit file: %+v %+v", r, quit)
+	}
+	spec.App.Quit.File = "/elsewhere/busy.quit"
+	if r := run(spec, options, &stoppingDriver{fakeDriver: newFake()}); !r.Execution {
+		t.Fatalf("quit file outside the workdir accepted: %+v", r)
+	}
+	spec.App.Quit.File = "busy.quit"
+	ignored := &stoppingDriver{fakeDriver: newFake()}
+	ignored.launchHook = nil
+	r := Run(context.Background(), spec, spec.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return ignored, nil }, options)
+	if !r.Execution || !strings.Contains(r.Error, "quit: the application did not exit within 3s after kago created") || r.Forced == "" {
+		t.Fatalf("ignored quit file: %+v", r)
+	}
+}
+
+// TestScreensLayout writes every admissible capture, passing or failing, to
+// the artifacts directory in the layout of approved images.
+func TestScreensLayout(t *testing.T) {
+	spec, options := makeSpec(t)
+	options.Screens = true
+	shot := filepath.Join(options.Artifacts, "__screens__", "test-8x8", "test", "initial.png")
+	approved := filepath.Join(filepath.Dir(spec.Path), "__screens__", "test-8x8", "test", "initial.png")
+	if r := runFake(t, spec, options, newFake()); r.Error == "" {
+		t.Fatal("missing baseline passed")
+	}
+	if _, err := loadPNG(shot); err != nil {
+		t.Fatal("failing capture not written:", err)
+	}
+	options.Update = true
+	if r := runFake(t, spec, options, newFake()); r.Error != "" {
+		t.Fatal(r)
+	}
+	options.Update = false
+	if err := os.Remove(shot); err != nil {
+		t.Fatal(err)
+	}
+	if r := runFake(t, spec, options, newFake()); r.Error != "" {
+		t.Fatal(r)
+	}
+	// #nosec G304 -- Both images lie in the test-owned temporary directory.
+	written, err := os.ReadFile(shot)
+	if err != nil {
+		t.Fatal("passing capture not written:", err)
+	}
+	// #nosec G304 -- Both images lie in the test-owned temporary directory.
+	if want, _ := os.ReadFile(approved); string(written) != string(want) {
+		t.Fatal("written capture differs from the approved image of the same frame")
+	}
+	options.Screens = false
+	if err := os.Remove(shot); err != nil {
+		t.Fatal(err)
+	}
+	runFake(t, spec, options, newFake())
+	if _, err := os.Stat(shot); !os.IsNotExist(err) {
+		t.Fatal("capture written without Screens")
 	}
 }

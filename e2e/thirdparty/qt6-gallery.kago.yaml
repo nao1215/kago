@@ -15,19 +15,17 @@ app:
   # The probe builds the installed gallery with its timers stopped, a fixed
   # date and a plain line edit; the stock gallery animates its progress bar
   # and shows the current date.
-  command: ../../bin/thirdparty/qt6-probe
-  args:
-  - --gallery
-  cwd: .
+  command: ../../bin/thirdparty/qt6-probe --gallery
+  cwd: ${specdir}
   size:
   - 1024
   - 768
   env:
-    HOME: '{{work}}/home'
-    XDG_CONFIG_HOME: '{{work}}/config'
-    XDG_DATA_HOME: '{{work}}/data'
-    XDG_CACHE_HOME: '{{work}}/cache'
-    XDG_STATE_HOME: '{{work}}/state'
+    HOME: '${workdir}/home'
+    XDG_CONFIG_HOME: '${workdir}/config'
+    XDG_DATA_HOME: '${workdir}/data'
+    XDG_CACHE_HOME: '${workdir}/cache'
+    XDG_STATE_HOME: '${workdir}/state'
     LANG: C.UTF-8
     LC_ALL: C.UTF-8
     TZ: UTC
@@ -40,31 +38,25 @@ app:
     GSETTINGS_BACKEND: memory
     SDL_VIDEODRIVER: x11
     WINIT_UNIX_BACKEND: x11
-    DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
-  files:
-    home/.keep: ''
-    config/.keep: ''
-    data/.keep: ''
-    cache/.keep: ''
-    state/.keep: ''
-    config/gtk-3.0/settings.ini: '[Settings]
-
+    DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+  fixtures:
+  - path: home/.keep
+  - path: config/.keep
+  - path: data/.keep
+  - path: cache/.keep
+  - path: state/.keep
+  - path: config/gtk-3.0/settings.ini
+    content: |
+      [Settings]
       gtk-theme-name=Adwaita
-
       gtk-application-prefer-dark-theme=false
-
       gtk-cursor-blink=false
-
-      '
-    config/gtk-4.0/settings.ini: '[Settings]
-
+  - path: config/gtk-4.0/settings.ini
+    content: |
+      [Settings]
       gtk-theme-name=Adwaita
-
       gtk-application-prefer-dark-theme=false
-
       gtk-cursor-blink=false
-
-      '
   timeout: 60s
 settling:
   stable_for: 400ms
@@ -123,19 +115,17 @@ scenarios:
   app:
     # The probe's caret window blinks its empty line edit (flash time 1000 ms);
     # the stock gallery also animates its progress bar and shows the date.
-    command: ../../bin/thirdparty/qt6-probe
-    args:
-    - --cursor
-    cwd: .
+    command: ../../bin/thirdparty/qt6-probe --cursor
+    cwd: ${specdir}
     size:
     - 1024
     - 768
     env:
-      HOME: '{{work}}/home'
-      XDG_CONFIG_HOME: '{{work}}/config'
-      XDG_DATA_HOME: '{{work}}/data'
-      XDG_CACHE_HOME: '{{work}}/cache'
-      XDG_STATE_HOME: '{{work}}/state'
+      HOME: '${workdir}/home'
+      XDG_CONFIG_HOME: '${workdir}/config'
+      XDG_DATA_HOME: '${workdir}/data'
+      XDG_CACHE_HOME: '${workdir}/cache'
+      XDG_STATE_HOME: '${workdir}/state'
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
       TZ: UTC
@@ -148,31 +138,25 @@ scenarios:
       GSETTINGS_BACKEND: memory
       SDL_VIDEODRIVER: x11
       WINIT_UNIX_BACKEND: x11
-      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
-    files:
-      home/.keep: ''
-      config/.keep: ''
-      data/.keep: ''
-      cache/.keep: ''
-      state/.keep: ''
-      config/gtk-3.0/settings.ini: '[Settings]
-
+      DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+    fixtures:
+    - path: home/.keep
+    - path: config/.keep
+    - path: data/.keep
+    - path: cache/.keep
+    - path: state/.keep
+    - path: config/gtk-3.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=true
-
-        '
-      config/gtk-4.0/settings.ini: '[Settings]
-
+    - path: config/gtk-4.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=true
-
-        '
     timeout: 60s
   settling:
     stable_for: 800ms
@@ -195,23 +179,17 @@ scenarios:
         - 32
 - name: qt6-gallery-child-process
   app:
-    command: /usr/bin/python3
-    args:
-    - fixtures/launch.py
-    - --child
-    - --
-    - ../../bin/thirdparty/qt6-probe
-    - --gallery
-    cwd: .
+    command: /usr/bin/python3 fixtures/launch.py --child -- ../../bin/thirdparty/qt6-probe --gallery
+    cwd: ${specdir}
     size:
     - 1024
     - 768
     env:
-      HOME: '{{work}}/home'
-      XDG_CONFIG_HOME: '{{work}}/config'
-      XDG_DATA_HOME: '{{work}}/data'
-      XDG_CACHE_HOME: '{{work}}/cache'
-      XDG_STATE_HOME: '{{work}}/state'
+      HOME: '${workdir}/home'
+      XDG_CONFIG_HOME: '${workdir}/config'
+      XDG_DATA_HOME: '${workdir}/data'
+      XDG_CACHE_HOME: '${workdir}/cache'
+      XDG_STATE_HOME: '${workdir}/state'
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
       TZ: UTC
@@ -224,56 +202,42 @@ scenarios:
       GSETTINGS_BACKEND: memory
       SDL_VIDEODRIVER: x11
       WINIT_UNIX_BACKEND: x11
-      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
-    files:
-      home/.keep: ''
-      config/.keep: ''
-      data/.keep: ''
-      cache/.keep: ''
-      state/.keep: ''
-      config/gtk-3.0/settings.ini: '[Settings]
-
+      DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+    fixtures:
+    - path: home/.keep
+    - path: config/.keep
+    - path: data/.keep
+    - path: cache/.keep
+    - path: state/.keep
+    - path: config/gtk-3.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
-      config/gtk-4.0/settings.ini: '[Settings]
-
+    - path: config/gtk-4.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
     timeout: 60s
   steps:
   - shot: feature-child-process
 - name: qt6-gallery-splash
   app:
-    command: /usr/bin/python3
-    args:
-    - fixtures/launch.py
-    - --child
-    - --splash
-    - Qt6
-    - --
     # The probe's gallery stops the stock gallery's progress timer, which never lets the replacement settle.
-    - ../../bin/thirdparty/qt6-probe
-    - --gallery
-    cwd: .
+    command: /usr/bin/python3 fixtures/launch.py --child --splash Qt6 -- ../../bin/thirdparty/qt6-probe --gallery
+    cwd: ${specdir}
     size:
     - 1024
     - 768
     env:
-      HOME: '{{work}}/home'
-      XDG_CONFIG_HOME: '{{work}}/config'
-      XDG_DATA_HOME: '{{work}}/data'
-      XDG_CACHE_HOME: '{{work}}/cache'
-      XDG_STATE_HOME: '{{work}}/state'
+      HOME: '${workdir}/home'
+      XDG_CONFIG_HOME: '${workdir}/config'
+      XDG_DATA_HOME: '${workdir}/data'
+      XDG_CACHE_HOME: '${workdir}/cache'
+      XDG_STATE_HOME: '${workdir}/state'
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
       TZ: UTC
@@ -286,31 +250,25 @@ scenarios:
       GSETTINGS_BACKEND: memory
       SDL_VIDEODRIVER: x11
       WINIT_UNIX_BACKEND: x11
-      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
-    files:
-      home/.keep: ''
-      config/.keep: ''
-      data/.keep: ''
-      cache/.keep: ''
-      state/.keep: ''
-      config/gtk-3.0/settings.ini: '[Settings]
-
+      DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+    fixtures:
+    - path: home/.keep
+    - path: config/.keep
+    - path: data/.keep
+    - path: cache/.keep
+    - path: state/.keep
+    - path: config/gtk-3.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
-      config/gtk-4.0/settings.ini: '[Settings]
-
+    - path: config/gtk-4.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
     timeout: 60s
   steps:
   - shot: feature-splash
@@ -321,17 +279,16 @@ scenarios:
 - name: qt6-gallery-dialog
   app:
     command: /usr/lib/x86_64-linux-gnu/qt6/examples/widgets/dialogs/standarddialogs/bin/standarddialogs
-    args: []
-    cwd: .
+    cwd: ${specdir}
     size:
     - 1024
     - 768
     env:
-      HOME: '{{work}}/home'
-      XDG_CONFIG_HOME: '{{work}}/config'
-      XDG_DATA_HOME: '{{work}}/data'
-      XDG_CACHE_HOME: '{{work}}/cache'
-      XDG_STATE_HOME: '{{work}}/state'
+      HOME: '${workdir}/home'
+      XDG_CONFIG_HOME: '${workdir}/config'
+      XDG_DATA_HOME: '${workdir}/data'
+      XDG_CACHE_HOME: '${workdir}/cache'
+      XDG_STATE_HOME: '${workdir}/state'
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
       TZ: UTC
@@ -344,31 +301,25 @@ scenarios:
       GSETTINGS_BACKEND: memory
       SDL_VIDEODRIVER: x11
       WINIT_UNIX_BACKEND: x11
-      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
-    files:
-      home/.keep: ''
-      config/.keep: ''
-      data/.keep: ''
-      cache/.keep: ''
-      state/.keep: ''
-      config/gtk-3.0/settings.ini: '[Settings]
-
+      DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+    fixtures:
+    - path: home/.keep
+    - path: config/.keep
+    - path: data/.keep
+    - path: cache/.keep
+    - path: state/.keep
+    - path: config/gtk-3.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
-      config/gtk-4.0/settings.ini: '[Settings]
-
+    - path: config/gtk-4.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
     timeout: 60s
   steps:
   - key: alt-i
@@ -400,20 +351,19 @@ scenarios:
   - shot: feature-second-window
     window: active
   app:
-    command: /usr/lib/x86_64-linux-gnu/qt6/examples/widgets/widgets/windowflags/bin/windowflags
-    args: []
     # The controller and its Preview map together; pin the controller as the subject.
+    command: /usr/lib/x86_64-linux-gnu/qt6/examples/widgets/widgets/windowflags/bin/windowflags
     window_title: ^Window Flags$
-    cwd: .
+    cwd: ${specdir}
     size:
     - 1024
     - 768
     env:
-      HOME: '{{work}}/home'
-      XDG_CONFIG_HOME: '{{work}}/config'
-      XDG_DATA_HOME: '{{work}}/data'
-      XDG_CACHE_HOME: '{{work}}/cache'
-      XDG_STATE_HOME: '{{work}}/state'
+      HOME: '${workdir}/home'
+      XDG_CONFIG_HOME: '${workdir}/config'
+      XDG_DATA_HOME: '${workdir}/data'
+      XDG_CACHE_HOME: '${workdir}/cache'
+      XDG_STATE_HOME: '${workdir}/state'
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
       TZ: UTC
@@ -426,31 +376,25 @@ scenarios:
       GSETTINGS_BACKEND: memory
       SDL_VIDEODRIVER: x11
       WINIT_UNIX_BACKEND: x11
-      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
-    files:
-      home/.keep: ''
-      config/.keep: ''
-      data/.keep: ''
-      cache/.keep: ''
-      state/.keep: ''
-      config/gtk-3.0/settings.ini: '[Settings]
-
+      DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+    fixtures:
+    - path: home/.keep
+    - path: config/.keep
+    - path: data/.keep
+    - path: cache/.keep
+    - path: state/.keep
+    - path: config/gtk-3.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
-      config/gtk-4.0/settings.ini: '[Settings]
-
+    - path: config/gtk-4.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
     timeout: 60s
 - name: qt6-gallery-animation
   steps:
@@ -464,19 +408,17 @@ scenarios:
       masks: []
   - shot: feature-animation
   app:
-    command: ../../bin/thirdparty/qt6-probe
-    args:
-    - --timing
-    cwd: .
+    command: ../../bin/thirdparty/qt6-probe --timing
+    cwd: ${specdir}
     size:
     - 1024
     - 768
     env:
-      HOME: '{{work}}/home'
-      XDG_CONFIG_HOME: '{{work}}/config'
-      XDG_DATA_HOME: '{{work}}/data'
-      XDG_CACHE_HOME: '{{work}}/cache'
-      XDG_STATE_HOME: '{{work}}/state'
+      HOME: '${workdir}/home'
+      XDG_CONFIG_HOME: '${workdir}/config'
+      XDG_DATA_HOME: '${workdir}/data'
+      XDG_CACHE_HOME: '${workdir}/cache'
+      XDG_STATE_HOME: '${workdir}/state'
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
       TZ: UTC
@@ -489,31 +431,25 @@ scenarios:
       GSETTINGS_BACKEND: memory
       SDL_VIDEODRIVER: x11
       WINIT_UNIX_BACKEND: x11
-      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
-    files:
-      home/.keep: ''
-      config/.keep: ''
-      data/.keep: ''
-      cache/.keep: ''
-      state/.keep: ''
-      config/gtk-3.0/settings.ini: '[Settings]
-
+      DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+    fixtures:
+    - path: home/.keep
+    - path: config/.keep
+    - path: data/.keep
+    - path: cache/.keep
+    - path: state/.keep
+    - path: config/gtk-3.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
-      config/gtk-4.0/settings.ini: '[Settings]
-
+    - path: config/gtk-4.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
     timeout: 60s
   settling:
     stable_for: 400ms
@@ -531,19 +467,17 @@ scenarios:
       masks: []
   - shot: feature-delayed-redraw
   app:
-    command: ../../bin/thirdparty/qt6-probe
-    args:
-    - --timing
-    cwd: .
+    command: ../../bin/thirdparty/qt6-probe --timing
+    cwd: ${specdir}
     size:
     - 1024
     - 768
     env:
-      HOME: '{{work}}/home'
-      XDG_CONFIG_HOME: '{{work}}/config'
-      XDG_DATA_HOME: '{{work}}/data'
-      XDG_CACHE_HOME: '{{work}}/cache'
-      XDG_STATE_HOME: '{{work}}/state'
+      HOME: '${workdir}/home'
+      XDG_CONFIG_HOME: '${workdir}/config'
+      XDG_DATA_HOME: '${workdir}/data'
+      XDG_CACHE_HOME: '${workdir}/cache'
+      XDG_STATE_HOME: '${workdir}/state'
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
       TZ: UTC
@@ -556,31 +490,25 @@ scenarios:
       GSETTINGS_BACKEND: memory
       SDL_VIDEODRIVER: x11
       WINIT_UNIX_BACKEND: x11
-      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
-    files:
-      home/.keep: ''
-      config/.keep: ''
-      data/.keep: ''
-      cache/.keep: ''
-      state/.keep: ''
-      config/gtk-3.0/settings.ini: '[Settings]
-
+      DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+    fixtures:
+    - path: home/.keep
+    - path: config/.keep
+    - path: data/.keep
+    - path: cache/.keep
+    - path: state/.keep
+    - path: config/gtk-3.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
-      config/gtk-4.0/settings.ini: '[Settings]
-
+    - path: config/gtk-4.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
     timeout: 60s
   settling:
     stable_for: 400ms

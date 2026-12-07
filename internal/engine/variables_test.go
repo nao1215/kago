@@ -1,0 +1,181 @@
+package engine
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"pgregory.net/rapid"
+)
+
+// TestCommandLineMatchesAtago pins the argv atago's run.command produces on
+// POSIX for the same text: go-shellwords quoting, C-style backslash escapes,
+// and the shell path for shell: true.
+func TestCommandLineMatchesAtago(t *testing.T) {
+	for command, want := range map[string][]string{
+		"app":                             {"app"},
+		"echo a b c":                      {"echo", "a", "b", "c"},
+		`app --title "a b"`:               {"app", "--title", "a b"},
+		`app '{"k":"v"}'`:                 {"app", `{"k":"v"}`},
+		`app "it's"`:                      {"app", "it's"},
+		`app 'say "hi"'`:                  {"app", `say "hi"`},
+		`app "a\"b"`:                      {"app", `a"b`},
+		`app a\ b`:                        {"app", "a b"},
+		`app a\tb`:                        {"app", "a\tb"},
+		"app\targ\nnext\r\n":              {"app", "arg", "next"},
+		"  /usr/bin/python3  x.py  -- y ": {"/usr/bin/python3", "x.py", "--", "y"},
+		`app ""`:                          {"app", ""},
+		"app --dir=/tmp/a$b":              {"app", "--dir=/tmp/a$b"},
+	} {
+		name, args, err := commandLine(command, false)
+		if err != nil {
+			t.Fatalf("%q: %v", command, err)
+		}
+		if got := append([]string{name}, args...); !reflect.DeepEqual(got, want) {
+			t.Errorf("%q tokenized to %q, want %q", command, got, want)
+		}
+	}
+	for _, command := range []string{"", "   ", `app "unclosed`, `app 'unclosed`} {
+		if _, _, err := commandLine(command, false); err == nil {
+			t.Errorf("%q accepted", command)
+		}
+	}
+	name, args, err := commandLine("echo hi | wc -l", true)
+	if err != nil || name != "/bin/sh" || !reflect.DeepEqual(args, []string{"-c", "echo hi | wc -l"}) {
+		t.Fatalf("shell command line: %s %q %v", name, args, err)
+	}
+}
+
+// TestShellMetacharMatchesAtago uses atago's guarded and allowed commands.
+func TestShellMetacharMatchesAtago(t *testing.T) {
+	for command, want := range map[string]string{
+		"echo hi > out.txt":  ">",
+		"echo hi >> out.txt": ">>",
+		"cat < in.txt":       "<",
+		"echo hi | wc -l":    "|",
+		"a || b":             "||",
+		"a && b":             "&&",
+		"echo hi; echo bye":  ";",
+		"echo $(date)":       "$(",
+		"echo `date`":        "`",
+		"grep '>>' in.txt":   "",
+		`grep ">" in.txt`:    "",
+		`echo \> x`:          "",
+		"sleep 1 &":          "",
+		"echo ${workdir}":    "",
+	} {
+		if got := shellMetachar(command); got != want {
+			t.Errorf("%q: got %q, want %q", command, got, want)
+		}
+	}
+	if err := checkCommand("echo hi > out", false); err == nil || !strings.Contains(err.Error(), "shell: true") {
+		t.Fatal(err)
+	}
+	if err := checkCommand("echo hi > out", true); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestVariableExpansion(t *testing.T) {
+	t.Setenv("KAGO_TEST_SET", "value")
+	t.Setenv("KAGO_TEST_EMPTY", "")
+	v := variables{builtinWorkdir: "/w", builtinSpecdir: "/s", builtinScenario: "case"}
+	for in, want := range map[string]string{
+		"${workdir}/a":              "/w/a",
+		"${specdir}:${scenario}":    "/s:case",
+		"${env:KAGO_TEST_SET}":      "value",
+		"[${env:KAGO_TEST_EMPTY}]":  "[]",
+		"$${workdir}":               "${workdir}",
+		"$$${workdir}":              "$${workdir}",
+		"${env:KAGO_TEST_UNSET_X}":  "${env:KAGO_TEST_UNSET_X}",
+		"${unknown}":                "${unknown}",
+		"$HOME ${1} ${} $$ {{x}}":   "$HOME ${1} ${} $$ {{x}}",
+		"${workdir}${workdir}":      "/w/w",
+		"pid $$ and ${scenario}.go": "pid $$ and case.go",
+	} {
+		if got := v.expand(in); got != want {
+			t.Errorf("expand(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := v.unresolved("${workdir} $${nope} ${nope} ${env:KAGO_TEST_UNSET_X}"); !reflect.DeepEqual(got, []string{"nope", "env:KAGO_TEST_UNSET_X"}) {
+		t.Fatal(got)
+	}
+}
+
+func TestVariableGuard(t *testing.T) {
+	t.Setenv("KAGO_TEST_LEAK", "${workdir}")
+	v := variables{builtinWorkdir: "/w"}
+	for _, test := range []struct {
+		text  string
+		shell bool
+		want  string
+	}{
+		{text: "app ${workdir}"},
+		{text: "app ${env:KAGO_TEST_UNSET_X}", want: "environment variable KAGO_TEST_UNSET_X is not set"},
+		{text: "app ${env:KAGO_TEST_UNSET_X}", shell: true, want: "is not set"},
+		{text: "app ${nope}", want: "no variable with that name"},
+		{text: "app ${HOME}", shell: true},
+		{text: "app $${nope}"},
+		{text: "app ${env:KAGO_TEST_LEAK}", want: "single-pass"},
+		{text: "app ${env:KAGO_TEST_LEAK}", shell: true},
+	} {
+		err := v.guard("app.command", test.text, test.shell)
+		if test.want == "" && err != nil || test.want != "" && (err == nil || !strings.Contains(err.Error(), test.want)) {
+			t.Errorf("%q shell=%t: %v", test.text, test.shell, err)
+		}
+	}
+}
+
+// TestUnknownVariablesRejectedWhileParsing covers the guarded fields: a name
+// nothing defines fails at load, an env: name waits for the run.
+func TestUnknownVariablesRejectedWhileParsing(t *testing.T) {
+	for patch, ok := range map[string]bool{
+		"command: 'app ${workdir}'":           true,
+		"command: 'app ${env:ANY}'":           true,
+		"command: 'app ${work}'":              false,
+		"command: 'app ${work}', shell: true": true,
+		"command: app, cwd: '${nope}'":        false,
+		"command: app, cwd: '$${nope}'":       true,
+	} {
+		source := strings.Replace(minimalSpec, "command: app", patch, 1)
+		if _, err := Parse("vars.kago.yaml", []byte(source)); (err == nil) != ok {
+			t.Errorf("%s: %v", patch, err)
+		}
+	}
+	source := strings.Replace(minimalSpec, "shot: initial", "type: '${nope}'", 1)
+	if _, err := Parse("vars.kago.yaml", []byte(source)); err == nil {
+		t.Fatal("type with an unknown variable accepted")
+	}
+}
+
+func TestWorkdirPaths(t *testing.T) {
+	for path, escapes := range map[string]bool{"a": false, "a/b": false, ".": false, "${workdir}/a": false, "/abs": false, "../a": true, "a/../../b": true, "..": true} {
+		if escapesWorkdir(path) != escapes {
+			t.Errorf("escapesWorkdir(%q) != %t", path, escapes)
+		}
+	}
+	for path, want := range map[string]string{"a": "/w/a", "/w/b/../c": "/w/c", "/w": "/w", "/other": "", "/w/../x": "", "../x": ""} {
+		got, err := workdirPath("fixture path", "/w", path)
+		if want == "" && err == nil || want != "" && got != want {
+			t.Errorf("workdirPath(%q) = %q, %v", path, got, err)
+		}
+	}
+	for cwd, want := range map[string]string{"": "/w", ".": "/w", "sub": "/w/sub", "/abs": "/abs"} {
+		if got := directory("/w", cwd); got != want {
+			t.Errorf("directory(%q) = %q", cwd, got)
+		}
+	}
+}
+
+// TestExpansionProperties checks that escaping every reference makes expansion
+// the identity, as atago's Escape guarantees.
+func TestExpansionProperties(t *testing.T) {
+	v := variables{builtinWorkdir: "/w", builtinSpecdir: "/s", builtinScenario: "c"}
+	rapid.Check(t, func(t *rapid.T) {
+		text := rapid.StringMatching(`([a-z $/{}]|\$\{(workdir|specdir|scenario|nope)\})*`).Draw(t, "text")
+		escaped := varRef.ReplaceAllStringFunc(text, func(m string) string { return "$" + m })
+		if got := v.expand(escaped); got != text {
+			t.Fatalf("expand(escape(%q)) = %q", text, got)
+		}
+	})
+}

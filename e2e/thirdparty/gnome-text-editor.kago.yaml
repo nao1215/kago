@@ -11,20 +11,17 @@ version: '1'
 suite:
   name: gnome-text-editor-third-party-contracts
 app:
-  command: gnome-text-editor
-  args:
-  - --standalone
-  - '{{work}}/home/document.txt'
-  cwd: .
+  command: gnome-text-editor --standalone ${workdir}/home/document.txt
+  cwd: ${specdir}
   size:
   - 1024
   - 768
   env:
-    HOME: '{{work}}/home'
-    XDG_CONFIG_HOME: '{{work}}/config'
-    XDG_DATA_HOME: '{{work}}/data'
-    XDG_CACHE_HOME: '{{work}}/cache'
-    XDG_STATE_HOME: '{{work}}/state'
+    HOME: '${workdir}/home'
+    XDG_CONFIG_HOME: '${workdir}/config'
+    XDG_DATA_HOME: '${workdir}/data'
+    XDG_CACHE_HOME: '${workdir}/cache'
+    XDG_STATE_HOME: '${workdir}/state'
     LANG: C.UTF-8
     LC_ALL: C.UTF-8
     TZ: UTC
@@ -37,196 +34,109 @@ app:
     GSETTINGS_BACKEND: memory
     SDL_VIDEODRIVER: x11
     WINIT_UNIX_BACKEND: x11
-    DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
-  files:
-    home/.keep: ''
-    config/.keep: ''
-    data/.keep: ''
-    cache/.keep: ''
-    state/.keep: ''
-    config/gtk-3.0/settings.ini: '[Settings]
-
+    DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+  fixtures:
+  - path: home/.keep
+  - path: config/.keep
+  - path: data/.keep
+  - path: cache/.keep
+  - path: state/.keep
+  - path: config/gtk-3.0/settings.ini
+    content: |
+      [Settings]
       gtk-theme-name=Adwaita
-
       gtk-application-prefer-dark-theme=false
-
       gtk-cursor-blink=false
-
       gtk-overlay-scrolling=false
-
-      '
-    config/gtk-4.0/settings.ini: '[Settings]
-
+  - path: config/gtk-4.0/settings.ini
+    content: |
+      [Settings]
       gtk-theme-name=Adwaita
-
       gtk-application-prefer-dark-theme=false
-
       gtk-cursor-blink=false
-
       gtk-overlay-scrolling=false
-
-      '
-    home/document.txt: 'Line 00: deterministic editor input
-
+  - path: home/document.txt
+    content: |
+      Line 00: deterministic editor input
       Line 01: deterministic editor input
-
       Line 02: deterministic editor input
-
       Line 03: deterministic editor input
-
       Line 04: deterministic editor input
-
       Line 05: deterministic editor input
-
       Line 06: deterministic editor input
-
       Line 07: deterministic editor input
-
       Line 08: deterministic editor input
-
       Line 09: deterministic editor input
-
       Line 10: deterministic editor input
-
       Line 11: deterministic editor input
-
       Line 12: deterministic editor input
-
       Line 13: deterministic editor input
-
       Line 14: deterministic editor input
-
       Line 15: deterministic editor input
-
       Line 16: deterministic editor input
-
       Line 17: deterministic editor input
-
       Line 18: deterministic editor input
-
       Line 19: deterministic editor input
-
       Line 20: deterministic editor input
-
       Line 21: deterministic editor input
-
       Line 22: deterministic editor input
-
       Line 23: deterministic editor input
-
       Line 24: deterministic editor input
-
       Line 25: deterministic editor input
-
       Line 26: deterministic editor input
-
       Line 27: deterministic editor input
-
       Line 28: deterministic editor input
-
       Line 29: deterministic editor input
-
       Line 30: deterministic editor input
-
       Line 31: deterministic editor input
-
       Line 32: deterministic editor input
-
       Line 33: deterministic editor input
-
       Line 34: deterministic editor input
-
       Line 35: deterministic editor input
-
       Line 36: deterministic editor input
-
       Line 37: deterministic editor input
-
       Line 38: deterministic editor input
-
       Line 39: deterministic editor input
-
       Line 40: deterministic editor input
-
       Line 41: deterministic editor input
-
       Line 42: deterministic editor input
-
       Line 43: deterministic editor input
-
       Line 44: deterministic editor input
-
       Line 45: deterministic editor input
-
       Line 46: deterministic editor input
-
       Line 47: deterministic editor input
-
       Line 48: deterministic editor input
-
       Line 49: deterministic editor input
-
       Line 50: deterministic editor input
-
       Line 51: deterministic editor input
-
       Line 52: deterministic editor input
-
       Line 53: deterministic editor input
-
       Line 54: deterministic editor input
-
       Line 55: deterministic editor input
-
       Line 56: deterministic editor input
-
       Line 57: deterministic editor input
-
       Line 58: deterministic editor input
-
       Line 59: deterministic editor input
-
       Line 60: deterministic editor input
-
       Line 61: deterministic editor input
-
       Line 62: deterministic editor input
-
       Line 63: deterministic editor input
-
       Line 64: deterministic editor input
-
       Line 65: deterministic editor input
-
       Line 66: deterministic editor input
-
       Line 67: deterministic editor input
-
       Line 68: deterministic editor input
-
       Line 69: deterministic editor input
-
       Line 70: deterministic editor input
-
       Line 71: deterministic editor input
-
       Line 72: deterministic editor input
-
       Line 73: deterministic editor input
-
       Line 74: deterministic editor input
-
       Line 75: deterministic editor input
-
       Line 76: deterministic editor input
-
       Line 77: deterministic editor input
-
       Line 78: deterministic editor input
-
       Line 79: deterministic editor input
-
-      '
   timeout: 60s
 settling:
   stable_for: 400ms

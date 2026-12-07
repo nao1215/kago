@@ -50,3 +50,36 @@ func TestLogBoundAndNotification(t *testing.T) {
 		t.Fatal("missing notification")
 	}
 }
+
+// TestStopReportsSignals proves Stop tells an exited child, one the first
+// signal ended, and one it had to kill apart, and repeats its first answer.
+func TestStopReportsSignals(t *testing.T) {
+	ctx := context.Background()
+	for _, test := range []struct {
+		script             string
+		exited             bool
+		terminated, killed bool
+	}{
+		{script: "exit 0", exited: true},
+		{script: "echo ready; while :; do read line; done", terminated: true},
+		{script: "trap '' INT; echo ready; while :; do read line; done", terminated: true, killed: true},
+	} {
+		log := NewLog()
+		child, err := Start(ctx, "sh", []string{"-c", test.script}, os.Environ(), "", log)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if test.exited {
+			<-child.Done()
+		}
+		// The script has installed its trap once it printed ready.
+		for !test.exited && log.String() == "" {
+			<-log.Changed
+		}
+		for range 2 {
+			if terminated, killed := child.Stop(); terminated != test.terminated || killed != test.killed {
+				t.Fatalf("%s: terminated=%t killed=%t", test.script, terminated, killed)
+			}
+		}
+	}
+}
