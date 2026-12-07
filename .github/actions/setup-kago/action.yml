@@ -125,7 +125,7 @@ runs:
     - name: Save the downloaded packages
       if: >-
         inputs.gui == 'true'
-        && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ci/apt-cache')
+        && github.ref == 'refs/heads/main'
         && github.event_name != 'pull_request'
         && steps.apt-restore.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
