@@ -62,7 +62,11 @@ func CheckThirdparty(root fs.FS) []string {
 			if scenario.App != nil {
 				app = *scenario.App
 			}
-			collectCoverage(scenario.Steps, app, found[toolkit])
+			settles := spec.Settling.AfterInput == nil || *spec.Settling.AfterInput
+			if scenario.Settling != nil && scenario.Settling.AfterInput != nil {
+				settles = *scenario.Settling.AfterInput
+			}
+			collectCoverage(scenario.Steps, app, settles, found[toolkit])
 		}
 	}
 	return append(issues, checkCoverageCells(matrix, found)...)
@@ -166,13 +170,17 @@ func checkCoverageCell(row, toolkit string, cell coverageCell, present bool) []s
 	return issues
 }
 
-func collectCoverage(steps []engine.Step, app engine.App, found map[string]bool) {
+// collectCoverage records the matrix rows the steps cover. An animation or a
+// delayed redraw is covered only by a shot after a condition wait: an explicit
+// wait other than delay, or the automatic settling after an input, which
+// settles says applies unless the step turns it off.
+func collectCoverage(steps []engine.Step, app engine.App, settles bool, found map[string]bool) {
 	pending := map[string]bool{}
 	action, waited := false, false
 	dialog := false
 	for _, step := range steps {
 		if step.Repeat != nil {
-			collectCoverage(step.Repeat.Steps, app, found)
+			collectCoverage(step.Repeat.Steps, app, settles, found)
 			continue
 		}
 		if step.Wait != nil {
@@ -182,6 +190,11 @@ func collectCoverage(steps []engine.Step, app engine.App, found map[string]bool)
 		if step.Shot == nil {
 			inputCoverage(step, pending)
 			action = true
+			if step.AfterInput != nil {
+				waited = *step.AfterInput
+			} else {
+				waited = settles
+			}
 			continue
 		}
 		for row := range pending {

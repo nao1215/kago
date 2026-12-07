@@ -20,7 +20,7 @@ var shortReason = regexp.MustCompile(`(?m)^(      )reason: .*\n(?:        .*\n)*
 
 func TestThirdpartyMatrixGuard(t *testing.T) {
 	original := os.DirFS(filepath.Join(repository(t), "e2e/thirdparty"))
-	for _, change := range []string{"input", "shot", "toolkit", "reason", "waiver", "mask"} {
+	for _, change := range []string{"input", "shot", "toolkit", "reason", "waiver", "mask", "delay"} {
 		t.Run(change, func(t *testing.T) {
 			fixture := fstest.MapFS{}
 			paths, err := fs.Glob(original, "*")
@@ -52,12 +52,18 @@ func TestThirdpartyMatrixGuard(t *testing.T) {
 					}
 				case "mask":
 					text = strings.ReplaceAll(text, "# Mask justification:", "# Hidden justification:")
+				case "delay":
+					// A fixed delay before the animation checkpoint replaces the condition wait.
+					text = strings.ReplaceAll(text, "  - shot: feature-animation", "  - wait:\n      delay: 1s\n  - shot: feature-animation")
 				}
 				fixture[path] = &fstest.MapFile{Data: []byte(text)}
 			}
 			issues := CheckThirdparty(fixture)
 			if len(issues) == 0 {
 				t.Fatal("coverage violation accepted", change)
+			}
+			if change == "delay" && !strings.Contains(strings.Join(issues, "\n"), "animation/GTK4: no input/checkpoint coverage") {
+				t.Fatal("an animation checkpoint after a fixed delay was accepted", issues)
 			}
 			if change == "reason" && !strings.Contains(strings.Join(issues, "\n"), "missing applicability reason") {
 				t.Fatal("short reason was not reported by the length rule", issues)
