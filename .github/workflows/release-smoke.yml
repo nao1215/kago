@@ -51,25 +51,16 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: ./.github/actions/setup-kago
+      - uses: $/.github/actions/setup-kago
 
       - name: Install Syft (SBOM generator)
         uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
 
+      # For the save hook in .goreleaser.yml. Whether the licenses may ship
+      # at all is checked for every pull request by licenses.yml.
       - name: Install go-licenses
         timeout-minutes: 5
         run: go install github.com/google/go-licenses/v2@v2.0.1
-
-      # The licenses bundled into the archives must be ones a statically
-      # linked binary may ship.
-      - name: Check dependency licenses
-        env:
-          CGO_ENABLED: "0"
-          GOOS: linux
-        run: |
-          GOROOT="$(go env GOROOT)"
-          export GOROOT
-          go-licenses check --disallowed_types=forbidden,restricted,unknown ./cmd/kago
 
       - name: Build the snapshot release
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0

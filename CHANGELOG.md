@@ -7,6 +7,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The minimum Go version for building from source is 1.26.9, the first 1.26 patch release without standard-library vulnerabilities that govulncheck finds reachable from kago.
+- Release archives and the .deb package include the Go standard library's license under `THIRD_PARTY_LICENSES/go/LICENSE`.
+
 ## [0.1.0] - 2026-12-07
 
 Initial release.

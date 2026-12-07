@@ -1,0 +1,9 @@
+# Workflows run this repository's composite actions as `uses: $/...`, the
+# same-repository form that runs them at the workflow's commit like `./`, but
+# lets gh-actions-lock record the actions they use (setup-go, setup-atago,
+# upload-artifact). With `./` the runner finds no lockfile pin for those and
+# fails. actionlint does not know that form yet.
+paths:
+  .github/workflows/**/*.{yml,yaml}:
+    ignore:
+      - 'specifying action "\$/\.github/actions/[a-z-]+" in invalid format'

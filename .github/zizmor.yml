@@ -1,5 +1,0 @@
-# actionlint 1.7.12 rejects the "$/..." self-repository form, so local actions
-# keep the "./..." form until actionlint understands it.
-rules:
-  self-repository:
-    disable: true

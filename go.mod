@@ -1,6 +1,6 @@
 module github.com/nao1215/kago
 
-go 1.26
+go 1.26.9
 
 require (
 	github.com/fsnotify/fsnotify v1.9.0
@@ -12,8 +12,8 @@ require (
 )
 
 require (
-	golang.org/x/sys v0.42.0 // indirect
-	golang.org/x/text v0.14.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 )
 
 tool github.com/nao1215/kago/cmd/internal/kagodev

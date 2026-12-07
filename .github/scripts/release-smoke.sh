@@ -54,6 +54,7 @@ for a in $archives; do
 		echo "$listing" | grep -qx "$want" || fail "${want} missing from $(basename "$a")"
 	done
 	echo "$listing" | grep -q '^THIRD_PARTY_LICENSES/.*LICENSE' || fail "third-party licenses missing from $(basename "$a")"
+	echo "$listing" | grep -qx 'THIRD_PARTY_LICENSES/go/LICENSE' || fail "the Go standard library LICENSE missing from $(basename "$a")"
 done
 echo "release-smoke: every archive holds kago, LICENSE, README.md, CHANGELOG.md and THIRD_PARTY_LICENSES"
 

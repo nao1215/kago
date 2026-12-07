@@ -5,10 +5,13 @@ CLI_ARTIFACTS ?= plan/verify/cli-artifacts
 E2E_ARTIFACTS ?= $(CURDIR)/plan/verify/e2e-artifacts
 GOLANGCI_LINT ?= golangci-lint
 ATAGO_VERSION ?= latest
-.PHONY: test lint build e2e e2e-cli e2e-cli-core deadcode complexity arch atago-vocabulary website website-serve
+.PHONY: test coverage lint build e2e e2e-cli e2e-cli-core deadcode complexity arch atago-vocabulary website website-serve
 
 test:
 	$(GO) test ./...
+# Unit-test coverage into cover.out, which .octocov.yml reports.
+coverage:
+	$(GO) test -count=1 -coverprofile=cover.out ./...
 build:
 	$(GO) build -o bin/kago ./cmd/kago
 e2e: build

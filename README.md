@@ -4,7 +4,16 @@
 
 [![CI](https://github.com/nao1215/kago/actions/workflows/ci.yml/badge.svg)](https://github.com/nao1215/kago/actions/workflows/ci.yml)
 [![Third-party applications](https://github.com/nao1215/kago/actions/workflows/thirdparty.yml/badge.svg)](https://github.com/nao1215/kago/actions/workflows/thirdparty.yml)
+![Coverage](https://raw.githubusercontent.com/nao1215/octocovs-central-repo/main/badges/nao1215/kago/coverage.svg)
+[![Gitleaks](https://github.com/nao1215/kago/actions/workflows/gitleaks.yml/badge.svg)](https://github.com/nao1215/kago/actions/workflows/gitleaks.yml)
+[![Trivy](https://github.com/nao1215/kago/actions/workflows/trivy.yml/badge.svg)](https://github.com/nao1215/kago/actions/workflows/trivy.yml)
+[![govulncheck](https://github.com/nao1215/kago/actions/workflows/govulncheck.yml/badge.svg)](https://github.com/nao1215/kago/actions/workflows/govulncheck.yml)
+[![Gosec](https://github.com/nao1215/kago/actions/workflows/gosec.yml/badge.svg)](https://github.com/nao1215/kago/actions/workflows/gosec.yml)
+[![reviewdog](https://github.com/nao1215/kago/actions/workflows/reviewdog.yml/badge.svg)](https://github.com/nao1215/kago/actions/workflows/reviewdog.yml)
+[![tested with atago](https://img.shields.io/badge/tested%20with-atago-7c3aed?logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0iI2ZmZiIgZD0iTTMuNiA0LjIgMTEuOSAxMmwtOC4zIDcuOC0xLjktMi4yTDcuOSAxMiAxLjcgNi40eiIvPjxyZWN0IGZpbGw9IiNmZmYiIHg9IjEyLjYiIHk9IjE3LjIiIHdpZHRoPSI5LjciIGhlaWdodD0iMi44IiByeD0iMS40Ii8%2BPC9zdmc%2B&logoColor=white)](https://github.com/nao1215/atago)
+[![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/nao1215/kago/total)](https://github.com/nao1215/kago/releases)
 [![License](https://img.shields.io/github/license/nao1215/kago)](./LICENSE)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/nao1215/kago/badge)](https://scorecard.dev/viewer/?uri=github.com/nao1215/kago)
 
 > [!WARNING]
 > kago is in early development. The spec format, the commands and the diagnostics may still change between releases.

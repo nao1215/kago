@@ -42,10 +42,13 @@ jobs:
           fi
 
       # No cache: a release build must not restore state another workflow saved.
+      # "stable", not go.mod: go.mod states the oldest Go a user may build kago
+      # from; the released binaries carry the latest runtime and its fixes.
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
+          go-version: stable
+          check-latest: true
           cache: false
 
       - name: Install cosign

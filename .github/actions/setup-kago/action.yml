@@ -1,6 +1,15 @@
 name: Set up kago
 description: Install Go and, when asked, the headless compositor and the tools the GUI tests need.
 inputs:
+  go-version:
+    description: >-
+      Go to install. "stable" by default: go.mod states the oldest Go a user
+      may build kago from, not the toolchain the E2E runs and the release
+      should use. Only the unit-test matrix pins the go.mod minimum.
+    default: "stable"
+  go-version-file:
+    description: Read the Go version from this file instead (lint uses go.mod, since golangci-lint runs with GOTOOLCHAIN=local).
+    default: ""
   gui:
     description: Install labwc, Xwayland, wlr-randr and the lavapipe Vulkan driver.
     default: "false"
@@ -15,7 +24,9 @@ runs:
   steps:
     - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
-        go-version-file: go.mod
+        go-version: ${{ inputs.go-version-file == '' && inputs.go-version || '' }}
+        go-version-file: ${{ inputs.go-version-file }}
+        check-latest: ${{ inputs.go-version == 'stable' && inputs.go-version-file == '' }}
     - name: Install the compositor
       if: inputs.gui == 'true'
       shell: bash
@@ -28,3 +39,6 @@ runs:
         sudo apt-get install -y --no-install-recommends labwc xwayland wlr-randr mesa-vulkan-drivers "${extra[@]}"
     - if: inputs.atago == 'true'
       uses: nao1215/setup-atago@e573acee4be10bbfc6089f3319cb406918d566fa # v0.1.6
+      with:
+        # The atago release the contracts in e2e/atago are verified against.
+        version: v0.32.1

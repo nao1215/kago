@@ -1,0 +1,32 @@
+# Version updates arrive once a month, one pull request per ecosystem.
+# Each group applies to version updates only. Security updates are switched on
+# in the repository settings, not here; where they are on, Dependabot opens
+# them as advisories appear, outside this schedule and these groups.
+version: 2
+updates:
+  # tools/ is the module of the lint tools make lint runs (go-arch-lint,
+  # deadcode); it is not linked into kago but its advisories still reach CI.
+  - package-ecosystem: gomod
+    directories:
+      - "/"
+      - "/tools"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 10
+    groups:
+      gomod:
+        applies-to: version-updates
+        patterns:
+          - "*"
+  # Also covers the composite actions under .github/actions.
+  - package-ecosystem: github-actions
+    directories:
+      - "/"
+      - "/.github/actions/*"
+    schedule:
+      interval: monthly
+    groups:
+      github-actions:
+        applies-to: version-updates
+        patterns:
+          - "*"
