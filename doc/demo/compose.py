@@ -1,4 +1,4 @@
-"""Puts record.sh's recordings side by side, at the speed they happened.
+"""Puts record.sh's recordings together in one animation, at the speed they happened.
 
 Usage: compose.py <rec dir> <out.gif|out.webp>
 
@@ -6,7 +6,7 @@ Usage: compose.py <rec dir> <out.gif|out.webp>
 (wf-recorder) with its app-N.started wall clock time, and two more wall
 clock times: started (the command began) and finished (the prompt came
 back). The frame where the terminal last changes is the prompt coming back,
-which ties the terminal's time to the wall clock. The right half is a 2x2
+which ties the terminal's time to the wall clock. Below the terminal is a 2x2
 grid, one cell per scenario running at once: a recording takes the first
 cell free once its window shows and keeps it until the window closes, then
 its last frame stays until the next window takes the cell. Nothing is sped
@@ -17,11 +17,14 @@ import glob, os, subprocess, sys
 from PIL import Image, ImageChops
 
 TERM_W, H = 1160, 540  # demo.tape's size
-CELL_W, CELL_H = 432, 270  # a 1280x800 display, four to the H x 864 grid
-APP_W = 2 * CELL_W
+# The animation is a band of the terminal on top, as wide as its longest
+# line (the tally) and as tall as its six lines, over a 2x2 grid of the
+# displays, so it stays narrow enough to read on a phone.
+BAND_W, BAND_H = 1084, 202
+CELL_W, CELL_H = BAND_W // 2, 339  # a 1280x800 display, four to the grid
 GAP = 2                # dark border around each cell
 FPS = 15
-SCALE = 1.0            # of the composed 2024x540
+SCALE = 1.0            # of the composed 1084x880
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 
 
@@ -120,18 +123,19 @@ def main():
     label = os.path.join(rec, "label.txt")
     with open(label, "w") as f:
         f.write("kago's headless displays")
-    w, h = round((TERM_W + APP_W) * SCALE / 2) * 2, round(H * SCALE / 2) * 2
+    full_w, full_h = BAND_W, BAND_H + 2 * CELL_H
+    w, h = round(full_w * SCALE / 2) * 2, round(full_h * SCALE / 2) * 2
     graph = (
-        f"color=c=0x11111b:s={TERM_W + APP_W}x{H}:r={FPS}:d={duration:.3f}[bg];"
-        f"[0:v]fps={FPS}[term];"
-        # Until kago starts a display, the right half says what will be there.
+        f"color=c=0x11111b:s={full_w}x{full_h}:r={FPS}:d={duration:.3f}[bg];"
+        f"[0:v]crop={BAND_W}:{BAND_H}:0:0,fps={FPS}[term];"
+        # Until kago starts a display, the grid says what will be there.
         f"[bg]drawtext=fontfile={FONT}:textfile={label}:fontcolor=0x6c7086:fontsize=26:"
-        f"x={TERM_W}+({APP_W}-tw)/2:y=(h-th)/2:enable='lt(t,{placed[0][1] - offset:.3f})'[bgt];"
+        f"x=(w-tw)/2:y={BAND_H}+({2 * CELL_H}-th)/2:enable='lt(t,{placed[0][1] - offset:.3f})'[bgt];"
         f"[bgt][term]overlay=0:0[v0];"
     )
     for i, (video, start, cell, until, skip, span) in enumerate(placed):
         at = start - offset
-        x, y = TERM_W + (cell % 2) * CELL_W + GAP, (cell // 2) * CELL_H + GAP
+        x, y = (cell % 2) * CELL_W + GAP, BAND_H + (cell // 2) * CELL_H + GAP
         enable = f"gte(t,{at:.3f})" + (f"*lt(t,{until - offset:.3f})" if until is not None else "")
         graph += (f"[{i + 1}:v]scale={CELL_W - 2 * GAP}:{CELL_H - 2 * GAP}:flags=lanczos,"
                   f"trim=start={skip:.3f}:end={skip + span:.3f},setpts=PTS-STARTPTS+{at:.3f}/TB,fps={FPS},"

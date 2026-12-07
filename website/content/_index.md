@@ -6,7 +6,7 @@ kago tests desktop GUI applications from plain YAML. It launches your real appli
 
 kago is the GUI counterpart of [atago](https://nao1215.github.io/atago/), which tests command-line programs, and shares its spec vocabulary. It runs on Linux and drives applications through X11 (Xwayland). Native Wayland clients, Windows and macOS are not supported yet.
 
-![kago running a spec next to the rosier window it drives](/img/demo.webp)
+![kago running 16 rosier scenarios four at a time, next to the four displays it drives](/img/demo.webp)
 
 This spec, shortened from [doc/demo/rosier.kago.yaml](https://github.com/nao1215/kago/blob/main/doc/demo/rosier.kago.yaml), tests [rosier](https://github.com/nao1215/rosier), an image and video viewer. It opens the library, moves the selection to the barn owl, opens it and shows its info panel, taking a screenshot at three points. rosier writes `busy` or `idle` to the file named by `ROSIER_BUSY_FILE`; `ready` makes every input and screenshot wait for `idle`, and `quit` creates the file rosier exits on.
 

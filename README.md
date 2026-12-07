@@ -15,7 +15,7 @@ Tests never take over your desktop, and scenarios run in parallel. kago is the G
 
 Documentation: https://nao1215.github.io/kago/
 
-![kago running a spec next to the rosier window it drives](./doc/img/demo.webp)
+![kago running 16 rosier scenarios four at a time, next to the four displays it drives](./doc/img/demo.webp)
 
 ## What a spec looks like
 
