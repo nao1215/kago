@@ -205,7 +205,8 @@ func TestGrowthBoundaries(t *testing.T) {
 		first, last uint64
 		fails       bool
 	}{{100, 150, false}, {100, 151, true}, {0, 0, false}, {0, 1, true}} {
-		traces := []Trace{{Measurement: &Measurement{Name: "case.op", RSS: tc.first}}, {Measurement: &Measurement{Name: "case.op", RSS: tc.last}}}
+		// Unmeasured steps and other measures between the samples are skipped.
+		traces := []Trace{{Measurement: &Measurement{Name: "case.op", RSS: tc.first}}, {}, {Measurement: &Measurement{Name: "case.other", RSS: 1 << 40}}, {Measurement: &Measurement{Name: "case.op", RSS: tc.last}}}
 		if (checkGrowth(scenario, traces) != nil) != tc.fails {
 			t.Fatal(tc)
 		}
@@ -439,5 +440,19 @@ func TestMeasuredFileRejectsUnchangedFile(t *testing.T) {
 	result := runFake(t, suite, options, newFake())
 	if !strings.Contains(result.Error, `KGO4002: measure "test.unchanged": wait.file `) || !strings.Contains(result.Error, "already held the value before the input") || result.Steps[0].Measurement != nil {
 		t.Fatal("stale file exported as a duration", result)
+	}
+}
+
+// TestMeasuredPairTraces gives the input's trace only the time before its
+// completion wait, and the completion the input's frames and error.
+func TestMeasuredPairTraces(t *testing.T) {
+	input := Trace{Duration: 300 * time.Millisecond, WaitDuration: 250 * time.Millisecond, Before: "b", After: "a", Error: "e"}
+	pair := measuredPair{completion: &Trace{Reason: "screen", Duration: 100 * time.Millisecond}}
+	got := pair.traces(input)
+	if len(got) != 2 || got[0].Duration != 200*time.Millisecond || got[0].WaitDuration != 0 || got[1].Duration != 100*time.Millisecond || got[1].Before != "b" || got[1].After != "a" || got[1].Error != "e" {
+		t.Fatalf("%+v", got)
+	}
+	if got := (measuredPair{completion: &Trace{}}).traces(input); len(got) != 1 || got[0].Duration != input.Duration {
+		t.Fatalf("completion that did not run: %+v", got)
 	}
 }

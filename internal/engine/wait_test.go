@@ -92,11 +92,16 @@ func TestStableIgnoresIdenticalDamage(t *testing.T) {
 		calls.Add(1)
 		return image.NewRGBA(image.Rect(0, 0, 2, 2)), nil
 	}
+	start := time.Now()
 	if err := WaitStable(ctx, changes, capture, nil, 30*time.Millisecond, 200*time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
 	if calls.Load() < 2 {
 		t.Fatal("quiet deadline did not verify the frame")
+	}
+	// Damage that leaves the frame alike neither resets nor ends the quiet interval.
+	if elapsed := time.Since(start); elapsed < 30*time.Millisecond {
+		t.Fatalf("returned after %s, before the 30ms quiet interval", elapsed)
 	}
 }
 func TestStableResetsForVisibleChange(t *testing.T) {

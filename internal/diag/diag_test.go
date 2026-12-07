@@ -60,3 +60,24 @@ func TestRegistrationGuard(t *testing.T) {
 		}()
 	}
 }
+
+// TestRegistrationRange accepts the first and last numbers of the
+// diagnostic range, and All lists codes in ascending order.
+func TestRegistrationRange(t *testing.T) {
+	for _, number := range []int{2000, 5999} {
+		if _, ok := registry[number]; ok {
+			t.Fatalf("%d is registered; pick another edge", number)
+		}
+		register(number, "s", "d", "f")
+		t.Cleanup(func() { delete(registry, number) })
+	}
+	all := All()
+	for i := 1; i < len(all); i++ {
+		if all[i-1].Code.number >= all[i].Code.number {
+			t.Fatalf("All is not ascending at %d: %v", i, all[i].Code)
+		}
+	}
+	if all[0].Code.number != 2000 || all[len(all)-1].Code.number != 5999 {
+		t.Fatalf("edges missing: %v %v", all[0].Code, all[len(all)-1].Code)
+	}
+}

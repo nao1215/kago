@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"fmt"
 	"image"
 	"image/color"
 	"os"
@@ -25,8 +26,12 @@ func TestBaselineLifecycle(t *testing.T) {
 	}
 	base := filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8", "test")
 	extra := filepath.Join(base, "obsolete.png")
-	if err := savePNG(extra, solid(8, 8, color.RGBA{A: 255})); err != nil {
-		t.Fatal(err)
+	// A second stale baseline checks that pruning does not stop after the first.
+	second := filepath.Join(base, "older.png")
+	for _, path := range []string{extra, second} {
+		if err := savePNG(path, solid(8, 8, color.RGBA{A: 255})); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if r := runFake(t, suite, options, newFake()); !strings.Contains(r.Error, "extra baseline") || r.Execution {
 		t.Fatal(r)
@@ -35,8 +40,10 @@ func TestBaselineLifecycle(t *testing.T) {
 	if r := runFake(t, suite, options, newFake()); r.Error != "" {
 		t.Fatal(r)
 	}
-	if _, err := os.Stat(extra); !os.IsNotExist(err) {
-		t.Fatal("stale baseline not pruned")
+	for _, path := range []string{extra, second} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatal("stale baseline not pruned", path)
+		}
 	}
 	options.Update = false
 	if err := savePNG(filepath.Join(base, "initial.png"), solid(4, 4, color.RGBA{A: 255})); err != nil {
@@ -154,17 +161,21 @@ func TestBlankBaselineAndExplicitExpectation(t *testing.T) {
 }
 
 func TestShotRejectsResizedSubject(t *testing.T) {
-	suite, options := makeSpec(t)
-	options.Update = true
-	f := newFake()
-	f.frame = image.NewRGBA(image.Rect(0, 0, 6, 6))
-	f.frame.SetRGBA(1, 1, color.RGBA{R: 255, A: 255})
-	r := runFake(t, suite, options, f)
-	if !strings.Contains(r.Error, "KGO4005") || !strings.Contains(r.Error, "6x6") || !strings.Contains(r.Error, "8x8") {
-		t.Fatal(r.Error)
-	}
-	if _, err := os.Stat(filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8", "test", "initial.png")); !os.IsNotExist(err) {
-		t.Fatal("resized subject approved", err)
+	// One changed side is enough: the baseline directory is named after both.
+	for _, size := range []image.Point{{6, 6}, {6, 8}, {8, 6}} {
+		suite, options := makeSpec(t)
+		options.Update = true
+		f := newFake()
+		f.frame = image.NewRGBA(image.Rect(0, 0, size.X, size.Y))
+		f.frame.SetRGBA(1, 1, color.RGBA{R: 255, A: 255})
+		r := runFake(t, suite, options, f)
+		got := fmt.Sprintf("%dx%d", size.X, size.Y)
+		if !strings.Contains(r.Error, "KGO4005") || !strings.Contains(r.Error, got) || !strings.Contains(r.Error, "8x8") {
+			t.Fatal(r.Error)
+		}
+		if _, err := os.Stat(filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8", "test", "initial.png")); !os.IsNotExist(err) {
+			t.Fatal("resized subject approved", got, err)
+		}
 	}
 }
 

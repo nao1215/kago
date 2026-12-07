@@ -215,3 +215,71 @@ func TestPercentPairProperties(t *testing.T) {
 		}
 	})
 }
+
+// TestPercentPrecision pins the decimals chosen at 0 and 100, which need no
+// extra digits, and next to them, which do.
+func TestPercentPrecision(t *testing.T) {
+	for v, want := range map[float64]int{0: 2, 100: 2, 0.001: 3, 99.999: 3, 50: 2} {
+		if got := percentPrecision(v); got != want {
+			t.Errorf("percentPrecision(%v) = %d, want %d", v, got, want)
+		}
+	}
+}
+
+// TestCompareMaskEdges counts the pixels right of and below a
+// mask, which the mask must not cover.
+func TestCompareMaskEdges(t *testing.T) {
+	a := solid(4, 4, color.RGBA{A: 255})
+	b := solid(4, 4, color.RGBA{A: 255})
+	for _, p := range []image.Point{{0, 0}, {1, 1}, {2, 0}, {0, 2}} {
+		b.SetRGBA(p.X, p.Y, color.RGBA{R: 255, A: 255})
+	}
+	c, err := Compare(a, b, [][]int{{0, 0, 2, 2}}, 0, 100)
+	if err != nil || c.Percent != 100*2.0/12 {
+		t.Fatalf("got %+v %v, want 2 of 12 unmasked pixels changed", c, err)
+	}
+	// Left of and above a mask away from the origin.
+	a, b = solid(4, 4, color.RGBA{A: 255}), solid(4, 4, color.RGBA{A: 255})
+	for _, p := range []image.Point{{0, 1}, {1, 0}, {2, 2}} {
+		b.SetRGBA(p.X, p.Y, color.RGBA{R: 255, A: 255})
+	}
+	c, err = Compare(a, b, [][]int{{1, 1, 2, 2}}, 0, 100)
+	if err != nil || c.Percent != 100*2.0/12 {
+		t.Fatalf("offset mask: got %+v %v, want 2 of 12 unmasked pixels changed", c, err)
+	}
+}
+
+// TestCompareMissingFrame rejects a nil frame on either side.
+func TestCompareMissingFrame(t *testing.T) {
+	frame := solid(2, 2, color.RGBA{A: 255})
+	for _, pair := range [][2]*image.RGBA{{nil, frame}, {frame, nil}, {nil, nil}} {
+		if _, err := Compare(pair[0], pair[1], nil, 0, 0); err == nil {
+			t.Fatalf("%v accepted", pair)
+		}
+	}
+}
+
+// TestCompareSubImages compares frames whose rows are not contiguous, as
+// sub-images of a larger capture are, including the last row of the parent.
+func TestCompareSubImages(t *testing.T) {
+	a := solid(4, 4, color.RGBA{A: 255})
+	b := solid(4, 4, color.RGBA{A: 255})
+	b.SetRGBA(0, 0, color.RGBA{R: 255, A: 255}) // outside the sub-image
+	b.SetRGBA(2, 3, color.RGBA{R: 255, A: 255})
+	rect := image.Rect(1, 2, 3, 4)
+	subA, ok := a.SubImage(rect).(*image.RGBA)
+	if !ok {
+		t.Fatal("sub-image is not RGBA")
+	}
+	subB, ok := b.SubImage(rect).(*image.RGBA)
+	if !ok {
+		t.Fatal("sub-image is not RGBA")
+	}
+	c, err := Compare(subA, subB, nil, 0, 0)
+	if err != nil || c.Percent != 25 || c.Match {
+		t.Fatalf("got %+v %v, want 1 of 4 pixels changed", c, err)
+	}
+	if same, err := Compare(subA, subA, nil, 0, 0); err != nil || !same.Match {
+		t.Fatalf("identical sub-images: %+v %v", same, err)
+	}
+}

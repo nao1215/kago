@@ -139,3 +139,30 @@ func TestParseFormat(t *testing.T) {
 		t.Fatal("console has no machine writer")
 	}
 }
+
+// TestSanitizeControlBytes pins the edges of the C0 and C1 control ranges
+// that reports fold, and the neighbours they keep.
+func TestSanitizeControlBytes(t *testing.T) {
+	in := "\x1f \x20 \x7e \x7f \u0080 \u009f   \t \n \xff"
+	want := "� \x20 \x7e � � �   \t \n �"
+	if got := sanitizeControlBytes(in); got != want {
+		t.Fatalf("got %q want %q", got, want)
+	}
+}
+
+// TestSuiteTotals checks that the JUnit root adds the errors of every suite
+// and that a suite keeps an error when a failure follows it.
+func TestSuiteTotals(t *testing.T) {
+	a := &spec.Spec{Path: "a.kago.yaml"}
+	b := &spec.Spec{Path: "b.kago.yaml"}
+	broken := engine.Result{Name: "broken", Execution: true, Error: "KGO4002: launch failed"}
+	differs := engine.Result{Name: "differs", Error: "state: 1% changed exceeds 0%"}
+	suites := groupSuites([]job{{suite: a, line: 1}, {suite: a, line: 2}, {suite: b, line: 1}}, []engine.Result{broken, differs, broken})
+	if got := suites[0].status(); got != errored {
+		t.Fatalf("suite with an error then a failure: %s", statusName(got))
+	}
+	root := buildJUnit(suites, "/trace")
+	if root.Errors != 2 || root.Failures != 1 || root.Tests != 3 {
+		t.Fatalf("root errors %d failures %d tests %d, want 2 1 3", root.Errors, root.Failures, root.Tests)
+	}
+}

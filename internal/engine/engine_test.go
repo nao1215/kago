@@ -209,12 +209,15 @@ func TestStepWindowSelectionDoesNotLeak(t *testing.T) {
 // lateReader is an application that reads its input only when the driver's
 // fence waits for it, later than the quiet interval of the settling wait. With
 // refocus, reading the input activates another client and the application
-// repaints its inactive state only when the next fence waits for it.
+// repaints its inactive state only when the next fence waits for it. With
+// restless, every fence activates another client, as a window manager that
+// keeps moving focus does.
 type lateReader struct {
 	*fakeDriver
-	refocus bool
-	fences  int
-	active  uint64
+	refocus  bool
+	restless bool
+	fences   int
+	active   uint64
 }
 
 func (l *lateReader) Input(context.Context, driver.Input) error { return nil }
@@ -223,6 +226,9 @@ func (l *lateReader) ActiveClient() uint64 { return l.active }
 
 func (l *lateReader) AwaitInputRead(context.Context) error {
 	l.fences++
+	if l.restless {
+		l.active++
+	}
 	switch {
 	case l.fences == 1:
 		l.frame = painted(color.RGBA{R: 255, A: 255})
@@ -237,20 +243,22 @@ func (l *lateReader) AwaitInputRead(context.Context) error {
 
 func TestSettlingAfterInputWaitsForTheApplicationToReadIt(t *testing.T) {
 	for _, test := range []struct {
-		name    string
-		refocus bool
-		fences  int
-		green   uint8
+		name     string
+		refocus  bool
+		restless bool
+		fences   int
+		green    uint8
 	}{
-		{"input read late", false, 1, 0},
-		{"activation changed while settling", true, 2, 255},
+		{"input read late", false, false, 1, 0},
+		{"activation changed while settling", true, false, 2, 255},
+		{"activation keeps changing", false, true, activationRounds, 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			suite, options := makeSpec(t)
 			options.Update = true
 			key := "x"
 			suite.Scenarios[0].Steps = []spec.Step{{Key: &key}, {Shot: &spec.Shot{Name: "typed"}}}
-			device := &lateReader{fakeDriver: newFake(), refocus: test.refocus, active: 1}
+			device := &lateReader{fakeDriver: newFake(), refocus: test.refocus, restless: test.restless, active: 1}
 			result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
 			if result.Error != "" {
 				t.Fatal(result.Error)
@@ -387,5 +395,29 @@ func TestMeasuredPairs(t *testing.T) {
 	unfinished := measuredPair{input: input, completion: &Trace{Step: stable}}
 	if got := unfinished.traces(Trace{Step: input}); len(got) != 1 {
 		t.Fatal("a completion that never ran was reported", got)
+	}
+}
+
+// TestTypeExpandsReferences checks that typed text is expanded before
+// delivery and that an unset reference fails the step instead of typing it.
+func TestTypeExpandsReferences(t *testing.T) {
+	suite, options := makeSpec(t)
+	options.Update = true
+	text := "${env:KAGO_TEST_TYPE_TEXT}"
+	suite.Scenarios[0].Steps = []spec.Step{{Type: &text}, {Shot: &spec.Shot{AllowBlank: true, Name: "typed"}}}
+	t.Setenv("KAGO_TEST_TYPE_TEXT", "red")
+	f := newFake()
+	if r := runFake(t, suite, options, f); r.Error != "" {
+		t.Fatal(r.Error)
+	}
+	if f.frame.RGBAAt(0, 0).R != 255 {
+		t.Fatal("the driver received the reference instead of its value")
+	}
+	if err := os.Unsetenv("KAGO_TEST_TYPE_TEXT"); err != nil {
+		t.Fatal(err)
+	}
+	f = newFake()
+	if r := runFake(t, suite, options, f); !strings.Contains(r.Error, "KAGO_TEST_TYPE_TEXT") || f.frame.RGBAAt(0, 0).R != 0 {
+		t.Fatalf("unset reference typed: %q", r.Error)
 	}
 }

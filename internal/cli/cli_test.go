@@ -39,7 +39,7 @@ func TestVersion(t *testing.T) {
 }
 func TestDiscovery(t *testing.T) {
 	dir := t.TempDir()
-	for _, name := range []string{"b.kago.yaml", "a.kago.yml", "unrelated.yaml", "plan/c.kago.yaml", ".hidden/d.kago.yaml", "__screens__/e.kago.yaml", "bin/f.kago.yaml"} {
+	for _, name := range []string{"b.kago.yaml", "a.kago.yml", "unrelated.yaml", "plan/c.kago.yaml", ".hidden/d.kago.yaml", "__screens__/e.kago.yaml", "bin/f.kago.yaml", "plan/notes.txt"} {
 		path := filepath.Join(dir, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 			t.Fatal(err)
@@ -156,5 +156,18 @@ func TestOutputWriteFailure(t *testing.T) {
 	// A failed stderr keeps the exit code of the error it could not report.
 	if code := Run(context.Background(), []string{"unknown"}, &bytes.Buffer{}, failingWriter{}); code != 3 {
 		t.Fatalf("unknown command with a failed stderr: exit %d", code)
+	}
+}
+
+// TestInvocationBoundaries checks the smallest accepted invocation of each
+// limit: one worker, and snapshot update with no path, which searches the
+// working directory instead of printing the usage.
+func TestInvocationBoundaries(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, args := range [][]string{{"run", "--parallel", "1", "."}, {"snapshot", "update"}} {
+		var out bytes.Buffer
+		if code := Run(context.Background(), args, &out, &out); code != 3 || !strings.HasPrefix(out.String(), "KGO3002: no *.kago.yaml") {
+			t.Fatalf("%v: exit %d: %q", args, code, out.String())
+		}
 	}
 }
