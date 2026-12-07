@@ -20,6 +20,8 @@ type Child struct {
 	done chan struct{}
 	once sync.Once
 	err  error
+	// terminated and killed record what Stop had to send to the running child.
+	terminated, killed bool
 }
 
 // Start launches a command and stops it when ctx is canceled.
@@ -55,24 +57,32 @@ func (c *Child) PID() int { return c.cmd.Process.Pid }
 // Done closes after the child is reaped.
 func (c *Child) Done() <-chan struct{} { return c.done }
 
-// Stop interrupts the child, escalates after a deadline, and reaps it.
-func (c *Child) Stop() {
+// Stop interrupts the child, escalates after a deadline, and reaps it. It
+// reports whether the child was still running when Stop terminated it, and
+// whether it had to be killed; later calls report the first call's result.
+func (c *Child) Stop() (terminated, killed bool) {
 	c.once.Do(func() {
+		running := true
+		select {
+		case <-c.done:
+			running = false
+		default:
+		}
 		if c.stop != nil {
 			_ = c.stop(c.PID(), false)
 		} else {
-			select {
-			case <-c.done:
+			if !running {
 				return
-			default:
 			}
 			_ = c.cmd.Process.Signal(os.Interrupt)
 		}
+		c.terminated = running
 		timer := time.NewTimer(time.Second)
 		defer timer.Stop()
 		select {
 		case <-c.done:
 		case <-timer.C:
+			c.killed = true
 			if c.stop != nil {
 				_ = c.stop(c.PID(), true)
 			} else {
@@ -84,6 +94,7 @@ func (c *Child) Stop() {
 			_ = c.stop(c.PID(), true)
 		}
 	})
+	return c.terminated, c.killed
 }
 
 // Run returns combined output after a bounded command completes.
