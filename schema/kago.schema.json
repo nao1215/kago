@@ -73,10 +73,6 @@
           "type": "string"
         }
       },
-      "required": [
-        "command",
-        "size"
-      ],
       "type": "object"
     },
     "Assert": {
@@ -218,7 +214,7 @@
       "properties": {
         "app": {
           "$ref": "#/$defs/App",
-          "description": "Application launch configuration."
+          "description": "Application launch configuration. A scenario's app overrides the suite's key by key; a written list, map or object replaces the suite's whole value. command and size are required once merged."
         },
         "assert": {
           "$ref": "#/$defs/Assert",
@@ -231,7 +227,7 @@
         },
         "settling": {
           "$ref": "#/$defs/Settling",
-          "description": "Automatic visual settling after launch and input."
+          "description": "Automatic visual settling after launch and input. A scenario's settling overrides the suite's key by key."
         },
         "steps": {
           "description": "Ordered scenario actions.",
@@ -373,7 +369,7 @@
       "properties": {
         "app": {
           "$ref": "#/$defs/App",
-          "description": "Application launch configuration."
+          "description": "Application launch configuration. A scenario's app overrides the suite's key by key; a written list, map or object replaces the suite's whole value. command and size are required once merged."
         },
         "scenarios": {
           "description": "Isolated scenarios to execute.",
@@ -385,7 +381,7 @@
         },
         "settling": {
           "$ref": "#/$defs/Settling",
-          "description": "Automatic visual settling after launch and input."
+          "description": "Automatic visual settling after launch and input. A scenario's settling overrides the suite's key by key."
         },
         "suite": {
           "$ref": "#/$defs/Suite",

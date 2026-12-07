@@ -249,13 +249,13 @@ func (e *execution) launch(ctx context.Context) error {
 	for k, v := range e.app.Env {
 		env[k] = e.expandField("env", v)
 	}
-	if err := e.vars.guard("app.command", e.app.Command, e.app.Shell); err != nil {
+	if err := e.vars.guard("app.command", e.app.Command, e.app.shell()); err != nil {
 		return err
 	}
 	if err := e.vars.guard("app.cwd", e.app.Cwd, false); err != nil {
 		return err
 	}
-	command, args, err := commandLine(e.expandField("command", e.app.Command), e.app.Shell)
+	command, args, err := commandLine(e.expandField("command", e.app.Command), e.app.shell())
 	if err != nil {
 		return err
 	}

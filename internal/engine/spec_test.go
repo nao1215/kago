@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -138,6 +139,59 @@ func TestWaitConditions(t *testing.T) {
 		_, err := Parse("wait.kago.yaml", []byte(source))
 		if (err == nil) != (want == "") || err != nil && !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: want %q, got %v", wait, want, err)
+		}
+	}
+}
+
+// TestScenarioOverridesKeyByKey writes each app and settling key alone in a
+// scenario and requires every other key to keep the suite's value.
+func TestScenarioOverridesKeyByKey(t *testing.T) {
+	values := map[string]map[string][2]string{
+		"App": {
+			"window_title": {"a", "b"}, "timeout": {"1s", "2s"}, "command": {"a", "b"}, "shell": {"true", "false"},
+			"env": {"{A: a}", "{B: b}"}, "cwd": {"x", "y"}, "size": {"[320, 240]", "[100, 100]"},
+			"ready": {"{file: r}", "{file: s}"}, "quit": {"{file: q}", "{file: p}"}, "fixtures": {"[{path: a}]", "[{path: b}]"},
+		},
+		"Settling": {"masks": {"[[0, 0, 1, 1]]", "[]"}, "stable_for": {"1s", "2s"}, "timeout": {"10s", "20s"}, "after_input": {"true", "false"}},
+	}
+	block := func(scope string, override string, which int) string {
+		var items []string
+		for _, w := range scopeWords(scope) {
+			v := values[scope][w.Key][0]
+			if w.Key == override {
+				v = values[scope][w.Key][which]
+			}
+			items = append(items, w.Key+": "+v)
+		}
+		return "{" + strings.Join(items, ", ") + "}"
+	}
+	for scope, key := range map[string]string{"App": "app", "Settling": "settling"} {
+		for _, w := range scopeWords(scope) {
+			pair, ok := values[scope][w.Key]
+			if !ok {
+				t.Fatalf("add suite and scenario values for %s.%s", key, w.Key)
+			}
+			document := func(suite, scenario string) string {
+				out := "version: '1'\n" + key + ": " + suite + "\n"
+				if key == "settling" {
+					out += "app: {command: app, size: [320, 240]}\n"
+				}
+				return out + "scenarios: [{name: s, " + scenario + "steps: [{key: x}]}]\n"
+			}
+			source := document(block(scope, "", 0), key+": {"+w.Key+": "+pair[1]+"}, ")
+			want := document(block(scope, w.Key, 1), "")
+			got, err := Parse("override.kago.yaml", []byte(source))
+			if err != nil {
+				t.Fatal(w.Key, err)
+			}
+			expected, err := Parse("expected.kago.yaml", []byte(want))
+			if err != nil {
+				t.Fatal(w.Key, err)
+			}
+			r, e := got.resolve(got.Scenarios[0]), expected.resolve(expected.Scenarios[0])
+			if !reflect.DeepEqual(r.app, e.app) || !reflect.DeepEqual(r.settling, e.settling) {
+				t.Errorf("%s.%s: scenario override changed other keys\n got %+v %+v\nwant %+v %+v", key, w.Key, r.app, r.settling, e.app, e.settling)
+			}
 		}
 	}
 }

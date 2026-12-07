@@ -1,16 +1,16 @@
 version | Spec | version | required: Spec | choice:  | qualifies:  | Schema version, currently 1.
 suite | Spec | Suite | required:  | choice:  | qualifies:  | Suite report label.
-app | Scenario, Spec | App | required:  | choice:  | qualifies:  | Application launch configuration.
-settling | Scenario, Spec | Settling | required:  | choice:  | qualifies:  | Automatic visual settling after launch and input.
+app | Scenario, Spec | App | required:  | choice:  | qualifies:  | Application launch configuration. A scenario's app overrides the suite's key by key; a written list, map or object replaces the suite's whole value. command and size are required once merged.
+settling | Scenario, Spec | Settling | required:  | choice:  | qualifies:  | Automatic visual settling after launch and input. A scenario's settling overrides the suite's key by key.
 threshold | Shot, Spec | Threshold | required:  | choice:  | qualifies:  | Allowed channel delta and changed-pixel percentage.
 scenarios | Spec | Scenario[] | required: Spec | choice:  | qualifies:  | Isolated scenarios to execute.
 name | Scenario, Shot, Suite | identifier | required: Scenario, Shot, Suite | choice:  | qualifies:  | Filesystem-safe identifier that labels the object.
-command | App | string | required: App | choice:  | qualifies:  | Program to launch: tokenized and executed directly as atago's run.command, quoting included, unless shell is true. ${name} references expand.
+command | App | string | required:  | choice:  | qualifies:  | Program to launch: tokenized and executed directly as atago's run.command, quoting included, unless shell is true. ${name} references expand.
 shell | App | boolean | required:  | choice:  | qualifies:  | Runs command through /bin/sh -c, as atago's shell: true does, for pipes, redirects and shell expansion.
 env | App | strings | required:  | choice:  | qualifies:  | Application environment overrides. ${name} references expand.
 cwd | App | dir | required:  | choice:  | qualifies:  | Application working directory: an absolute directory, or a directory inside the scenario workdir. ${name} references expand.
 window_title | App | regexp | required:  | choice:  | qualifies:  | Go regular expression filtering eligible initial or replacement subject titles. Omission accepts any title; focus changes never replace a live subject.
-size | App | size | required: App | choice:  | qualifies:  | Logical client width and height.
+size | App | size | required:  | choice:  | qualifies:  | Logical client width and height.
 ready | App | Ready | required:  | choice:  | qualifies:  | Readiness probe, atago's service ready on a file: the steps start once the file exists and is non-empty, or equals the given text.
 quit | App | Quit | required:  | choice:  | qualifies:  | Clean exit protocol: when the scenario ends kago creates the file and waits up to timeout for the application to exit. Without it kago sends WM_DELETE_WINDOW and waits one second, then SIGTERM, then SIGKILL after one second.
 fixtures | App | Fixture[] | required:  | choice:  | qualifies:  | Files written into the scenario workdir before launch, each in atago's fixture shape.

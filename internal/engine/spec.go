@@ -48,8 +48,8 @@ type App struct {
 	Timeout Duration
 	// Command is tokenized and executed directly, as atago's run.command, unless Shell is set.
 	Command string
-	// Shell runs Command through /bin/sh -c.
-	Shell bool
+	// Shell runs Command through /bin/sh -c when true; nil leaves it to the suite.
+	Shell *bool
 	// Env overrides environment entries.
 	Env map[string]string
 	// Cwd is relative to the scenario workdir unless absolute.
@@ -141,13 +141,13 @@ type RSSGrowth struct {
 
 // Scenario runs its steps in a fresh work directory and display.
 type Scenario struct {
-	// Settling replaces suite settling when this scenario needs a different visual condition.
+	// Settling overrides, key by key, the suite settling.
 	Settling *Settling
 	// Assert holds relative assertions evaluated after the steps.
 	Assert *Assert
 	// Name is a unique filesystem-safe identifier within the suite.
 	Name string
-	// App replaces the suite launch configuration when present.
+	// App overrides, key by key, the suite launch configuration.
 	App *App
 	// Steps contains ordered actions.
 	Steps []Step
@@ -278,10 +278,8 @@ func (s *Spec) validate() error {
 		if err := validateApp(r.app); err != nil {
 			return fmt.Errorf("%s: %w", scenario.Name, err)
 		}
-		if scenario.Settling != nil {
-			if err := validateSettling(*scenario.Settling); err != nil {
-				return err
-			}
+		if err := holdWithin("settling", r.settling.stableFor, r.settling.timeout); err != nil {
+			return fmt.Errorf("%s: %w", scenario.Name, err)
 		}
 		if err := validateScenarioSteps(scenario, r.app, r.settling); err != nil {
 			return fmt.Errorf("%s: %w", scenario.Name, err)
@@ -294,7 +292,10 @@ func validateApp(a App) error {
 	if a.Command == "" {
 		return fmt.Errorf("app.command is required")
 	}
-	if err := checkCommand(a.Command, a.Shell); err != nil {
+	if a.Size == nil {
+		return fmt.Errorf("app.size is required")
+	}
+	if err := checkCommand(a.Command, a.shell()); err != nil {
 		return err
 	}
 	if a.Ready != nil {
@@ -707,15 +708,10 @@ type resolved struct {
 	probe    *probe
 }
 
-// resolve applies scenario overrides and defaults; validation guarantees an app with a command.
+// resolve applies scenario overrides and defaults; validation guarantees an
+// app with a command and a size.
 func (s *Spec) resolve(scenario Scenario) resolved {
-	r := resolved{app: s.App, settling: settleRuleOf(s.Settling)}
-	if scenario.App != nil {
-		r.app = *scenario.App
-	}
-	if scenario.Settling != nil {
-		r.settling = settleRuleOf(*scenario.Settling)
-	}
+	r := resolved{app: overlay(s.App, scenario.App), settling: settleRuleOf(overlay(s.Settling, scenario.Settling))}
 	r.timeout = r.app.Timeout.Or(defaultTimeout)
 	if r.app.Ready != nil {
 		p := probeOf(*r.app.Ready)
@@ -723,6 +719,25 @@ func (s *Spec) resolve(scenario Scenario) resolved {
 	}
 	return r
 }
+
+// overlay returns base with every key the override wrote replaced; a written
+// list, map or object replaces the suite's whole value.
+func overlay[object App | Settling](base object, override *object) object {
+	if override == nil {
+		return base
+	}
+	out := reflect.ValueOf(&base).Elem()
+	over := reflect.ValueOf(override).Elem()
+	for i := range over.NumField() {
+		if !over.Field(i).IsZero() {
+			out.Field(i).Set(over.Field(i))
+		}
+	}
+	return base
+}
+
+// shell reports whether the command runs through the shell.
+func (a App) shell() bool { return a.Shell != nil && *a.Shell }
 
 // CheckRun rejects scenario names and metric names that repeat across the specs of one run.
 func CheckRun(specs []*Spec) error {

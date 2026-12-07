@@ -43,17 +43,17 @@ var step, wait = []string{"Step"}, []string{"Wait"}
 var vocabulary = []Word{
 	{"version", map[string]string{"Spec": "Version"}, "version", "Schema version, currently 1.", []string{"Spec"}, nil, nil, false},
 	{"suite", map[string]string{"Spec": "Suite"}, "Suite", "Suite report label.", nil, nil, nil, false},
-	{"app", map[string]string{"Spec": "App", "Scenario": "App"}, "App", "Application launch configuration.", nil, nil, nil, false},
-	{"settling", map[string]string{"Spec": "Settling", "Scenario": "Settling"}, "Settling", "Automatic visual settling after launch and input.", nil, nil, nil, false},
+	{"app", map[string]string{"Spec": "App", "Scenario": "App"}, "App", "Application launch configuration. A scenario's app overrides the suite's key by key; a written list, map or object replaces the suite's whole value. command and size are required once merged.", nil, nil, nil, false},
+	{"settling", map[string]string{"Spec": "Settling", "Scenario": "Settling"}, "Settling", "Automatic visual settling after launch and input. A scenario's settling overrides the suite's key by key.", nil, nil, nil, false},
 	{"threshold", map[string]string{"Spec": "Threshold", "Shot": "Threshold"}, "Threshold", "Allowed channel delta and changed-pixel percentage.", nil, nil, nil, false},
 	{"scenarios", map[string]string{"Spec": "Scenarios"}, "Scenario[]", "Isolated scenarios to execute.", []string{"Spec"}, nil, nil, false},
 	{"name", map[string]string{"Suite": "Name", "Scenario": "Name", "Shot": "Name"}, "identifier", "Filesystem-safe identifier that labels the object.", []string{"Scenario", "Shot", "Suite"}, nil, nil, false},
-	{"command", map[string]string{"App": "Command"}, "string", "Program to launch: tokenized and executed directly as atago's run.command, quoting included, unless shell is true.", []string{"App"}, nil, nil, true},
+	{"command", map[string]string{"App": "Command"}, "string", "Program to launch: tokenized and executed directly as atago's run.command, quoting included, unless shell is true.", nil, nil, nil, true},
 	{"shell", map[string]string{"App": "Shell"}, "boolean", "Runs command through /bin/sh -c, as atago's shell: true does, for pipes, redirects and shell expansion.", nil, nil, nil, false},
 	{"env", map[string]string{"App": "Env"}, "strings", "Application environment overrides.", nil, nil, nil, true},
 	{"cwd", map[string]string{"App": "Cwd"}, "dir", "Application working directory: an absolute directory, or a directory inside the scenario workdir.", nil, nil, nil, true},
 	{"window_title", map[string]string{"App": "WindowTitle"}, "regexp", "Go regular expression filtering eligible initial or replacement subject titles. Omission accepts any title; focus changes never replace a live subject.", nil, nil, nil, false},
-	{"size", map[string]string{"App": "Size"}, "size", "Logical client width and height.", []string{"App"}, nil, nil, false},
+	{"size", map[string]string{"App": "Size"}, "size", "Logical client width and height.", nil, nil, nil, false},
 	{"ready", map[string]string{"App": "Ready"}, "Ready", "Readiness probe, atago's service ready on a file: the steps start once the file exists and is non-empty, or equals the given text.", nil, nil, nil, false},
 	{"quit", map[string]string{"App": "Quit"}, "Quit", "Clean exit protocol: when the scenario ends kago creates the file and waits up to timeout for the application to exit. Without it kago sends WM_DELETE_WINDOW and waits one second, then SIGTERM, then SIGKILL after one second.", nil, nil, nil, false},
 	{"fixtures", map[string]string{"App": "Fixtures"}, "Fixture[]", "Files written into the scenario workdir before launch, each in atago's fixture shape.", nil, nil, nil, false},
@@ -257,7 +257,7 @@ func checkExpansions(scope string, dst reflect.Value, values map[string]ast.Node
 	shell := dst.FieldByName("Shell")
 	for key, node := range values {
 		w := wordOf(key)
-		if !w.Expands || key == "command" && shell.IsValid() && shell.Bool() {
+		if !w.Expands || key == "command" && shell.IsValid() && !shell.IsNil() && shell.Elem().Bool() {
 			continue
 		}
 		field := dst.FieldByName(w.Bindings[scope])
@@ -728,7 +728,7 @@ var kinds = map[string]kind{
 		return nil
 	}, []string{`0`, `1`, `1000`, `1001`}},
 	"Suite":      ref("Suite", reflect.TypeFor[Suite]()),
-	"App":        ref("App", reflect.TypeFor[App](), `{command: app, size: [320, 240]}`, `{command: app}`, `{size: [1, 1]}`, `{}`, `x`),
+	"App":        ref("App", reflect.TypeFor[App](), `{command: app, size: [320, 240]}`, `{command: app, size: [0, 1]}`, `{command: app, size: [1, 1], bogus: 1}`, `x`),
 	"Ready":      ref("Ready", reflect.TypeFor[Ready]()),
 	"Quit":       ref("Quit", reflect.TypeFor[Quit]()),
 	"Fixture[]":  list("Fixture", reflect.TypeFor[[]Fixture](), `[{path: a}]`, `[]`, `x`),

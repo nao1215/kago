@@ -598,13 +598,13 @@ func TestLaunchResolvesCommandAndCwd(t *testing.T) {
 		}
 	}
 	spec, options := makeSpec(t)
-	spec.App.Command, spec.App.Shell = "app | tee ${workdir}/log", true
+	spec.App.Command, spec.App.Shell = "app | tee ${workdir}/log", new(true)
 	f := newFake()
 	runFake(t, spec, options, f)
 	if f.launched.Command != "/bin/sh" || f.launched.Args[0] != "-c" || !strings.HasPrefix(f.launched.Args[1], "app | tee /") {
 		t.Fatalf("shell launch %s %q", f.launched.Command, f.launched.Args)
 	}
-	spec.App.Command, spec.App.Shell = "app ${env:KAGO_TEST_UNSET_X}", false
+	spec.App.Command, spec.App.Shell = "app ${env:KAGO_TEST_UNSET_X}", nil
 	if r := runFake(t, spec, options, newFake()); !strings.Contains(r.Error, "KAGO_TEST_UNSET_X is not set") {
 		t.Fatal(r.Error)
 	}
