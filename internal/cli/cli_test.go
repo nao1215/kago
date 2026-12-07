@@ -21,6 +21,21 @@ func TestExitCodes(t *testing.T) {
 		}
 	}
 }
+func TestVersion(t *testing.T) {
+	saved := Version
+	t.Cleanup(func() { Version = saved })
+	Version = "v1.2.3"
+	var out bytes.Buffer
+	// A slice literal here makes gosec G602 trace args[1:] into explain and
+	// report an index it cannot reach; strings.Fields builds the same slice.
+	if code := Run(context.Background(), strings.Fields("version"), &out, &out); code != 0 || out.String() != "kago v1.2.3\n" {
+		t.Fatalf("linker-set version: %d %q", code, out.String())
+	}
+	Version = "devel"
+	if got := version(); got == "" || strings.ContainsAny(got, " \n") {
+		t.Fatalf("fallback version %q", got)
+	}
+}
 func TestDiscovery(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{"b.kago.yaml", "a.kago.yml", "unrelated.yaml", "plan/c.kago.yaml", ".hidden/d.kago.yaml", "__screens__/e.kago.yaml", "bin/f.kago.yaml"} {

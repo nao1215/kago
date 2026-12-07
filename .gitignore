@@ -4,6 +4,7 @@
 # Build and test output
 /kago
 /dist/
+/third_party_licenses/
 /bin/
 /.cache/
 *.out

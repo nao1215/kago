@@ -1,0 +1,113 @@
+version: 2
+project_name: kago
+before:
+  hooks:
+    # Only Linux is shipped, so only the modules linked into the Linux binary
+    # need their licenses bundled.
+    - sh -c 'GOROOT="$(go env GOROOT)" CGO_ENABLED=0 GOOS=linux go-licenses save ./cmd/kago --save_path=third_party_licenses --force'
+builds:
+  - main: ./cmd/kago
+    ldflags:
+      - -s -w -X github.com/nao1215/kago/internal/cli.Version=v{{ .Version }}
+    env:
+      - CGO_ENABLED=0
+    # kago builds on darwin and windows, but run stops there with KGO3003, so
+    # only Linux binaries are released.
+    goos:
+      - linux
+    goarch:
+      - amd64
+      - arm64
+# The archive, checksum and signature names below are fixed by
+# TestReleaseAssetNames: installers outside this repository build download
+# URLs from them and verify checksums.txt with its cosign bundle.
+archives:
+  - name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    files:
+      - LICENSE
+      - README.md
+      - CHANGELOG.md
+      - src: "third_party_licenses/**/*"
+        dst: THIRD_PARTY_LICENSES
+nfpms:
+  - maintainer: Naohiro CHIKAMATSU <n.chika156@gmail.com>
+    description: "GUI regression tests from plain YAML: input, screenshot checkpoints, latency and memory"
+    homepage: https://github.com/nao1215/kago
+    license: MIT License
+    formats:
+      - deb
+    # The headless compositor the Linux driver starts. The names exist in
+    # Ubuntu 24.04 and Debian 13; Debian 12 has no labwc.
+    dependencies:
+      - labwc
+      - xwayland
+      - wlr-randr
+      - mesa-vulkan-drivers
+    contents:
+      - src: ./third_party_licenses
+        dst: /usr/share/doc/kago/THIRD_PARTY_LICENSES
+        type: tree
+checksum:
+  name_template: "checksums.txt"
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+release:
+  header: |
+    ## kago {{ .Tag }}
+
+    kago runs GUI regression tests from plain YAML: it starts an application,
+    sends input to its window, compares screenshots at checkpoints with
+    approved ones, and records latency and memory.
+
+    Linux (X11 applications under a headless labwc and Xwayland) only.
+
+    Every artifact is signed and ships with an SBOM and build provenance:
+    checksums.txt is signed with cosign (checksums.txt.sigstore.json), each
+    archive has an SPDX SBOM, and multiple.intoto.jsonl holds the SLSA
+    provenance.
+  footer: |
+    {{ if .PreviousTag }}**Full changelog**: https://github.com/nao1215/kago/compare/{{ .PreviousTag }}...{{ .Tag }}{{ end }}
+changelog:
+  sort: asc
+  use: github
+  groups:
+    - title: "Breaking changes"
+      regexp: '^.*?[a-zA-Z]+(\(.+\))??!:.+$'
+      order: 0
+    - title: "Features"
+      regexp: '^.*?feat(\(.+\))??!?:.+$'
+      order: 1
+    - title: "Bug fixes"
+      regexp: '^.*?fix(\(.+\))??!?:.+$'
+      order: 2
+    - title: "Performance"
+      regexp: '^.*?perf(\(.+\))??!?:.+$'
+      order: 3
+    - title: "Documentation"
+      regexp: '^.*?docs(\(.+\))??!?:.+$'
+      order: 4
+    - title: "Others"
+      order: 999
+  filters:
+    exclude:
+      - "^tests?(\\(.+\\))?!?:"
+      - "^chore(\\(.+\\))?!?:"
+      - "^style(\\(.+\\))?!?:"
+      - "^ci(\\(.+\\))?!?:"
+      - "Merge pull request"
+      - "Merge branch"
+sboms:
+  - artifacts: archive
+    documents:
+      - "${artifact}.sbom.json"
+signs:
+  - cmd: cosign
+    signature: "${artifact}.sigstore.json"
+    args:
+      - sign-blob
+      - "--bundle=${signature}"
+      - "${artifact}"
+      - "--yes"
+    artifacts: checksum
+    output: true

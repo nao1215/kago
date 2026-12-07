@@ -1,0 +1,23 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
+and this project follows [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-07
+
+Initial release.
+
+- Specs are YAML files named `*.kago.yaml` or `*.kago.yml` (spec `version: "1"`). A spec launches an application at a fixed window size, sends keys, text, clicks, pointer moves, drags and wheel scrolls, and takes screenshots (`shot`) that are compared with approved PNG images. `schema/kago.schema.json` is the JSON Schema for editors.
+- Commands: `kago run` compares the screenshots, `kago snapshot update` approves them, `kago fmt` prints specs in canonical form, and `kago explain CODE` describes a diagnostic and its fix.
+- `kago run --report` writes `console`, `json`, `junit`, `gha` or `tap`. Every run also writes an HTML trace to `.kago/report.html` with the approved image, the actual one and their difference.
+- `app.ready` waits on a file the application writes before input and screenshots, and `app.quit` asks the application to exit by creating a file.
+- `measure` records input latency and resident memory, and `kago run --metrics-out FILE` writes them in the format himorime compares between commits.
+- Runs on Linux only: X11 applications under a headless labwc and Xwayland. kago builds on macOS and Windows, but `kago run` stops there with KGO3003.
+- Release archives for Linux amd64 and arm64 and a .deb package, with a cosign-signed `checksums.txt`, an SPDX SBOM per archive and SLSA build provenance.
+
+[Unreleased]: https://github.com/nao1215/kago/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/nao1215/kago/releases/tag/v0.1.0
