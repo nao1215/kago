@@ -34,6 +34,8 @@ type Child struct {
 	outputErr error
 	// terminated and killed record what Stop had to send to the running child.
 	terminated, killed bool
+	// exitedFirst records that the child was reaped before Stop's first signal.
+	exitedFirst bool
 	// stopErr records the signals Stop failed to send.
 	stopErr error
 }
@@ -103,6 +105,18 @@ func (c *Child) Status() (code int, signal syscall.Signal) {
 		return 0, status.Signal()
 	}
 	return state.ExitCode(), 0
+}
+
+// OwnStatus reports how the child ended when it was reaped before Stop sent
+// its first signal, whether or not Stop then signaled processes it left in
+// its owned tree; exited is false while Stop has not run or when the child
+// was still running when Stop signaled.
+func (c *Child) OwnStatus() (code int, signal syscall.Signal, exited bool) {
+	if !c.exitedFirst {
+		return 0, 0, false
+	}
+	code, signal = c.Status()
+	return code, signal, true
 }
 
 // Stop interrupts the child, escalates after a deadline, and reaps it. It
@@ -177,6 +191,11 @@ func (c *Child) AwaitExit(ctx context.Context) bool {
 // the owned tree alive, so processes a launcher left behind get the same
 // grace and are reported the same way as the launcher itself.
 func (c *Child) halt() {
+	select {
+	case <-c.done:
+		c.exitedFirst = true
+	default:
+	}
 	if !c.Running() {
 		// Sweep a process the tree started after the check; nothing is reported.
 		if c.stop != nil {

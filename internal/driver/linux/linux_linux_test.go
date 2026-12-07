@@ -38,17 +38,25 @@ func TestCard32s(t *testing.T) {
 // grace covers them, and a signal sent to them is reported.
 func TestStopFollowsTheApplicationALauncherLeft(t *testing.T) {
 	for _, test := range []struct {
-		name, application, signal string
-		exits                     bool
+		name, application, signal, launcher, crash string
+		code                                       int
+		exits                                      bool
 	}{
 		{name: "exits within the grace", application: "sleep 0.3; touch exited", exits: true},
 		{name: "ends on SIGTERM", application: "exec sleep 30", signal: "SIGTERM"},
 		{name: "ignores SIGTERM", application: "trap '' TERM; while :; do sleep 0.05; done", signal: "SIGTERM, then SIGKILL"},
+		// The launched process's own failure survives the cleanup of what it left.
+		{name: "launcher fails", application: "exec sleep 30", signal: "SIGTERM", launcher: "exit 3", code: 3},
+		{name: "launcher crashes", application: "exec sleep 30", signal: "SIGTERM", launcher: "kill -SEGV $$", crash: "SIGSEGV"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			dir := t.TempDir()
+			launcher := test.launcher
+			if launcher == "" {
+				launcher = "exit 0"
+			}
 			// The launcher starts the application in its process group and exits.
-			child, err := process.Start(context.Background(), "sh", []string{"-c", "sh -c \"$0\" >/dev/null 2>&1 & exit 0", test.application}, os.Environ(), dir, process.NewLog(), ownedProcess())
+			child, err := process.Start(context.Background(), "sh", []string{"-c", "sh -c \"$0\" >/dev/null 2>&1 & " + launcher, test.application}, os.Environ(), dir, process.NewLog(), ownedProcess())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -58,8 +66,8 @@ func TestStopFollowsTheApplicationALauncherLeft(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if exit.Signal != test.signal {
-				t.Fatalf("signal %q, want %q", exit.Signal, test.signal)
+			if exit.Signal != test.signal || exit.Code != test.code || exit.Crash != test.crash {
+				t.Fatalf("exit %+v, want signal %q, code %d, crash %q", exit, test.signal, test.code, test.crash)
 			}
 			if _, err := os.Stat(filepath.Join(dir, "exited")); (err == nil) != test.exits {
 				t.Fatalf("application finished its work: %v, want %t", err, test.exits)

@@ -301,6 +301,15 @@ func TestStop(t *testing.T) {
 	if r := run(suite, options, crashed); r.Execution || r.Error != "the application was killed by SIGSEGV after WM_DELETE_WINDOW" || r.Forced != "" {
 		t.Fatalf("crash after the close request: %+v", r)
 	}
+	// The launched process crashed and a descendant it left had to be signaled.
+	crashedWithChild := &stoppingDriver{fakeDriver: newFake(), exit: driver.Exit{Signal: "SIGTERM", Crash: "SIGSEGV", Request: "WM_DELETE_WINDOW", Grace: time.Second}}
+	if r := run(suite, options, crashedWithChild); r.Execution || r.Error != "the application was killed by SIGSEGV after WM_DELETE_WINDOW" || !strings.Contains(r.Forced, "kago sent SIGTERM") {
+		t.Fatalf("crash hidden by descendant cleanup: %+v", r)
+	}
+	failedWithChild := &stoppingDriver{fakeDriver: newFake(), exit: driver.Exit{Signal: "SIGTERM", Code: 3, Unrequested: true, Request: "WM_DELETE_WINDOW"}}
+	if r := run(suite, options, failedWithChild); r.Execution || r.Error != "the application exited with status 3 after WM_DELETE_WINDOW" {
+		t.Fatalf("nonzero exit hidden by descendant cleanup: %+v", r)
+	}
 	suite.App.Quit = &spec.Quit{File: "busy.quit", Timeout: dur("3s")}
 	ignored := &stoppingDriver{fakeDriver: newFake()}
 	ignored.launchHook = nil
