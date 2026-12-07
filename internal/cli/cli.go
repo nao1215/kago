@@ -60,18 +60,60 @@ func version() string {
 	return Version
 }
 
-// Run returns an atago-compatible exit code after executing a command.
+// Run returns an atago-compatible exit code after executing a command. A
+// failed write to out is reported on stderr as KGO5001 and makes the exit
+// code 5; a failed write to stderr, which leaves no place to report it, makes
+// a passing exit code 5.
 func Run(ctx context.Context, args []string, out, stderr io.Writer) int {
+	o, e := &output{w: out}, &output{w: stderr}
+	code := dispatch(ctx, args, o, e)
+	if o.err != nil && code < diag.Output.ExitCode() {
+		code = emit(e, diag.Output.Errorf("write standard output: %w", o.err))
+	}
+	if e.err != nil && code == 0 {
+		code = diag.Output.ExitCode()
+	}
+	return code
+}
+
+// output records the first error of the writes to w; later writes are
+// skipped, so a command checks it once instead of after every write.
+type output struct {
+	w   io.Writer
+	err error
+}
+
+// Write writes p to the underlying writer unless an earlier write failed.
+func (o *output) Write(p []byte) (int, error) {
+	if o.err != nil {
+		return 0, o.err
+	}
+	n, err := o.w.Write(p)
+	o.err = err
+	return n, err
+}
+
+// print writes s; a failure stays in o.err.
+func (o *output) print(s string) {
+	_, o.err = io.WriteString(o, s)
+}
+
+// printf formats to o; a failure stays in o.err.
+func (o *output) printf(format string, args ...any) {
+	_, o.err = fmt.Fprintf(o, format, args...)
+}
+
+func dispatch(ctx context.Context, args []string, out, stderr *output) int {
 	if len(args) == 0 {
-		_, _ = io.WriteString(out, help)
+		out.print(help)
 		return 0
 	}
 	switch args[0] {
 	case "help", "--help", "-h":
-		_, _ = io.WriteString(out, help)
+		out.print(help)
 		return 0
 	case "version", "--version":
-		_, _ = io.WriteString(out, "kago "+version()+"\n")
+		out.print("kago " + version() + "\n")
 		return 0
 	case "fmt":
 		return format(args[1:], out, stderr)
@@ -98,7 +140,7 @@ type job struct {
 
 // run executes the selected specs; with update it approves the captured
 // checkpoints instead of comparing them, as kago snapshot update.
-func run(ctx context.Context, command string, args []string, update bool, out, stderr io.Writer) int {
+func run(ctx context.Context, command string, args []string, update bool, out, stderr *output) int {
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	parallel := flags.Int("parallel", runtime.NumCPU(), "isolated concurrent scenarios")
@@ -108,8 +150,8 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	artifacts := flags.String("artifacts-dir", ".kago", "trace report directory")
 	report := flags.String("report", string(formatConsole), "report format written to stdout")
 	if err := flags.Parse(args); err != nil {
-		if err == flag.ErrHelp {
-			_, _ = io.WriteString(out, help)
+		if errors.Is(err, flag.ErrHelp) {
+			out.print(help)
 			return 0
 		}
 		return emit(stderr, diag.Invocation.Errorf("%w", err))
@@ -137,7 +179,7 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 		*parallel = 1
 	}
 	// Only the console report streams markers; a machine report keeps stdout its own.
-	progress := newProgress(io.Discard)
+	progress := newProgress(&output{w: io.Discard})
 	if format == formatConsole {
 		progress = newProgress(out)
 	}
@@ -307,20 +349,25 @@ func unsupported(goos string) error {
 	return diag.Platform.Errorf("kago run supports only Linux so far; %s is not supported yet", goos)
 }
 
-func emit(w io.Writer, err error) int {
+// emit writes err to w and returns its exit code; an error without a
+// diagnostic is an internal error.
+func emit(w *output, err error) int {
 	err = diag.Ensure(err, diag.Internal)
-	code, _ := diag.Of(err)
-	_, _ = fmt.Fprintln(w, err)
+	w.printf("%v\n", err)
+	code, ok := diag.Of(err)
+	if !ok {
+		return diag.Internal.ExitCode()
+	}
 	return code.ExitCode()
 }
-func explain(args []string, out, stderr io.Writer) int {
+func explain(args []string, out, stderr *output) int {
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
-		_, _ = io.WriteString(out, help)
+		out.print(help)
 		return 0
 	}
 	if len(args) == 0 {
 		for _, entry := range diag.All() {
-			_, _ = fmt.Fprintf(out, "%s %s\n", entry.Code, entry.Summary)
+			out.printf("%s %s\n", entry.Code, entry.Summary)
 		}
 		return 0
 	}
@@ -331,11 +378,11 @@ func explain(args []string, out, stderr io.Writer) int {
 	if !ok {
 		return emit(stderr, diag.Invocation.Errorf("unknown diagnostic %q", args[0]))
 	}
-	_, _ = fmt.Fprintf(out, "%s: %s\n\n%s\n\nFix: %s\n", entry.Code, entry.Summary, entry.Detail, entry.Fix)
+	out.printf("%s: %s\n\n%s\n\nFix: %s\n", entry.Code, entry.Summary, entry.Detail, entry.Fix)
 	return 0
 }
 
-func format(args []string, out, stderr io.Writer) int {
+func format(args []string, out, stderr *output) int {
 	files, err := specTargets(args)
 	if err != nil {
 		return emit(stderr, diag.Ensure(err, diag.Selection))

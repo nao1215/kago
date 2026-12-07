@@ -78,14 +78,14 @@ func colorize(on bool, code, s string) string {
 // . passed, F assertion failure, E execution error. With --parallel the
 // markers follow completion order.
 type progress struct {
-	w     io.Writer
+	w     *output
 	mu    sync.Mutex
 	color bool
 	count int
 }
 
-func newProgress(w io.Writer) *progress {
-	return &progress{w: w, color: colorOn(w)}
+func newProgress(w *output) *progress {
+	return &progress{w: w, color: colorOn(w.w)}
 }
 
 // scenario prints the marker of one finished scenario; it is safe for concurrent use.
@@ -102,7 +102,7 @@ func (p *progress) scenario(r engine.Result) {
 	case errored:
 		marker = colorize(p.color, cBold+cRed, "E")
 	}
-	_, _ = io.WriteString(p.w, marker)
+	p.w.print(marker)
 }
 
 // done ends the marker line once any marker was printed.
@@ -110,7 +110,7 @@ func (p *progress) done() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.count > 0 {
-		_, _ = io.WriteString(p.w, "\n")
+		p.w.print("\n")
 	}
 }
 
@@ -124,14 +124,14 @@ type summary struct {
 
 // writeReport writes a block for every failed, errored or forcibly stopped
 // scenario, then atago's tally line and the trace location.
-func writeReport(w io.Writer, jobs []job, results []engine.Result, s summary) {
+func writeReport(w *output, jobs []job, results []engine.Result, s summary) {
 	var b strings.Builder
 	for i, r := range results {
 		writeDetail(&b, s, jobs[i].suite, r)
 	}
 	writeSummary(&b, s, results)
 	_, _ = fmt.Fprintf(&b, "Trace: %s\n", filepath.Join(s.dir, "report.html"))
-	_, _ = io.WriteString(w, b.String())
+	w.print(b.String())
 }
 
 // writeDetail prints atago's FAILED or ERROR block for a scenario that did

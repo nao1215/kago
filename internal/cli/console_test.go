@@ -22,7 +22,7 @@ func TestProgressMarkers(t *testing.T) {
 		{true, cGreen + "." + cReset + cRed + "F" + cReset + cBold + cRed + "E" + cReset + "\n"},
 	} {
 		var out bytes.Buffer
-		p := &progress{w: &out, color: tc.color}
+		p := &progress{w: &output{w: &out}, color: tc.color}
 		for _, r := range results {
 			p.scenario(r)
 		}
@@ -32,7 +32,7 @@ func TestProgressMarkers(t *testing.T) {
 		}
 	}
 	var none bytes.Buffer
-	newProgress(&none).done()
+	newProgress(&output{w: &none}).done()
 	if none.Len() != 0 {
 		t.Fatalf("no scenario printed %q", none.String())
 	}
@@ -40,7 +40,7 @@ func TestProgressMarkers(t *testing.T) {
 
 func TestProgressConcurrent(t *testing.T) {
 	var out bytes.Buffer
-	p := newProgress(&out)
+	p := newProgress(&output{w: &out})
 	var wg sync.WaitGroup
 	for range 50 {
 		wg.Go(func() { p.scenario(engine.Result{}) })
@@ -130,7 +130,7 @@ func TestWriteReport(t *testing.T) {
 	results := []engine.Result{{Name: "ok", Spec: "a.kago.yaml"}, {Name: "bad", Spec: "b.kago.yaml", Error: "changed"}}
 	var out bytes.Buffer
 	dir := filepath.Join(string(filepath.Separator), "trace")
-	writeReport(&out, jobs, results, summary{dir: dir, elapsed: 2 * time.Second})
+	writeReport(&output{w: &out}, jobs, results, summary{dir: dir, elapsed: 2 * time.Second})
 	want := "\nFAILED: bad  (b.kago.yaml)\n  changed\n\nFAILED  2 scenarios: 1 passed, 1 failed, 0 errored, 0 skipped (2s)\nTrace: " + filepath.Join(dir, "report.html") + "\n"
 	if out.String() != want {
 		t.Fatalf("got %q want %q", out.String(), want)
