@@ -135,12 +135,10 @@ func (e *execution) launch(ctx context.Context) error {
 // its request and grace in the exit. Either
 // way an application that does not exit is signaled, and the note says so.
 // An application that exits on its own with a nonzero status, or that a
-// signal kago did not send ends, fails the scenario.
+// signal kago did not send ends, fails the scenario. A driver that cannot
+// stop the application leaves it to Close, which fails a scenario with
+// app.quit: its quit file would go unanswered and its exit unchecked.
 func (e *execution) stop(ctx context.Context) (string, error) {
-	stopper, ok := e.device.(driver.Stopper)
-	if !ok {
-		return "", nil
-	}
 	var grace time.Duration
 	var request string
 	quit := e.app.Quit
@@ -154,7 +152,13 @@ func (e *execution) stop(ctx context.Context) (string, error) {
 		}
 		grace, request = quit.Deadline(), "kago created the quit file "+path
 	}
-	exit, err := stopper.Stop(ctx, grace)
+	exit, err := e.device.Stop(ctx, grace)
+	if errors.Is(err, errors.ErrUnsupported) {
+		if quit != nil {
+			return "", fmt.Errorf("app.quit: the driver cannot wait for the application to exit: %w", err)
+		}
+		return "", nil
+	}
 	if err != nil {
 		return "", err
 	}

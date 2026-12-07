@@ -7,7 +7,6 @@ import (
 	"image"
 	"time"
 
-	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -231,14 +230,10 @@ const activationRounds = 3
 // fences and settles again, because toolkits repaint the active and inactive
 // state only after reading the focus change.
 func (e *execution) settleAfterInput(ctx context.Context, rule spec.Settle) error {
-	fence, ok := e.device.(driver.InputFence)
-	if !ok {
-		return e.stable(ctx, rule)
-	}
 	for round := 1; ; round++ {
-		active := fence.ActiveClient()
+		active := e.device.ActiveClient()
 		read, cancel := context.WithTimeout(ctx, rule.Timeout)
-		err := fence.AwaitInputRead(read)
+		err := e.device.AwaitInputRead(read)
 		cancel()
 		if err != nil {
 			return err
@@ -247,7 +242,7 @@ func (e *execution) settleAfterInput(ctx context.Context, rule spec.Settle) erro
 		if err := e.stable(ctx, rule); err != nil {
 			return err
 		}
-		if round == activationRounds || fence.ActiveClient() == active {
+		if round == activationRounds || e.device.ActiveClient() == active {
 			return nil
 		}
 	}

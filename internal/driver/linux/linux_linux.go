@@ -29,12 +29,10 @@ import (
 // Platform names the baseline namespace of approved images this driver captures.
 const Platform = "linux-x11"
 
-// The engine reaches optional driver features through these interfaces.
+// The session implements the driver contract and its optional debug state.
 var (
-	_ driver.WindowSelector = (*session)(nil)
-	_ driver.Inspector      = (*session)(nil)
-	_ driver.InputFence     = (*session)(nil)
-	_ driver.Stopper        = (*session)(nil)
+	_ driver.Driver    = (*session)(nil)
+	_ driver.Inspector = (*session)(nil)
 )
 
 type session struct {

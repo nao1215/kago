@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/fsnotify/fsnotify"
-	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -281,10 +280,8 @@ func (e *execution) fenceInput(ctx context.Context) error {
 	if !e.unread {
 		return nil
 	}
-	if fence, ok := e.device.(driver.InputFence); ok {
-		if err := fence.AwaitInputRead(ctx); err != nil {
-			return err
-		}
+	if err := e.device.AwaitInputRead(ctx); err != nil {
+		return err
 	}
 	e.unread = false
 	return nil

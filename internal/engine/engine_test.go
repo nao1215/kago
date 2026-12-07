@@ -52,6 +52,25 @@ func (f *fakeDriver) Changes() <-chan struct{}                     { return f.ch
 func (f *fakeDriver) Memory(context.Context) (uint64, error)       { return 4096, nil }
 func (f *fakeDriver) Close() error                                 { f.closed = true; return nil }
 
+// AwaitInputRead returns at once: the fake applies input when it receives it.
+func (f *fakeDriver) AwaitInputRead(context.Context) error { return nil }
+
+// ActiveClient reports no activated window.
+func (f *fakeDriver) ActiveClient() uint64 { return 0 }
+
+// SelectWindow accepts only the subject; selectingDriver adds the active client.
+func (f *fakeDriver) SelectWindow(_ context.Context, target driver.Window) error {
+	if target == driver.Active {
+		return fmt.Errorf("fake driver has no window: %s", target)
+	}
+	return nil
+}
+
+// Stop cannot wait for an exit, so the fake leaves the application to Close.
+func (f *fakeDriver) Stop(context.Context, time.Duration) (driver.Exit, error) {
+	return driver.Exit{}, errors.ErrUnsupported
+}
+
 const minimalSpec = `version: "1"
 app: {command: app, size: [320, 240]}
 scenarios:
@@ -201,7 +220,7 @@ func TestStepWindowSelectionDoesNotLeak(t *testing.T) {
 			t.Fatalf("%s selected wrong frame: %v", name, err)
 		}
 	}
-	if result := runFake(t, suite, options, newFake()); !result.Execution || !strings.Contains(result.Error, "does not support window: active") {
+	if result := runFake(t, suite, options, newFake()); !result.Execution || !strings.Contains(result.Error, "has no window: active") {
 		t.Fatal(result)
 	}
 }

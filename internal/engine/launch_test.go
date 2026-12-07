@@ -310,6 +310,22 @@ func TestStop(t *testing.T) {
 	}
 }
 
+// TestStopUnsupported proves a driver that cannot wait for the application to
+// exit fails a scenario with app.quit instead of skipping the quit file, and
+// leaves a scenario without it to Close.
+func TestStopUnsupported(t *testing.T) {
+	suite, options := makeSpec(t)
+	options.Update = true
+	if r := runFake(t, suite, options, newFake()); r.Error != "" || r.Forced != "" {
+		t.Fatalf("stop without app.quit: %+v", r)
+	}
+	suite.App.Quit = &spec.Quit{File: "busy.quit", Timeout: dur("3s")}
+	r := runFake(t, suite, options, newFake())
+	if !r.Execution || !strings.Contains(r.Error, "app.quit: the driver cannot wait for the application to exit") {
+		t.Fatalf("app.quit without a driver stop accepted: %+v", r)
+	}
+}
+
 // TestFixtureFromFIFO proves a fixture copied from a FIFO with no writer
 // fails the scenario instead of blocking it.
 func TestFixtureFromFIFO(t *testing.T) {

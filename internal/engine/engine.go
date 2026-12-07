@@ -219,12 +219,8 @@ func (e *execution) step(ctx context.Context, index int, pair measuredPair) (tra
 			trace.Error = err.Error()
 		}
 	}()
-	if selector, ok := e.device.(driver.WindowSelector); ok {
-		if err := selector.SelectWindow(ctx, s.Window); err != nil {
-			return trace, err
-		}
-	} else if s.Window == driver.Active {
-		return trace, fmt.Errorf("driver does not support window: %s", driver.Active)
+	if err := e.device.SelectWindow(ctx, s.Window); err != nil {
+		return trace, err
 	}
 	if s.Window == driver.Active && s.Shot != nil && !s.Shot.AllowBlank {
 		if err := e.awaitPaint(ctx); err != nil {
@@ -241,9 +237,9 @@ func (e *execution) step(ctx context.Context, index int, pair measuredPair) (tra
 		}
 		return trace, fmt.Errorf("trace capture: %w", captureErr)
 	}
-	if selector, ok := e.device.(driver.WindowSelector); ok && err == nil && s.Window == driver.Active {
+	if err == nil && s.Window == driver.Active {
 		// Selection is step-local: later memory samples and traces use the subject again.
-		err = selector.SelectWindow(ctx, "")
+		err = e.device.SelectWindow(ctx, "")
 	}
 	return trace, err
 }
