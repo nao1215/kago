@@ -16,7 +16,7 @@ quit | App | Quit | required:  | choice:  | qualifies:  | Clean exit protocol: w
 fixtures | App | Fixture[] | required:  | choice:  | qualifies:  | Files written into the scenario workdir before launch, each in atago's fixture shape.
 path | Fixture | workdir_file | required: Fixture | choice:  | qualifies:  | The file to create in the scenario workdir. ${name} references expand.
 content | Fixture | string | required:  | choice:  | qualifies:  | Inline text content of the file. ${name} references expand.
-from | Fixture | string | required:  | choice:  | qualifies:  | Copies an existing file, resolved relative to the spec file's directory unless absolute. ${name} references expand.
+from | Fixture | spec_file | required:  | choice:  | qualifies:  | Copies an existing file, resolved relative to the spec file's directory unless absolute. ${name} references expand.
 file | Quit, Ready, Wait | workdir_file | required: Ready, Quit | choice: Wait | qualifies:  | File in the scenario workdir. app.ready and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit. ${name} references expand.
 equals | Ready, Wait | string | required:  | choice:  | qualifies:  | Text the file must equal, with CRLF read as LF and one trailing newline ignored on both sides. ${name} references expand.
 timeout | App, Quit, Ready, Settling, Wait | duration | required:  | choice:  | qualifies:  | Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for stable_for and screen and to 5s for file; delay takes none.

@@ -87,14 +87,47 @@ scenarios:
             app:
               command: unused
               size: [320, 240]
-              fixtures: [{path: target, from: missing.txt}]
+              fixtures: [{path: target, content: x}, {path: target/inner, content: y}]
             scenarios:
               - name: failure
                 steps: [{shot: initial}]
       - run: {command: '${specdir}/../../bin/kago run --artifacts-dir artifacts failure.kago.yaml'}
       - assert:
           exit_code: 4
-          stdout: {contains: [KGO4002, missing.txt]}
+          stdout: {contains: [KGO4002, target/inner]}
+  - name: missing fixture source fails while loading
+    steps:
+      - fixture:
+          path: failure.kago.yaml
+          content: |
+            version: '1'
+            app:
+              command: unused
+              size: [320, 240]
+              fixtures: [{path: target, from: missing.txt}]
+            scenarios:
+              - name: failure
+                steps: [{shot: initial}]
+      - run: {command: '${specdir}/../../bin/kago run --artifacts-dir artifacts failure.kago.yaml'}
+      - assert:
+          exit_code: 2
+          stderr: {snapshot: snapshots/fixture.txt}
+  - name: unset environment variable exits three before any scenario
+    steps:
+      - fixture:
+          path: failure.kago.yaml
+          content: |
+            version: '1'
+            app:
+              command: 'unused $${env:KAGO_ATAGO_UNSET_VARIABLE}'
+              size: [320, 240]
+            scenarios:
+              - name: failure
+                steps: [{shot: initial}]
+      - run: {command: '${specdir}/../../bin/kago run --artifacts-dir artifacts failure.kago.yaml'}
+      - assert:
+          exit_code: 3
+          stderr: {contains: [KGO3004, KAGO_ATAGO_UNSET_VARIABLE]}
   - name: explain help
     steps:
       - run: {command: '${specdir}/../../bin/kago explain --help'}

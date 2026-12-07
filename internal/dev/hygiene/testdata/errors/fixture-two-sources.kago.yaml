@@ -1,0 +1,10 @@
+version: '1'
+app:
+  command: app
+  size: [320, 240]
+  fixtures:
+    - {path: a, content: x, from: b}
+scenarios:
+  - name: s
+    steps:
+      - key: x

@@ -1,0 +1,10 @@
+version: '1'
+app:
+  command: app
+  size: [320, 240]
+  fixtures:
+    - {path: a, from: missing.txt}
+scenarios:
+  - name: s
+    steps:
+      - key: x

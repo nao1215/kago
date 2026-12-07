@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode"
@@ -39,7 +40,7 @@ var Decisions = []Decision{
 	{"K015", "thirdparty-matrix", "Required toolkit features need input and checkpoint evidence", "Add a concrete spec probe for every missing matrix cell", "TestThirdpartyMatrix/TestThirdpartyMatrixGuard"},
 	{"K014", "measure-names", "Metric labels are local to a scenario", "Remove the scenario prefix from measure labels", "TestVocabularyMeasureNames/TestVocabularyMeasureNamesGuard"},
 	{"K013", "format-round-trip", "Canonical formatting preserves the spec and reaches a fixed point", "Preserve every value and emit deterministic YAML", "TestFormatProperties/TestFormatPropertiesGuard"},
-	{"K008", "diagnostics", "User errors carry registered repair guidance", "Report a registered diagnostic matching the exit code", "TestDiagnostics/TestDiagnosticsGuard/TestSpecDiagnostics/TestSpecDiagnosticsGuard"},
+	{"K008", "diagnostics", "User errors carry registered repair guidance", "Report a registered diagnostic matching the exit code", "TestDiagnostics/TestDiagnosticsGuard/TestSpecDiagnostics/TestSpecDiagnosticsGuard/TestErrorGolden/TestErrorGoldenGuard"},
 	{"K009", "vocabulary-names", "Each concept has one spelling", "Remove duplicate or synonymous keys", "TestVocabularyNames/TestVocabularyNamesGuard"},
 	{"K010", "vocabulary-meaning", "Reused keys retain their value contract", "Use one type and meaning in every scope", "TestVocabularyMeaning/TestVocabularyMeaningGuard"},
 	{"K011", "vocabulary-coverage", "Every key has an example and an E2E fixture", "Exercise the key in both spec collections", "TestVocabularyCoverage/TestVocabularyCoverageGuard"},
@@ -186,6 +187,9 @@ func Scan(root string) (map[string][]string, error) {
 	}
 	if issues := CheckThirdparty(os.DirFS(filepath.Join(root, "e2e/thirdparty"))); len(issues) > 0 {
 		all["K015"] = issues
+	}
+	if issues := CheckErrorGolden(filepath.Join(root, ErrorFixtures), os.DirFS(filepath.Join(root, "internal/engine"))); len(issues) > 0 {
+		all["K008"] = append(all["K008"], issues...)
 	}
 	if issues := CheckExpansionTable(os.DirFS(filepath.Join(root, "internal/engine")), engine.Vocabulary()); len(issues) > 0 {
 		all["K030"] = issues
@@ -605,6 +609,10 @@ func checkWorkdirJoins(path string, f *ast.File, add func(string, string)) {
 	})
 }
 
+// loadExpansions lists the functions that expand references while a spec
+// loads, before any scenario defines ${workdir}, and why.
+var loadExpansions = map[string]string{"checkSources": "loading reads each fixture source with ${specdir} and ${scenario} expanded, to report a missing source before a run"}
+
 // CheckExpansionTable requires the engine to expand references only through
 // expandField with a literal key, and the keys it expands to be exactly the
 // words whose Expands is set.
@@ -642,7 +650,7 @@ func CheckExpansionTable(engineDir fs.FS, words []engine.Word) []string {
 					return true
 				}
 				switch {
-				case sel.Sel.Name == "expand" && fn.Name.Name != "expandField":
+				case sel.Sel.Name == "expand" && fn.Name.Name != "expandField" && loadExpansions[fn.Name.Name] == "":
 					issues = append(issues, path+": "+fn.Name.Name+" expands references outside expandField")
 				case sel.Sel.Name == "expandField":
 					lit, ok := call.Args[0].(*ast.BasicLit)
@@ -679,4 +687,107 @@ func litValue(lit *ast.BasicLit, ok bool) string {
 		return ""
 	}
 	return lit.Value
+}
+
+// ErrorFixtures is the repository directory of specs that each fail loading
+// with one error, and of errors.golden, the first line each one prints.
+const ErrorFixtures = "internal/dev/hygiene/testdata/errors"
+
+// specSources are the engine files that load and validate specs.
+var specSources = []string{"spec.go", "vocabulary.go", "variables.go"}
+
+// verb matches one fmt verb of a format string.
+var verb = regexp.MustCompile(`%[-+# 0-9.]*[a-zA-Z]`)
+
+// CheckErrorGolden loads every error fixture and compares its first line with
+// errors.golden, and requires every message format of a validate or check
+// function in the spec sources to occur in some golden line, so each spec
+// error is shown with its code and source line.
+func CheckErrorGolden(dir string, engineDir fs.FS) []string {
+	// #nosec G304 -- The golden file is inside the repository being checked.
+	data, err := os.ReadFile(filepath.Join(dir, "errors.golden"))
+	if err != nil {
+		return []string{err.Error()}
+	}
+	golden := map[string]string{}
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		name, message, _ := strings.Cut(line, " ")
+		golden[name] = message
+	}
+	paths, err := filepath.Glob(filepath.Join(dir, "*.kago.yaml"))
+	if err != nil {
+		return []string{err.Error()}
+	}
+	var issues []string
+	for _, path := range paths {
+		name := filepath.Base(path)
+		_, err := engine.Load(path)
+		if err == nil {
+			issues = append(issues, name+" loads without an error")
+			continue
+		}
+		got, _, _ := strings.Cut(strings.ReplaceAll(err.Error(), dir+string(filepath.Separator), ""), "\n")
+		if golden[name] != got {
+			issues = append(issues, fmt.Sprintf("%s prints %q; errors.golden has %q", name, got, golden[name]))
+		}
+		delete(golden, name)
+	}
+	for name := range golden {
+		issues = append(issues, "errors.golden lists "+name+", which does not exist")
+	}
+	var messages []string
+	for _, line := range strings.Split(string(data), "\n") {
+		messages = append(messages, line)
+	}
+	for _, format := range specFormats(engineDir) {
+		pattern := regexp.MustCompile(verb.ReplaceAllString(regexp.QuoteMeta(format), ".*"))
+		found := false
+		for _, m := range messages {
+			found = found || pattern.MatchString(m)
+		}
+		if !found {
+			issues = append(issues, fmt.Sprintf("no error fixture shows %q", format))
+		}
+	}
+	sort.Strings(issues)
+	return issues
+}
+
+// specFormats collects the message formats of fmt.Errorf in the validate and
+// check functions of the spec sources; a format of verbs alone is skipped.
+func specFormats(engineDir fs.FS) []string {
+	var formats []string
+	for _, name := range specSources {
+		data, err := fs.ReadFile(engineDir, name)
+		if err != nil {
+			return []string{err.Error()}
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), name, data, 0)
+		if err != nil {
+			return []string{err.Error()}
+		}
+		for _, decl := range f.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || !strings.HasPrefix(fn.Name.Name, "validate") && !strings.HasPrefix(fn.Name.Name, "check") {
+				continue
+			}
+			ast.Inspect(fn, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok || len(call.Args) == 0 {
+					return true
+				}
+				sel, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok || sel.Sel.Name != "Errorf" {
+					return true
+				}
+				lit, ok := call.Args[0].(*ast.BasicLit)
+				format, _ := strconv.Unquote(litValue(lit, ok))
+				if strings.ContainsFunc(verb.ReplaceAllString(format, ""), unicode.IsLetter) {
+					formats = append(formats, format)
+				}
+				return true
+			})
+		}
+	}
+	return formats
 }

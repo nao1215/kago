@@ -39,12 +39,12 @@ type Metric struct {
 // metricNames returns the complete namespace and rejects normalization collisions.
 func metricNames(scenario Scenario) ([]string, error) {
 	names := []string{metricName(scenario.Name, "rss_end")}
-	err := walkSteps(scenario.Steps, func(step Step, _ int) error {
+	err := walkSteps(scenario.Steps, func(step *Step, _ int) error {
 		if step.Measure == "" {
 			return nil
 		}
 		if strings.HasPrefix(step.Measure, strings.ToLower(scenario.Name)) {
-			return fmt.Errorf("measure %q must not start with its scenario name %q", step.Measure, scenario.Name)
+			return at(step, fmt.Errorf("measure %q must not start with its scenario name %q", step.Measure, scenario.Name))
 		}
 		names = append(names, metricName(scenario.Name, step.Measure), metricName(scenario.Name, step.Measure)+".rss")
 		return nil

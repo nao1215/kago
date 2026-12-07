@@ -1,0 +1,6 @@
+version: '1'
+app: {command: app}
+scenarios:
+  - name: s
+    steps:
+      - key: x

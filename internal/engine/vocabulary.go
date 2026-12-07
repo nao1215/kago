@@ -59,7 +59,7 @@ var vocabulary = []Word{
 	{"fixtures", map[string]string{"App": "Fixtures"}, "Fixture[]", "Files written into the scenario workdir before launch, each in atago's fixture shape.", nil, nil, nil, false},
 	{"path", map[string]string{"Fixture": "Path"}, "workdir_file", "The file to create in the scenario workdir.", []string{"Fixture"}, nil, nil, true},
 	{"content", map[string]string{"Fixture": "Content"}, "string", "Inline text content of the file.", nil, nil, nil, true},
-	{"from", map[string]string{"Fixture": "From"}, "string", "Copies an existing file, resolved relative to the spec file's directory unless absolute.", nil, nil, nil, true},
+	{"from", map[string]string{"Fixture": "From"}, "spec_file", "Copies an existing file, resolved relative to the spec file's directory unless absolute.", nil, nil, nil, true},
 	{"file", map[string]string{"Ready": "File", "Quit": "File", "Wait": "File"}, "workdir_file", "File in the scenario workdir. app.ready and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit.", []string{"Ready", "Quit"}, wait, nil, true},
 	{"equals", map[string]string{"Ready": "Equals", "Wait": "Equals"}, "string", "Text the file must equal, with CRLF read as LF and one trailing newline ignored on both sides.", nil, nil, nil, true},
 	{"timeout", map[string]string{"App": "Timeout", "Ready": "Timeout", "Quit": "Timeout", "Settling": "Timeout", "Wait": "Timeout"}, "duration", "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for stable_for and screen and to 5s for file; delay takes none.", nil, nil, nil, false},
@@ -161,10 +161,14 @@ func shorthand(scope string) *Word {
 func nodeError(node ast.Node, format string, args ...any) error {
 	return fmt.Errorf("%d: %s", node.GetToken().Position.Line, fmt.Sprintf(format, args...))
 }
-func decodeNode(node ast.Node, dst reflect.Value) error {
+
+// decoder records the source line of every decoded object by its address.
+type decoder map[uintptr]int
+
+func (d decoder) node(node ast.Node, dst reflect.Value) error {
 	if dst.Kind() == reflect.Pointer {
 		dst.Set(reflect.New(dst.Type().Elem()))
-		return decodeNode(node, dst.Elem())
+		return d.node(node, dst.Elem())
 	}
 	if dst.Type() == durationType {
 		var text string
@@ -180,7 +184,7 @@ func decodeNode(node ast.Node, dst reflect.Value) error {
 	}
 	switch dst.Kind() {
 	case reflect.Struct:
-		return decodeObject(node, dst)
+		return d.object(node, dst)
 	case reflect.Slice:
 		seq, ok := node.(*ast.SequenceNode)
 		if !ok {
@@ -188,23 +192,24 @@ func decodeNode(node ast.Node, dst reflect.Value) error {
 		}
 		dst.Set(reflect.MakeSlice(dst.Type(), len(seq.Values), len(seq.Values)))
 		for i, v := range seq.Values {
-			if err := decodeNode(v, dst.Index(i)); err != nil {
+			if err := d.node(v, dst.Index(i)); err != nil {
 				return err
 			}
 		}
 		return nil
 	case reflect.Map:
-		return decodeMap(node, dst)
+		return d.stringMap(node, dst)
 	default:
 		return decodeScalar(node, dst)
 	}
 }
-func decodeObject(node ast.Node, dst reflect.Value) error {
+func (d decoder) object(node ast.Node, dst reflect.Value) error {
+	d[dst.Addr().Pointer()] = node.GetToken().Position.Line
 	scope := dst.Type().Name()
 	if node.Type() == ast.StringType {
 		if word := shorthand(scope); word != nil {
 			field := dst.FieldByName(word.Bindings[scope])
-			if err := decodeNode(node, field); err != nil {
+			if err := d.node(node, field); err != nil {
 				return err
 			}
 			return checkValue(*word, node, field)
@@ -236,7 +241,7 @@ func decodeObject(node ast.Node, dst reflect.Value) error {
 		seen[key.Value] = true
 		values[key.Value] = it.Value()
 		field := dst.FieldByName(word.Bindings[scope])
-		if err := decodeNode(it.Value(), field); err != nil {
+		if err := d.node(it.Value(), field); err != nil {
 			return err
 		}
 		if err := checkValue(word, it.Value(), field); err != nil {
@@ -321,7 +326,7 @@ func checkValue(w Word, node ast.Node, value reflect.Value) error {
 	}
 	return nil
 }
-func decodeMap(node ast.Node, dst reflect.Value) error {
+func (d decoder) stringMap(node ast.Node, dst reflect.Value) error {
 	mapping, ok := node.(ast.MapNode)
 	if !ok {
 		return nodeError(node, "expected string mapping")
@@ -338,7 +343,7 @@ func decodeMap(node ast.Node, dst reflect.Value) error {
 			return nodeError(it.Key(), "duplicate key %q", key.Value)
 		}
 		value := reflect.New(dst.Type().Elem()).Elem()
-		if err := decodeNode(it.Value(), value); err != nil {
+		if err := d.node(it.Value(), value); err != nil {
 			return err
 		}
 		dst.SetMapIndex(k, value)
@@ -554,8 +559,8 @@ type Kind struct {
 	Samples []string
 	// JSON is the JSON value class the schema accepts: string, integer, number, boolean, array or object.
 	JSON string
-	// Resolve resolves an expanded path of a path kind against a workdir; nil for other kinds.
-	Resolve func(workdir, path string) (string, error)
+	// Resolve resolves an expanded path of a path kind against its base directory; nil for other kinds.
+	Resolve func(base, path string) (string, error)
 	// Checked reports whether decoding applies a value check beyond the YAML type.
 	Checked bool
 }
@@ -692,6 +697,7 @@ var kinds = map[string]kind{
 	"modifiers":    modifiers(`[ctrl]`, `[ctrl, shift, alt, super]`, `[banana]`, `[Ctrl]`, `[]`, `[ctrl, ctrl]`, `[1]`, `ctrl`),
 	"strings":      {stringsType, shape(map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}), nil, []string{`{A: b}`, `{}`, `{A: 1}`, `[a]`}},
 	"workdir_file": {stringType, shape(map[string]any{"type": "string"}), checkPath("workdir_file"), []string{`a.txt`, `'${workdir}/a'`, `../a`, `/abs`, `a/../../b`, `'${workdir}/../a'`, `'$${workdir}/a'`}},
+	"spec_file":    {stringType, shape(map[string]any{"type": "string"}), nil, []string{`setup.txt`, `/abs`, `../a`}},
 	"dir":          {stringType, shape(map[string]any{"type": "string"}), checkPath("dir"), []string{`sub`, `/abs`, `../a`, `'${workdir}'`, `'.'`}},
 	"size":         {intsType, shape(integers(2, map[string]any{"minimum": 1, "maximum": driver.MaxSide}, map[string]any{"minimum": 1, "maximum": driver.MaxSide})), checkSize, []string{`[1, 1]`, `[8192, 3906]`, `[0, 1]`, `[8193, 1]`, `[8192, 8192]`, `[1]`}},
 	"point":        {intsType, shape(integers(2, atLeast(0), atLeast(0))), coordinates(2, 2), []string{`[0, 0]`, `[-1, 0]`, `[1]`, `[1, 2, 3]`}},

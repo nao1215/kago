@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/mattn/go-shellwords"
+	"github.com/nao1215/kago/internal/diag"
 )
 
 // varRef matches atago's variable references: an optional escaping `$`
@@ -112,7 +113,7 @@ func (v variables) leaked(in string) []string {
 func (v variables) guard(field, text string, shell bool) error {
 	for _, name := range v.unresolved(text) {
 		if env, ok := strings.CutPrefix(name, envPrefix); ok {
-			return fmt.Errorf("%s references ${env:%s}, but the environment variable %s is not set; set it or write $${env:%s} for the literal text", field, env, env, env)
+			return diag.UnsetEnvironment.Errorf("%w", unsetEnvironment(field, env))
 		}
 		if !shell {
 			return unknownVariable(field, name)
@@ -123,6 +124,27 @@ func (v variables) guard(field, text string, shell bool) error {
 	}
 	if names := v.leaked(text); len(names) > 0 {
 		return fmt.Errorf("%s expands to text that still contains ${%s}: a value used here contains a ${%s} reference, and expansion is single-pass; reference ${%s} directly instead", field, names[0], names[0], names[0])
+	}
+	return nil
+}
+
+// unsetEnvironment explains a guarded reference to an unset environment variable.
+func unsetEnvironment(field, name string) error {
+	return fmt.Errorf("%s references ${env:%s}, but the environment variable %s is not set; set it or write $${env:%s} for the literal text", field, name, name, name)
+}
+
+// checkEnvironment rejects a guarded field whose ${env:NAME} reference names
+// a variable kago's environment lacks.
+func checkEnvironment(field, text string, shell bool) error {
+	if shell {
+		return nil
+	}
+	for _, name := range references(text) {
+		if env, ok := strings.CutPrefix(name, envPrefix); ok {
+			if _, set := os.LookupEnv(env); !set {
+				return unsetEnvironment(field, env)
+			}
+		}
 	}
 	return nil
 }
@@ -249,9 +271,10 @@ func confine(workdir, path string) (string, error) {
 // placeholderWorkdir stands for ${workdir} while a spec is parsed.
 const placeholderWorkdir = "/kago-workdir"
 
-// resolvers resolve the expanded value of each path kind against the scenario
-// workdir: workdir_file stays inside it, dir is absolute or inside it.
-var resolvers = map[string]func(workdir, path string) (string, error){
+// resolvers resolve the expanded value of each path kind against the
+// directory pathBases names: workdir_file stays inside the scenario workdir,
+// dir is absolute or inside it, and spec_file is absolute or beside the spec.
+var resolvers = map[string]func(base, path string) (string, error){
 	"workdir_file": confine,
 	"dir": func(workdir, path string) (string, error) {
 		if filepath.IsAbs(path) {
@@ -259,7 +282,16 @@ var resolvers = map[string]func(workdir, path string) (string, error){
 		}
 		return confine(workdir, path)
 	},
+	"spec_file": func(specdir, path string) (string, error) {
+		if filepath.IsAbs(path) {
+			return filepath.Clean(path), nil
+		}
+		return filepath.Join(specdir, path), nil
+	},
 }
+
+// pathBases names, for each path kind, the built-in directory it resolves against.
+var pathBases = map[string]string{"workdir_file": builtinWorkdir, "dir": builtinWorkdir, "spec_file": builtinSpecdir}
 
 // checkPath applies a path kind's resolver while parsing, with ${workdir}
 // replaced by a placeholder directory, so parsing accepts exactly the paths
@@ -275,12 +307,4 @@ func checkPath(kind string) func(reflect.Value) error {
 		_, err := resolvers[kind](placeholderWorkdir, text)
 		return err
 	}
-}
-
-// specPath resolves a fixture source relative to the spec directory.
-func specPath(specdir, path string) string {
-	if filepath.IsAbs(path) {
-		return path
-	}
-	return filepath.Join(specdir, path)
 }

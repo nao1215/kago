@@ -100,10 +100,11 @@ func CheckSingleValue(schema []byte, allowed map[string]string) []string {
 
 // uncheckedKinds lists the value kinds decoding checks by YAML type alone, and why that is enough.
 var uncheckedKinds = map[string]string{
-	"string":   "free text: typed text, file content, equals and commands; command is checked with shell in validateApp",
-	"strings":  "environment values are free text",
-	"boolean":  "the decoder accepts only YAML booleans",
-	"duration": "the decoder parses every duration with ParseDuration",
+	"string":    "free text: typed text, file content, equals and commands; command is checked with shell in validateApp",
+	"strings":   "environment values are free text",
+	"boolean":   "the decoder accepts only YAML booleans",
+	"duration":  "the decoder parses every duration with ParseDuration",
+	"spec_file": "the source must exist where the spec is loaded, so Load checks it beside the spec, not the kind",
 }
 
 // CheckCheckedKinds rejects a value kind without a check unless it is listed

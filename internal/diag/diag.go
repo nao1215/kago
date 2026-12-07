@@ -84,6 +84,9 @@ var Selection = register(3002, "No usable spec input", "The selected paths canno
 // Platform identifies an operating system kago has no driver for yet.
 var Platform = register(3003, "Unsupported operating system", "kago drives applications through a private headless labwc and Xwayland display, and only that Linux driver exists so far. On other systems kago run and kago snapshot update stop before loading specs; fmt, explain, help and version work everywhere.", "Run the scenarios on Linux, for example in a CI runner or container with labwc, Xwayland, wlr-randr and mesa-vulkan-drivers installed.")
 
+// UnsetEnvironment identifies a guarded ${env:NAME} reference to a variable kago's environment lacks.
+var UnsetEnvironment = register(3004, "Unset environment variable", "app.command, app.cwd or a type step references ${env:NAME}, and NAME is not set in kago's environment. kago refuses to hand the literal text to the application, and checks this before any scenario starts.", "Set the variable before running kago, or write $${env:NAME} for the literal text.")
+
 // RuntimeDirectory identifies the lack of a private, short socket directory.
 var RuntimeDirectory = register(4001, "Cannot allocate a socket runtime directory", "The driver needs a private directory whose Unix socket paths fit the platform limit.", "Provide a writable, short TMPDIR or XDG_RUNTIME_DIR, or make /tmp writable.")
 

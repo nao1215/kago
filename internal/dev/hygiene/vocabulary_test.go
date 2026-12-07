@@ -131,6 +131,33 @@ func TestDiagnosticsGuard(t *testing.T) {
 	}
 }
 
+func TestErrorGolden(t *testing.T) {
+	root := repository(t)
+	if issues := CheckErrorGolden(filepath.Join(root, ErrorFixtures), os.DirFS(filepath.Join(root, "internal/engine"))); len(issues) > 0 {
+		t.Fatal(strings.Join(issues, "\n"))
+	}
+}
+
+func TestErrorGoldenGuard(t *testing.T) {
+	dir := t.TempDir()
+	for name, data := range map[string]string{
+		"errors.golden":   "bad.kago.yaml KGO2002: bad.kago.yaml:1: wrong\n",
+		"bad.kago.yaml":   "version: '1'\nunknown: x\n",
+		"valid.kago.yaml": "version: '1'\napp: {command: app, size: [1, 1]}\nscenarios: [{name: s, steps: [{key: x}]}]\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	engineDir := fstest.MapFS{"spec.go": {Data: []byte("package engine\nfunc validateX() error { return fmt.Errorf(\"never shown %s\", x) }")}, "vocabulary.go": {Data: []byte("package engine")}, "variables.go": {Data: []byte("package engine")}}
+	issues := strings.Join(CheckErrorGolden(dir, engineDir), "\n")
+	for _, want := range []string{"bad.kago.yaml prints", "valid.kago.yaml loads without an error", `no error fixture shows "never shown %s"`} {
+		if !strings.Contains(issues, want) {
+			t.Fatal("accepted:", want, issues)
+		}
+	}
+}
+
 func TestSpecDiagnostics(t *testing.T) {
 	root := filepath.Join(repository(t), "e2e/atago")
 	// #nosec G304 -- The path selects the repository atago contract fixture.

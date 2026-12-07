@@ -234,14 +234,20 @@ func (e *execution) fixture(f Fixture) error {
 	}
 	data := []byte(e.expandField("content", f.Content))
 	if f.From != "" {
-		from := e.expandField("from", f.From)
+		from, err := e.resolvePath("fixtures[].from", "spec_file", e.expandField("from", f.From))
+		if err != nil {
+			return err
+		}
 		// #nosec G304 -- The spec names the fixture source to copy.
-		data, err = os.ReadFile(specPath(e.vars[builtinSpecdir], from))
+		data, err = os.ReadFile(from)
 		if err != nil {
 			return fmt.Errorf("fixture %q: copy from %q: %w", f.Path, f.From, err)
 		}
 	}
-	return writeBytes(path, data)
+	if err := writeBytes(path, data); err != nil {
+		return fmt.Errorf("fixture %q: %w", f.Path, err)
+	}
+	return nil
 }
 
 func (e *execution) launch(ctx context.Context) error {
@@ -730,7 +736,7 @@ func (e *execution) expandField(key, value string) string {
 
 // resolvePath resolves an expanded path field with its kind's resolver.
 func (e *execution) resolvePath(field, kind, path string) (string, error) {
-	resolved, err := resolvers[kind](e.work, path)
+	resolved, err := resolvers[kind](e.vars[pathBases[kind]], path)
 	if err != nil {
 		return "", fmt.Errorf("%s %w", field, err)
 	}
