@@ -235,6 +235,31 @@ func TestExpansionTableGuard(t *testing.T) {
 	}
 }
 
+func TestRetiredVocabulary(t *testing.T) { rule(t, "K026") }
+func TestRetiredVocabularyGuard(t *testing.T) {
+	guard(t, "K026", "internal/engine/wait.go", "package engine\ntype signalHold struct{}")
+	guard(t, "K026", "internal/engine/engine.go", "package engine\nfunc (e *execution) awaitScreen() { until := 1; _ = until }")
+	guard(t, "K026", "internal/diag/diag.go", "package diag\nvar detail = \"a signal wait could not complete\"")
+	guard(t, "K026", "internal/engine/vocabulary.go", "package engine\nvar removedKeys = map[string]string{\"after\": \"measure\"}")
+	guard(t, "K026", "internal/engine/vocabulary.go", "package engine\nvar hint = \"write wait: {app_ready: true}\"")
+	repo := fstest.MapFS{"AGENTS.md": {Data: []byte("Wait on an approved image (until).\n")}, "e2e/rosier/a.kago.yaml": {Data: []byte("env: {HOME: '{{work}}/home'}\n")}}
+	if len(CheckRetiredDocuments(repo)) != 2 {
+		t.Fatal("retired words in documents accepted", CheckRetiredDocuments(repo))
+	}
+}
+
+func TestKeyReferences(t *testing.T) { rule(t, "K027") }
+func TestKeyReferencesGuard(t *testing.T) {
+	for _, text := range []string{"wait.app_ready requires app.ready", "raise settling.quiet", "fixtures[].file is missing", "app.ready.value"} {
+		if len(CheckKeyReferences(engine.Vocabulary(), engine.Kinds(), []string{text})) == 0 {
+			t.Error("stale key reference accepted:", text)
+		}
+	}
+	if issues := CheckKeyReferences(engine.Vocabulary(), engine.Kinds(), []string{"app.ready.file, fixtures[].from, rss_growth.measure, shot.allow_blank, report.html, %s.stable_for"}); len(issues) > 0 {
+		t.Fatal(issues)
+	}
+}
+
 func TestPlatformWiring(t *testing.T) { rule(t, "K025") }
 func TestPlatformWiringGuard(t *testing.T) {
 	for _, header := range []string{"", "//go:build e2e\n\n", "//go:build linux || darwin\n\n"} {
