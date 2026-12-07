@@ -534,7 +534,11 @@ func (e *execution) action(ctx context.Context, s Step, t *Trace, completion *Tr
 // kago watched, the screen settles and the file is checked again, so the
 // capture follows the repaint that ended the busy period. Earlier input is
 // already read and settled, so a value left from before the input is the
-// application's current state. The whole wait is bounded by app.ready's timeout.
+// application's current state. A file that already holds and was last
+// written at least stable_for ago has held that long, so it passes at once:
+// a shot timed after a delay, such as one that must catch a tooltip before
+// the application hides it, is not pushed back by a hold kago already saw.
+// The whole wait is bounded by app.ready's timeout.
 func (e *execution) awaitReady(ctx context.Context, t *Trace) error {
 	if e.ready == nil {
 		return nil
@@ -547,6 +551,9 @@ func (e *execution) awaitReady(ctx context.Context, t *Trace) error {
 	ctx, cancel := context.WithTimeout(ctx, p.timeout)
 	defer cancel()
 	for {
+		if held, err := p.held(); err != nil || held {
+			return err
+		}
 		w, err := newFileWait(p, false)
 		if err != nil {
 			return err
