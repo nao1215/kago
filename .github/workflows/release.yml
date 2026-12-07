@@ -1,0 +1,159 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    # goreleaser publishes the GitHub release (contents), signs checksums.txt
+    # with cosign keyless (id-token), and the provenance step writes
+    # attestations.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    timeout-minutes: 15
+    outputs:
+      # base64 of checksums.txt: the subjects the SLSA provenance job attests.
+      hashes: ${{ steps.hash.outputs.hashes }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The tag must have a CHANGELOG section, so the release page and the
+      # archived CHANGELOG.md describe the same version.
+      - name: Check the CHANGELOG entry
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          if ! grep -Fq "## [${version}] - " CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## [${version}] - ' section"
+            exit 1
+          fi
+
+      # No cache: a release build must not restore state another workflow saved.
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+
+      - name: Install Syft (SBOM generator)
+        uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+
+      - name: Install go-licenses
+        timeout-minutes: 5
+        run: go install github.com/google/go-licenses/v2@v2.0.1
+
+      - name: Run GoReleaser
+        id: run-goreleaser
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: "v2.16.0"
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.deb
+            dist/checksums.txt
+            dist/*.sbom.json
+            dist/checksums.txt.sigstore.json
+
+      - name: Generate subject
+        id: hash
+        env:
+          ARTIFACTS: "${{ steps.run-goreleaser.outputs.artifacts }}"
+        run: |
+          set -euo pipefail
+          checksum_file=$(echo "$ARTIFACTS" | jq -r '.[] | select (.type=="Checksum") | .path')
+          echo "hashes=$(base64 -w0 < "$checksum_file")" >> "$GITHUB_OUTPUT"
+
+  # SLSA build provenance as a release asset (multiple.intoto.jsonl). The GitHub
+  # attestation above is not a release asset, so it is invisible to anyone who
+  # only has the downloaded files. The generator must be referenced by tag, not
+  # by commit SHA: slsa-verifier checks the reusable workflow's ref.
+  provenance:
+    name: SLSA provenance
+    needs: [release]
+    permissions:
+      actions: read # To read the workflow path.
+      id-token: write # To sign the provenance.
+      contents: write # To add assets to a release.
+    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@v2.1.0 # zizmor: ignore[unpinned-uses] slsa-verifier needs the tag ref
+    with:
+      base64-subjects: "${{ needs.release.outputs.hashes }}"
+      upload-assets: true
+
+  # Verify the published files the way a user would: the cosign bundle of
+  # checksums.txt, the checksums of the downloaded files, and the SLSA
+  # provenance of each archive and package. A release that does not verify
+  # fails this run.
+  verification:
+    name: Verify signature and provenance
+    needs: [release, provenance]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Install cosign
+        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+
+      - name: Install the verifier
+        uses: slsa-framework/slsa-verifier/actions/installer@ea584f4502babc6f60d9bc799dbbb13c1caa9ee6 # v2.7.1
+
+      - name: Download assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PROVENANCE: "${{ needs.provenance.outputs.provenance-name }}"
+        run: |
+          set -euo pipefail
+          gh -R "$GITHUB_REPOSITORY" release download "$GITHUB_REF_NAME" \
+            -p "*.tar.gz" -p "*.deb" -p checksums.txt -p checksums.txt.sigstore.json -p "$PROVENANCE"
+
+      - name: Verify the checksums signature
+        run: |
+          set -euo pipefail
+          cosign verify-blob \
+            --bundle checksums.txt.sigstore.json \
+            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            checksums.txt
+          sha256sum --check --ignore-missing --strict checksums.txt
+
+      - name: Verify SLSA provenance
+        env:
+          CHECKSUMS: ${{ needs.release.outputs.hashes }}
+          PROVENANCE: "${{ needs.provenance.outputs.provenance-name }}"
+        run: |
+          set -euo pipefail
+          checksums=$(echo "$CHECKSUMS" | base64 -d)
+          while read -r _ fn; do
+            case "$fn" in
+              *.tar.gz|*.deb) ;;
+              *) continue ;;
+            esac
+            echo "Verifying $fn"
+            slsa-verifier verify-artifact --provenance-path "$PROVENANCE" \
+                                          --source-uri "github.com/$GITHUB_REPOSITORY" \
+                                          --source-tag "$GITHUB_REF_NAME" \
+                                          "$fn"
+          done <<<"$checksums"

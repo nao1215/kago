@@ -1,0 +1,98 @@
+name: Release snapshot
+
+# Builds the release with goreleaser --snapshot whenever the release
+# configuration or what it packages changes, so a broken .goreleaser.yml is
+# found on the pull request and not on the tag. Nothing is signed or published:
+# keyless cosign needs the release workflow's identity.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    # Keep the two path lists equal.
+    paths:
+      - .goreleaser.yml
+      - .github/workflows/release.yml
+      - .github/workflows/release-smoke.yml
+      - .github/scripts/release-smoke.sh
+      - cmd/kago/**
+      - internal/cli/cli.go
+      - go.mod
+      - go.sum
+      - LICENSE
+  pull_request:
+    branches: [main]
+    paths:
+      - .goreleaser.yml
+      - .github/workflows/release.yml
+      - .github/workflows/release-smoke.yml
+      - .github/scripts/release-smoke.sh
+      - cmd/kago/**
+      - internal/cli/cli.go
+      - go.mod
+      - go.sum
+      - LICENSE
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  snapshot:
+    name: Release snapshot
+    # The .deb is installed on this image, which proves its Depends resolve
+    # on Ubuntu 24.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-kago
+
+      - name: Install Syft (SBOM generator)
+        uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+
+      - name: Install go-licenses
+        timeout-minutes: 5
+        run: go install github.com/google/go-licenses/v2@v2.0.1
+
+      # The licenses bundled into the archives must be ones a statically
+      # linked binary may ship.
+      - name: Check dependency licenses
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+        run: |
+          GOROOT="$(go env GOROOT)"
+          export GOROOT
+          go-licenses check --disallowed_types=forbidden,restricted,unknown ./cmd/kago
+
+      - name: Build the snapshot release
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: "v2.16.0"
+          args: release --snapshot --clean --skip=publish,sign
+
+      - name: Check the artifacts
+        run: ./.github/scripts/release-smoke.sh dist
+
+      - name: Install the .deb on Ubuntu 24.04
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y ./dist/kago_*_linux_amd64.deb
+          kago version
+          dpkg -s labwc xwayland wlr-randr mesa-vulkan-drivers > /dev/null
+
+      - name: Install the .deb on Debian 13
+        run: |
+          docker run --rm -v "$PWD/dist:/dist:ro" debian:13 sh -euc '
+            apt-get update
+            apt-get install -y /dist/kago_*_linux_amd64.deb
+            kago version
+            dpkg -s labwc xwayland wlr-randr mesa-vulkan-drivers > /dev/null
+          '
