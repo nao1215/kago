@@ -329,16 +329,26 @@ func (s *session) AwaitInputRead(ctx context.Context) error {
 }
 
 func (s *session) awaitInputRead(ctx context.Context) error {
+	if err := s.fence(ctx); err != nil && !errors.Is(err, errNoPing) {
+		return fmt.Errorf("application did not read its input: %w", err)
+	}
+	return nil
+}
+
+// fence pings the first of the fence targets that still exists twice, as
+// AwaitInputRead describes, and returns an error wrapping errNoPing when
+// that client cannot answer. It returns nil when every target is gone.
+func (s *session) fence(ctx context.Context) error {
 	for _, window := range fenceTargets(s.recipient, s.window, s.subject) {
 		err := s.ping(ctx, window)
 		if err == nil {
 			err = s.ping(ctx, window)
 		}
-		if err == nil || errors.Is(err, errNoPing) {
+		if err == nil {
 			return nil
 		}
 		if !vanishedWindow(err) {
-			return fmt.Errorf("application did not read its input: client %d %w", window, err)
+			return fmt.Errorf("client %d %w", window, err)
 		}
 	}
 	return nil

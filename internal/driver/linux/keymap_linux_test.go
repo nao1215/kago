@@ -3,11 +3,15 @@
 package linux
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
 	"github.com/nao1215/kago/internal/driver"
 )
@@ -149,5 +153,65 @@ func TestMigratedKeySpellings(t *testing.T) {
 		if want := old(before); fmt.Sprint(syms) != fmt.Sprint(want) {
 			t.Errorf("%q resolved to %#x, %q to %#x", before, want, after, syms)
 		}
+	}
+}
+
+// pingingDisplay is a fakeDisplay whose clients all support _NET_WM_PING
+// and stay mapped; it answers every ping as soon as it reads the ping, after
+// delay(window) for the pinged window.
+func pingingDisplay(t *testing.T, s *session, delay func(xproto.Window) time.Duration) *fakeDisplay {
+	t.Helper()
+	d := newFakeDisplay(t, func(r fakeRequest) []byte {
+		switch r.major {
+		case 20: // GetProperty: WM_PROTOCOLS lists _NET_WM_PING.
+			data := make([]byte, 28)
+			xgb.Put32(data, uint32(xproto.AtomAtom))
+			xgb.Put32(data[8:], 1)
+			xgb.Put32(data[24:], uint32(s.netWmPing))
+			reply := fakeReply(data)
+			reply[1] = 32
+			return reply
+		case 3: // GetWindowAttributes: mapped.
+			data := make([]byte, 36)
+			data[18] = xproto.MapStateViewable
+			return fakeReply(data)
+		case 25: // SendEvent: the pinged client reads the ping after its delay.
+			<-time.After(delay(xproto.Window(xgb.Get32(r.body))))
+		}
+		return nil
+	})
+	s.conn, s.root, s.wmProtocols, s.netWmPing = d.conn, 1, 2, 3
+	s.atoms = map[string]xproto.Atom{"WM_PROTOCOLS": 2}
+	s.changes, s.eventsDone = make(chan struct{}, 1), make(chan struct{})
+	go s.events()
+	return d
+}
+
+// TestUnicodeReuseFencesTheRecipient proves a spare keycode is remapped for
+// another character only after the client that received the typed keys, a
+// helper's dialog that is slow to read them, answered its pings, not only
+// after the responsive selected client did.
+func TestUnicodeReuseFencesTheRecipient(t *testing.T) {
+	const subject, helper = xproto.Window(10), xproto.Window(30)
+	s := &session{window: subject, subject: subject, recipient: helper}
+	d := pingingDisplay(t, s, func(window xproto.Window) time.Duration {
+		if window == helper {
+			return 50 * time.Millisecond
+		}
+		return 0
+	})
+	s.unicode.assign(0x01004e00, 200)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	code, err := s.reuseKey(ctx, 0x01004e01)
+	if err != nil || code != 200 {
+		t.Fatalf("reuse: %d %v", code, err)
+	}
+	var pinged []xproto.Window
+	for _, r := range d.matching(func(r fakeRequest) bool { return r.major == 25 }) {
+		pinged = append(pinged, xproto.Window(xgb.Get32(r.body)))
+	}
+	if !slices.Equal(pinged, []xproto.Window{helper, helper}) {
+		t.Fatalf("pinged %v before reusing a keycode, want the receiving helper twice", pinged)
 	}
 }
