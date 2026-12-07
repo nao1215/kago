@@ -127,6 +127,25 @@ func CheckCheckedKinds(kinds []engine.Kind, allowed map[string]string) []string 
 	return issues
 }
 
+// CheckDefaults requires every default to belong to a key the vocabulary binds
+// in that scope, so renaming a key cannot silently drop its schema default.
+func CheckDefaults(words []engine.Word, defaults map[string]map[string]any) []string {
+	var issues []string
+	for scope, keys := range defaults {
+		for key := range keys {
+			bound := false
+			for _, w := range words {
+				bound = bound || w.Key == key && w.Bindings[scope] != ""
+			}
+			if !bound {
+				issues = append(issues, fmt.Sprintf("default %s.%s has no vocabulary binding", scope, key))
+			}
+		}
+	}
+	sort.Strings(issues)
+	return issues
+}
+
 // CheckCoverage requires every key to occur in the supplied spec collection.
 func CheckCoverage(words []engine.Word, sources [][]byte) []string {
 	used := map[string]bool{}
@@ -324,6 +343,9 @@ func scanVocabulary(root string) map[string][]string {
 	}
 	if len(single) > 0 {
 		findings["K010"] = append(findings["K010"], single...)
+	}
+	if issues := CheckDefaults(words, engine.Defaults()); len(issues) > 0 {
+		findings["K017"] = issues
 	}
 	if issues := CheckCheckedKinds(engine.Kinds(), uncheckedKinds); len(issues) > 0 {
 		findings["K029"] = issues

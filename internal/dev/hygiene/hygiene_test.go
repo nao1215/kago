@@ -75,6 +75,12 @@ func TestDocsGuard(t *testing.T) {
 func TestEngineDefaults(t *testing.T) { rule(t, "K017") }
 func TestEngineDefaultsGuard(t *testing.T) {
 	guard(t, "K017", "internal/engine/engine.go", "package engine\nimport clock \"time\"\nfunc f() clock.Duration { return 30 * clock.Second }")
+	if len(CheckDefaults(engine.Vocabulary(), map[string]map[string]any{"Stability": {"timeout": 1}})) == 0 {
+		t.Fatal("default of an unbound scope accepted")
+	}
+	if len(CheckDefaults(engine.Vocabulary(), map[string]map[string]any{"Wait": {"after": 1}})) == 0 {
+		t.Fatal("default of an unbound key accepted")
+	}
 }
 
 func TestAtomicOutput(t *testing.T) { rule(t, "K018") }

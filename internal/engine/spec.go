@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"reflect"
 	"regexp"
@@ -727,6 +728,15 @@ var defaults = map[string]map[string]any{
 	"Threshold": {"channel": defaultChannel, "percent": defaultPercent},
 	"Step":      {"button": "left", "times": 1},
 	"Shot":      {"allow_blank": false},
+}
+
+// Defaults returns the schema default of each omitted key, by scope and key.
+func Defaults() map[string]map[string]any {
+	out := map[string]map[string]any{}
+	for scope, keys := range defaults {
+		out[scope] = maps.Clone(keys)
+	}
+	return out
 }
 
 // Duration is a positive Go duration as written in a spec; the zero value means omitted.
