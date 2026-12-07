@@ -36,7 +36,6 @@ func (f *fakeDriver) Launch(_ context.Context, a driver.App) error {
 	}
 	return f.launchErr
 }
-func (f *fakeDriver) Resize(context.Context, int, int) error { return nil }
 func (f *fakeDriver) Input(_ context.Context, in driver.Input) error {
 	if in.Text == "red" {
 		f.frame = painted(color.RGBA{R: 255, A: 255})

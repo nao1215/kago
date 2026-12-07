@@ -400,7 +400,7 @@ func (s *session) activeClient() (xproto.Window, error) {
 
 func (s *session) configureTarget(ctx context.Context) error {
 	if s.window == s.subject && !s.configured[s.window] {
-		if err := s.Resize(ctx, s.width, s.height); err != nil {
+		if err := s.resize(ctx, s.width, s.height); err != nil {
 			return err
 		}
 		s.configured[s.window] = true
@@ -408,8 +408,8 @@ func (s *session) configureTarget(ctx context.Context) error {
 	return s.watchDamage(s.window)
 }
 
-// Resize fixes the client dimensions and waits for geometry confirmation.
-func (s *session) Resize(ctx context.Context, width, height int) error {
+// resize fixes the client dimensions and waits for geometry confirmation.
+func (s *session) resize(ctx context.Context, width, height int) error {
 	if err := driver.CheckSize(width, height); err != nil {
 		return err
 	}

@@ -215,8 +215,6 @@ type Input struct {
 type Driver interface {
 	// Launch starts the application and discovers its window.
 	Launch(context.Context, App) error
-	// Resize fixes the client area in logical pixels.
-	Resize(context.Context, int, int) error
 	// Input delivers one action to the discovered window.
 	Input(context.Context, Input) error
 	// Capture returns owned RGBA pixels within the client bounds, including owned overlapping windows.
