@@ -60,9 +60,40 @@ func TestResidentTree(t *testing.T) {
 		t.Fatal("vanished child", rss, err)
 	}
 }
+
+// TestResidentTreeRejectsUnreadableSamples proves a page count whose sum
+// overflows, or a stat in the tree that does not parse, fails the sample
+// instead of reporting a wrong size.
+func TestResidentTreeRejectsUnreadableSamples(t *testing.T) {
+	root := t.TempDir()
+	procFixture(t, root, 10, 1, ^uint64(0))
+	procFixture(t, root, 11, 10, 1)
+	if _, err := residentTree(context.Background(), root, 10, 1); err == nil || err.Error() != "RSS sum overflow" {
+		t.Fatalf("overflowing page sum: %v", err)
+	}
+	root = t.TempDir()
+	procFixture(t, root, 10, 1, 2)
+	if err := os.MkdirAll(filepath.Join(root, "11"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "11", "stat"), []byte("11 (x) S"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := residentTree(context.Background(), root, 10, 4096); err == nil || !strings.Contains(err.Error(), "short process stat") {
+		t.Fatalf("unparsable process in the tree: %v", err)
+	}
+	if _, err := residentTree(context.Background(), filepath.Join(root, "absent"), 10, 4096); err == nil {
+		t.Fatal("missing proc filesystem accepted")
+	}
+}
 func TestResidentStatErrors(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "stat")
-	for _, text := range []string{"", "1 missing fields", "1 (short) S 0"} {
+	numeric := func(field int) string {
+		fields := strings.Fields("S 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 123 0 7")
+		fields[field] = "x"
+		return "1 (bad number) " + strings.Join(fields, " ")
+	}
+	for _, text := range []string{"", "1 missing fields", "1 (short) S 0", numeric(1), numeric(2), numeric(21)} {
 		if err := os.WriteFile(path, []byte(text), 0600); err != nil {
 			t.Fatal(err)
 		}

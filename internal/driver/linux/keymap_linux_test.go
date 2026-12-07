@@ -13,7 +13,7 @@ import (
 )
 
 func TestKeySymbols(t *testing.T) {
-	for name, want := range map[string]uint32{"ctrl": 0xffe3, "enter": 0xff0d, "backspace": 0xff08, "esc": 0xff1b, "pagedown": 0xff56, "pageup": 0xff55, "period": 46, "comma": 44, "greater": 62, "less": 60, "bracketright": 93, "bracketleft": 91, "question": 63, "f1": 0xffbe, "F11": 0xffc8, "minus": 45, "A": 65, "日": 0x010065e5} {
+	for name, want := range map[string]uint32{"ctrl": 0xffe3, "enter": 0xff0d, "backspace": 0xff08, "esc": 0xff1b, "pagedown": 0xff56, "pageup": 0xff55, "period": 46, "comma": 44, "greater": 62, "less": 60, "bracketright": 93, "bracketleft": 91, "question": 63, "f1": 0xffbe, "F11": 0xffc8, "minus": 45, "A": 65, "日": 0x010065e5, "\n": 0xff0d, "\t": 0xff09, "é": 0xe9} {
 		got, err := symbol(name)
 		if err != nil || got != want {
 			t.Fatalf("%s: %#x %v want %#x", name, got, err, want)

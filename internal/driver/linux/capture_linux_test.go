@@ -4,6 +4,7 @@ package linux
 
 import (
 	"context"
+	"encoding/binary"
 	"image"
 	"image/color"
 	"image/draw"
@@ -58,6 +59,85 @@ func TestDecodeWindowAlpha(t *testing.T) {
 	reply.Data = []byte{0}
 	if _, err := decodeImage(setup, reply, 1, 1); err == nil {
 		t.Fatal("truncated image accepted")
+	}
+}
+
+// TestDecodeImageFormats proves every 24- and 32-bit ZPixmap layout an X
+// server may report, in either byte order, with either channel order, any
+// scanline pad and an alpha channel at depth 32, decodes to the pixels it
+// encodes: the general path agrees with the BGRA fast path.
+func TestDecodeImageFormats(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		bits := rapid.SampledFrom([]byte{24, 32}).Draw(t, "bpp")
+		padBits := rapid.SampledFrom([]byte{8, 16, 32}).Draw(t, "pad")
+		bpp, pad := int(bits), int(padBits)
+		little := rapid.Bool().Draw(t, "little")
+		masks := rapid.SampledFrom([][3]uint32{{0xff0000, 0xff00, 0xff}, {0xff, 0xff00, 0xff0000}}).Draw(t, "masks")
+		depth := byte(24)
+		if bits == 32 && rapid.Bool().Draw(t, "alpha") {
+			depth = 32
+		}
+		width := rapid.IntRange(1, 9).Draw(t, "width")
+		height := rapid.IntRange(1, 5).Draw(t, "height")
+		order := byte(xproto.ImageOrderMSBFirst)
+		if little {
+			order = xproto.ImageOrderLSBFirst
+		}
+		setup := &xproto.SetupInfo{ImageByteOrder: order, PixmapFormats: []xproto.Format{{Depth: 1, BitsPerPixel: 1, ScanlinePad: 32}, {Depth: depth, BitsPerPixel: bits, ScanlinePad: padBits}}, Roots: []xproto.ScreenInfo{{AllowedDepths: []xproto.DepthInfo{{Visuals: []xproto.VisualInfo{{VisualId: 1}, {VisualId: 2, RedMask: masks[0], GreenMask: masks[1], BlueMask: masks[2]}}}}}}}
+		stride := (width*bpp + pad - 1) / pad * (pad / 8)
+		data := make([]byte, stride*height)
+		want := make([]color.RGBA, width*height)
+		for i := range want {
+			c := color.RGBA{R: rapid.Byte().Draw(t, "r"), G: rapid.Byte().Draw(t, "g"), B: rapid.Byte().Draw(t, "b"), A: 255}
+			pixel := uint32(c.R)*(masks[0]&-masks[0]) | uint32(c.G)*(masks[1]&-masks[1]) | uint32(c.B)*(masks[2]&-masks[2])
+			if depth == 32 {
+				c.A = rapid.Byte().Draw(t, "a")
+				pixel |= uint32(c.A) << 24
+			}
+			want[i] = c
+			offset := i/width*stride + i%width*bpp/8
+			var encoded [4]byte
+			if little {
+				binary.LittleEndian.PutUint32(encoded[:], pixel)
+				copy(data[offset:], encoded[:bpp/8])
+			} else {
+				binary.BigEndian.PutUint32(encoded[:], pixel)
+				copy(data[offset:], encoded[4-bpp/8:])
+			}
+		}
+		frame, err := decodeImage(setup, &xproto.GetImageReply{Depth: depth, Visual: 2, Data: data}, width, height)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, c := range want {
+			if got := frame.RGBAAt(i%width, i/width); got != c {
+				t.Fatalf("pixel %d: %v, want %v", i, got, c)
+			}
+		}
+	})
+}
+
+// TestDecodeImageRejects proves a pixel format, visual or image size kago
+// cannot read fails the capture with an error instead of a wrong frame.
+func TestDecodeImageRejects(t *testing.T) {
+	setup := func(bpp, pad byte, red uint32) *xproto.SetupInfo {
+		return &xproto.SetupInfo{PixmapFormats: []xproto.Format{{Depth: 24, BitsPerPixel: bpp, ScanlinePad: pad}}, Roots: []xproto.ScreenInfo{{AllowedDepths: []xproto.DepthInfo{{Visuals: []xproto.VisualInfo{{VisualId: 1, RedMask: red, GreenMask: 0xff00, BlueMask: 0xff}}}}}}}
+	}
+	for name, test := range map[string]struct {
+		setup *xproto.SetupInfo
+		reply xproto.GetImageReply
+		want  string
+	}{
+		"16-bit pixels":    {setup(16, 32, 0xff0000), xproto.GetImageReply{Depth: 24, Visual: 1, Data: make([]byte, 4)}, "unsupported X11 pixel format 16/32"},
+		"no scanline pad":  {setup(32, 0, 0xff0000), xproto.GetImageReply{Depth: 24, Visual: 1, Data: make([]byte, 4)}, "unsupported X11 pixel format 32/0"},
+		"unlisted depth":   {setup(32, 32, 0xff0000), xproto.GetImageReply{Depth: 16, Visual: 1, Data: make([]byte, 4)}, "unsupported X11 pixel format 0/0"},
+		"unknown visual":   {setup(32, 32, 0xff0000), xproto.GetImageReply{Depth: 24, Visual: 9, Data: make([]byte, 4)}, "unsupported X11 visual"},
+		"no red channel":   {setup(32, 32, 0), xproto.GetImageReply{Depth: 24, Visual: 1, Data: make([]byte, 4)}, "unsupported X11 visual"},
+		"short 24-bit row": {setup(24, 32, 0xff0000), xproto.GetImageReply{Depth: 24, Visual: 1, Data: make([]byte, 3)}, "short X11 image"},
+	} {
+		if _, err := decodeImage(test.setup, &test.reply, 1, 1); err == nil || err.Error() != test.want {
+			t.Errorf("%s: %v, want %q", name, err, test.want)
+		}
 	}
 }
 
