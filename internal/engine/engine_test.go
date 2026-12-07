@@ -421,3 +421,85 @@ func TestTypeExpandsReferences(t *testing.T) {
 		t.Fatalf("unset reference typed: %q", r.Error)
 	}
 }
+
+// failingDriver is a fakeDriver whose teardown, memory sample or captures
+// after the first input fail.
+type failingDriver struct {
+	*fakeDriver
+	closeErr, memoryErr, captureAfterInput error
+}
+
+func (d *failingDriver) Input(ctx context.Context, in driver.Input) error {
+	if d.captureAfterInput != nil {
+		d.captureErr = d.captureAfterInput
+	}
+	return d.fakeDriver.Input(ctx, in)
+}
+func (d *failingDriver) Close() error { d.closed = true; return d.closeErr }
+func (d *failingDriver) Memory(ctx context.Context) (uint64, error) {
+	if d.memoryErr != nil {
+		return 0, d.memoryErr
+	}
+	return d.fakeDriver.Memory(ctx)
+}
+
+// TestRunReportsDriverFailures proves each driver failure around the steps
+// fails the scenario as an execution error that names it, and a failed
+// teardown is added to the error of the step that failed first.
+func TestRunReportsDriverFailures(t *testing.T) {
+	noSettle := false
+	key := "x"
+	for _, test := range []struct {
+		name    string
+		device  *failingDriver
+		factory error
+		steps   []spec.Step
+		want    []string
+	}{
+		{name: "display start", factory: errors.New("compositor exited"), want: []string{"compositor exited"}},
+		{name: "teardown", device: &failingDriver{closeErr: errors.New("close failed")}, want: []string{"close failed"}},
+		{name: "teardown after a failed step", device: &failingDriver{closeErr: errors.New("close failed"), captureAfterInput: errors.New("capture failed")}, steps: []spec.Step{{Key: &key, AfterInput: &noSettle}}, want: []string{"trace capture: capture failed", "close failed"}},
+		{name: "final memory sample", device: &failingDriver{memoryErr: errors.New("no such process")}, want: []string{"no such process"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			suite, options := makeSpec(t)
+			options.Update = true
+			if test.steps != nil {
+				suite.Scenarios[0].Steps = test.steps
+			}
+			if test.device != nil {
+				test.device.fakeDriver = newFake()
+			}
+			result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) {
+				if test.factory != nil {
+					return nil, test.factory
+				}
+				return test.device, nil
+			}, options)
+			if !result.Execution {
+				t.Fatalf("not an execution error: %+v", result)
+			}
+			for _, want := range test.want {
+				if !strings.Contains(result.Error, want) {
+					t.Errorf("%q lacks %q", result.Error, want)
+				}
+			}
+			if test.device != nil && !test.device.closed {
+				t.Fatal("driver leaked")
+			}
+		})
+	}
+}
+
+// TestRunStopsWhenCanceled proves a canceled run executes no further step.
+func TestRunStopsWhenCanceled(t *testing.T) {
+	suite, options := makeSpec(t)
+	options.Update = true
+	ctx, cancel := context.WithCancel(context.Background())
+	f := newFake()
+	f.launchHook = func(driver.App) { cancel() }
+	result := Run(ctx, suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return f, nil }, options)
+	if !strings.Contains(result.Error, context.Canceled.Error()) || len(result.Steps) != 0 || result.SnapshotsUpdated != 0 {
+		t.Fatalf("canceled run: %+v", result)
+	}
+}
