@@ -367,6 +367,44 @@ func verifyPopup(t *testing.T, path string) {
 	}
 }
 
+// TestHeadlessShapedPopup checks that capture composites an override-redirect
+// popup through its SHAPE bounding region: the popup at (80, 80, 80x60) keeps
+// only its left half, and the subject shows through the right half.
+func TestHeadlessShapedPopup(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "shaped.kago.yaml")
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], env: {KAGO_SHAPED_POPUP: '1'}}\nsettling: {stable_for: 300ms, timeout: 15s}\nscenarios: [{name: shaped, steps: [{key: p}, {shot: open}]}]\n", app)
+	// #nosec G703 -- The spec is written inside the test-owned temporary directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
+		t.Fatalf("shaped popup exit %d", code)
+	}
+	// #nosec G304 -- The baseline is generated inside this test's directory.
+	data, err := os.ReadFile(filepath.Join(dir, "__screens__", "linux-x11-320x240", "shaped", "open.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	frame, err := engine.DecodePNG(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, check := range []struct {
+		x, y int
+		want color.RGBA
+	}{{100, 100, color.RGBA{R: 0x27, G: 0xae, B: 0x60, A: 255}}, {140, 100, color.RGBA{R: 0x18, G: 0x30, B: 0x46, A: 255}}} {
+		if got := frame.RGBAAt(check.x, check.y); got != check.want {
+			t.Fatalf("pixel (%d, %d) = %v want %v", check.x, check.y, got, check.want)
+		}
+	}
+}
+
 func TestHeadlessMeasurements(t *testing.T) {
 	app := os.Getenv("KAGO_TESTAPP")
 	if app == "" {

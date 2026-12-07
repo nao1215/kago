@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jezek/xgb/damage"
+	"github.com/jezek/xgb/shape"
 	"github.com/jezek/xgb/xproto"
 	"github.com/nao1215/kago/internal/driver"
 )
@@ -189,20 +190,62 @@ func (s *session) captureOverlay(window xproto.Window, frame *image.RGBA) error 
 	if err != nil {
 		return err
 	}
+	if err := s.applyShape(window, overlay); err != nil {
+		return err
+	}
 	blend(frame, overlay, bounds.Min)
 	return nil
+}
+
+// applyShape clears the pixels of overlay, the contents of window, outside
+// the window's SHAPE bounding region: the windows below show there.
+func (s *session) applyShape(window xproto.Window, overlay *image.RGBA) error {
+	extents, err := shape.QueryExtents(s.conn, window).Reply()
+	if err != nil || !extents.BoundingShaped {
+		return err
+	}
+	region, err := shape.GetRectangles(s.conn, window, shape.SkBounding).Reply()
+	if err != nil {
+		return err
+	}
+	clipToRegion(overlay, region.Rectangles)
+	return nil
+}
+
+// clipToRegion clears the pixels of img outside the union of rectangles,
+// which are relative to the origin of img's bounds.
+func clipToRegion(img *image.RGBA, rectangles []xproto.Rectangle) {
+	inside := image.NewAlpha(img.Rect)
+	for _, r := range rectangles {
+		area := image.Rect(int(r.X), int(r.Y), int(r.X)+int(r.Width), int(r.Y)+int(r.Height)).Add(img.Rect.Min)
+		draw.Draw(inside, area, image.Opaque, image.Point{}, draw.Src)
+	}
+	for y := img.Rect.Min.Y; y < img.Rect.Max.Y; y++ {
+		for x := img.Rect.Min.X; x < img.Rect.Max.X; x++ {
+			if inside.AlphaAt(x, y).A == 0 {
+				i := img.PixOffset(x, y)
+				clear(img.Pix[i : i+4])
+			}
+		}
+	}
 }
 func blend(frame, overlay *image.RGBA, origin image.Point) {
 	draw.Draw(frame, overlay.Bounds().Add(origin), overlay, overlay.Bounds().Min, draw.Over)
 }
 
-// watchDamage subscribes to damage of window once per lifetime of the window.
+// watchDamage subscribes to damage and shape changes of window once per
+// lifetime of the window.
 func (s *session) watchDamage(window xproto.Window) error {
 	s.forgetDestroyed()
 	if s.watched[window] {
 		return nil
 	}
 	if err := s.track(window); err != nil {
+		return err
+	}
+	// A shape change alone, such as a popup that grows its rounded
+	// corners, changes the capture too.
+	if err := shape.SelectInputChecked(s.conn, window, true).Check(); err != nil {
 		return err
 	}
 	id, err := damage.NewDamageId(s.conn)

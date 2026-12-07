@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/jezek/xgb/damage"
+	"github.com/jezek/xgb/shape"
 	"github.com/jezek/xgb/xproto"
 )
 
@@ -54,6 +55,7 @@ func (s *session) events() {
 			s.destroyed.add(e.Window)
 		case damage.NotifyEvent:
 			s.damageEvents.Add(1)
+		case shape.NotifyEvent:
 		case xproto.MapNotifyEvent, xproto.UnmapNotifyEvent, xproto.PropertyNotifyEvent:
 		default:
 			continue

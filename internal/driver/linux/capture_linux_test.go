@@ -133,3 +133,33 @@ func TestReusedWindowIsWatchedAgain(t *testing.T) {
 		t.Fatalf("created %d damage objects for %d lifetimes of window 5", len(created), lifetimes)
 	}
 }
+
+// TestClipToRegion proves a pixel survives clipping exactly when a
+// rectangle of the bounding region covers it, and turns transparent otherwise.
+func TestClipToRegion(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		width, height := rapid.IntRange(1, 12).Draw(t, "width"), rapid.IntRange(1, 12).Draw(t, "height")
+		img := image.NewRGBA(image.Rect(0, 0, width, height))
+		draw.Draw(img, img.Bounds(), image.NewUniform(color.RGBA{R: 200, G: 100, B: 50, A: 255}), image.Point{}, draw.Src)
+		rectangles := rapid.SliceOfN(rapid.Custom(func(t *rapid.T) xproto.Rectangle {
+			// #nosec G115 -- The drawn values are small.
+			return xproto.Rectangle{X: int16(rapid.IntRange(-4, 14).Draw(t, "x")), Y: int16(rapid.IntRange(-4, 14).Draw(t, "y")), Width: uint16(rapid.IntRange(0, 8).Draw(t, "w")), Height: uint16(rapid.IntRange(0, 8).Draw(t, "h"))}
+		}), 0, 4).Draw(t, "region")
+		clipToRegion(img, rectangles)
+		for y := range height {
+			for x := range width {
+				covered := false
+				for _, r := range rectangles {
+					covered = covered || (x >= int(r.X) && x < int(r.X)+int(r.Width) && y >= int(r.Y) && y < int(r.Y)+int(r.Height))
+				}
+				want := color.RGBA{}
+				if covered {
+					want = color.RGBA{R: 200, G: 100, B: 50, A: 255}
+				}
+				if got := img.RGBAAt(x, y); got != want {
+					t.Fatalf("pixel (%d, %d) = %v, covered %t", x, y, got, covered)
+				}
+			}
+		}
+	})
+}

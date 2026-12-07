@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jezek/xgb"
+	"github.com/jezek/xgb/shape"
 	"github.com/jezek/xgb/xproto"
 )
 
@@ -86,5 +88,35 @@ func TestBorderRepairPrecedesCapture(t *testing.T) {
 	defer cancel()
 	if err := s.repairs.settled(ctx); err == nil || !strings.Contains(err.Error(), "repaint window 5") {
 		t.Fatalf("capture did not wait for the repair: %v", err)
+	}
+}
+
+// TestShapeChangeIsAChange proves a SHAPE notification alone publishes a
+// change, so settling sees a popup that only changes its shape.
+func TestShapeChangeIsAChange(t *testing.T) {
+	const firstEvent = 64
+	d := newFakeDisplay(t, func(r fakeRequest) []byte {
+		if r.major != 98 || string(r.body[4:4+xgb.Get16(r.body)]) != "SHAPE" { // QueryExtension
+			return nil
+		}
+		reply := fakeReply(nil)
+		reply[8], reply[9], reply[10] = 1, fakeExtensions["SHAPE"], firstEvent
+		return reply
+	})
+	displays.Lock()
+	err := registerExtension(d.conn, "SHAPE", shape.Init)
+	displays.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &session{conn: d.conn, root: 1, changes: make(chan struct{}, 1), eventsDone: make(chan struct{})}
+	go s.events()
+	event := shape.NotifyEvent{AffectedWindow: 5, Shaped: true}.Bytes()
+	event[0] = firstEvent
+	d.send(t, event)
+	select {
+	case <-s.changes:
+	case <-time.After(10 * time.Second):
+		t.Fatal("a shape change published no change")
 	}
 }

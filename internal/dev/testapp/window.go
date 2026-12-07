@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jezek/xgb"
+	"github.com/jezek/xgb/shape"
 	"github.com/jezek/xgb/xproto"
 	"github.com/nao1215/kago/internal/process"
 )
@@ -192,6 +193,16 @@ func (a *application) togglePopup() error {
 	}
 	if err := a.identify(window); err != nil {
 		return err
+	}
+	if os.Getenv("KAGO_SHAPED_POPUP") == "1" {
+		// Keep only the left half, as a popup with a nonrectangular SHAPE
+		// bounding region leaves the rest to the windows below it.
+		if err := shape.Init(a.c); err != nil {
+			return err
+		}
+		if err := shape.RectanglesChecked(a.c, shape.SoSet, shape.SkBounding, xproto.ClipOrderingUnsorted, window, 0, 0, []xproto.Rectangle{{Width: 40, Height: 60}}).Check(); err != nil {
+			return err
+		}
 	}
 	a.popup = window
 	return xproto.MapWindowChecked(a.c, window).Check()
