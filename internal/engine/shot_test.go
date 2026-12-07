@@ -393,3 +393,40 @@ func TestSnapshotUpdateApprovesScreenWaitTarget(t *testing.T) {
 		})
 	}
 }
+
+// stuckReader never proves that the application read its input.
+type stuckReader struct{ *fakeDriver }
+
+func (s *stuckReader) AwaitInputRead(ctx context.Context) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+// TestSnapshotUpdateScreenWaitFencesUnsettledInput proves the settling that
+// replaces wait.screen in snapshot update first waits until the application
+// read input sent with after_input: false, so the approved image shows the
+// reaction to it, and that the fence and the settling share the wait's timeout.
+func TestSnapshotUpdateScreenWaitFencesUnsettledInput(t *testing.T) {
+	key, off := "x", false
+	steps := []spec.Step{{Key: &key, AfterInput: &off}, {Wait: &spec.Wait{Screen: "opened", Timeout: dur("300ms")}}, {Shot: &spec.Shot{Name: "opened"}}}
+	suite, options := makeSpec(t)
+	options.Update = true
+	suite.Settling = spec.Settling{StableFor: dur("20ms"), Timeout: dur("5s")}
+	suite.Scenarios[0].Steps = steps
+	device := &lateReader{fakeDriver: newFake(), active: 1}
+	if r := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options); r.Error != "" {
+		t.Fatal(r.Error)
+	}
+	got, err := loadPNG(filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8", "test", "opened.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if device.fences != 1 || got.RGBAAt(1, 1) != (color.RGBA{R: 255, A: 255}) {
+		t.Fatalf("fenced %d times, approved %v: the image from before the input was approved", device.fences, got.RGBAAt(1, 1))
+	}
+	stuck := &stuckReader{fakeDriver: newFake()}
+	r := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return stuck, nil }, options)
+	if !strings.Contains(r.Error, "deadline exceeded") || r.Steps[1].Duration > 2*time.Second {
+		t.Fatalf("a fence that never ends was not bounded by the wait's timeout: %+v", r)
+	}
+}
