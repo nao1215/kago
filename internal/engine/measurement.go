@@ -34,12 +34,13 @@ type Metric struct {
 	Value float64 `json:"value"`
 }
 
-func (e *execution) measuredInput(ctx context.Context, s spec.Step, trace *Trace, completion *Trace) error {
+func (e *execution) measuredInput(ctx context.Context, pair measuredPair, trace *Trace) error {
+	s, completion := pair.input, pair.completion
 	before, err := e.device.Capture(ctx)
 	if err != nil {
 		return err
 	}
-	file, err := e.measuredFile(completion)
+	file, err := e.measuredFile(pair)
 	if err != nil {
 		return err
 	}
@@ -51,7 +52,7 @@ func (e *execution) measuredInput(ctx context.Context, s spec.Step, trace *Trace
 		return err
 	}
 	waitStart := time.Now()
-	last, err := e.measurementEnd(ctx, e.settling.Of(s), before, start, completion, file)
+	last, err := e.measurementEnd(ctx, pair, before, start, file)
 	trace.WaitDuration = time.Since(waitStart)
 	trace.Reason = "measured stable after input"
 	if completion != nil {
@@ -173,8 +174,11 @@ func removeEmptyMetrics(path string) error {
 	return os.Remove(path)
 }
 
-func (e *execution) measurementEnd(ctx context.Context, stability spec.Settle, before *image.RGBA, start time.Time, completion *Trace, file *fileWait) (time.Time, error) {
-	if completion != nil {
+// measurementEnd waits for the pair's completion, or for settling after the
+// input without one, and returns when it was observed.
+func (e *execution) measurementEnd(ctx context.Context, pair measuredPair, before *image.RGBA, start time.Time, file *fileWait) (time.Time, error) {
+	stability := e.settling.Of(pair.input)
+	if completion := pair.completion; completion != nil {
 		w := *completion.Step.Wait
 		c := w.Condition()
 		completion.Reason = reason(c)
@@ -193,11 +197,11 @@ func (e *execution) measurementEnd(ctx context.Context, stability spec.Settle, b
 
 // measuredFile starts watching the file of a following file wait before the
 // measured input is delivered, so no write after the input is missed.
-func (e *execution) measuredFile(completion *Trace) (*fileWait, error) {
-	if completion == nil || completion.Step.Wait.Condition() != spec.ConditionFile {
+func (e *execution) measuredFile(pair measuredPair) (*fileWait, error) {
+	if pair.completion == nil || pair.completion.Step.Wait.Condition() != spec.ConditionFile {
 		return nil, nil
 	}
-	p, err := e.resolveProbe(completion.Step.Wait.Probe())
+	p, err := e.resolveProbe(pair.completion.Step.Wait.Probe())
 	if err != nil {
 		return nil, err
 	}

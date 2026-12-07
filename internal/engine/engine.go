@@ -120,25 +120,12 @@ func Run(ctx context.Context, suite *spec.Spec, scenario spec.Scenario, factory 
 }
 
 func (e *execution) steps(ctx context.Context, steps []spec.Step, result *Result) error {
-	steps = spec.ExpandRepeats(steps)
-	for i := 0; i < len(steps); i++ {
+	for _, pair := range measuredPairs(spec.ExpandRepeats(steps)) {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		var completion *Trace
-		if steps[i].Measure != "" && spec.FollowingWait(steps, i) != nil {
-			completion = &Trace{Step: steps[i+1]}
-		}
-		trace, err := e.step(ctx, len(result.Steps), steps[i], completion)
-		if completion != nil && completion.Reason != "" {
-			trace.Duration -= completion.Duration
-			trace.WaitDuration = 0
-			completion.Before, completion.After = trace.Before, trace.After
-			result.Steps = append(result.Steps, trace, *completion)
-			i++
-		} else {
-			result.Steps = append(result.Steps, trace)
-		}
+		trace, err := e.step(ctx, len(result.Steps), pair)
+		result.Steps = append(result.Steps, pair.traces(trace)...)
 		if err != nil {
 			return err
 		}
@@ -146,8 +133,46 @@ func (e *execution) steps(ctx context.Context, steps []spec.Step, result *Result
 	return nil
 }
 
-func (e *execution) step(ctx context.Context, index int, s spec.Step, completion *Trace) (trace Trace, err error) {
+// measuredPair is one expanded step to run. For a measured input that the
+// following condition wait completes, completion is that wait's trace: the
+// wait runs inside the input step and is reported as a step of its own.
+type measuredPair struct {
+	input      spec.Step
+	completion *Trace
+}
+
+// measuredPairs lists the expanded steps in order, pairing each measured
+// input with the condition wait that follows it.
+func measuredPairs(steps []spec.Step) []measuredPair {
+	pairs := make([]measuredPair, 0, len(steps))
+	for i := 0; i < len(steps); i++ {
+		pair := measuredPair{input: steps[i]}
+		if steps[i].Measure != "" && spec.FollowingWait(steps, i) != nil {
+			i++
+			pair.completion = &Trace{Step: steps[i]}
+		}
+		pairs = append(pairs, pair)
+	}
+	return pairs
+}
+
+// traces returns the input's trace, followed by the completion's once the
+// completion ran: it takes the wait time and the frames of the input's trace
+// and shares its error.
+func (p measuredPair) traces(input Trace) []Trace {
+	if p.completion == nil || p.completion.Reason == "" {
+		return []Trace{input}
+	}
+	completion := *p.completion
+	input.Duration -= completion.Duration
+	input.WaitDuration = 0
+	completion.Before, completion.After, completion.Error = input.Before, input.After, input.Error
+	return []Trace{input, completion}
+}
+
+func (e *execution) step(ctx context.Context, index int, pair measuredPair) (trace Trace, err error) {
 	start := time.Now()
+	s := pair.input
 	trace.Step = s
 	defer func() {
 		trace.Duration = time.Since(start)
@@ -157,9 +182,6 @@ func (e *execution) step(ctx context.Context, index int, s spec.Step, completion
 				err = executionError(err)
 			}
 			trace.Error = err.Error()
-			if completion != nil && completion.Reason != "" {
-				completion.Error = trace.Error
-			}
 		}
 	}()
 	if selector, ok := e.device.(driver.WindowSelector); ok {
@@ -177,7 +199,7 @@ func (e *execution) step(ctx context.Context, index int, s spec.Step, completion
 	if err := e.traceFrame(ctx, index, "before", &trace); err != nil {
 		return trace, err
 	}
-	err = e.action(ctx, s, &trace, completion)
+	err = e.action(ctx, pair, &trace)
 	if captureErr := e.traceFrame(ctx, index, "after", &trace); captureErr != nil {
 		return trace, fmt.Errorf("trace capture: %w (step error: %v)", captureErr, err)
 	}
@@ -187,14 +209,15 @@ func (e *execution) step(ctx context.Context, index int, s spec.Step, completion
 	}
 	return trace, err
 }
-func (e *execution) action(ctx context.Context, s spec.Step, t *Trace, completion *Trace) error {
+func (e *execution) action(ctx context.Context, pair measuredPair, t *Trace) error {
+	s := pair.input
 	if s.Input().Kind != "" {
 		if err := e.readyForInput(ctx); err != nil {
 			return err
 		}
 	}
 	if s.Measure != "" {
-		return e.measuredInput(ctx, s, t, completion)
+		return e.measuredInput(ctx, pair, t)
 	}
 	if s.Input().Kind != "" {
 		if _, err := e.deliver(ctx, s, t); err != nil {

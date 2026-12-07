@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -353,4 +354,36 @@ func dur(text string) spec.Duration {
 		panic(err)
 	}
 	return d
+}
+
+// TestMeasuredPairs pairs a measured input only with a following condition
+// wait, and runs every other step on its own.
+func TestMeasuredPairs(t *testing.T) {
+	key := "x"
+	input := spec.Step{Key: &key, Measure: "op"}
+	plain := spec.Step{Key: &key}
+	stable := spec.Step{Wait: &spec.Wait{StableFor: dur("1ms")}}
+	delay := spec.Step{Wait: &spec.Wait{Delay: dur("1ms")}}
+	for name, test := range map[string]struct {
+		steps  []spec.Step
+		paired []bool
+	}{
+		"measured then condition": {[]spec.Step{input, stable, plain}, []bool{true, false}},
+		"measured then delay":     {[]spec.Step{input, delay}, []bool{false, false}},
+		"measured last":           {[]spec.Step{plain, input}, []bool{false, false}},
+		"plain then condition":    {[]spec.Step{plain, stable}, []bool{false, false}},
+	} {
+		pairs := measuredPairs(test.steps)
+		var paired []bool
+		for _, p := range pairs {
+			paired = append(paired, p.completion != nil)
+		}
+		if !reflect.DeepEqual(paired, test.paired) {
+			t.Errorf("%s: paired %v, want %v", name, paired, test.paired)
+		}
+	}
+	unfinished := measuredPair{input: input, completion: &Trace{Step: stable}}
+	if got := unfinished.traces(Trace{Step: input}); len(got) != 1 {
+		t.Fatal("a completion that never ran was reported", got)
+	}
 }
