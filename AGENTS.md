@@ -18,7 +18,7 @@ kago runs GUI regression tests from plain YAML. It starts an application, sends 
 - golangci-lint (including `unused`, `dupl`, `depguard`) and `golangci-lint fmt --diff`
 - a deadcode gate: functions no program reaches, tests not counted, fail unless listed with a reason in `.deadcode-allow`
 - go-arch-lint for the levels above
-- cognitive complexity and function length of new and changed code
+- cognitive complexity and function length of new and changed code, and of all code in `internal/spec` and `internal/engine`
 - hygiene decision tests in `internal/dev/hygiene`: each repository rule is a Go test plus a guard test proving the rule rejects a violating fixture. `go tool kagodev lint` prints each failing rule with its id, reason and fix.
 - actionlint and zizmor when workflows exist
 
@@ -26,7 +26,7 @@ When you move or replace behavior, delete the superseded code, duplicate logic a
 
 ## Files and tests
 
-- Extend the file that owns the behavior instead of adding small files. Name tests after their implementation (`compare.go` -> `compare_test.go`); no `_more_test.go`, `_extra_test.go` or numbered variants.
+- Extend the file that owns the behavior instead of adding small files. A non-test Go file stays within 500 lines (K031); when one grows past it, split it by responsibility in a commit that only moves declarations. Name tests after their implementation (`compare.go` -> `compare_test.go`); no `_more_test.go`, `_extra_test.go` or numbered variants.
 - Test observable contracts: boundaries, failed I/O, state transitions, deterministic inputs. Use `pgregory.net/rapid` for property tests of pure code (comparison, masks, spec parsing) and `go test -fuzz` targets for spec and image parsing.
 - Tests that need a display run under the headless compositor the Linux driver starts. Never report skipped, placeholder or cross-compiled tests as verified.
 

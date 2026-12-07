@@ -28,5 +28,5 @@ deps:
   spec: {mayDependOn: [driver, diag]}
   engine: {mayDependOn: [spec, driver, diag]}
   linux: {mayDependOn: [driver, process, diag]}
-  hygiene: {mayDependOn: [spec, driver, diag, cli]}
+  hygiene: {mayDependOn: [spec, driver, process, diag, cli]}
   testapp: {mayDependOn: [process]}

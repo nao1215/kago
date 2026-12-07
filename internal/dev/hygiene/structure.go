@@ -1,0 +1,149 @@
+package hygiene
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"fmt"
+	"go/ast"
+	"go/importer"
+	"go/parser"
+	"go/token"
+	"go/types"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/nao1215/kago/internal/process"
+)
+
+// maxFileLines bounds a non-test Go file. After kago split its files by
+// responsibility the longest was 496 lines, and each of the nine files above
+// 600 lines held several responsibilities, so 500 lines keeps one
+// responsibility per file and fails a file that grows a second.
+const maxFileLines = 500
+
+// checkFileSize rejects a non-test Go file longer than maxFileLines.
+func checkFileSize(path string, data []byte, add func(string, string)) {
+	if strings.HasSuffix(path, "_test.go") {
+		return
+	}
+	if lines := bytes.Count(data, []byte("\n")); lines > maxFileLines {
+		add("K031", fmt.Sprintf("%d lines exceed %d; split the file by responsibility", lines, maxFileLines))
+	}
+}
+
+// platformTerm matches the names of the Linux driver's display stack.
+var platformTerm = regexp.MustCompile(`(?i)\bWM_|\bX11\b|xwayland|labwc`)
+
+// checkPlatformTerms rejects display stack names in the strings of the spec
+// and engine packages, whose messages and meanings hold for every driver.
+func checkPlatformTerms(path string, f *ast.File, add func(string, string)) {
+	if !specOrEngine(path) {
+		return
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+			if text, err := strconv.Unquote(lit.Value); err == nil && platformTerm.MatchString(text) {
+				add("K033", "string "+lit.Value+" names the driver's display stack")
+			}
+		}
+		return true
+	})
+}
+
+// driverPackage is the import path of the driver contract.
+const driverPackage = "github.com/nao1215/kago/internal/driver"
+
+// enginePackage is the import path of the engine, the only caller of the contract.
+const enginePackage = "github.com/nao1215/kago/internal/engine"
+
+// CheckDriverCalls type-checks the engine sources of the repository at root
+// and returns every method of a driver interface the engine never selects.
+func CheckDriverCalls(ctx context.Context, root string) ([]string, error) {
+	exports, err := exportData(ctx, root, "./internal/engine")
+	if err != nil {
+		return nil, err
+	}
+	paths, err := filepath.Glob(filepath.Join(root, "internal/engine/*.go"))
+	if err != nil {
+		return nil, err
+	}
+	fset := token.NewFileSet()
+	var files []*ast.File
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, f)
+	}
+	lookup := func(path string) (io.ReadCloser, error) {
+		file, ok := exports[path]
+		if !ok {
+			return nil, fmt.Errorf("no export data for %s", path)
+		}
+		// #nosec G304 -- go list names the export data file in the build cache.
+		return os.Open(file)
+	}
+	return UncalledMethods(fset, files, importer.ForCompiler(fset, "gc", lookup))
+}
+
+// exportData maps every package the pattern depends on to its export data file.
+func exportData(ctx context.Context, root, pattern string) (map[string]string, error) {
+	out, err := process.Run(ctx, root, os.Environ(), "go", "list", "-export", "-deps", "-f", "{{.ImportPath}}\t{{.Export}}", pattern)
+	if err != nil {
+		return nil, fmt.Errorf("go list: %w\n%s", err, out)
+	}
+	exports := map[string]string{}
+	lines := bufio.NewScanner(bytes.NewReader(out))
+	for lines.Scan() {
+		if path, file, ok := strings.Cut(lines.Text(), "\t"); ok && file != "" {
+			exports[path] = file
+		}
+	}
+	return exports, lines.Err()
+}
+
+// UncalledMethods type-checks the engine files and returns, as Interface.Method,
+// every method of an interface in the driver package that no selector in them reaches.
+func UncalledMethods(fset *token.FileSet, files []*ast.File, imports types.Importer) ([]string, error) {
+	info := &types.Info{Selections: map[*ast.SelectorExpr]*types.Selection{}}
+	engine, err := (&types.Config{Importer: imports}).Check(enginePackage, fset, files, info)
+	if err != nil {
+		return nil, err
+	}
+	used := map[string]bool{}
+	for _, s := range info.Selections {
+		if named, ok := s.Recv().(*types.Named); ok && s.Obj().Pkg() != nil && s.Obj().Pkg().Path() == driverPackage {
+			used[named.Obj().Name()+"."+s.Obj().Name()] = true
+		}
+	}
+	var missing []string
+	for _, imported := range engine.Imports() {
+		if imported.Path() != driverPackage {
+			continue
+		}
+		scope := imported.Scope()
+		for _, name := range scope.Names() {
+			contract, ok := scope.Lookup(name).Type().Underlying().(*types.Interface)
+			if !ok {
+				continue
+			}
+			for i := range contract.NumExplicitMethods() {
+				if method := name + "." + contract.ExplicitMethod(i).Name(); !used[method] {
+					missing = append(missing, method+" is never called by the engine; remove it from the driver contract")
+				}
+			}
+		}
+	}
+	sort.Strings(missing)
+	return missing, nil
+}

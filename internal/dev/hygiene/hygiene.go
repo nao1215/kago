@@ -2,6 +2,7 @@
 package hygiene
 
 import (
+	"context"
 	"fmt"
 	"go/ast"
 	"go/build/constraint"
@@ -13,6 +14,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/nao1215/kago/internal/spec"
@@ -23,6 +25,9 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K033", "platform-terms", "The spec and engine hold for every driver, so their messages and meanings do not name one driver's display stack", "Let the driver report the detail, as driver.Exit names the close request, and word the engine text without it", "TestPlatformTerms/TestPlatformTermsGuard"},
+	{"K032", "driver-methods", "Every method of the driver contract is called by the engine, so a new driver implements nothing unused", "Call the method from the engine, or remove it from the interface and keep it private to the driver that needs it", "TestDriverMethods/TestDriverMethodsGuard"},
+	{"K031", "file-size", "A file holds one responsibility; past 500 lines every file in kago held several", "Split the file by responsibility, moving declarations without changing them, and move their tests along", "TestFileSize/TestFileSizeGuard"},
 	{"K027", "key-references", "Diagnostics, meanings and engine messages that name a key as scope.key must name a key that exists, so a rename cannot leave users searching for a key", "Write the current scope and key, or drop the reference", "TestKeyReferences/TestKeyReferencesGuard"},
 	{"K026", "retired-vocabulary", "kago is unreleased, so words it no longer spells must not survive in identifiers, messages or documents, and no table may map old keys to new ones", "Use the current key; delete the old word, the alias or the migration table", "TestRetiredVocabulary/TestRetiredVocabularyGuard"},
 	{"K030", "expansion-table", "Word.Expands is the one list of fields whose ${name} references expand, so parsing checks exactly the fields running expands", "Expand through execution.expandField with the key as a literal, and set Expands on that word", "TestExpansionTable/TestExpansionTableGuard"},
@@ -78,6 +83,8 @@ func Check(root, path string, data []byte) map[string][]string {
 	checkWaitCondition(path, f, add)
 	checkWorkdirJoins(path, f, add)
 	checkRetiredCode(path, f, add)
+	checkFileSize(path, data, add)
+	checkPlatformTerms(path, f, add)
 	if strings.HasSuffix(path, "_test.go") {
 		impl := strings.TrimSuffix(path, "_test.go") + ".go"
 		if _, err := os.Stat(filepath.Join(root, impl)); err != nil || badTest.MatchString(path) {
@@ -201,6 +208,15 @@ func Scan(root string) (map[string][]string, error) {
 	}
 	if issues := CheckExpansionTable(spec.Vocabulary(), os.DirFS(filepath.Join(root, "internal/spec")), os.DirFS(filepath.Join(root, "internal/engine"))); len(issues) > 0 {
 		all["K030"] = issues
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	uncalled, err := CheckDriverCalls(ctx, root)
+	if err != nil {
+		return all, err
+	}
+	if len(uncalled) > 0 {
+		all["K032"] = uncalled
 	}
 	confined, err := os.OpenRoot(root)
 	if err != nil {
