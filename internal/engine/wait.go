@@ -28,64 +28,96 @@ func WaitStable(ctx context.Context, changes <-chan struct{}, capture func(conte
 	return err
 }
 
+// errDriverStopped reports that the driver closed its change notifications.
+var errDriverStopped = errors.New("driver notification stream closed")
+
+// frameWatch is one wait on captured frames: judge sees a frame captured
+// after each change notification, and after each wake, until it reports done.
+type frameWatch struct {
+	// changes is the driver's change notification stream.
+	changes <-chan struct{}
+	// capture returns the current frame.
+	capture func(context.Context) (*image.RGBA, error)
+	// first judges a frame captured before the first notification.
+	first bool
+	// wake, when not nil, makes judge see a frame without a notification.
+	wake <-chan time.Time
+	// judge reports whether the wait is over; woke tells a wake from a notification.
+	judge func(frame *image.RGBA, woke bool) (bool, error)
+	// expired returns the error for ctx ending first.
+	expired func(error) error
+}
+
+// watchFrames is the engine's one loop of capturing, judging and waiting for
+// a change: capture and judge errors end it as they are, and a closed change
+// stream ends it with errDriverStopped.
+func watchFrames(ctx context.Context, w frameWatch) error {
+	look := w.first
+	woke := false
+	for {
+		if look {
+			frame, err := w.capture(ctx)
+			if err != nil {
+				return err
+			}
+			if done, err := w.judge(frame, woke); err != nil || done {
+				return err
+			}
+		}
+		look = true
+		select {
+		case <-ctx.Done():
+			return w.expired(ctx.Err())
+		case _, ok := <-w.changes:
+			if !ok {
+				return errDriverStopped
+			}
+			woke = false
+		case <-w.wake:
+			woke = true
+		}
+	}
+}
+
 func settle(ctx context.Context, changes <-chan struct{}, capture func(context.Context) (*image.RGBA, error), masks [][]int, quiet, timeout time.Duration, previous *image.RGBA, last time.Time) (time.Time, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	if previous == nil {
-		var err error
-		previous, err = capture(ctx)
-		if err != nil {
-			return last, err
-		}
-	}
 	quietClock := time.NewTimer(quiet)
 	defer quietClock.Stop()
-	inspect := func() (bool, error) {
-		current, err := capture(ctx)
-		if err != nil {
-			return false, err
-		}
+	// The quiet interval starts once the first frame is in hand.
+	first := previous == nil
+	if first {
+		quietClock.Stop()
+	}
+	err := watchFrames(ctx, frameWatch{changes: changes, capture: capture, first: first, wake: quietClock.C, expired: func(err error) error {
+		return fmt.Errorf("stable: %w", err)
+	}, judge: func(current *image.RGBA, woke bool) (bool, error) {
 		captured := time.Now()
-		// A resize is a visible change: compositors may adjust a new window before it settles.
-		if previous.Rect.Size() != current.Rect.Size() {
-			last, previous = captured, current
-			return true, nil
+		if previous == nil {
+			previous = current
+			quietClock.Reset(quiet)
+			return false, nil
 		}
-		result, err := Compare(previous, current, masks, 0, 0)
-		if err == nil && !result.Match {
-			last = captured
+		// A notification's frame is captured at once: delaying it can miss a
+		// frame that changes and changes back. A wake captures once more so
+		// damage queued at the deadline cannot hide a visible change.
+		changed := true
+		// A resize is a visible change: compositors may adjust a new window before it settles.
+		if previous.Rect.Size() == current.Rect.Size() {
+			result, err := Compare(previous, current, masks, 0, 0)
+			if err != nil {
+				return false, err
+			}
+			changed = !result.Match
 		}
 		previous = current
-		return !result.Match, err
-	}
-	for {
-		select {
-		case <-ctx.Done():
-			return last, fmt.Errorf("stable: %w", ctx.Err())
-		case _, ok := <-changes:
-			if !ok {
-				return last, fmt.Errorf("driver notification stream closed")
-			}
-			// Delaying this capture can miss a frame that changes and changes back.
-			changed, err := inspect()
-			if err != nil {
-				return last, err
-			}
-			if changed {
-				quietClock.Reset(quiet)
-			}
-		case <-quietClock.C:
-			// Inspect once more so damage queued at the deadline cannot hide a visible change.
-			changed, err := inspect()
-			if err != nil {
-				return last, err
-			}
-			if !changed {
-				return last, nil
-			}
+		if changed {
+			last = captured
 			quietClock.Reset(quiet)
 		}
-	}
+		return woke && !changed, nil
+	}})
+	return last, err
 }
 
 func (e *execution) wait(ctx context.Context, w spec.Wait, t *Trace) error {
@@ -151,26 +183,15 @@ func (e *execution) stable(ctx context.Context, s spec.Settle) error {
 func (e *execution) awaitPaint(ctx context.Context) error {
 	wait, cancel := context.WithTimeout(ctx, e.settling.Timeout)
 	defer cancel()
-	for {
-		frame, err := e.device.Capture(wait)
-		if err != nil {
-			if ctx.Err() == nil && wait.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
-				return nil
-			}
-			return err
-		}
-		if !BlankFrame(frame) {
-			return nil
-		}
-		select {
-		case <-wait.Done():
-			return ctx.Err()
-		case _, ok := <-e.device.Changes():
-			if !ok {
-				return fmt.Errorf("driver notification stream closed")
-			}
-		}
+	err := watchFrames(wait, frameWatch{changes: e.device.Changes(), capture: e.device.Capture, first: true, expired: func(error) error {
+		return ctx.Err()
+	}, judge: func(frame *image.RGBA, _ bool) (bool, error) {
+		return !BlankFrame(frame), nil
+	}})
+	if err != nil && ctx.Err() == nil && wait.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
+		return nil
 	}
+	return err
 }
 
 // activationRounds bounds how often settling after input starts again because

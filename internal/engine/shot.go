@@ -116,27 +116,15 @@ func (e *execution) awaitScreen(ctx context.Context, u spec.Wait, before *image.
 			return fmt.Errorf("no visible change after input: approved screen already matched before input")
 		}
 	}
-	for {
-		cur, err := e.device.Capture(ctx)
-		if err != nil {
-			return err
-		}
+	return watchFrames(ctx, frameWatch{changes: e.device.Changes(), capture: e.device.Capture, first: true, expired: func(err error) error {
+		return assertion{fmt.Sprintf("wait.screen %s: %v", u.Screen, err)}
+	}, judge: func(cur *image.RGBA, _ bool) (bool, error) {
 		comparison, err := Compare(old, cur, u.Masks, channel, percent)
 		if err != nil {
-			return assertion{err.Error()}
+			return false, assertion{err.Error()}
 		}
-		if comparison.Match {
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return assertion{fmt.Sprintf("wait.screen %s: %v", u.Screen, ctx.Err())}
-		case _, ok := <-e.device.Changes():
-			if !ok {
-				return fmt.Errorf("driver stopped")
-			}
-		}
-	}
+		return comparison.Match, nil
+	}})
 }
 
 func (e *execution) artifact(name string, img *image.RGBA, target *string) error {

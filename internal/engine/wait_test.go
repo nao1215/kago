@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"reflect"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -173,5 +174,40 @@ func TestStableTreatsResizeAsChange(t *testing.T) {
 	// Initial frame, the resized frame after the notification, and the quiet confirmation.
 	if calls < 3 {
 		t.Fatalf("settled after %d captures", calls)
+	}
+}
+
+// TestWatchFrames pins the shared loop: capture and judge errors end it as
+// they are, a closed stream ends it with errDriverStopped, and expiry goes
+// through expired.
+func TestWatchFrames(t *testing.T) {
+	frame := image.NewRGBA(image.Rect(0, 0, 1, 1))
+	capture := func(context.Context) (*image.RGBA, error) { return frame, nil }
+	never := func(*image.RGBA, bool) (bool, error) { return false, nil }
+	closed := make(chan struct{})
+	close(closed)
+	if err := watchFrames(context.Background(), frameWatch{changes: closed, capture: capture, first: true, judge: never}); !errors.Is(err, errDriverStopped) {
+		t.Fatal("closed stream:", err)
+	}
+	broken := errors.New("capture failed")
+	failing := func(context.Context) (*image.RGBA, error) { return nil, broken }
+	if err := watchFrames(context.Background(), frameWatch{changes: make(chan struct{}), capture: failing, first: true, judge: never}); !errors.Is(err, broken) {
+		t.Fatal("capture error:", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	expired := errors.New("expired")
+	if err := watchFrames(ctx, frameWatch{changes: make(chan struct{}), capture: capture, judge: never, expired: func(error) error { return expired }}); !errors.Is(err, expired) {
+		t.Fatal("expiry:", err)
+	}
+	wake := make(chan time.Time, 1)
+	wake <- time.Now()
+	var woke []bool
+	err := watchFrames(context.Background(), frameWatch{changes: make(chan struct{}), capture: capture, first: true, wake: wake, judge: func(_ *image.RGBA, w bool) (bool, error) {
+		woke = append(woke, w)
+		return w, nil
+	}})
+	if err != nil || !reflect.DeepEqual(woke, []bool{false, true}) {
+		t.Fatal("wake:", woke, err)
 	}
 }
