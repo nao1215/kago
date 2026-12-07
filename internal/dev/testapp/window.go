@@ -370,40 +370,8 @@ func (a *application) startHelper() error {
 // reads its next event, like a helper process that handles input slowly
 // while the main application stays responsive.
 func helper(c *xgb.Conn, owner string) error {
-	id, err := strconv.ParseUint(owner, 10, 32)
+	a, gc, err := openHelper(c, owner)
 	if err != nil {
-		return err
-	}
-	screen := xproto.Setup(c).DefaultScreen(c)
-	window, err := xproto.NewWindowId(c)
-	if err != nil {
-		return err
-	}
-	if err := xproto.CreateWindowChecked(c, screen.RootDepth, window, screen.Root, 60, 60, 160, 120, 0, xproto.WindowClassInputOutput, screen.RootVisual, xproto.CwBackPixel|xproto.CwEventMask, []uint32{0x27ae60, xproto.EventMaskKeyPress | xproto.EventMaskExposure}).Check(); err != nil {
-		return err
-	}
-	gc, err := xproto.NewGcontextId(c)
-	if err != nil {
-		return err
-	}
-	if err := xproto.CreateGCChecked(c, gc, xproto.Drawable(window), xproto.GcForeground, []uint32{0xffffff}).Check(); err != nil {
-		return err
-	}
-	a := application{c: c, window: window}
-	if err := a.supportPing(window); err != nil {
-		return err
-	}
-	name := "kago helper"
-	// #nosec G115 -- The title is a short constant.
-	if err := xproto.ChangePropertyChecked(c, xproto.PropModeReplace, window, xproto.AtomWmName, xproto.AtomString, 8, uint32(len(name)), []byte(name)).Check(); err != nil {
-		return err
-	}
-	data := make([]byte, 4)
-	xgb.Put32(data, uint32(id))
-	if err := xproto.ChangePropertyChecked(c, xproto.PropModeReplace, window, xproto.AtomWmTransientFor, xproto.AtomWindow, 32, 1, data).Check(); err != nil {
-		return err
-	}
-	if err := xproto.MapWindowChecked(c, window).Check(); err != nil {
 		return err
 	}
 	for {
@@ -411,27 +379,68 @@ func helper(c *xgb.Conn, owner string) error {
 		if err != nil || event == nil {
 			return err
 		}
-		switch e := event.(type) {
-		case xproto.ExposeEvent:
-			// A marker keeps the dialog's frames from being one colour.
-			if err := xproto.PolyFillRectangleChecked(c, xproto.Drawable(window), gc, []xproto.Rectangle{{X: 10, Y: 10, Width: 40, Height: 10}}).Check(); err != nil {
-				return err
+		if err := a.helperEvent(gc, event); err != nil {
+			if errors.Is(err, errClosed) {
+				return nil
 			}
-		case xproto.KeyPressEvent:
-			<-time.After(1200 * time.Millisecond)
-			if err := xproto.ChangeWindowAttributesChecked(c, window, xproto.CwBackPixel, []uint32{0x2980b9}).Check(); err != nil {
-				return err
-			}
-			if err := xproto.ClearAreaChecked(c, true, window, 0, 0, 0, 0).Check(); err != nil {
-				return err
-			}
-		case xproto.ClientMessageEvent:
-			if err := a.answerPing(e); err != nil {
-				if errors.Is(err, errClosed) {
-					return nil
-				}
-				return err
-			}
+			return err
 		}
 	}
+}
+
+// openHelper maps the helper's dialog and returns it as the application's
+// window with the graphics context that draws its marker.
+func openHelper(c *xgb.Conn, owner string) (*application, xproto.Gcontext, error) {
+	id, err := strconv.ParseUint(owner, 10, 32)
+	if err != nil {
+		return nil, 0, err
+	}
+	screen := xproto.Setup(c).DefaultScreen(c)
+	window, err := xproto.NewWindowId(c)
+	if err != nil {
+		return nil, 0, err
+	}
+	if err := xproto.CreateWindowChecked(c, screen.RootDepth, window, screen.Root, 60, 60, 160, 120, 0, xproto.WindowClassInputOutput, screen.RootVisual, xproto.CwBackPixel|xproto.CwEventMask, []uint32{0x27ae60, xproto.EventMaskKeyPress | xproto.EventMaskExposure}).Check(); err != nil {
+		return nil, 0, err
+	}
+	gc, err := xproto.NewGcontextId(c)
+	if err != nil {
+		return nil, 0, err
+	}
+	if err := xproto.CreateGCChecked(c, gc, xproto.Drawable(window), xproto.GcForeground, []uint32{0xffffff}).Check(); err != nil {
+		return nil, 0, err
+	}
+	a := &application{c: c, window: window}
+	if err := a.supportPing(window); err != nil {
+		return nil, 0, err
+	}
+	name := "kago helper"
+	// #nosec G115 -- The title is a short constant.
+	if err := xproto.ChangePropertyChecked(c, xproto.PropModeReplace, window, xproto.AtomWmName, xproto.AtomString, 8, uint32(len(name)), []byte(name)).Check(); err != nil {
+		return nil, 0, err
+	}
+	data := make([]byte, 4)
+	xgb.Put32(data, uint32(id))
+	if err := xproto.ChangePropertyChecked(c, xproto.PropModeReplace, window, xproto.AtomWmTransientFor, xproto.AtomWindow, 32, 1, data).Check(); err != nil {
+		return nil, 0, err
+	}
+	return a, gc, xproto.MapWindowChecked(c, window).Check()
+}
+
+// helperEvent handles one event of the helper's dialog.
+func (a *application) helperEvent(gc xproto.Gcontext, event xgb.Event) error {
+	switch e := event.(type) {
+	case xproto.ExposeEvent:
+		// A marker keeps the dialog's frames from being one colour.
+		return xproto.PolyFillRectangleChecked(a.c, xproto.Drawable(a.window), gc, []xproto.Rectangle{{X: 10, Y: 10, Width: 40, Height: 10}}).Check()
+	case xproto.KeyPressEvent:
+		<-time.After(1200 * time.Millisecond)
+		if err := xproto.ChangeWindowAttributesChecked(a.c, a.window, xproto.CwBackPixel, []uint32{0x2980b9}).Check(); err != nil {
+			return err
+		}
+		return xproto.ClearAreaChecked(a.c, true, a.window, 0, 0, 0, 0).Check()
+	case xproto.ClientMessageEvent:
+		return a.answerPing(e)
+	}
+	return nil
 }

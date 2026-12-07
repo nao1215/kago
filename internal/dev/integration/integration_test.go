@@ -947,6 +947,26 @@ func TestHeadlessSubjectWrapped(t *testing.T) {
 	}
 }
 
+// approvePixels approves the spec source as name.kago.yaml in a new test
+// directory and checks the pixel at (100, 100) of each approved image of
+// scenario name.
+func approvePixels(t *testing.T, name, source string, want map[string]color.RGBA) {
+	t.Helper()
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, name+".kago.yaml")
+	// #nosec G703 -- The spec is written inside the test-owned temporary directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
+		t.Fatalf("%s exit %d", name, code)
+	}
+	for image, pixel := range want {
+		verifyPixel(t, filepath.Join(dir, "__screens__", "linux-x11-320x240", name, image+".png"), pixel)
+	}
+}
+
 // TestHeadlessActiveWhileSubjectHidden checks that window: active selects the
 // focused second client while the subject is unmapped, instead of waiting for
 // the subject to map again.
@@ -955,22 +975,10 @@ func TestHeadlessActiveWhileSubjectHidden(t *testing.T) {
 	if app == "" {
 		t.Fatal("KAGO_TESTAPP must identify the built test application")
 	}
-	dir := t.TempDir()
-	retainFailure(t, dir)
-	path := filepath.Join(dir, "hidden.kago.yaml")
 	// F7 maps a second client, F10 to it unmaps the subject, and Escape to it
 	// closes it and maps the subject again.
 	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], timeout: 5s}\nsettling: {stable_for: 300ms, timeout: 15s}\nscenarios:\n  - name: hidden\n    steps:\n      - key: f7\n      - key: f10\n        window: active\n      - shot: wizard\n        window: active\n      - key: esc\n        window: active\n      - shot: back\n", app)
-	// #nosec G703 -- The spec is written inside the test-owned temporary directory.
-	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
-		t.Fatalf("active window while the subject is hidden: exit %d", code)
-	}
-	base := filepath.Join(dir, "__screens__", "linux-x11-320x240", "hidden")
-	verifyPixel(t, filepath.Join(base, "wizard.png"), color.RGBA{R: 0x27, G: 0xae, B: 0x60, A: 255})
-	verifyPixel(t, filepath.Join(base, "back.png"), color.RGBA{R: 0x18, G: 0x30, B: 0x46, A: 255})
+	approvePixels(t, "hidden", source, map[string]color.RGBA{"wizard": {R: 0x27, G: 0xae, B: 0x60, A: 255}, "back": {R: 0x18, G: 0x30, B: 0x46, A: 255}})
 }
 
 // TestHeadlessFenceReachesTheFocusedHelper checks that the input fence waits
@@ -982,21 +990,9 @@ func TestHeadlessFenceReachesTheFocusedHelper(t *testing.T) {
 	if app == "" {
 		t.Fatal("KAGO_TESTAPP must identify the built test application")
 	}
-	dir := t.TempDir()
-	retainFailure(t, dir)
-	path := filepath.Join(dir, "helper.kago.yaml")
 	// F11 starts the helper; its dialog turns blue 1.2s after a key.
 	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], timeout: 10s}\nsettling: {stable_for: 300ms, timeout: 15s}\nscenarios:\n  - name: helper\n    steps:\n      - key: f11\n      - shot: dialog\n        window: active\n      - key: x\n      - shot: typed\n        window: active\n", app)
-	// #nosec G703 -- The spec is written inside the test-owned temporary directory.
-	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
-		t.Fatalf("helper dialog exit %d", code)
-	}
-	base := filepath.Join(dir, "__screens__", "linux-x11-320x240", "helper")
-	verifyPixel(t, filepath.Join(base, "dialog.png"), color.RGBA{R: 0x27, G: 0xae, B: 0x60, A: 255})
-	verifyPixel(t, filepath.Join(base, "typed.png"), color.RGBA{R: 0x29, G: 0x80, B: 0xb9, A: 255})
+	approvePixels(t, "helper", source, map[string]color.RGBA{"dialog": {R: 0x27, G: 0xae, B: 0x60, A: 255}, "typed": {R: 0x29, G: 0x80, B: 0xb9, A: 255}})
 }
 
 func TestHeadlessSelectedWindowBounds(t *testing.T) {

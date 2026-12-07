@@ -335,6 +335,7 @@ func fakeReply(data []byte) []byte {
 	size += (4 - size%4) % 4
 	reply := make([]byte, size)
 	reply[0] = 1
+	// #nosec G115 -- Test replies are a few hundred bytes.
 	xgb.Put32(reply[4:], uint32((size-32)/4))
 	copy(reply[8:], data)
 	return reply

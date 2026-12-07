@@ -35,17 +35,8 @@ func (a *application) handleKey(code xproto.Keycode, target xproto.Window) error
 	if err := a.receive(rune(sym)); err != nil {
 		return err
 	}
-	if sym == 0xffc7 && a.secondary != 0 {
-		// Hide the main window until the second client closes, like a
-		// wizard that replaces the main window.
-		a.hidden = true
-		return xproto.UnmapWindowChecked(a.c, a.window).Check()
-	}
-	if target == a.secondary && sym != 0xff1b {
-		if err := xproto.ChangeWindowAttributesChecked(a.c, target, xproto.CwBackPixel, []uint32{0x2980b9}).Check(); err != nil {
-			return err
-		}
-		return xproto.ClearAreaChecked(a.c, true, target, 0, 0, 0, 0).Check()
+	if handled, err := a.secondaryKey(sym, target); handled || err != nil {
+		return err
 	}
 	switch mapping.Keysyms[0] {
 	case 'd', 'g':
@@ -79,17 +70,6 @@ func (a *application) handleKey(code xproto.Keycode, target xproto.Window) error
 		return a.openSecondary(false)
 	case 0xffc3:
 		return a.openSecondary(true)
-	case 0xff1b:
-		if a.secondary != 0 {
-			err := xproto.DestroyWindowChecked(a.c, a.secondary).Check()
-			a.secondary = 0
-			if a.hidden {
-				a.hidden = false
-				err = errors.Join(err, xproto.MapWindowChecked(a.c, a.window).Check())
-			}
-			return err
-		}
-		a.state = 1
 	case 'b':
 		// Stay busy without reading events, like a toolkit loading a document
 		// or compiling shaders; input sent meanwhile is read late.
@@ -112,6 +92,35 @@ func (a *application) handleKey(code xproto.Keycode, target xproto.Window) error
 		a.state = 1
 	}
 	return a.draw()
+}
+
+// secondaryKey handles the keys that act on the second client and reports
+// whether sym was one: F10 hides the main window while the second client is
+// open, like a wizard that replaces it, Escape closes the second client and
+// maps a hidden main window again, and any other key to the second client
+// paints it blue.
+func (a *application) secondaryKey(sym xproto.Keysym, target xproto.Window) (bool, error) {
+	switch {
+	case a.secondary == 0:
+		return false, nil
+	case sym == 0xffc7:
+		a.hidden = true
+		return true, xproto.UnmapWindowChecked(a.c, a.window).Check()
+	case sym == 0xff1b:
+		err := xproto.DestroyWindowChecked(a.c, a.secondary).Check()
+		a.secondary = 0
+		if a.hidden {
+			a.hidden = false
+			err = errors.Join(err, xproto.MapWindowChecked(a.c, a.window).Check())
+		}
+		return true, err
+	case target == a.secondary:
+		if err := xproto.ChangeWindowAttributesChecked(a.c, target, xproto.CwBackPixel, []uint32{0x2980b9}).Check(); err != nil {
+			return true, err
+		}
+		return true, xproto.ClearAreaChecked(a.c, true, target, 0, 0, 0, 0).Check()
+	}
+	return false, nil
 }
 
 // receive appends r to the typed text and, with KAGO_TYPED set, writes the text to that file.
