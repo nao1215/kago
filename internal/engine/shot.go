@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/nao1215/kago/internal/diag"
-	"github.com/nao1215/kago/internal/process"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -127,7 +126,6 @@ func (e *execution) awaitScreen(ctx context.Context, u spec.Wait, before *image.
 		if err != nil {
 			return false, assertion{err.Error()}
 		}
-		process.DebugMark("kago screen-judge match=%t pct=%v", comparison.Match, comparison.Percent)
 		return comparison.Match, nil
 	}})
 }

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
-	"github.com/nao1215/kago/internal/process"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -112,7 +111,6 @@ func settle(ctx context.Context, changes <-chan struct{}, capture func(context.C
 			changed = !result.Match
 		}
 		previous = current
-		process.DebugMark("kago settle-judge changed=%t woke=%t", changed, woke)
 		if changed {
 			last = captured
 			quietClock.Reset(quiet)

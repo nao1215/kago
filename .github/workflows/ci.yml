@@ -17,32 +17,6 @@ concurrency:
 # Each job is one make target so a failure names its area, and each stays well
 # under ten minutes. Setup is shared through .github/actions/setup-kago.
 jobs:
-  diag:
-    name: diag measured animation
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-kago
-        with:
-          gui: "true"
-      - run: |
-          nproc
-          make build
-          go build -o bin/kago-testapp ./internal/dev/testapp
-          KAGO_BIN=$PWD/bin/kago KAGO_TESTAPP=$PWD/bin/kago-testapp go test -v -tags=e2e -count=40 -timeout=25m -run 'TestHeadlessMeasuredAnimation' ./internal/dev/integration > "$RUNNER_TEMP/diag.txt" 2>&1 || true
-          grep -E '^MEASURED|^--- FAIL|^ok|^FAIL' "$RUNNER_TEMP/diag.txt" || true
-          for i in 1 2 3 4 5 6; do
-            KAGO_BIN=$PWD/bin/kago KAGO_TESTAPP=$PWD/bin/kago-testapp go test -v -tags=e2e -count=1 -timeout=5m ./internal/dev/integration > "$RUNNER_TEMP/full$i.txt" 2>&1 || true
-            grep -E '^MEASURED|^--- FAIL|^ok|^FAIL' "$RUNNER_TEMP/full$i.txt" || true
-          done
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: diag
-          path: ${{ runner.temp }}/*.txt
-
   test:
     name: make test
     runs-on: ubuntu-latest
