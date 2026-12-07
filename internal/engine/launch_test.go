@@ -260,6 +260,16 @@ func TestStop(t *testing.T) {
 		t.Fatalf("quit file outside the workdir accepted: %+v", r)
 	}
 	suite.App.Quit.File = "busy.quit"
+	failing := &stoppingDriver{fakeDriver: newFake(), exit: driver.Exit{Code: 1}}
+	if r := run(suite, options, failing); r.Execution || !strings.Contains(r.Error, "quit: the application exited with status 1 after kago created the quit file ") || r.Forced != "" {
+		t.Fatalf("failing exit after the quit file: %+v", r)
+	}
+	suite.App.Quit = nil
+	crashed := &stoppingDriver{fakeDriver: newFake(), exit: driver.Exit{Crash: "SIGSEGV", Request: "WM_DELETE_WINDOW", Grace: time.Second}}
+	if r := run(suite, options, crashed); r.Execution || r.Error != "the application was killed by SIGSEGV after WM_DELETE_WINDOW" || r.Forced != "" {
+		t.Fatalf("crash after the close request: %+v", r)
+	}
+	suite.App.Quit = &spec.Quit{File: "busy.quit", Timeout: dur("3s")}
 	ignored := &stoppingDriver{fakeDriver: newFake()}
 	ignored.launchHook = nil
 	r := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return ignored, nil }, options)

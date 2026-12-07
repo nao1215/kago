@@ -101,6 +101,8 @@ func (e *execution) launch(ctx context.Context) error {
 // Without it the driver asks the application to close its windows and names
 // its request and grace in the exit. Either
 // way an application that does not exit is signaled, and the note says so.
+// An application that exits on its own with a nonzero status, or that a
+// signal kago did not send ends, fails the scenario.
 func (e *execution) stop(ctx context.Context) (string, error) {
 	stopper, ok := e.device.(driver.Stopper)
 	if !ok {
@@ -117,14 +119,17 @@ func (e *execution) stop(ctx context.Context) (string, error) {
 		if err := writeBytes(path, nil); err != nil {
 			return "", err
 		}
-		grace, request = quit.Deadline(), "kago created "+path
+		grace, request = quit.Deadline(), "kago created the quit file "+path
 	}
 	exit, err := stopper.Stop(ctx, grace)
-	if err != nil || exit.Signal == "" {
+	if err != nil {
 		return "", err
 	}
 	if quit == nil {
 		grace, request = exit.Grace, exit.Request
+	}
+	if exit.Signal == "" {
+		return "", exitFailure(exit, request, quit != nil)
 	}
 	note := fmt.Sprintf("the application did not exit within %s after %s; kago sent %s", grace, request, exit.Signal)
 	if exit.Unrequested {
@@ -134,6 +139,25 @@ func (e *execution) stop(ctx context.Context) (string, error) {
 		return note, fmt.Errorf("quit: %s", note)
 	}
 	return note, nil
+}
+
+// exitFailure fails an application that ended on its own after request with
+// a nonzero status or by a signal; nil for a clean exit.
+func exitFailure(exit driver.Exit, request string, quit bool) error {
+	var how string
+	switch {
+	case exit.Crash != "":
+		how = "was killed by " + exit.Crash
+	case exit.Code != 0:
+		how = fmt.Sprintf("exited with status %d", exit.Code)
+	default:
+		return nil
+	}
+	message := fmt.Sprintf("the application %s after %s", how, request)
+	if quit {
+		message = "quit: " + message
+	}
+	return assertion{message}
 }
 
 // firstShot returns the first checkpoint the steps reach, looking inside repeats.

@@ -143,3 +143,37 @@ scenarios:
           stdout: {equals: ''}
           stderr: {equals: "KGO2002: settings.kago.yaml:6: scenario smoke is also defined at login.kago.yaml:6; spec files in one directory share the approved images under __screens__/<platform>/<scenario>, so rename one of the scenarios\n"}
           file: {path: __screens__/linux-x11-320x240/smoke/other.png, exists: true}
+  - name: an application that fails while it exits fails the scenario
+    steps:
+      - fixture:
+          path: status.kago.yaml
+          content: |
+            version: '1'
+            app:
+              command: '"${specdir}/../../bin/kago-testapp"; exit 1'
+              shell: true
+              size: [320, 240]
+              env: {KAGO_QUIT: '$${workdir}/quit'}
+              quit: {file: quit}
+            scenarios:
+              - name: status
+                steps: [{shot: state}]
+      - run: {command: '${specdir}/../../bin/kago snapshot update --parallel 1 --artifacts-dir status status.kago.yaml'}
+      - assert:
+          exit_code: 1
+          stdout: {contains: ["FAILED: status  (status.kago.yaml)\n  quit: the application exited with status 1 after kago created the quit file "]}
+      - fixture:
+          path: crash.kago.yaml
+          content: |
+            version: '1'
+            app:
+              command: '"${specdir}/../../bin/kago-testapp"; kill -SEGV $$'
+              shell: true
+              size: [320, 240]
+            scenarios:
+              - name: crash
+                steps: [{shot: state}]
+      - run: {command: '${specdir}/../../bin/kago snapshot update --parallel 1 --artifacts-dir crash crash.kago.yaml'}
+      - assert:
+          exit_code: 1
+          stdout: {contains: ["FAILED: crash  (crash.kago.yaml)\n  the application was killed by SIGSEGV after WM_DELETE_WINDOW\n"]}

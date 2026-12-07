@@ -22,6 +22,7 @@ import (
 	"github.com/jezek/xgb/xtest"
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/process"
+	"golang.org/x/sys/unix"
 )
 
 // Platform names the baseline namespace of approved images this driver captures.
@@ -341,7 +342,9 @@ const closeGrace = time.Second
 
 // Stop sends closeRequest to the application's windows unless the engine
 // asked it to quit, waits for its process to exit, and then stops its process
-// group. An application with no window that accepts the request is stopped at once.
+// group. An application with no window that accepts the request is stopped at
+// once. An application that exited before any signal reports its exit status
+// or the signal that ended it.
 func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, error) {
 	if s.app == nil {
 		return driver.Exit{}, nil
@@ -370,6 +373,13 @@ func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, er
 		exit.Signal = "SIGTERM, then SIGKILL"
 	case terminated:
 		exit.Signal = "SIGTERM"
+	default:
+		// The application exited before kago signaled it: its own status counts.
+		code, signal := s.app.Status()
+		exit.Code = code
+		if signal != 0 {
+			exit.Crash = unix.SignalName(signal)
+		}
 	}
 	return exit, err
 }

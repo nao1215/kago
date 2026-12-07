@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -109,6 +110,29 @@ func TestStopReportsFailedSignals(t *testing.T) {
 			if _, _, err := child.Stop(); !errors.Is(err, test.want) || (test.want == nil) != (err == nil) {
 				t.Fatalf("%s: Stop error %v, want %v", test.name, err, test.want)
 			}
+		}
+	}
+}
+
+// TestStatusReportsExitCodeAndSignal proves Status tells a clean exit, an
+// exit with a status, and a child a signal ended apart.
+func TestStatusReportsExitCodeAndSignal(t *testing.T) {
+	for _, test := range []struct {
+		script string
+		code   int
+		signal syscall.Signal
+	}{
+		{"exit 0", 0, 0},
+		{"exit 3", 3, 0},
+		{"kill -SEGV $$", 0, syscall.SIGSEGV},
+	} {
+		child, err := Start(context.Background(), "sh", []string{"-c", test.script}, os.Environ(), "", io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		<-child.Done()
+		if code, signal := child.Status(); code != test.code || signal != test.signal {
+			t.Fatalf("%s: status %d signal %v, want %d %v", test.script, code, signal, test.code, test.signal)
 		}
 	}
 }

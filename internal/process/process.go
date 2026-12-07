@@ -60,6 +60,20 @@ func (c *Child) PID() int { return c.cmd.Process.Pid }
 // Done closes after the child is reaped.
 func (c *Child) Done() <-chan struct{} { return c.done }
 
+// Status reports how the reaped child ended: the signal that terminated it,
+// or zero and its exit code. It waits until the child is reaped.
+func (c *Child) Status() (code int, signal syscall.Signal) {
+	<-c.done
+	state := c.cmd.ProcessState
+	if state == nil {
+		return -1, 0
+	}
+	if status, ok := state.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+		return 0, status.Signal()
+	}
+	return state.ExitCode(), 0
+}
+
 // Stop interrupts the child, escalates after a deadline, and reaps it. It
 // reports whether the child was still running when Stop terminated it,
 // whether it had to be killed, and the signals it failed to send; later calls
