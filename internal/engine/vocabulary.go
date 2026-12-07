@@ -82,7 +82,7 @@ var vocabulary = []Word{
 	{"move", map[string]string{"Step": "Move"}, "point", "Client position to move the pointer to.", nil, step, nil},
 	{"drag", map[string]string{"Step": "Drag"}, "drag", "Client start and end coordinates [x1,y1,x2,y2].", nil, step, nil},
 	{"wheel", map[string]string{"Step": "Wheel"}, "wheel", "Client coordinates and signed wheel notches [x,y,notches].", nil, step, nil},
-	{"mods", map[string]string{"Step": "Mods"}, "string[]", "Modifier keys held during the input action.", nil, nil, nil},
+	{"mods", map[string]string{"Step": "Mods"}, "modifiers", "Modifier keys held during a click, move, drag or wheel: ctrl, alt, shift or super. A key holds its modifiers in its chord.", nil, nil, nil},
 	{"wait", map[string]string{"Step": "Wait"}, "Wait", "One waiting condition: delay, stable_for, screen or file.", nil, step, nil},
 	{"allow_blank", map[string]string{"Shot": "AllowBlank"}, "boolean", "Explicitly permit a uniform checkpoint or an entirely transparent approved image; ignores masks when checking for blank frames.", nil, nil, nil},
 	{"shot", map[string]string{"Step": "Shot"}, "Shot", "Approved image comparison or update.", nil, step, nil},
@@ -497,13 +497,15 @@ type Kind struct {
 	JSON string
 	// Resolve resolves an expanded path of a path kind against a workdir; nil for other kinds.
 	Resolve func(workdir, path string) (string, error)
+	// Checked reports whether decoding applies a value check beyond the YAML type.
+	Checked bool
 }
 
 // Kinds returns the value contracts in name order.
 func Kinds() []Kind {
 	out := make([]Kind, 0, len(kinds))
 	for name, k := range kinds {
-		out = append(out, Kind{Name: name, Type: k.goType, Samples: append([]string(nil), k.samples...), JSON: jsonClass(k.schema()), Resolve: resolvers[name]})
+		out = append(out, Kind{Name: name, Type: k.goType, Samples: append([]string(nil), k.samples...), JSON: jsonClass(k.schema()), Resolve: resolvers[name], Checked: k.check != nil})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
@@ -553,6 +555,27 @@ func enum[name ~string](values []name, samples ...string) kind {
 		return nil
 	}, samples: samples}
 }
+
+// modifiers accepts a non-empty list of distinct driver modifiers.
+func modifiers(samples ...string) kind {
+	names := make([]string, len(driver.Modifiers))
+	for i, m := range driver.Modifiers {
+		names[i] = string(m)
+	}
+	schema := shape(map[string]any{"type": "array", "minItems": 1, "uniqueItems": true, "items": map[string]any{"enum": names}})
+	return kind{goType: reflect.TypeFor[[]driver.Modifier](), schema: schema, check: func(v reflect.Value) error {
+		seen := map[string]bool{}
+		for i := range v.Len() {
+			name := v.Index(i).String()
+			if !in(names, name) || seen[name] {
+				return fmt.Errorf("expected distinct modifiers from %s", strings.Join(names, ", "))
+			}
+			seen[name] = true
+		}
+		return nonempty(v)
+	}, samples: samples}
+}
+
 func nonempty(v reflect.Value) error {
 	if v.Len() == 0 {
 		return fmt.Errorf("must not be empty")
@@ -607,7 +630,7 @@ var kinds = map[string]kind{
 		_, err := driver.ParseChord(v.String())
 		return err
 	}, []string{`ctrl-a`, `'-'`, `enter`, `A`, `ctrl+a`, `ctrl-`, `Escape`, `''`}},
-	"string[]":     {reflect.TypeFor[[]string](), shape(map[string]any{"type": "array", "items": map[string]any{"type": "string"}}), nil, []string{`[a, b]`, `[]`, `[1]`, `x`}},
+	"modifiers":    modifiers(`[ctrl]`, `[ctrl, shift, alt, super]`, `[banana]`, `[Ctrl]`, `[]`, `[ctrl, ctrl]`, `[1]`, `ctrl`),
 	"strings":      {stringsType, shape(map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}), nil, []string{`{A: b}`, `{}`, `{A: 1}`, `[a]`}},
 	"workdir_file": {stringType, shape(map[string]any{"type": "string"}), checkPath("workdir_file"), []string{`a.txt`, `'${workdir}/a'`, `../a`, `/abs`, `a/../../b`, `'${workdir}/../a'`, `'$${workdir}/a'`}},
 	"dir":          {stringType, shape(map[string]any{"type": "string"}), checkPath("dir"), []string{`sub`, `/abs`, `../a`, `'${workdir}'`, `'.'`}},

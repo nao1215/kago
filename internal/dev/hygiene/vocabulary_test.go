@@ -14,6 +14,7 @@ import (
 	"pgregory.net/rapid"
 
 	"github.com/nao1215/kago/internal/cli"
+	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/engine"
 )
 
@@ -190,7 +191,7 @@ func TestFormatProperties(t *testing.T) {
 			case 5:
 				s.Steps = append(s.Steps, engine.Step{Drag: []int{0, 0, point[0], point[1]}})
 			case 6:
-				s.Steps = append(s.Steps, engine.Step{Wheel: []int{point[0], point[1], rapid.IntRange(-5, 5).Filter(func(n int) bool { return n != 0 }).Draw(t, "notches")}, Mods: []string{"ctrl"}})
+				s.Steps = append(s.Steps, engine.Step{Wheel: []int{point[0], point[1], rapid.IntRange(-5, 5).Filter(func(n int) bool { return n != 0 }).Draw(t, "notches")}, Mods: []driver.Modifier{driver.Ctrl}})
 			case 7:
 				channel := rapid.IntRange(0, 255).Draw(t, "channel")
 				percent := float64(rapid.IntRange(0, 100).Draw(t, "percent"))
@@ -296,6 +297,17 @@ func duration(t *rapid.T, text string) engine.Duration {
 		t.Fatal(err)
 	}
 	return d
+}
+
+func TestCheckedKinds(t *testing.T) { rule(t, "K029") }
+func TestCheckedKindsGuard(t *testing.T) {
+	kinds := append(engine.Kinds(), engine.Kind{Name: "names", Type: reflect.TypeFor[[]string](), JSON: "array"})
+	if len(CheckCheckedKinds(kinds, uncheckedKinds)) == 0 {
+		t.Fatal("unchecked kind accepted")
+	}
+	if len(CheckCheckedKinds(engine.Kinds(), map[string]string{"string": "x", "strings": "x", "boolean": "x", "duration": " "})) == 0 {
+		t.Fatal("unchecked kind without a reason accepted")
+	}
 }
 
 func TestReportKeys(t *testing.T) {

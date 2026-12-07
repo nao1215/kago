@@ -42,7 +42,7 @@ count | Repeat | iterations | required: Repeat | choice:  | qualifies:  | Number
 move | Step | point | required:  | choice: Step | qualifies:  | Client position to move the pointer to.
 drag | Step | drag | required:  | choice: Step | qualifies:  | Client start and end coordinates [x1,y1,x2,y2].
 wheel | Step | wheel | required:  | choice: Step | qualifies:  | Client coordinates and signed wheel notches [x,y,notches].
-mods | Step | string[] | required:  | choice:  | qualifies:  | Modifier keys held during the input action.
+mods | Step | modifiers | required:  | choice:  | qualifies:  | Modifier keys held during a click, move, drag or wheel: ctrl, alt, shift or super. A key holds its modifiers in its chord.
 wait | Step | Wait | required:  | choice: Step | qualifies:  | One waiting condition: delay, stable_for, screen or file.
 allow_blank | Shot | boolean | required:  | choice:  | qualifies:  | Explicitly permit a uniform checkpoint or an entirely transparent approved image; ignores masks when checking for blank frames.
 shot | Step | Shot | required:  | choice: Step | qualifies:  | Approved image comparison or update.

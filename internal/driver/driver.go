@@ -61,16 +61,33 @@ func (e *SizeError) Fits() [2]int {
 	return [2]int{max(e.Requested[0], other[0]), max(e.Requested[1], other[1])}
 }
 
+// Modifier names a key held throughout a pointer action.
+type Modifier string
+
+// Modifier keys; each is also a named key of a chord.
+const (
+	// Ctrl is the control key.
+	Ctrl Modifier = "ctrl"
+	// Alt is the alt key.
+	Alt Modifier = "alt"
+	// Shift is the shift key.
+	Shift Modifier = "shift"
+	// Super is the super (logo) key.
+	Super Modifier = "super"
+)
+
+// Modifiers lists the accepted modifier names.
+var Modifiers = []Modifier{Ctrl, Alt, Shift, Super}
+
 // NamedKeys lists the key names a chord accepts besides single characters,
-// matched without regard to case. They are atago's send key names, the
-// modifiers, and names for characters that are awkward in YAML or chords.
-var NamedKeys = []string{
-	"ctrl", "alt", "shift", "super",
+// matched without regard to case. They are the modifiers, atago's send key
+// names, and names for characters that are awkward in YAML or chords.
+var NamedKeys = append([]string{string(Ctrl), string(Alt), string(Shift), string(Super)},
 	"enter", "tab", "esc", "space", "backspace", "delete", "insert",
 	"up", "down", "left", "right", "home", "end", "pageup", "pagedown",
 	"f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12",
 	"minus", "hyphen", "plus", "comma", "period", "question", "less", "greater", "bracketleft", "bracketright",
-}
+)
 
 // chordAliases expands atago's single-name chords.
 var chordAliases = map[string][]string{"backtab": {"shift", "tab"}}
@@ -190,8 +207,8 @@ type Input struct {
 	Text string
 	// Points holds coordinates and wheel counts.
 	Points []int
-	// Modifiers holds keys pressed throughout the action.
-	Modifiers []string
+	// Modifiers holds keys pressed throughout a pointer action.
+	Modifiers []Modifier
 }
 
 // Driver owns one isolated display and the application running in it.

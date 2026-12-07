@@ -98,6 +98,34 @@ func CheckSingleValue(schema []byte, allowed map[string]string) []string {
 	return issues
 }
 
+// uncheckedKinds lists the value kinds decoding checks by YAML type alone, and why that is enough.
+var uncheckedKinds = map[string]string{
+	"string":   "free text: typed text, file content, equals and commands; command is checked with shell in validateApp",
+	"strings":  "environment values are free text",
+	"boolean":  "the decoder accepts only YAML booleans",
+	"duration": "the decoder parses every duration with ParseDuration",
+}
+
+// CheckCheckedKinds rejects a value kind without a check unless it is listed
+// as free text with a reason, so no unchecked value reaches a driver. Object
+// kinds are checked key by key.
+func CheckCheckedKinds(kinds []engine.Kind, allowed map[string]string) []string {
+	var issues []string
+	for _, k := range kinds {
+		if k.Checked || objectKind(k) {
+			if allowed[k.Name] != "" {
+				issues = append(issues, "kind "+k.Name+" is checked; remove it from the unchecked list")
+			}
+			continue
+		}
+		if strings.TrimSpace(allowed[k.Name]) == "" {
+			issues = append(issues, "kind "+k.Name+" has no check; add one to the kind table or list it with a reason")
+		}
+	}
+	sort.Strings(issues)
+	return issues
+}
+
 // CheckCoverage requires every key to occur in the supplied spec collection.
 func CheckCoverage(words []engine.Word, sources [][]byte) []string {
 	used := map[string]bool{}
@@ -191,16 +219,21 @@ func camel(key string) string {
 	return b.String()
 }
 
+// objectKind reports a kind holding an object or a list of objects, which are checked key by key.
+func objectKind(k engine.Kind) bool {
+	t := k.Type
+	if t != nil && t.Kind() == reflect.Slice {
+		t = t.Elem()
+	}
+	return t != nil && t.Kind() == reflect.Struct && (k.JSON == "object" || k.JSON == "array")
+}
+
 // CheckNames requires every bound field to be named after its key, and every
 // object kind after the key holding it: Settling for settling, Fixture[] for fixtures.
 func CheckNames(words []engine.Word, kinds []engine.Kind) []string {
 	objects := map[string]bool{}
 	for _, k := range kinds {
-		t := k.Type
-		if t != nil && t.Kind() == reflect.Slice {
-			t = t.Elem()
-		}
-		objects[k.Name] = t != nil && t.Kind() == reflect.Struct && (k.JSON == "object" || k.JSON == "array")
+		objects[k.Name] = objectKind(k)
 	}
 	var issues []string
 	for _, w := range words {
@@ -290,6 +323,9 @@ func scanVocabulary(root string) map[string][]string {
 	}
 	if len(single) > 0 {
 		findings["K010"] = append(findings["K010"], single...)
+	}
+	if issues := CheckCheckedKinds(engine.Kinds(), uncheckedKinds); len(issues) > 0 {
+		findings["K029"] = issues
 	}
 	if issues := append(CheckBindingEquivalence(words, engine.Kinds(), engine.Parse), CheckResolve(words, engine.Kinds(), engine.Parse)...); len(issues) > 0 {
 		findings["K016"] = issues

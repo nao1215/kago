@@ -180,8 +180,8 @@ type Step struct {
 	Drag []int `json:"drag,omitempty"`
 	// Wheel sends notches at a client point.
 	Wheel []int `json:"wheel,omitempty"`
-	// Mods holds modifier keys during the input action.
-	Mods []string `json:"mods,omitempty"`
+	// Mods holds modifier keys during a pointer action.
+	Mods []driver.Modifier `json:"mods,omitempty"`
 	// Wait selects one waiting contract.
 	Wait *Wait `json:"wait,omitempty"`
 	// Shot compares or approves a frame.
@@ -327,8 +327,11 @@ func validateStep(s Step, app App) error {
 	if s.Measure != "" && input.Kind == "" {
 		return fmt.Errorf("measure requires input")
 	}
-	if (len(s.Mods) > 0 || s.AfterInput != nil) && input.Kind == "" {
-		return fmt.Errorf("mods and after_input require input")
+	if s.AfterInput != nil && input.Kind == "" {
+		return fmt.Errorf("after_input requires input")
+	}
+	if len(s.Mods) > 0 && !input.Kind.Pointer() {
+		return fmt.Errorf("mods require click, move, drag or wheel; hold modifiers of a key in its chord, as in key: ctrl-a")
 	}
 	if input.Kind.Pointer() {
 		if err := validatePoints(input.Points, app); err != nil {

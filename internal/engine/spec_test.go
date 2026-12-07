@@ -35,6 +35,9 @@ func TestStrictSpec(t *testing.T) {
 		"invalid threshold":   strings.Replace(minimalSpec, "shot: initial", "shot: {name: initial, threshold: {percent: .nan}}", 1),
 		"duplicate key":       strings.Replace(minimalSpec, "command: app", "command: app, command: bad", 1),
 		"second document":     minimalSpec + "---\nunknown: key\n",
+		"mods on a key":       strings.Replace(minimalSpec, "shot: initial", "key: a\n        mods: [ctrl]", 1),
+		"mods on text":        strings.Replace(minimalSpec, "shot: initial", "type: a\n        mods: [shift]", 1),
+		"unknown modifier":    strings.Replace(minimalSpec, "shot: initial", "click: [1, 1]\n        mods: [banana]", 1),
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := Parse("bad.kago.yaml", []byte(source))

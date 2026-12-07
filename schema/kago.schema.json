@@ -525,11 +525,18 @@
           "type": "string"
         },
         "mods": {
-          "description": "Modifier keys held during the input action.",
+          "description": "Modifier keys held during a click, move, drag or wheel: ctrl, alt, shift or super. A key holds its modifiers in its chord.",
           "items": {
-            "type": "string"
+            "enum": [
+              "ctrl",
+              "alt",
+              "shift",
+              "super"
+            ]
           },
-          "type": "array"
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
         },
         "move": {
           "description": "Client position to move the pointer to.",
