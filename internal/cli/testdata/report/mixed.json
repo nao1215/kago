@@ -1,0 +1,73 @@
+{
+  "schema_version": "1",
+  "suites": [
+    {
+      "suite": "demo",
+      "spec_path": "e2e/app.kago.yaml",
+      "status": "failed",
+      "duration_ms": 2000,
+      "scenarios": [
+        {
+          "name": "quit",
+          "status": "passed",
+          "duration_ms": 1000,
+          "forced_stop": "kago sent SIGTERM"
+        },
+        {
+          "name": "growth",
+          "status": "failed",
+          "duration_ms": 1000
+        }
+      ],
+      "failures": [
+        {
+          "scenario": "growth",
+          "step": "scenario",
+          "error": "assert.rss_growth: grew 3x"
+        }
+      ]
+    },
+    {
+      "suite": "",
+      "spec_path": "e2e/other.kago.yaml",
+      "status": "error",
+      "duration_ms": 5000,
+      "scenarios": [
+        {
+          "name": "start #1, 100%: \u001b[31mred",
+          "status": "error",
+          "duration_ms": 2000,
+          "forced_stop": "kago sent SIGKILL"
+        },
+        {
+          "steps": [
+            {
+              "index": 0,
+              "kind": "wait",
+              "duration_ms": 3000
+            }
+          ],
+          "name": "wait",
+          "status": "error",
+          "duration_ms": 3000
+        }
+      ],
+      "failures": [
+        {
+          "scenario": "start #1, 100%: \u001b[31mred",
+          "step": "scenario",
+          "error": "KGO4002: launch failed\nexec: \"app\": not found (kago explain KGO4002)",
+          "code": "KGO4002"
+        },
+        {
+          "scenario": "wait",
+          "step": "wait",
+          "index": 0,
+          "error": "KGO4002: timed out",
+          "code": "KGO4002"
+        }
+      ]
+    }
+  ],
+  "artifacts_dir": "/trace"
+}

@@ -1,0 +1,5 @@
+TAP version 13
+1..2
+ok 1 - demo / launch
+ok 2 - demo / pixels
+# 3 snapshots updated by kago snapshot update; the approved images were rewritten

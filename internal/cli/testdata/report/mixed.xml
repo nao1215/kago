@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="4" failures="1" errors="2" skipped="0" time="7.000000">
+  <testsuite name="demo" tests="2" failures="1" errors="0" skipped="0" time="2.000000">
+    <testcase name="quit" file="e2e/app.kago.yaml" line="6" time="1.000000">
+      <system-err>forced stop (the verdict is decided by the steps alone): kago sent SIGTERM</system-err>
+    </testcase>
+    <testcase name="growth" file="e2e/app.kago.yaml" line="9" time="1.000000">
+      <failure message="assert.rss_growth: grew 3x">Error: assert.rss_growth: grew 3x</failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="e2e/other.kago.yaml" tests="2" failures="0" errors="2" skipped="0" time="5.000000">
+    <testcase name="start #1, 100%: �[31mred" file="e2e/other.kago.yaml" line="4" time="2.000000">
+      <error message="KGO4002: launch failed">Error: KGO4002: launch failed&#xA;exec: &#34;app&#34;: not found (kago explain KGO4002)&#xA;Forced stop: kago sent SIGKILL</error>
+    </testcase>
+    <testcase name="wait" file="e2e/other.kago.yaml" line="8" time="3.000000">
+      <system-out>{&#34;steps&#34;:[{&#34;index&#34;:0,&#34;kind&#34;:&#34;wait&#34;,&#34;duration_ms&#34;:3000}]}</system-out>
+      <error message="KGO4002: timed out">Error in step 1 (wait): KGO4002: timed out</error>
+    </testcase>
+  </testsuite>
+</testsuites>

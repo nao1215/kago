@@ -28,6 +28,29 @@ scenarios:
           file:
             path: passing/__screens__/linux-x11-320x240/pixels/state.png
             exists: true
+      - run: {command: '${specdir}/../../bin/kago run --parallel 1 --report json --artifacts-dir passing-json test.kago.yaml'}
+      - assert:
+          exit_code: 0
+          stdout:
+            json:
+              - {path: '$.schema_version', equals: '1'}
+              - {path: '$.suites[0].spec_path', equals: test.kago.yaml}
+              - {path: '$.suites[0].status', equals: passed}
+              - {path: '$.suites[0].scenarios[0].name', equals: pixels}
+              - {path: '$.suites[0].scenarios[0].status', equals: passed}
+              - {path: '$.suites[0].scenarios[0].steps[0].kind', equals: shot}
+              - {path: '$.suites[0].failures', length: 0}
+          stderr: {equals: ''}
+      - run: {command: '${specdir}/../../bin/kago run --parallel 1 --report junit --artifacts-dir passing-junit test.kago.yaml'}
+      - assert:
+          exit_code: 0
+          stdout:
+            contains:
+              - '<testsuites tests="1" failures="0" errors="0" skipped="0" time="'
+              - '<testsuite name="test.kago.yaml" tests="1" failures="0" errors="0" skipped="0" time="'
+              - '<testcase name="pixels" file="test.kago.yaml" line="7" time="'
+            not_contains: ['<failure', '<error']
+          stderr: {equals: ''}
       - fixture:
           path: test.kago.yaml
           content: |
@@ -52,6 +75,35 @@ scenarios:
               - "\nFAILED  1 scenario: 0 passed, 1 failed, 0 errored, 0 skipped ("
               - failing/report.html
           file: {path: failing/report.json, exists: true}
+      - run: {command: '${specdir}/../../bin/kago run --parallel 1 --report json --artifacts-dir failing-json test.kago.yaml'}
+      - assert:
+          exit_code: 1
+          stdout:
+            json:
+              - {path: '$.suites[0].status', equals: failed}
+              - {path: '$.suites[0].scenarios[0].status', equals: failed}
+              - {path: '$.suites[0].failures[0].scenario', equals: pixels}
+              - {path: '$.suites[0].failures[0].step', equals: shot}
+              - {path: '$.suites[0].failures[0].index', equals: 0}
+              - {path: '$.suites[0].failures[0].artifacts[0].role', equals: approved}
+              - {path: '$.suites[0].failures[0].artifacts[0].path', equals: pixels/state-approved.png}
+              - {path: '$.suites[0].failures[0].artifacts[1].path', equals: pixels/state-actual.png}
+              - {path: '$.suites[0].failures[0].artifacts[2].path', equals: pixels/state-diff.png}
+              - {path: '$.suites[0].failures[0].changed_percent', gt: 0.05}
+              - {path: '$.suites[0].failures[0].threshold_percent', equals: 0.05}
+          stderr: {equals: ''}
+      - run: {command: '${specdir}/../../bin/kago run --parallel 1 --report junit --artifacts-dir failing-junit test.kago.yaml'}
+      - assert:
+          exit_code: 1
+          stdout:
+            contains:
+              - '<testsuites tests="1" failures="1" errors="0" skipped="0" time="'
+              - '<testcase name="pixels" file="test.kago.yaml" line="6" time="'
+              - '<failure message="state: '
+              - '% changed exceeds 0.05%">Error in step 1 (shot): state: '
+              - 'Artifact (approved): '
+              - failing-junit/pixels/state-diff.png
+          stderr: {equals: ''}
       - assert:
           file: {path: failing/pixels/state-diff.png, exists: true}
       - assert:

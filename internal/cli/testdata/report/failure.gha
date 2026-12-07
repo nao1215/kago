@@ -1,0 +1,2 @@
+::error file=e2e/app.kago.yaml,line=9,title=demo / pixels::state: 0.5%25 changed exceeds 0.05%25 — Error in step 2 (shot): state: 0.5%25 changed exceeds 0.05%25; Artifact (approved): /trace/pixels/state-approved.png; Artifact (actual): /trace/pixels/state-actual.png; Artifact (diff): /trace/pixels/state-diff.png
+::notice title=kago::2 scenarios: 1 passed, 1 failed, 0 errored, 0 skipped
