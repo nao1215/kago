@@ -26,7 +26,9 @@ func waitFile(ctx context.Context, p spec.Probe) (_ time.Time, err error) {
 
 // fileWait watches one probe file. Created before a measured input, it
 // requires a write to the file, or a read of it not holding, before it accepts
-// the file holding, so a value left from before the input cannot end the wait.
+// the file holding, so a value left from before the input cannot end the wait:
+// it waits for that first transition until the timeout, and only then for the
+// hold.
 type fileWait struct {
 	watcher *fsnotify.Watcher
 	state   fileHold
@@ -82,9 +84,6 @@ func (r *fileWait) wait(ctx context.Context) (time.Time, error) {
 				return time.Time{}, err
 			}
 			if r.state.clock != nil {
-				if r.state.requireChange && !r.state.changed {
-					return time.Time{}, fmt.Errorf("%s.file %s: the file already held the value before the input and did not change", p.Scope, p.Path)
-				}
 				return r.state.since, nil
 			}
 		}
@@ -126,6 +125,11 @@ func (s *fileHold) check() error {
 		s.observed = string(data[:min(len(data), 256)])
 	}
 	if err == nil && s.probe.Holds(string(data)) {
+		// The value from before the input holds no hold: the wait goes on
+		// until the application writes the file.
+		if s.requireChange && !s.changed {
+			return nil
+		}
 		if s.clock == nil {
 			s.since = time.Now()
 			s.timer.Reset(s.probe.Hold)

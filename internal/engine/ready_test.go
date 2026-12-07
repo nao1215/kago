@@ -312,22 +312,32 @@ func TestReadyWithoutEqualsAcceptsAnyContent(t *testing.T) {
 // TestFileWaitAfterInputRequiresChange pins the measured file wait: a file
 // that already holds is accepted only after a write or a non-holding read
 // that follows the watch start, while a standalone wait accepts it at once.
+// The value from before the input never ends the wait early: it waits for the
+// first write until the timeout, then for the hold.
 func TestFileWaitAfterInputRequiresChange(t *testing.T) {
 	for _, test := range []struct {
 		name   string
+		hold   string
 		writes []string
+		gap    time.Duration
 		accept bool
 	}{
-		{"untouched", nil, false},
-		{"rewritten with the same value", []string{"idle"}, true},
-		{"busy then idle", []string{"busy", "idle"}, true},
+		{"untouched", "40ms", nil, 0, false},
+		{"rewritten with the same value", "40ms", []string{"idle"}, 0, true},
+		{"busy then idle", "40ms", []string{"busy", "idle"}, 0, true},
+		{"busy and idle after the hold", "40ms", []string{"busy", "idle"}, 150 * time.Millisecond, true},
+		{"busy and idle without a hold", "", []string{"busy", "idle"}, 150 * time.Millisecond, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "busy")
 			if err := os.WriteFile(path, []byte("idle"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			w, err := newFileWait(spec.Wait{File: path, Equals: "idle", StableFor: dur("40ms"), Timeout: dur("400ms")}.Probe(), true)
+			probe := spec.Wait{File: path, Equals: "idle", Timeout: dur("700ms")}
+			if test.hold != "" {
+				probe.StableFor = dur(test.hold)
+			}
+			w, err := newFileWait(probe.Probe(), true)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -337,20 +347,33 @@ func TestFileWaitAfterInputRequiresChange(t *testing.T) {
 				}
 			})
 			start := time.Now()
-			for _, value := range test.writes {
-				if err := os.WriteFile(path, []byte(value), 0600); err != nil {
-					t.Fatal(err)
+			// Each write follows the one before by gap, in order.
+			writes := make(chan error, len(test.writes))
+			var next func(int)
+			next = func(i int) {
+				if i == len(test.writes) {
+					return
+				}
+				time.AfterFunc(test.gap, func() {
+					writes <- os.WriteFile(path, []byte(test.writes[i]), 0600)
+					next(i + 1)
+				})
+			}
+			next(0)
+			endpoint, err := w.wait(context.Background())
+			for range test.writes {
+				if werr := <-writes; werr != nil {
+					t.Fatal(werr)
 				}
 			}
-			endpoint, err := w.wait(context.Background())
 			if (err == nil) != test.accept {
 				t.Fatal(err)
 			}
-			if err != nil && !strings.Contains(err.Error(), "wait.file "+path+": the file already held the value") {
+			if err != nil && !strings.Contains(err.Error(), "wait.file "+path+": the file did not change after the input") {
 				t.Fatal(err)
 			}
-			if err == nil && endpoint.Before(start) {
-				t.Fatal("endpoint precedes the input", endpoint.Sub(start))
+			if err == nil && endpoint.Before(start.Add(time.Duration(len(test.writes))*test.gap)) {
+				t.Fatal("endpoint precedes the last write", endpoint.Sub(start))
 			}
 		})
 	}

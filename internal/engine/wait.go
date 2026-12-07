@@ -79,6 +79,11 @@ func watchFrames(ctx context.Context, w frameWatch) error {
 	}
 }
 
+// settle waits until the frame stays unchanged for quiet and returns when it
+// last changed. With previous, the frame captured before an input delivered at
+// last, it first waits, until the timeout, for a frame that differs from it:
+// a quiet interval before the application's first reaction to the input does
+// not end the wait.
 func settle(ctx context.Context, changes <-chan struct{}, capture func(context.Context) (*image.RGBA, error), masks [][]int, quiet, timeout time.Duration, previous *image.RGBA, last time.Time) (time.Time, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -89,7 +94,12 @@ func settle(ctx context.Context, changes <-chan struct{}, capture func(context.C
 	if first {
 		quietClock.Stop()
 	}
+	input := last
+	unchanged := func() bool { return !first && !last.After(input) }
 	err := watchFrames(ctx, frameWatch{changes: changes, capture: capture, first: first, wake: quietClock.C, expired: func(err error) error {
+		if unchanged() {
+			return fmt.Errorf("no visible change after input within %s: %w", timeout, err)
+		}
 		return fmt.Errorf("stable: %w", err)
 	}, judge: func(current *image.RGBA, woke bool) (bool, error) {
 		captured := time.Now()
@@ -114,6 +124,12 @@ func settle(ctx context.Context, changes <-chan struct{}, capture func(context.C
 		if changed {
 			last = captured
 			quietClock.Reset(quiet)
+		}
+		if woke && !changed && unchanged() {
+			// Still waiting for the first reaction to the input; the wake
+			// keeps capturing in case a change came without a notification.
+			quietClock.Reset(quiet)
+			return false, nil
 		}
 		return woke && !changed, nil
 	}})

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -436,9 +437,9 @@ func TestMeasuredFileRejectsUnchangedFile(t *testing.T) {
 	suite, options := makeSpec(t)
 	suite.App.Fixtures = []spec.Fixture{{Path: "ready", Content: "idle"}}
 	key := "x"
-	suite.Scenarios[0].Steps = []spec.Step{{Key: &key, Measure: "unchanged"}, {Wait: &spec.Wait{File: "ready", Equals: "idle", StableFor: dur("10ms"), Timeout: dur("1s")}}}
+	suite.Scenarios[0].Steps = []spec.Step{{Key: &key, Measure: "unchanged"}, {Wait: &spec.Wait{File: "ready", Equals: "idle", StableFor: dur("10ms"), Timeout: dur("200ms")}}}
 	result := runFake(t, suite, options, newFake())
-	if !strings.Contains(result.Error, `KGO4002: measure "test.unchanged": wait.file `) || !strings.Contains(result.Error, "already held the value before the input") || result.Steps[0].Measurement != nil {
+	if !strings.Contains(result.Error, `KGO4002: measure "test.unchanged": wait.file `) || !strings.Contains(result.Error, "the file did not change after the input") || result.Steps[0].Measurement != nil {
 		t.Fatal("stale file exported as a duration", result)
 	}
 }
@@ -454,5 +455,54 @@ func TestMeasuredPairTraces(t *testing.T) {
 	}
 	if got := (measuredPair{completion: &Trace{}}).traces(input); len(got) != 1 || got[0].Duration != input.Duration {
 		t.Fatalf("completion that did not run: %+v", got)
+	}
+}
+
+// lateDriver repaints once, late after each input, as a busy application
+// whose first frame after the input comes after several quiet intervals.
+type lateDriver struct {
+	*measuredDriver
+	late time.Duration
+	mu   sync.Mutex
+}
+
+func (d *lateDriver) Input(context.Context, driver.Input) error {
+	time.AfterFunc(d.late, func() {
+		d.mu.Lock()
+		d.value++
+		d.mu.Unlock()
+		d.changes <- struct{}{}
+	})
+	return nil
+}
+
+func (d *lateDriver) Capture(ctx context.Context) (*image.RGBA, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.measuredDriver.Capture(ctx)
+}
+
+// TestMeasuredInputWaitsForTheFirstChange proves a measured input waits for
+// its first visible change until the settling timeout, not for one quiet
+// interval: the application repaints after three quiet intervals.
+func TestMeasuredInputWaitsForTheFirstChange(t *testing.T) {
+	for _, completion := range []string{"settling", "stable_for"} {
+		t.Run(completion, func(t *testing.T) {
+			suite, options := makeSpec(t)
+			suite.Settling = spec.Settling{StableFor: dur("100ms"), Timeout: dur("5s")}
+			key := "x"
+			suite.Scenarios[0].Steps = []spec.Step{{Key: &key, Measure: "late"}}
+			if completion == "stable_for" {
+				suite.Scenarios[0].Steps = append(suite.Scenarios[0].Steps, spec.Step{Wait: &spec.Wait{StableFor: dur("100ms"), Timeout: dur("5s")}})
+			}
+			d := &lateDriver{measuredDriver: &measuredDriver{fakeDriver: newFake(), rss: []uint64{100}}, late: 300 * time.Millisecond}
+			result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
+			if result.Error != "" {
+				t.Fatal(result.Error)
+			}
+			if m := result.Steps[0].Measurement; m == nil || m.Duration < 300*time.Millisecond {
+				t.Fatalf("measurement %+v ended before the change", m)
+			}
+		})
 	}
 }
