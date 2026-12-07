@@ -144,6 +144,61 @@ func checkGenerated(root string) error {
 	return nil
 }
 
+// acronyms spell a key word in capitals inside Go names.
+var acronyms = map[string]string{"rss": "RSS"}
+
+// camel is the Go name of a key: each underscore-separated word capitalized.
+func camel(key string) string {
+	var b strings.Builder
+	for _, part := range strings.Split(key, "_") {
+		if a, ok := acronyms[part]; ok {
+			b.WriteString(a)
+			continue
+		}
+		if part != "" {
+			b.WriteString(strings.ToUpper(part[:1]) + part[1:])
+		}
+	}
+	return b.String()
+}
+
+// CheckNames requires every bound field to be named after its key, and every
+// object kind after the key holding it: Settling for settling, Fixture[] for fixtures.
+func CheckNames(words []engine.Word, kinds []engine.Kind) []string {
+	objects := map[string]bool{}
+	for _, k := range kinds {
+		t := k.Type
+		if t != nil && t.Kind() == reflect.Slice {
+			t = t.Elem()
+		}
+		objects[k.Name] = t != nil && t.Kind() == reflect.Struct && (k.JSON == "object" || k.JSON == "array")
+	}
+	var issues []string
+	for _, w := range words {
+		for scope, field := range w.Bindings {
+			if field != camel(w.Key) {
+				issues = append(issues, fmt.Sprintf("%s.%s binds key %s; name the field %s", scope, field, w.Key, camel(w.Key)))
+			}
+		}
+		if !objects[w.Kind] {
+			continue
+		}
+		want := camel(w.Key)
+		if elem, ok := strings.CutSuffix(w.Kind, "[]"); ok {
+			want = strings.TrimSuffix(want, "s")
+			if elem != want {
+				issues = append(issues, fmt.Sprintf("kind %s is held by %s; name it %s[]", w.Kind, w.Key, want))
+			}
+			continue
+		}
+		if w.Kind != want {
+			issues = append(issues, fmt.Sprintf("kind %s is held by %s; name it %s", w.Kind, w.Key, want))
+		}
+	}
+	sort.Strings(issues)
+	return issues
+}
+
 // CheckReportKeys requires a bound field's JSON tag to equal its key, and every
 // bound field of a serialized type (one with any JSON tag) to carry one.
 func CheckReportKeys(words []engine.Word, types map[string]reflect.Type) []string {
@@ -229,7 +284,7 @@ func scanVocabulary(root string) map[string][]string {
 			findings["K011"] = append(findings["K011"], dir+": missing "+key)
 		}
 	}
-	if issues := CheckReportKeys(words, scopeTypes(engine.Kinds())); len(issues) > 0 {
+	if issues := append(CheckReportKeys(words, scopeTypes(engine.Kinds())), CheckNames(words, engine.Kinds())...); len(issues) > 0 {
 		findings["K021"] = issues
 	}
 	if err := checkGenerated(root); err != nil {
@@ -409,12 +464,12 @@ func bindingSpec(scope, key, value string) (string, func(*engine.Spec) reflect.V
 	case "Quit":
 		app = app.set("quit", pairs{{"file", "quit"}}.set(key, value).String())
 		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(s.App.Quit).Elem() }
-	case "Stability":
+	case "Settling":
 		top = top.set("settling", pairs{{"timeout", "1h"}, {"stable_for", "1ns"}}.set(key, value).String())
-		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.Stable).Elem() }
+		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.Settling).Elem() }
 	case "Threshold":
 		top = top.set("threshold", pairs{}.set(key, value).String())
-		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.Compare).Elem() }
+		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.Threshold).Elem() }
 	case "Scenario":
 		scenario = scenario.set(key, value)
 		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.Scenarios[0]).Elem() }

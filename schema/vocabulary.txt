@@ -1,7 +1,7 @@
 version | Spec | version | required: Spec | choice:  | Schema version, currently 1.
 suite | Spec | Suite | required:  | choice:  | Suite report label.
 app | Scenario, Spec | App | required:  | choice:  | Application launch configuration.
-settling | Scenario, Spec | Stability | required:  | choice:  | Automatic visual settling after launch and input.
+settling | Scenario, Spec | Settling | required:  | choice:  | Automatic visual settling after launch and input.
 threshold | Shot, Spec | Threshold | required:  | choice:  | Allowed channel delta and changed-pixel percentage.
 scenarios | Spec | Scenario[] | required: Spec | choice:  | Isolated scenarios to execute.
 name | Scenario, Shot, Suite | identifier | required: Scenario, Shot, Suite | choice:  | Filesystem-safe identifier that labels the object.
@@ -19,10 +19,10 @@ content | Fixture | string | required:  | choice:  | Inline text content of the 
 from | Fixture | string | required:  | choice:  | Copies an existing file, resolved relative to the spec file's directory unless absolute.
 file | Quit, Ready | workdir_path | required: Ready, Quit | choice:  | File relative to the scenario workdir: the readiness file kago reads, or the file kago creates to ask the application to quit.
 equals | Ready | string | required:  | choice:  | Text the readiness file must equal, with CRLF read as LF and one trailing newline ignored on both sides.
-timeout | App, Quit, Ready, Stability, Wait | duration | required:  | choice:  | Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime.
-stable_for | Ready, Stability, Wait | duration | required:  | choice: Wait | How long the observed state must hold without interruption: the readiness file, or the unmasked pixels.
-after_input | Stability, Step | boolean | required:  | choice:  | Whether input is followed by automatic settling.
-masks | Shot, Stability, Wait | rectangles | required:  | choice:  | Client rectangles excluded from visual changes.
+timeout | App, Quit, Ready, Settling, Wait | duration | required:  | choice:  | Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime.
+stable_for | Ready, Settling, Wait | duration | required:  | choice: Wait | How long the observed state must hold without interruption: the readiness file, or the unmasked pixels.
+after_input | Settling, Step | boolean | required:  | choice:  | Whether input is followed by automatic settling.
+masks | Settling, Shot, Wait | rectangles | required:  | choice:  | Client rectangles excluded from visual changes.
 channel | Threshold | channel | required:  | choice:  | Largest permitted RGB channel delta, 0 through 255.
 percent | Threshold | percentage | required:  | choice:  | Largest permitted changed-pixel percentage, 0 through 100.
 steps | Repeat, Scenario | Step[] | required: Scenario, Repeat | choice:  | Ordered scenario actions.

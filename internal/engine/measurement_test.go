@@ -276,7 +276,7 @@ func TestRepeatAndExpectationValidation(t *testing.T) {
 		}
 	}
 	spec.Scenarios[0].Assert = nil
-	spec.Scenarios[0].Stable = &Stability{AfterInput: &disabled}
+	spec.Scenarios[0].Settling = &Settling{AfterInput: &disabled}
 	if err := spec.validate(); err == nil {
 		t.Fatal("disabled scenario settling accepted")
 	}
@@ -349,7 +349,7 @@ func TestMeasuredFollowingWait(t *testing.T) {
 			file := "ready"
 			spec.App.Ready = &Ready{File: file, Equals: "idle", StableFor: dur("10ms"), Timeout: dur("1s")}
 			spec.App.Fixtures = []Fixture{{Path: file, Content: "idle"}}
-			spec.Stable = Stability{StableFor: dur("10ms"), Timeout: dur("60ms")}
+			spec.Settling = Settling{StableFor: dur("10ms"), Timeout: dur("60ms")}
 			key := "a"
 			steps := []Step{{Key: &key, Measure: "animation"}}
 			waits := map[string]*Wait{
@@ -402,8 +402,8 @@ func TestMeasuredFollowingWait(t *testing.T) {
 func TestFollowingWaitAcrossRepeats(t *testing.T) {
 	spec, options := makeSpec(t)
 	key := "x"
-	spec.Stable.Timeout = dur("1s")
-	spec.Scenarios[0].Stable = &Stability{StableFor: dur("1ms"), Timeout: dur("1s")}
+	spec.Settling.Timeout = dur("1s")
+	spec.Scenarios[0].Settling = &Settling{StableFor: dur("1ms"), Timeout: dur("1s")}
 	spec.Scenarios[0].Steps = []Step{
 		{Repeat: &Repeat{Count: 2, Steps: []Step{
 			{Repeat: &Repeat{Count: 1, Steps: []Step{{Key: &key, Measure: "op", AfterInput: new(false)}}}},
@@ -462,7 +462,7 @@ func TestMeasuredScreenCompletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	// One differing pixel must prevent the approved screen from matching early.
-	spec.Compare.Percent = new(float64(0))
+	spec.Threshold.Percent = new(float64(0))
 	result := Run(context.Background(), spec, spec.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
 	if result.Error != "" || len(result.Steps) != 2 || result.Steps[0].Measurement == nil {
 		t.Fatal(result)
@@ -519,7 +519,7 @@ func TestMeasurementWindowSelection(t *testing.T) {
 	key := "x"
 	for _, windows := range [][2]driver.Window{{"", "subject"}, {"active", "active"}, {"active", ""}, {"", "active"}} {
 		steps := []Step{{Key: &key, Window: windows[0], Measure: "input"}, {Wait: &Wait{StableFor: dur("1ms")}, Window: windows[1]}}
-		err := validateMeasurementWaits(steps, settlingOf(Stability{}))
+		err := validateMeasurementWaits(steps, settleRuleOf(Settling{}))
 		wantError := (windows[0] == "active") != (windows[1] == "active")
 		if (err != nil) != wantError {
 			t.Fatalf("windows %v: %v", windows, err)

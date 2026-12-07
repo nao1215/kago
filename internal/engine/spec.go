@@ -24,10 +24,10 @@ type Spec struct {
 	Suite Suite
 	// App supplies the default launch configuration.
 	App App
-	// Stable configures automatic waits following input.
-	Stable Stability
-	// Compare supplies default comparison thresholds.
-	Compare Threshold
+	// Settling configures automatic waits following input.
+	Settling Settling
+	// Threshold supplies default comparison thresholds.
+	Threshold Threshold
 	// Scenarios lists isolated executions.
 	Scenarios []Scenario
 	// Path identifies the source file.
@@ -97,8 +97,8 @@ type Fixture struct {
 	From string `json:"from,omitempty"`
 }
 
-// Stability configures the quiet interval and deadline.
-type Stability struct {
+// Settling configures the quiet interval and deadline.
+type Settling struct {
 	// Masks ignores changes within client rectangles during stabilization.
 	Masks [][]int
 	// StableFor is the minimum interval without unmasked pixel changes.
@@ -141,8 +141,8 @@ type RSSGrowth struct {
 
 // Scenario runs its steps in a fresh work directory and display.
 type Scenario struct {
-	// Stable replaces suite settling when this scenario needs a different visual condition.
-	Stable *Stability
+	// Settling replaces suite settling when this scenario needs a different visual condition.
+	Settling *Settling
 	// Assert holds relative assertions evaluated after the steps.
 	Assert *Assert
 	// Name is a unique filesystem-safe identifier within the suite.
@@ -263,7 +263,7 @@ func Load(path string) (*Spec, error) {
 
 // validate checks rules relating two or more fields; single values were checked by their kind while decoding.
 func (s *Spec) validate() error {
-	if err := validateStability(s.Stable); err != nil {
+	if err := validateSettling(s.Settling); err != nil {
 		return err
 	}
 	names := map[string]bool{}
@@ -276,8 +276,8 @@ func (s *Spec) validate() error {
 		if err := validateApp(r.app); err != nil {
 			return fmt.Errorf("%s: %w", scenario.Name, err)
 		}
-		if scenario.Stable != nil {
-			if err := validateStability(*scenario.Stable); err != nil {
+		if scenario.Settling != nil {
+			if err := validateSettling(*scenario.Settling); err != nil {
 				return err
 			}
 		}
@@ -311,8 +311,8 @@ func validateApp(a App) error {
 	return nil
 }
 
-func validateStability(s Stability) error {
-	if r := settlingOf(s); r.stableFor > r.timeout {
+func validateSettling(s Settling) error {
+	if r := settleRuleOf(s); r.stableFor > r.timeout {
 		return fmt.Errorf("stable_for exceeds timeout")
 	}
 	return nil
@@ -442,7 +442,7 @@ func checkPercent(percent float64) error {
 }
 
 // validateScenarioSteps checks rules spanning steps: repeat bounds, unique shots, measurement namespaces and completions.
-func validateScenarioSteps(s Scenario, app App, settling settling) error {
+func validateScenarioSteps(s Scenario, app App, settling settleRule) error {
 	measures := map[string]int{}
 	shots := map[string]bool{}
 	err := walkSteps(s.Steps, func(step Step, times int) error {
@@ -531,7 +531,7 @@ func followingWait(steps []Step, index int) *Wait {
 	return nil
 }
 
-func validateMeasurementWaits(steps []Step, settling settling) error {
+func validateMeasurementWaits(steps []Step, settling settleRule) error {
 	steps = expandedSteps(steps)
 	for i, step := range steps {
 		if step.Measure != "" && followingWait(steps, i) != nil && (step.Window == driver.Active) != (steps[i+1].Window == driver.Active) {
@@ -561,7 +561,7 @@ var defaults = map[string]map[string]any{
 	"App":       {"timeout": defaultTimeout, "shell": false},
 	"Ready":     {"timeout": defaultReadyTimeout},
 	"Quit":      {"timeout": defaultQuitTimeout},
-	"Stability": {"stable_for": defaultStableFor, "timeout": defaultSettleTimeout, "after_input": true},
+	"Settling":  {"stable_for": defaultStableFor, "timeout": defaultSettleTimeout, "after_input": true},
 	"Threshold": {"channel": defaultChannel, "percent": defaultPercent},
 	"Step":      {"button": "left", "times": 1},
 	"Shot":      {"allow_blank": false},
@@ -615,19 +615,19 @@ func (d *Duration) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// settling is automatic settling with every default applied.
-type settling struct {
+// settleRule is automatic settleRule with every default applied.
+type settleRule struct {
 	stableFor, timeout time.Duration
 	masks              [][]int
 	afterInput         bool
 }
 
-func settlingOf(s Stability) settling {
-	return settling{stableFor: s.StableFor.Or(defaultStableFor), timeout: s.Timeout.Or(defaultSettleTimeout), masks: s.Masks, afterInput: s.AfterInput == nil || *s.AfterInput}
+func settleRuleOf(s Settling) settleRule {
+	return settleRule{stableFor: s.StableFor.Or(defaultStableFor), timeout: s.Timeout.Or(defaultSettleTimeout), masks: s.Masks, afterInput: s.AfterInput == nil || *s.AfterInput}
 }
 
 // after reports whether the step's input is followed by automatic settling.
-func (s settling) after(step Step) bool {
+func (s settleRule) after(step Step) bool {
 	if step.AfterInput != nil {
 		return *step.AfterInput
 	}
@@ -635,8 +635,8 @@ func (s settling) after(step Step) bool {
 }
 
 // waitSettling is the visual condition of a stable wait.
-func waitSettling(w Wait) settling {
-	return settling{stableFor: w.StableFor.Or(defaultStableFor), timeout: w.Timeout.Or(defaultSettleTimeout), masks: w.Masks}
+func waitSettling(w Wait) settleRule {
+	return settleRule{stableFor: w.StableFor.Or(defaultStableFor), timeout: w.Timeout.Or(defaultSettleTimeout), masks: w.Masks}
 }
 
 // readiness is a readiness probe with every default applied; an empty
@@ -654,18 +654,18 @@ func readinessOf(r Ready) readiness {
 type resolved struct {
 	app      App
 	timeout  time.Duration
-	settling settling
+	settling settleRule
 	signal   *readiness
 }
 
 // resolve applies scenario overrides and defaults; validation guarantees an app with a command.
 func (s *Spec) resolve(scenario Scenario) resolved {
-	r := resolved{app: s.App, settling: settlingOf(s.Stable)}
+	r := resolved{app: s.App, settling: settleRuleOf(s.Settling)}
 	if scenario.App != nil {
 		r.app = *scenario.App
 	}
-	if scenario.Stable != nil {
-		r.settling = settlingOf(*scenario.Stable)
+	if scenario.Settling != nil {
+		r.settling = settleRuleOf(*scenario.Settling)
 	}
 	r.timeout = r.app.Timeout.Or(defaultTimeout)
 	if r.app.Ready != nil {

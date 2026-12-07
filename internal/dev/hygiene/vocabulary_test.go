@@ -273,6 +273,9 @@ func TestReportKeys(t *testing.T) {
 	if issues := CheckReportKeys(engine.Vocabulary(), scopeTypes(engine.Kinds())); len(issues) > 0 {
 		t.Fatal(issues)
 	}
+	if issues := CheckNames(engine.Vocabulary(), engine.Kinds()); len(issues) > 0 {
+		t.Fatal(issues)
+	}
 }
 
 func TestReportKeysGuard(t *testing.T) {
@@ -290,6 +293,17 @@ func TestReportKeysGuard(t *testing.T) {
 	for _, typ := range []reflect.Type{reflect.TypeFor[renamed](), reflect.TypeFor[untagged]()} {
 		if len(CheckReportKeys(words, map[string]reflect.Type{"Step": typ})) == 0 {
 			t.Fatal("report key drift accepted", typ)
+		}
+	}
+	type item struct{}
+	kinds := []engine.Kind{{Name: "Stability", Type: reflect.TypeFor[item](), JSON: "object"}, {Name: "Item[]", Type: reflect.TypeFor[[]item](), JSON: "array"}, {Name: "duration", Type: reflect.TypeFor[string]()}}
+	for _, w := range []engine.Word{
+		{Key: "settling", Kind: "duration", Bindings: map[string]string{"Spec": "Stable"}},
+		{Key: "settling", Kind: "Stability", Bindings: map[string]string{"Spec": "Settling"}},
+		{Key: "fixtures", Kind: "Item[]", Bindings: map[string]string{"App": "Fixtures"}},
+	} {
+		if len(CheckNames([]engine.Word{w}, kinds)) == 0 {
+			t.Fatal("name drift accepted", w)
 		}
 	}
 }

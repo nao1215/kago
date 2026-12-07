@@ -230,7 +230,7 @@
           "type": "string"
         },
         "settling": {
-          "$ref": "#/$defs/Stability",
+          "$ref": "#/$defs/Settling",
           "description": "Automatic visual settling after launch and input."
         },
         "steps": {
@@ -246,6 +246,65 @@
         "name",
         "steps"
       ],
+      "type": "object"
+    },
+    "Settling": {
+      "additionalProperties": false,
+      "properties": {
+        "after_input": {
+          "default": true,
+          "description": "Whether input is followed by automatic settling.",
+          "type": "boolean"
+        },
+        "masks": {
+          "description": "Client rectangles excluded from visual changes.",
+          "items": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "minimum": 1,
+                "type": "integer"
+              }
+            ],
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "stable_for": {
+          "default": "100ms",
+          "description": "How long the observed state must hold without interruption: the readiness file, or the unmasked pixels.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
+          "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
+          "type": "string"
+        },
+        "timeout": {
+          "default": "10s",
+          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
+          "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
+          "type": "string"
+        }
+      },
       "type": "object"
     },
     "Shot": {
@@ -325,7 +384,7 @@
           "type": "array"
         },
         "settling": {
-          "$ref": "#/$defs/Stability",
+          "$ref": "#/$defs/Settling",
           "description": "Automatic visual settling after launch and input."
         },
         "suite": {
@@ -345,65 +404,6 @@
         "version",
         "scenarios"
       ],
-      "type": "object"
-    },
-    "Stability": {
-      "additionalProperties": false,
-      "properties": {
-        "after_input": {
-          "default": true,
-          "description": "Whether input is followed by automatic settling.",
-          "type": "boolean"
-        },
-        "masks": {
-          "description": "Client rectangles excluded from visual changes.",
-          "items": {
-            "items": {
-              "type": "integer"
-            },
-            "maxItems": 4,
-            "minItems": 4,
-            "prefixItems": [
-              {
-                "minimum": 0,
-                "type": "integer"
-              },
-              {
-                "minimum": 0,
-                "type": "integer"
-              },
-              {
-                "minimum": 1,
-                "type": "integer"
-              },
-              {
-                "minimum": 1,
-                "type": "integer"
-              }
-            ],
-            "type": "array"
-          },
-          "type": "array"
-        },
-        "stable_for": {
-          "default": "100ms",
-          "description": "How long the observed state must hold without interruption: the readiness file, or the unmasked pixels.",
-          "not": {
-            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
-          },
-          "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
-          "type": "string"
-        },
-        "timeout": {
-          "default": "10s",
-          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime.",
-          "not": {
-            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
-          },
-          "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
-          "type": "string"
-        }
-      },
       "type": "object"
     },
     "Step": {

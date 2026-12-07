@@ -101,7 +101,7 @@ type execution struct {
 	spec      *Spec
 	scenario  Scenario
 	app       App
-	settling  settling
+	settling  settleRule
 	ready     *readiness
 	options   Options
 	device    driver.Driver
@@ -378,7 +378,7 @@ func (s Step) input() driver.Input {
 	}
 	return in
 }
-func (e *execution) stable(ctx context.Context, s settling) error {
+func (e *execution) stable(ctx context.Context, s settleRule) error {
 	var last *image.RGBA
 	err := WaitStable(ctx, e.device.Changes(), func(ctx context.Context) (*image.RGBA, error) {
 		frame, err := e.device.Capture(ctx)
@@ -569,7 +569,7 @@ func (e *execution) until(ctx context.Context, u Wait, before *image.RGBA) error
 	}
 	ctx, cancel := context.WithTimeout(ctx, u.Timeout.Or(defaultSettleTimeout))
 	defer cancel()
-	channel, percent := thresholds(e.spec.Compare, Threshold{})
+	channel, percent := thresholds(e.spec.Threshold, Threshold{})
 	if before != nil {
 		comparison, err := Compare(old, before, u.Masks, channel, percent)
 		if err != nil {
@@ -656,7 +656,7 @@ func (e *execution) shot(ctx context.Context, s Shot, t *Trace, subject bool) er
 		}
 		return diag.BlankCapture.Errorf("approved shot %s is uniform or entirely transparent; review and replace the baseline", s.Name)
 	}
-	channel, percent := thresholds(e.spec.Compare, s.Threshold)
+	channel, percent := thresholds(e.spec.Threshold, s.Threshold)
 	var comparison Comparison
 	var compareErr error
 	if loadErr == nil {
