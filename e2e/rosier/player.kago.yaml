@@ -65,7 +65,7 @@ scenarios:
     - 777
     - 759
   - wait:
-      delay: 1000ms
+      screen: tooltip
   - shot: tooltip
   - click:
     - 578
@@ -86,7 +86,7 @@ scenarios:
     - 12
   - key: '0'
   - wait:
-      delay: 3000ms
+      screen: actual-size
   - shot: actual-size
   - key: z
   - key: right
@@ -114,7 +114,7 @@ scenarios:
     - 900
     - 12
   - wait:
-      delay: 3s
+      screen: split-2-filled
   - shot: split-2-filled
   - key: y
   # Rosier hides its controls 2.5s after the last pointer move, so the move

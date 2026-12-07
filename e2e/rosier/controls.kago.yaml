@@ -101,7 +101,7 @@ scenarios:
     - 1015
     - 759
   - wait:
-      delay: 400ms
+      screen: bar
   - shot: bar
   - click:
     - 281
@@ -128,7 +128,7 @@ scenarios:
     - 640
     - 400
   - wait:
-      delay: 600ms
+      screen: keys
   - shot: keys
   - wheel:
     - 500

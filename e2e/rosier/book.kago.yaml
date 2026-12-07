@@ -74,7 +74,7 @@ scenarios:
     - 12
   - key: b
   - wait:
-      delay: 3000ms
+      screen: one-page
   - shot: one-page
   - move:
     - 640
@@ -94,5 +94,5 @@ scenarios:
     - 900
     - 12
   - wait:
-      delay: 3000ms
+      screen: vertical
   - shot: vertical
