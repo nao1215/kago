@@ -172,7 +172,6 @@ var atagoCounterparts = map[string]string{
 	"content":    "fixture",
 	"from":       "fixture",
 	"timeout":    "expectScreen",
-	"assert":     "step",
 	"repeat":     "pty.session",
 	"count":      "pty.session.repeat",
 	"key":        "pty.session.send",
@@ -181,7 +180,6 @@ var atagoCounterparts = map[string]string{
 	"mods":       "pty.session.send.mouse",
 	"stable_for": "expectScreen",
 	"delay":      "service.ready",
-	"wait":       "signal",
 }
 
 // atagoExceptions lists kago keys that atago spells the same way with another
@@ -189,15 +187,54 @@ var atagoCounterparts = map[string]string{
 var atagoExceptions = map[string]string{
 	"size":    "atago's size is a file length in bytes; kago's size is the window's client [width, height]",
 	"window":  "atago's window is the observation period of an images assertion; kago's window selects the subject or the active client for one step",
-	"measure": "atago's measure picks a geometry unit; kago's measure names a latency and memory metric",
+	"measure": "atago's measure picks a geometry unit; kago's measure names a latency and memory metric of an input, whose completion must be observed after the input (a file wait needs a write or a non-holding read first), because a GUI can still show the state from before the input",
 	"type":    "atago's type selects a runner or generator kind; kago's type types literal text, which atago writes with send (send also carries keys, pastes and mouse events that kago keeps as separate actions)",
 	"click":   "atago's click names a CSS selector in a browser; kago's click is a client coordinate [x, y], because GUI applications have no DOM",
 	"screen":  "atago's screen asserts the rendered terminal text; kago's screen names an approved image to wait for",
+	"wait":    "atago's signal.wait blocks until a signaled process exits; kago's wait is a step that waits for one condition (a fixed delay, stable pixels, an approved image or a file), which atago spreads over service.ready and expectScreen",
+	"assert":  "atago's step.assert checks the output of each step; kago's assert holds scenario-level, machine-independent checks such as rss_growth that are evaluated after all steps",
+}
+
+// kagoOnly lists the kago keys atago does not declare, and why a GUI test needs them.
+var kagoOnly = map[string]string{
+	"app":          "atago starts a process per run step or service; a GUI scenario launches one application whose window every step addresses, so its command, environment, size and readiness form one object",
+	"settling":     "atago reads text that is complete when a process exits or a matcher passes; a GUI repaints asynchronously after launch and every input, so kago waits until the pixels stop changing",
+	"threshold":    "atago compares text exactly; rendered pixels differ by anti-aliasing and GPU rounding, so an image comparison needs a channel delta and a changed-pixel share",
+	"window_title": "a terminal has one screen; a GUI application can map several top-level windows (splash, main, helper), so the window under test is chosen by its title",
+	"quit":         "atago stops a service with a signal; a GUI application that saves state on close must be asked to quit, and rosier exits cleanly when kago creates a file",
+	"fixtures":     "atago writes files with a fixture step before its run steps; kago launches the application before the first step, so files the application reads at startup are listed in app",
+	"after_input":  "atago steps are synchronous; a GUI handles input asynchronously, so kago settles after every input by default and a step may turn that off",
+	"masks":        "text has no regions; GUI frames contain clocks, carets and animations whose rectangles must be left out of waits and comparisons",
+	"channel":      "the largest RGB channel difference still read as equal, for anti-aliasing and GPU rounding that exact text comparison never meets",
+	"percent":      "the share of pixels that may differ beyond channel while a checkpoint still matches, for small rendering differences between runs",
+	"rss_growth":   "atago asserts on command output; a long-running GUI viewer can leak memory across repeated actions, which only the process tree's resident memory during the run shows",
+	"at_most":      "the largest last-to-first resident memory ratio rss_growth accepts; atago has no memory assertion whose bound kago could reuse",
+	"move":         "atago sends terminal mouse events inside send; moving the GUI pointer changes hover state and is a step of its own, like click",
+	"drag":         "a GUI drag presses a button at one point and releases it at another; terminal mouse events in atago's send have no press-move-release gesture",
+	"wheel":        "GUI scrolling and zooming send wheel notches at a point; atago's terminal mouse events carry no notch count",
+	"allow_blank":  "a uniform GUI capture usually means the window has not painted yet, so kago rejects it unless the checkpoint declares the blank frame intended; text output has no such state",
+	"shot":         "atago snapshots text; a GUI checkpoint captures the window as a PNG and compares it with an approved image under masks and thresholds",
+}
+
+// vagueReasons are phrases that state a difference without its cause.
+var vagueReasons = regexp.MustCompile(`(?i)kago[- ]specific|kago only|not in atago|specific to kago|gui only`)
+
+// checkReason rejects an empty or vague reason for a difference from atago.
+func checkReason(key, reason string) []string {
+	switch {
+	case strings.TrimSpace(reason) == "":
+		return []string{key + ": difference from atago without a reason"}
+	case len(reason) < 60 || vagueReasons.MatchString(reason):
+		return []string{key + ": the reason must name what a GUI needs and why atago's key does not serve: " + reason}
+	}
+	return nil
 }
 
 // CheckAtagoAlignment requires every key spelled by both tools to have an atago
-// counterpart of the same kind, or an exception with a reason, and rejects stale entries.
-func CheckAtagoAlignment(words []engine.Word, kinds []engine.Kind, atago AtagoVocabulary, counterparts, exceptions map[string]string) []string {
+// counterpart of the same kind or an exception with a reason, every other key
+// a reason why atago's vocabulary does not cover it, and no meaning to name
+// atago; it rejects stale entries.
+func CheckAtagoAlignment(words []engine.Word, kinds []engine.Kind, atago AtagoVocabulary, counterparts, exceptions, only map[string]string) []string {
 	jsonKind := map[string]string{}
 	for _, k := range kinds {
 		jsonKind[k.Name] = k.JSON
@@ -210,25 +247,34 @@ func CheckAtagoAlignment(words []engine.Word, kinds []engine.Kind, atago AtagoVo
 	kago := map[string]bool{}
 	for _, w := range words {
 		kago[w.Key] = true
+		if strings.Contains(strings.ToLower(w.Meaning), "atago") {
+			issues = append(issues, w.Key+": the meaning names atago; keep the relation in atago.go")
+		}
 		scope, paired := counterparts[w.Key]
 		reason, excepted := exceptions[w.Key]
+		ownReason, own := only[w.Key]
 		switch {
-		case paired && excepted:
-			issues = append(issues, w.Key+": listed both as an atago counterpart and as an exception")
+		case paired && excepted || paired && own || excepted && own:
+			issues = append(issues, w.Key+": listed both as an atago counterpart and as an exception, or twice")
 		case paired:
 			issues = append(issues, checkCounterpart(w.Key, scope, jsonKind[w.Kind], declared[w.Key])...)
 		case excepted:
-			if strings.TrimSpace(reason) == "" {
-				issues = append(issues, w.Key+": exception without a reason")
-			}
+			issues = append(issues, checkReason(w.Key, reason)...)
 			if len(declared[w.Key]) == 0 {
 				issues = append(issues, w.Key+": exception for a key atago "+atago.Atago+" does not declare")
 			}
+		case own:
+			issues = append(issues, checkReason(w.Key, ownReason)...)
+			if len(declared[w.Key]) > 0 {
+				issues = append(issues, fmt.Sprintf("%s: atago %s declares it; record a counterpart or an exception instead", w.Key, atago.Atago))
+			}
 		case len(declared[w.Key]) > 0:
 			issues = append(issues, fmt.Sprintf("%s: atago %s also declares it; add an atago counterpart or an exception with a reason", w.Key, atago.Atago))
+		default:
+			issues = append(issues, w.Key+": atago does not declare it; record in kagoOnly why a GUI test needs it")
 		}
 	}
-	for _, table := range []map[string]string{counterparts, exceptions} {
+	for _, table := range []map[string]string{counterparts, exceptions, only} {
 		for key := range table {
 			if !kago[key] {
 				issues = append(issues, key+": listed for atago but kago has no such key")
@@ -274,8 +320,45 @@ func scanAtago(root string) []string {
 	if err != nil {
 		return []string{err.Error()}
 	}
-	issues := CheckAtagoAlignment(engine.Vocabulary(), engine.Kinds(), snapshot, atagoCounterparts, atagoExceptions)
-	return append(issues, CheckAtagoKeys(snapshot, driver.ParseChord)...)
+	issues := CheckAtagoAlignment(engine.Vocabulary(), engine.Kinds(), snapshot, atagoCounterparts, atagoExceptions, kagoOnly)
+	issues = append(issues, CheckAtagoKeys(snapshot, driver.ParseChord)...)
+	// #nosec G304 -- The reviewed alignment is inside the repository being checked.
+	got, err := os.ReadFile(filepath.Join(root, AlignmentPath))
+	if err == nil {
+		err = CheckGolden(AtagoAlignment(engine.Vocabulary(), snapshot), got)
+	}
+	if err != nil {
+		issues = append(issues, AlignmentPath+": "+err.Error())
+	}
+	return issues
+}
+
+// AlignmentPath is the reviewed listing of each kago key beside its atago counterpart or reason.
+const AlignmentPath = "schema/atago-alignment.txt"
+
+// AtagoAlignment lists every kago key with its meaning beside the atago
+// counterpart's scope and meaning, or the reason kago differs, so a change in
+// either meaning shows up in review.
+func AtagoAlignment(words []engine.Word, atago AtagoVocabulary) []byte {
+	var b strings.Builder
+	fmt.Fprintf(&b, "# kago key | kago meaning | atago %s counterpart, or why kago differs\n", atago.Atago)
+	for _, w := range words {
+		other := "kago only: " + kagoOnly[w.Key]
+		if reason, ok := atagoExceptions[w.Key]; ok {
+			other = "differs from atago: " + reason
+		}
+		if scope, ok := atagoCounterparts[w.Key]; ok {
+			other = "atago " + scope + ": "
+			for _, k := range atago.Keys {
+				if k.Key == w.Key && k.Scope == scope {
+					other += k.Meaning
+					break
+				}
+			}
+		}
+		fmt.Fprintf(&b, "%s | %s | %s\n", w.Key, w.Meaning, other)
+	}
+	return []byte(b.String())
 }
 
 // backticked finds the key names atago's documentation quotes as code.

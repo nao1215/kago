@@ -145,7 +145,14 @@ func generate() error {
 	if err := os.WriteFile("schema/kago.schema.json", schema, 0600); err != nil {
 		return err
 	}
-	return os.WriteFile("schema/vocabulary.txt", engine.VocabularyReference(), 0600)
+	if err := os.WriteFile("schema/vocabulary.txt", engine.VocabularyReference(), 0600); err != nil {
+		return err
+	}
+	snapshot, err := hygiene.LoadAtago(".")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(hygiene.AlignmentPath, hygiene.AtagoAlignment(engine.Vocabulary(), snapshot), 0600)
 }
 
 // atagoVocabulary downloads the atago module at version and snapshots its schema keys.

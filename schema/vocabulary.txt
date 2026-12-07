@@ -5,15 +5,15 @@ settling | Scenario, Spec | Settling | required:  | choice:  | qualifies:  | Aut
 threshold | Shot, Spec | Threshold | required:  | choice:  | qualifies:  | Allowed channel delta and changed-pixel percentage.
 scenarios | Spec | Scenario[] | required: Spec | choice:  | qualifies:  | Isolated scenarios to execute.
 name | Scenario, Shot, Suite | identifier | required: Scenario, Shot, Suite | choice:  | qualifies:  | Filesystem-safe identifier that labels the object.
-command | App | string | required:  | choice:  | qualifies:  | Program to launch: tokenized and executed directly as atago's run.command, quoting included, unless shell is true. ${name} references expand.
-shell | App | boolean | required:  | choice:  | qualifies:  | Runs command through /bin/sh -c, as atago's shell: true does, for pipes, redirects and shell expansion.
+command | App | string | required:  | choice:  | qualifies:  | Program to launch: split into words with shell quoting and executed directly, unless shell is true. ${name} references expand.
+shell | App | boolean | required:  | choice:  | qualifies:  | Runs command through /bin/sh -c, for pipes, redirects and shell expansion.
 env | App | strings | required:  | choice:  | qualifies:  | Application environment overrides. ${name} references expand.
 cwd | App | dir | required:  | choice:  | qualifies:  | Application working directory: an absolute directory, or a directory inside the scenario workdir. ${name} references expand.
 window_title | App | regexp | required:  | choice:  | qualifies:  | Go regular expression filtering eligible initial or replacement subject titles. Omission accepts any title; focus changes never replace a live subject.
 size | App | size | required:  | choice:  | qualifies:  | Logical client width and height.
-ready | App | Ready | required:  | choice:  | qualifies:  | Readiness probe, atago's service ready on a file: the steps start once the file exists and is non-empty, or equals the given text.
+ready | App | Ready | required:  | choice:  | qualifies:  | Readiness probe on a file: the steps start once the file exists and is non-empty, or equals the given text.
 quit | App | Quit | required:  | choice:  | qualifies:  | Clean exit protocol: when the scenario ends kago creates the file and waits up to timeout for the application to exit. Without it kago sends WM_DELETE_WINDOW and waits one second, then SIGTERM, then SIGKILL after one second.
-fixtures | App | Fixture[] | required:  | choice:  | qualifies:  | Files written into the scenario workdir before launch, each in atago's fixture shape.
+fixtures | App | Fixture[] | required:  | choice:  | qualifies:  | Files written into the scenario workdir before launch, each from inline content or copied from a file beside the spec.
 path | Fixture | workdir_file | required: Fixture | choice:  | qualifies:  | The file to create in the scenario workdir. ${name} references expand.
 content | Fixture | string | required:  | choice:  | qualifies:  | Inline text content of the file. ${name} references expand.
 from | Fixture | spec_file | required:  | choice:  | qualifies:  | Copies an existing file, resolved relative to the spec file's directory unless absolute. ${name} references expand.
@@ -32,7 +32,7 @@ repeat | Step | Repeat | required:  | choice: Step | qualifies:  | Repeated acti
 assert | Scenario | Assert | required:  | choice:  | qualifies:  | Machine-independent assertions checked after the steps.
 rss_growth | Assert | RSSGrowth | required: Assert | choice:  | qualifies:  | Relative resident memory growth between repeated samples.
 at_most | RSSGrowth | ratio | required: RSSGrowth | choice:  | qualifies:  | Maximum last-to-first resident memory ratio.
-key | Step | chord | required:  | choice: Step | qualifies:  | Named key or chord to send, keys joined with '-' as in atago (ctrl-a, ctrl-shift-n, f10).
+key | Step | chord | required:  | choice: Step | qualifies:  | Named key or chord to send, keys joined with '-' (ctrl-a, ctrl-shift-n, f10).
 type | Step | string | required:  | choice: Step | qualifies:  | Literal text to type. ${name} references expand.
 click | Step | point | required:  | choice: Step | qualifies:  | Client position to click.
 button | Step | button | required:  | choice:  | qualifies:  | Click button: left, right or middle.

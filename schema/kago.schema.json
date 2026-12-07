@@ -4,7 +4,7 @@
       "additionalProperties": false,
       "properties": {
         "command": {
-          "description": "Program to launch: tokenized and executed directly as atago's run.command, quoting included, unless shell is true. ${name} references expand.",
+          "description": "Program to launch: split into words with shell quoting and executed directly, unless shell is true. ${name} references expand.",
           "type": "string"
         },
         "cwd": {
@@ -19,7 +19,7 @@
           "type": "object"
         },
         "fixtures": {
-          "description": "Files written into the scenario workdir before launch, each in atago's fixture shape.",
+          "description": "Files written into the scenario workdir before launch, each from inline content or copied from a file beside the spec.",
           "items": {
             "$ref": "#/$defs/Fixture"
           },
@@ -32,11 +32,11 @@
         },
         "ready": {
           "$ref": "#/$defs/Ready",
-          "description": "Readiness probe, atago's service ready on a file: the steps start once the file exists and is non-empty, or equals the given text."
+          "description": "Readiness probe on a file: the steps start once the file exists and is non-empty, or equals the given text."
         },
         "shell": {
           "default": false,
-          "description": "Runs command through /bin/sh -c, as atago's shell: true does, for pipes, redirects and shell expansion.",
+          "description": "Runs command through /bin/sh -c, for pipes, redirects and shell expansion.",
           "type": "boolean"
         },
         "size": {
@@ -512,7 +512,7 @@
           "type": "array"
         },
         "key": {
-          "description": "Named key or chord to send, keys joined with '-' as in atago (ctrl-a, ctrl-shift-n, f10).",
+          "description": "Named key or chord to send, keys joined with '-' (ctrl-a, ctrl-shift-n, f10).",
           "type": "string"
         },
         "measure": {
