@@ -138,7 +138,12 @@ func checkDirectories(paths []string) error {
 		slices.Sort(files)
 		defined := map[string]string{}
 		for _, file := range files {
-			for _, s := range spec.ScenarioNames(file) {
+			// A sibling that cannot be read, such as a FIFO, is left to its own run.
+			data, err := readRegular(nil, file, unbounded)
+			if err != nil {
+				continue
+			}
+			for _, s := range spec.ScenarioNames(data) {
 				if first, ok := defined[s.Name]; ok {
 					return diag.Spec.Errorf("%s:%d: scenario %s is also defined at %s; spec files in one directory share the approved images under __screens__/<platform>/<scenario>, so rename one of the scenarios", file, s.Line, s.Name, first)
 				}

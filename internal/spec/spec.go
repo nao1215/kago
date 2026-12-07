@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"reflect"
@@ -275,8 +276,7 @@ func Load(path string) (*Spec, error) {
 // LoadLines is Load that also returns the source line of each scenario, by
 // index, so a report can point at the scenario in the file.
 func LoadLines(path string) (*Spec, []int, error) {
-	// #nosec G304 -- The caller supplies a local spec, baseline or artifact path to this file operation.
-	data, err := os.ReadFile(path)
+	data, err := readSpec(path)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -318,18 +318,9 @@ func (s *Spec) checkSources() error {
 }
 
 // readable rejects a path that is not a readable regular file; the error
-// names the reason without the path. It stats the path before opening it, so
-// a FIFO with no writer is rejected instead of blocking the open.
+// names the reason without the path.
 func readable(path string) error {
-	info, err := os.Stat(path)
-	if err == nil && !info.Mode().IsRegular() {
-		return errors.New("is not a regular file")
-	}
-	var file *os.File
-	if err == nil {
-		// #nosec G304 -- The path is a fixture source beside the spec the caller selected.
-		file, err = os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
-	}
+	file, err := openRegular(path)
 	var failed *fs.PathError
 	if errors.As(err, &failed) {
 		return failed.Err
@@ -338,6 +329,35 @@ func readable(path string) error {
 		return err
 	}
 	return file.Close()
+}
+
+// readSpec reads the spec file at path, which must be a regular file.
+func readSpec(path string) (data []byte, err error) {
+	file, err := openRegular(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, file.Close()) }()
+	return io.ReadAll(file)
+}
+
+// openRegular opens the regular file at path for reading. The open does not
+// block: a FIFO with no writer, which a blocking open waits on for good, is
+// opened, found not to be a regular file and closed.
+func openRegular(path string) (*os.File, error) {
+	// #nosec G304 -- The path is a selected spec or a fixture source beside it.
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	info, err := file.Stat()
+	if err == nil && !info.Mode().IsRegular() {
+		err = &fs.PathError{Op: "open", Path: path, Err: errors.New("is not a regular file")}
+	}
+	if err != nil {
+		return nil, errors.Join(err, file.Close())
+	}
+	return file, nil
 }
 
 // Duration is a positive Go duration as written in a spec; the zero value means omitted.

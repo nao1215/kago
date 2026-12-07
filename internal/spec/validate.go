@@ -2,7 +2,6 @@ package spec
 
 import (
 	"fmt"
-	"os"
 	"reflect"
 	"regexp"
 	"strings"
@@ -346,16 +345,11 @@ type ScenarioName struct {
 	Line int
 }
 
-// ScenarioNames reads the scenario names of a spec file without validating
-// it; a file that cannot be read or is not YAML yields none. A name is
+// ScenarioNames reads the scenario names of the source of a spec file
+// without validating it; a source that is not YAML yields none. A name is
 // decoded by the rules a spec's string values follow, so every name the
 // spec decoder accepts is found, block scalars included.
-func ScenarioNames(path string) []ScenarioName {
-	// #nosec G304 -- The path is a spec file beside one the caller selected.
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil
-	}
+func ScenarioNames(data []byte) []ScenarioName {
 	tree, err := parser.ParseBytes(data, 0)
 	if err != nil || len(tree.Docs) != 1 {
 		return nil

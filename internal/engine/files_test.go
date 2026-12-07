@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -80,4 +81,30 @@ func FuzzDecodePNG(f *testing.F) {
 			t.Fatal("empty accepted image")
 		}
 	})
+}
+
+// TestFIFOEntryPoints proves a FIFO with no writer is rejected, or skipped
+// as an unreadable sibling spec, instead of blocking: as a sibling of the
+// selected spec, as the metrics output and as an approved image.
+func TestFIFOEntryPoints(t *testing.T) {
+	dir := t.TempDir()
+	selected := filepath.Join(dir, "selected.kago.yaml")
+	if err := os.WriteFile(selected, []byte("version: '1'\napp: {command: app, size: [8, 8]}\nscenarios: [{name: smoke, steps: [{shot: initial}]}]\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	mkfifo(t, filepath.Join(dir, "blocked.kago.yaml"))
+	if err := within(t, func() error { return checkDirectories([]string{selected}) }); err != nil {
+		t.Fatal(err)
+	}
+	metrics := filepath.Join(dir, "metrics")
+	mkfifo(t, metrics)
+	rss := uint64(1)
+	if err := within(t, func() error { return WriteMetrics(metrics, []Result{{Name: "ok", RSSEnd: &rss}}) }); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+		t.Fatalf("metrics output FIFO: %v", err)
+	}
+	baseline := filepath.Join(dir, "baseline.png")
+	mkfifo(t, baseline)
+	if err := within(t, func() error { _, err := loadPNG(baseline); return err }); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+		t.Fatalf("approved image FIFO: %v", err)
+	}
 }

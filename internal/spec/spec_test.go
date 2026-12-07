@@ -114,6 +114,25 @@ func TestLoadLines(t *testing.T) {
 	}
 }
 
+// TestLoadRejectsFIFOSpec proves a spec file that is a FIFO with no writer,
+// as a directory walk can find, fails loading instead of blocking it.
+func TestLoadRejectsFIFOSpec(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.kago.yaml")
+	if out, err := process.Run(context.Background(), "", os.Environ(), "mkfifo", path); err != nil {
+		t.Fatalf("mkfifo: %v: %s", err, out)
+	}
+	done := make(chan error, 1)
+	go func() { _, err := Load(path); done <- err }()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "not a regular file") {
+			t.Fatalf("FIFO spec: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Load blocked on a FIFO spec")
+	}
+}
+
 // TestLoadRejectsFIFOFixture proves a fixture source that is a FIFO with no
 // writer fails loading instead of blocking it.
 func TestLoadRejectsFIFOFixture(t *testing.T) {
