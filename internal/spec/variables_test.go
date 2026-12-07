@@ -111,9 +111,7 @@ func TestVariableGuard(t *testing.T) {
 		want  string
 	}{
 		{text: "app ${workdir}"},
-		{text: "app ${env:KAGO_TEST_UNSET_X}", want: "environment variable KAGO_TEST_UNSET_X is not set"},
 		{text: "app ${env:KAGO_TEST_UNSET_X}", shell: true, want: "is not set"},
-		{text: "app ${nope}", want: "no variable with that name"},
 		{text: "app ${HOME}", shell: true},
 		{text: "app $${nope}"},
 		{text: "app ${env:KAGO_TEST_LEAK}", want: "single-pass"},

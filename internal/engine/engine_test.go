@@ -418,7 +418,7 @@ func TestMeasuredPairs(t *testing.T) {
 }
 
 // TestTypeExpandsReferences checks that typed text is expanded before
-// delivery and that an unset reference fails the step instead of typing it.
+// delivery and that an unset reference fails the run before it is typed.
 func TestTypeExpandsReferences(t *testing.T) {
 	suite, options := makeSpec(t)
 	options.Update = true
@@ -435,9 +435,8 @@ func TestTypeExpandsReferences(t *testing.T) {
 	if err := os.Unsetenv("KAGO_TEST_TYPE_TEXT"); err != nil {
 		t.Fatal(err)
 	}
-	f = newFake()
-	if r := runFake(t, suite, options, f); !strings.Contains(r.Error, "KAGO_TEST_TYPE_TEXT") || f.frame.RGBAAt(0, 0).R != 0 {
-		t.Fatalf("unset reference typed: %q", r.Error)
+	if err := CheckRun([]*spec.Spec{suite}); !strings.Contains(fmt.Sprint(err), "KAGO_TEST_TYPE_TEXT") {
+		t.Fatalf("unset reference accepted: %v", err)
 	}
 }
 

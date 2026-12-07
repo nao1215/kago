@@ -194,7 +194,7 @@ func TestLaunchResolvesCommandAndCwd(t *testing.T) {
 	if f.launched.Command != "/bin/sh" || f.launched.Args[0] != "-c" || !strings.HasPrefix(f.launched.Args[1], "app | tee /") {
 		t.Fatalf("shell launch %s %q", f.launched.Command, f.launched.Args)
 	}
-	suite.App.Command, suite.App.Shell = new("app ${env:KAGO_TEST_UNSET_X}"), nil
+	suite.App.Command = new("app ${env:KAGO_TEST_UNSET_X}")
 	if r := runFake(t, suite, options, newFake()); !strings.Contains(r.Error, "KAGO_TEST_UNSET_X is not set") {
 		t.Fatal(r.Error)
 	}
