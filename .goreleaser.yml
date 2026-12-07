@@ -3,8 +3,9 @@ project_name: kago
 before:
   hooks:
     # Only Linux is shipped, so only the modules linked into the Linux binary
-    # need their licenses bundled.
-    - sh -c 'GOROOT="$(go env GOROOT)" CGO_ENABLED=0 GOOS=linux go-licenses save ./cmd/kago --save_path=third_party_licenses --force'
+    # need their licenses bundled. go-licenses leaves out the standard library,
+    # which every Go binary links, so its LICENSE is copied next to them.
+    - sh -c 'GOROOT="$(go env GOROOT)" CGO_ENABLED=0 GOOS=linux go-licenses save ./cmd/kago --save_path=third_party_licenses/linux --force && mkdir -p third_party_licenses/linux/go && cp "$(go env GOROOT)/LICENSE" third_party_licenses/linux/go/LICENSE'
 builds:
   - main: ./cmd/kago
     ldflags:
@@ -28,7 +29,7 @@ archives:
       - LICENSE
       - README.md
       - CHANGELOG.md
-      - src: "third_party_licenses/**/*"
+      - src: "third_party_licenses/{{ .Os }}/**/*"
         dst: THIRD_PARTY_LICENSES
 nfpms:
   - maintainer: Naohiro CHIKAMATSU <n.chika156@gmail.com>
@@ -45,7 +46,7 @@ nfpms:
       - wlr-randr
       - mesa-vulkan-drivers
     contents:
-      - src: ./third_party_licenses
+      - src: ./third_party_licenses/linux
         dst: /usr/share/doc/kago/THIRD_PARTY_LICENSES
         type: tree
 checksum:
