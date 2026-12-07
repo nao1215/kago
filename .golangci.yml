@@ -5,8 +5,56 @@ run:
   build-tags: [e2e]
 linters:
   default: none
-  enable: [unused, unparam, dupl, depguard, revive, errcheck, gosec, govet, ineffassign, staticcheck]
+  enable:
+    - unused
+    - unparam
+    - dupl
+    - depguard
+    - revive
+    - errcheck
+    - errchkjson
+    - errorlint
+    - nilerr
+    - nolintlint
+    - gosec
+    - govet
+    - ineffassign
+    - staticcheck
   settings:
+    errcheck:
+      # Report `_ =`, `x, _ :=` and single-value type assertions too.
+      check-blank: true
+      check-type-assertions: true
+      # The built-in list skips fmt.Print*, which writes to stdout and fails
+      # on a closed pipe or a full disk. Exclude only calls documented to
+      # return a nil error.
+      disable-default-exclusions: true
+      exclude-functions:
+        - (*bytes.Buffer).Write
+        - (*bytes.Buffer).WriteByte
+        - (*bytes.Buffer).WriteRune
+        - (*bytes.Buffer).WriteString
+        - (*strings.Builder).Write
+        - (*strings.Builder).WriteByte
+        - (*strings.Builder).WriteRune
+        - (*strings.Builder).WriteString
+        - (hash.Hash).Write
+        - (*io.PipeReader).CloseWithError
+        - (*io.PipeWriter).CloseWithError
+        - fmt.Fprint(*bytes.Buffer)
+        - fmt.Fprintf(*bytes.Buffer)
+        - fmt.Fprintln(*bytes.Buffer)
+        - fmt.Fprint(*strings.Builder)
+        - fmt.Fprintf(*strings.Builder)
+        - fmt.Fprintln(*strings.Builder)
+    errorlint:
+      errorf: true
+      asserts: true
+      comparison: true
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+      allow-unused: false
     depguard:
       # The only list of banned imports; package edges live in .go-arch-lint.yml.
       rules:
@@ -21,6 +69,8 @@ linters:
     gosec:
       excludes: [G104]
   exclusions:
+    generated: strict
+    # No presets: the error-handling preset hides ignored Close errors.
     presets: []
 issues:
   max-issues-per-linter: 0
