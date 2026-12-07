@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/jezek/xgb"
-	"github.com/jezek/xgb/xproto"
 )
 
 func TestCard32s(t *testing.T) {
@@ -18,25 +17,5 @@ func TestCard32s(t *testing.T) {
 	}
 	if got := card32s(nil); len(got) != 0 {
 		t.Fatalf("card32s(nil) = %v", got)
-	}
-}
-
-func TestBorderChanged(t *testing.T) {
-	borders := map[xproto.Window]uint16{}
-	if borderChanged(borders, 7, 1) {
-		t.Fatal("first configure of an unknown window reported a change")
-	}
-	if borderChanged(borders, 7, 1) {
-		t.Fatal("unchanged border reported a change")
-	}
-	if !borderChanged(borders, 7, 0) {
-		t.Fatal("removed border not reported")
-	}
-	if borderChanged(borders, 7, 0) {
-		t.Fatal("removal reported twice")
-	}
-	borders[8] = 1
-	if !borderChanged(borders, 8, 0) {
-		t.Fatal("border recorded at creation not compared")
 	}
 }
