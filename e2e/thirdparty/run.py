@@ -186,9 +186,8 @@ def run_app(name, document, output, mode, timeout):
     records = []
     for phase in selected:
         artifact = output / phase
-        argv = [ROOT / 'bin/kago', 'run', '--parallel', '1', '--keep-shots', '--debug-steps', '--artifacts-dir', artifact]
-        if phase == 'approve': argv += ['--update-snapshots']
-        argv += [path]
+        command = ['snapshot', 'update'] if phase == 'approve' else ['run']
+        argv = [ROOT / 'bin/kago', *command, '--parallel', '1', '--keep-shots', '--debug-steps', '--artifacts-dir', artifact, path]
         environment = dict(os.environ)
         # Keep both application profiles and their singleton sockets below Unix path limits.
         with tempfile.TemporaryDirectory(prefix='kago-tp-', dir='/tmp') as temporary:

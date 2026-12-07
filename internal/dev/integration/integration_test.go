@@ -26,12 +26,24 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
+// invoke runs the spec with kago run and returns the exit code.
 func invoke(t *testing.T, path, artifacts string, extra ...string) int {
+	t.Helper()
+	return kago(t, []string{"run"}, path, artifacts, extra...)
+}
+
+// approve runs the spec with kago snapshot update and returns the exit code.
+func approve(t *testing.T, path, artifacts string, extra ...string) int {
+	t.Helper()
+	return kago(t, []string{"snapshot", "update"}, path, artifacts, extra...)
+}
+
+func kago(t *testing.T, command []string, path, artifacts string, extra ...string) int {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	var output bytes.Buffer
-	args := append([]string{"run", "--debug-steps", "--parallel", "2", "--artifacts-dir", artifacts}, extra...)
+	args := append(append(command, "--debug-steps", "--parallel", "2", "--artifacts-dir", artifacts), extra...)
 	args = append(args, path)
 	code := cli.Run(ctx, args, &output, &output)
 	t.Log(output.String())
@@ -49,7 +61,7 @@ func TestHeadlessContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	artifacts := filepath.Join(dir, "trace")
-	if code := invoke(t, path, artifacts, "--update-snapshots"); code != 0 {
+	if code := approve(t, path, artifacts); code != 0 {
 		if _, err := os.Stat(filepath.Join(dir, "__screens__", "linux-x11-320x240", "input", "key.png")); err == nil {
 			t.Run("input-pixels", func(t *testing.T) { verifyPixels(t, filepath.Join(dir, "__screens__", "linux-x11-320x240", "input")) })
 		}
@@ -117,7 +129,7 @@ func TestHeadlessContracts(t *testing.T) {
 		if code := invoke(t, path, artifacts); code != 1 {
 			t.Fatalf("extra baseline exit %d", code)
 		}
-		if code := invoke(t, path, artifacts, "--update-snapshots"); code != 0 {
+		if code := approve(t, path, artifacts); code != 0 {
 			t.Fatalf("prune exit %d", code)
 		}
 		if _, err := os.Stat(extra); !os.IsNotExist(err) {
@@ -166,7 +178,7 @@ func TestHeadlessAnimationAfterInput(t *testing.T) {
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+	if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
 		t.Fatalf("animation exit %d", code)
 	}
 	// The app draws states eight and nine during animation, then state seven.
@@ -295,7 +307,7 @@ func TestVocabularyHeadless(t *testing.T) {
 		t.Fatal(err)
 	}
 	artifacts := filepath.Join(dir, "trace")
-	if code := invoke(t, path, artifacts, "--update-snapshots"); code != 0 {
+	if code := approve(t, path, artifacts); code != 0 {
 		t.Fatal(code)
 	}
 	if code := invoke(t, path, artifacts); code != 0 {
@@ -360,9 +372,8 @@ func TestHeadlessMeasurements(t *testing.T) {
 	}
 	artifacts := filepath.Join(dir, "trace")
 	metrics := filepath.Join(dir, "metrics.json")
-	for _, extra := range [][]string{{"--update-snapshots"}, {}} {
-		args := append([]string{"--metrics-out", metrics, "--parallel", "8"}, extra...)
-		if code := invoke(t, path, artifacts, args...); code != 0 {
+	for _, kago := range []func(*testing.T, string, string, ...string) int{approve, invoke} {
+		if code := kago(t, path, artifacts, "--metrics-out", metrics, "--parallel", "8"); code != 0 {
 			t.Fatalf("measured run exit %d", code)
 		}
 		validateMetricsFile(t, metrics)
@@ -461,8 +472,8 @@ func TestHeadlessMeasuredAnimation(t *testing.T) {
 				t.Fatal(err)
 			}
 			artifacts := filepath.Join(dir, "trace")
-			for _, extra := range [][]string{{"--update-snapshots"}, {}} {
-				if code := invoke(t, path, artifacts, extra...); code != 0 {
+			for _, kago := range []func(*testing.T, string, string, ...string) int{approve, invoke} {
+				if code := kago(t, path, artifacts); code != 0 {
 					t.Fatalf("measured animation exit %d", code)
 				}
 			}
@@ -546,8 +557,8 @@ func TestHeadlessWindowLifecycle(t *testing.T) {
 			if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 				t.Fatal(err)
 			}
-			for _, flags := range [][]string{{"--update-snapshots"}, nil} {
-				if code := invoke(t, path, filepath.Join(dir, "trace"), flags...); code != 0 {
+			for _, kago := range []func(*testing.T, string, string, ...string) int{approve, invoke} {
+				if code := kago(t, path, filepath.Join(dir, "trace")); code != 0 {
 					t.Fatalf("lifecycle exit %d", code)
 				}
 			}
@@ -604,7 +615,7 @@ func TestHeadlessUnicodeDelivery(t *testing.T) {
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+	if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
 		t.Fatalf("Unicode exit %d", code)
 	}
 	// #nosec G304 -- The path is the test-owned application's receipt file.
@@ -725,7 +736,7 @@ scenarios:
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+	if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
 		t.Fatalf("subject contract exit %d", code)
 	}
 	base := filepath.Join(dir, "__screens__", "linux-x11-320x240", "subject")
@@ -798,7 +809,7 @@ func TestHeadlessSubjectWrapped(t *testing.T) {
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+	if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
 		t.Fatalf("wrapped subject exit %d", code)
 	}
 	verifyPixel(t, filepath.Join(dir, "__screens__", "linux-x11-320x240", "wrapped", "typed.png"), color.RGBA{R: 0xd3, G: 0x54, A: 255})
@@ -864,7 +875,7 @@ func TestHeadlessARGBAndBlankCapture(t *testing.T) {
 		if blank {
 			want = 4
 		}
-		if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != want {
+		if code := approve(t, path, filepath.Join(dir, "trace")); code != want {
 			t.Fatalf("ARGB blank=%t exit %d", blank, code)
 		}
 		base := filepath.Join(dir, "__screens__", "linux-x11-320x240", "argb")
@@ -898,7 +909,7 @@ func TestHeadlessPointerOnlyAndTitleSelection(t *testing.T) {
 			if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 				t.Fatal(err)
 			}
-			if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+			if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
 				t.Fatalf("%s exit %d", mode, code)
 			}
 			base := filepath.Join(dir, "__screens__", "linux-x11-320x240", "pointer")
@@ -937,7 +948,7 @@ func verifyMinimumSize(t *testing.T, app, mode string) {
 		t.Fatal(err)
 	}
 	started := time.Now()
-	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 4 {
+	if code := approve(t, path, filepath.Join(dir, "trace")); code != 4 {
 		t.Fatalf("minimum size exit %d", code)
 	}
 	if time.Since(started) >= 30*time.Second {
@@ -1035,7 +1046,7 @@ scenarios:
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+	if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
 		t.Fatalf("transient dialog exit %d", code)
 	}
 	base := filepath.Join(dir, "__screens__", "linux-x11-320x240", "transient")
@@ -1079,7 +1090,7 @@ func TestHeadlessApplicationExit(t *testing.T) {
 				t.Fatal(err)
 			}
 			started := time.Now()
-			if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 4 {
+			if code := approve(t, path, filepath.Join(dir, "trace")); code != 4 {
 				t.Fatalf("exit %d", code)
 			}
 			if elapsed := time.Since(started); elapsed > 20*time.Second {
@@ -1112,7 +1123,7 @@ func TestHeadlessSelfResize(t *testing.T) {
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 4 {
+	if code := approve(t, path, filepath.Join(dir, "trace")); code != 4 {
 		t.Fatalf("self resize exit %d", code)
 	}
 	// #nosec G304 -- The report was generated in the test-owned directory.
@@ -1147,7 +1158,7 @@ func TestHeadlessFullSizeSecondWindow(t *testing.T) {
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+	if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
 		t.Fatalf("full-size second window exit %d", code)
 	}
 	// #nosec G304 -- The image was approved inside the test-owned directory.
@@ -1180,7 +1191,7 @@ func TestHeadlessActiveWithoutSecondClient(t *testing.T) {
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 4 {
+	if code := approve(t, path, filepath.Join(dir, "trace")); code != 4 {
 		t.Fatalf("lone subject exit %d", code)
 	}
 	// #nosec G304 -- The report was generated in the test-owned directory.
@@ -1223,7 +1234,7 @@ func TestHeadlessBusyApplicationReadsInputLate(t *testing.T) {
 			if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 				t.Fatal(err)
 			}
-			if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+			if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
 				t.Fatalf("busy application exit %d", code)
 			}
 			verifyPixel(t, filepath.Join(dir, "__screens__", "linux-x11-320x240", "busy", "typed.png"), color.RGBA{R: 0xd3, G: 0x54, A: 255})
@@ -1249,7 +1260,7 @@ func TestHeadlessSettlesAfterActivationChange(t *testing.T) {
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+	if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
 		t.Fatalf("backdrop exit %d", code)
 	}
 	// #nosec G304 -- The baseline was approved inside the test-owned directory.
@@ -1283,7 +1294,7 @@ func TestHeadlessDiscoveryTimeoutDiagnostic(t *testing.T) {
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 4 {
+	if code := approve(t, path, filepath.Join(dir, "trace")); code != 4 {
 		t.Fatalf("missing subject exit %d", code)
 	}
 	// #nosec G304 -- The report was generated in the test-owned directory.
@@ -1321,7 +1332,7 @@ func TestHeadlessUnshownClientMappedAgain(t *testing.T) {
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+	if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
 		t.Fatalf("unshown second window exit %d", code)
 	}
 	green := color.RGBA{R: 0x27, G: 0xae, B: 0x60, A: 255}
@@ -1347,7 +1358,7 @@ func TestHeadlessOverrideRedirectNotAwaited(t *testing.T) {
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+	if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
 		t.Fatalf("popup exit %d", code)
 	}
 	// #nosec G304 -- The report was written inside the test-owned artifact directory.
@@ -1382,7 +1393,7 @@ func TestHeadlessActiveShotAwaitsPaint(t *testing.T) {
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if code := invoke(t, path, filepath.Join(dir, "trace"), "--update-snapshots"); code != 0 {
+	if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
 		t.Fatalf("late-painted second window exit %d", code)
 	}
 	// #nosec G304 -- The image was approved inside the test-owned directory.

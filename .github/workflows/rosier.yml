@@ -27,7 +27,7 @@ on:
   workflow_dispatch:
     inputs:
       approve:
-        description: Approve new images with --update-snapshots and upload them instead of comparing.
+        description: Approve new images with kago snapshot update and upload them instead of comparing.
         type: boolean
         default: false
       spec:
@@ -142,7 +142,7 @@ jobs:
         run: bin/kago run --keep-shots --artifacts-dir "$RUNNER_TEMP/kago" "e2e/rosier/$SPEC.kago.yaml"
       - name: Approve new images
         if: ${{ inputs.approve }}
-        run: bin/kago run --update-snapshots --artifacts-dir "$RUNNER_TEMP/kago" "e2e/rosier/$SPEC.kago.yaml"
+        run: bin/kago snapshot update --artifacts-dir "$RUNNER_TEMP/kago" "e2e/rosier/$SPEC.kago.yaml"
       - name: Upload the approved images
         if: ${{ inputs.approve }}
         uses: ./.github/actions/upload-approved

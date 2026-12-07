@@ -26,12 +26,12 @@ const help = `kago — GUI regression spec runner
 Usage: kago <command> [arguments]
 Commands:
   run [paths]                 Run *.kago.yaml and *.kago.yml files (directories searched recursively)
-  snapshot update [paths]     Approve captured checkpoints
+  snapshot update [paths]     Run and approve captured checkpoints
   fmt [paths]                 Print canonical specs (directories searched recursively)
   explain CODE                Describe a diagnostic and its fix
   version                     Print version
   help                        Show help
-Run options: --parallel N --update-snapshots --keep-shots --debug-steps
+Run options: --parallel N --keep-shots --debug-steps
              --artifacts-dir DIR (default .kago; every captured shot is also written to
                DIR/__screens__/<platform>-<width>x<height>/<scenario>/<shot>.png,
                the layout of approved images)
@@ -61,9 +61,9 @@ func Run(ctx context.Context, args []string, out, stderr io.Writer) int {
 		if len(args) < 2 || args[1] != "update" {
 			return emit(stderr, diag.Invocation.Errorf("usage: kago snapshot update [paths]"))
 		}
-		return run(ctx, append([]string{"--update-snapshots"}, args[2:]...), out, stderr)
+		return run(ctx, "kago snapshot update", args[2:], true, out, stderr)
 	case "run":
-		return run(ctx, args[1:], out, stderr)
+		return run(ctx, "kago run", args[1:], false, out, stderr)
 	default:
 		return emit(stderr, diag.Invocation.Errorf("unknown command %q", args[0]))
 	}
@@ -74,11 +74,12 @@ type job struct {
 	scenario spec.Scenario
 }
 
-func run(ctx context.Context, args []string, out, stderr io.Writer) int {
-	flags := flag.NewFlagSet("kago run", flag.ContinueOnError)
+// run executes the selected specs; with update it approves the captured
+// checkpoints instead of comparing them, as kago snapshot update.
+func run(ctx context.Context, command string, args []string, update bool, out, stderr io.Writer) int {
+	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	parallel := flags.Int("parallel", runtime.NumCPU(), "isolated concurrent scenarios")
-	update := flags.Bool("update-snapshots", false, "approve captured checkpoints")
 	debug := flags.Bool("debug-steps", false, "retain full before/after frames and driver routing state")
 	keep := flags.Bool("keep-shots", false, "keep passing captured PNGs")
 	metrics := flags.String("metrics-out", "", "write himorime metrics and force serial execution")
@@ -108,7 +109,7 @@ func run(ctx context.Context, args []string, out, stderr io.Writer) int {
 	if *metrics != "" {
 		*parallel = 1
 	}
-	results := execute(ctx, jobs, *parallel, factory, engine.Options{Platform: name, Update: *update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir})
+	results := execute(ctx, jobs, *parallel, factory, engine.Options{Platform: name, Update: update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir})
 	if err := engine.WriteReport(dir, results); err != nil {
 		return emit(stderr, diag.Output.Errorf("%w", err))
 	}

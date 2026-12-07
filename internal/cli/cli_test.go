@@ -14,7 +14,7 @@ func TestExitCodes(t *testing.T) {
 	for _, tc := range []struct {
 		args []string
 		code int
-	}{{nil, 0}, {[]string{"explain", "--help"}, 0}, {[]string{"explain", "-h"}, 0}, {[]string{"help"}, 0}, {[]string{"version"}, 0}, {[]string{"unknown"}, 3}, {[]string{"snapshot"}, 3}, {[]string{"run", "--parallel", "0"}, 3}, {[]string{"run", "--bad"}, 3}, {[]string{"run", "--help"}, 0}, {[]string{"run", t.TempDir()}, 3}} {
+	}{{nil, 0}, {[]string{"explain", "--help"}, 0}, {[]string{"explain", "-h"}, 0}, {[]string{"help"}, 0}, {[]string{"version"}, 0}, {[]string{"unknown"}, 3}, {[]string{"snapshot"}, 3}, {[]string{"run", "--parallel", "0"}, 3}, {[]string{"run", "--bad"}, 3}, {[]string{"run", "--update-snapshots"}, 3}, {[]string{"snapshot", "update", "--help"}, 0}, {[]string{"run", "--help"}, 0}, {[]string{"run", t.TempDir()}, 3}} {
 		var out bytes.Buffer
 		if got := Run(context.Background(), tc.args, &out, &out); got != tc.code {
 			t.Fatalf("%v: %d want %d: %s", tc.args, got, tc.code, out.String())
