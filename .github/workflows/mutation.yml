@@ -1,22 +1,23 @@
 name: Mutation
 # Mutation testing rewrites one expression at a time and checks that a test
-# fails. It reruns the tests once per mutant, so it is too slow for every pull
-# request: the full run is weekly, and pull requests mutate only the lines
-# they change (gremlins --diff, run from the module root so the paths that
-# git diff prints match the files gremlins mutates).
+# fails. gomagi builds one test binary per package that holds every mutant and
+# runs only the tests that reach each one. Pull requests mutate only the lines
+# they change (--diff); the whole set runs weekly.
 #
-# Only the packages that hold pure logic are mutated: internal/spec (parsing,
-# validation, formatting), internal/engine (comparison, wait conditions,
-# measurement, reports), internal/cli (console and report formats) and
-# internal/diag. The drivers, the process helpers and internal/dev need a
-# display or a real application, so a mutant there either cannot run on the
-# runner or costs minutes per run without telling a test gap from a display
-# fault. cmd only wires packages together. EXCLUDE drops those paths;
-# gremlins matches it against paths relative to the module root.
+# Only the packages that hold logic and test without a display are mutated:
+# internal/spec (parsing, validation, formatting), internal/engine
+# (comparison, wait conditions, measurement, reports), internal/cli (console
+# and report formats) and internal/diag. The drivers, the process helpers and
+# internal/dev need a compositor or a real application, so a mutant there
+# either cannot run on the runner or costs minutes per run without telling a
+# test gap from a display fault. cmd only wires packages together.
 #
-# The score of the first full run is recorded in doc/testing.md. There is no
-# --threshold-efficacy gate: equivalent mutants keep the score below 100%, and
-# the run is for reading the LIVED list, not for blocking a merge.
+# The full run took about a minute locally (--workers 2) on 2026-12-07 and
+# scored 92.54%; doc/testing.md records it. --min-score sits a few points
+# below, because the rapid properties draw new cases every run and the score
+# moves a little. It fails the weekly run when tests stop killing mutants they
+# used to kill. Pull requests have no floor: a few changed lines give too few
+# mutants for a stable score, and the LIVED list is the useful output there.
 on:
   schedule:
     - cron: '0 3 * * 0'
@@ -37,18 +38,14 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  GREMLINS_VERSION: v0.6.0
-  EXCLUDE: '^(cmd|internal/(dev|driver|process))/'
-  # A mutant that allocates without bound (e.g. an endless write loop) takes the
-  # hosted runner down with "runner has received a shutdown signal" and no log.
-  # A 4 GiB cap per process makes it die as a killed mutant instead. The
-  # baseline run in doc/testing.md passed under this cap.
-  MUTANT_MEMORY_KIB: '4194304'
+  GOMAGI_VERSION: v0.5.1
+  MIN_SCORE: '88'
 
 jobs:
   mutation:
+    name: Mutation testing
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,34 +54,20 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - name: Install gremlins
-        run: go install "github.com/go-gremlins/gremlins/cmd/gremlins@${GREMLINS_VERSION}"
+      - uses: nao1215/setup-gomagi@9477e2d6387b7f41b36c6ec184284d5c1b5a9676 # v0.1.0
+        with:
+          version: ${{ env.GOMAGI_VERSION }}
       - name: Mutate the lines this pull request changes
         if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          # gremlins treats each hunk's added lines as one range, so with the
-          # default 3 lines of context a second change in the same hunk is not
-          # mutated. Zero context gives one hunk per change.
-          GIT_CONFIG_COUNT: '2'
-          GIT_CONFIG_KEY_0: diff.context
-          GIT_CONFIG_VALUE_0: '0'
-          GIT_CONFIG_KEY_1: diff.interHunkContext
-          GIT_CONFIG_VALUE_1: '0'
-        # Run from the module root: gremlins compares git diff paths as given.
-        # A pull request that changes only tests or excluded packages reports
-        # 0 mutants; that is expected.
-        run: |
-          ulimit -v "$MUTANT_MEMORY_KIB"
-          gremlins unleash --diff "$BASE_SHA" --exclude-files "$EXCLUDE" --workers 2 --timeout-coefficient 10 --output mutation.json .
+        run: gomagi run --workers 4 --diff "$BASE_SHA" --output mutation.html ./internal/spec ./internal/engine ./internal/cli ./internal/diag
       - name: Mutate the logic packages
         if: github.event_name != 'pull_request'
-        run: |
-          ulimit -v "$MUTANT_MEMORY_KIB"
-          gremlins unleash --exclude-files "$EXCLUDE" --workers 2 --timeout-coefficient 10 --output mutation.json .
+        run: gomagi run --workers 4 --min-score "$MIN_SCORE" --output mutation.html ./internal/spec ./internal/engine ./internal/cli ./internal/diag
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: mutation-report
-          path: mutation.json
+          path: mutation.html
           if-no-files-found: ignore
