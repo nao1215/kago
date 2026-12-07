@@ -163,6 +163,12 @@ func TestStopReturnsWhileDetachedDescendantHoldsOutput(t *testing.T) {
 			t.Error(err)
 		}
 	})
+	// The shell exits after echo; Done must not wait for the pipe sleep holds.
+	select {
+	case <-child.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("Done waits for the output a detached descendant holds open")
+	}
 	stopped := make(chan error, 1)
 	go func() { _, _, err := child.Stop(); stopped <- err }()
 	select {
@@ -172,11 +178,6 @@ func TestStopReturnsWhileDetachedDescendantHoldsOutput(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("Stop waits for the output a detached descendant holds open")
-	}
-	select {
-	case <-child.Done():
-	default:
-		t.Fatal("Done is open after Stop returned")
 	}
 	if err := child.Wait(); err != nil {
 		t.Fatalf("exit status: %v", err)
