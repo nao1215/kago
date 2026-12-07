@@ -4,10 +4,13 @@ package linux
 
 import (
 	"context"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
 	"github.com/nao1215/kago/internal/driver"
 )
@@ -88,5 +91,54 @@ func TestFailedPressAcknowledgementReleasesTheButton(t *testing.T) {
 				t.Fatalf("sent %d button releases after the failed press, want 1", len(released))
 			}
 		})
+	}
+}
+
+// remappingDisplay serves a keymap with one keysym per keycode that holds
+// Control_L at keycode 37 and "a" at 38. When the client presses keycode 37,
+// Control_L moves to keycode 50 and s sees a keymap change, as when an
+// application changes the mapping while a modifier is held.
+func remappingDisplay(t *testing.T, s *session) *fakeDisplay {
+	t.Helper()
+	var mu sync.Mutex
+	control := xproto.Keycode(37)
+	d := newFakeDisplay(t, func(r fakeRequest) []byte {
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case r.major == fakeExtensions["XTEST"] && r.body[0] == xproto.KeyPress && r.body[1] == 37:
+			control = 50
+			s.keymapEpoch.Add(1)
+		case r.major == 101: // GetKeyboardMapping
+			keysyms := make([]byte, 4*248)
+			xgb.Put32(keysyms[4*int(control-8):], 0xffe3)
+			xgb.Put32(keysyms[4*(38-8):], 'a')
+			reply := fakeReply(append(make([]byte, 24), keysyms...))
+			reply[1] = 1
+			return reply
+		}
+		return nil
+	})
+	s.conn, s.root = d.conn, 1
+	return d
+}
+
+// TestHeldKeysReleaseTheirKeycodes proves the keys of a chord are released by
+// the keycodes that were pressed, although the keymap changed meanwhile.
+// Modifiers held during an input use the same release.
+func TestHeldKeysReleaseTheirKeycodes(t *testing.T) {
+	s := &session{}
+	d := remappingDisplay(t, s)
+	if err := s.press([]string{"ctrl", "a"}); err != nil {
+		t.Fatal(err)
+	}
+	var released []byte
+	for _, r := range d.matching(func(r fakeRequest) bool {
+		return r.major == fakeExtensions["XTEST"] && r.body[0] == xproto.KeyRelease
+	}) {
+		released = append(released, r.body[1])
+	}
+	if !slices.Equal(released, []byte{38, 37}) {
+		t.Fatalf("released keycodes %v, want [38 37]", released)
 	}
 }

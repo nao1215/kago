@@ -24,17 +24,16 @@ func (s *session) input(ctx context.Context, in driver.Input) (err error) {
 	if err := s.prepareInput(ctx, in.Kind == driver.Key || in.Kind == driver.Type); err != nil {
 		return err
 	}
-	var held []string
-	defer func() {
-		for i := len(held) - 1; i >= 0; i-- {
-			err = errors.Join(err, s.key(held[i], false))
-		}
-	}()
+	// Held keys are released by the keycodes pressed: an application can
+	// change the keymap while they are held.
+	var held []xproto.Keycode
+	defer func() { err = errors.Join(err, s.release(held)) }()
 	for _, mod := range in.Modifiers {
-		if err := s.key(string(mod), true); err != nil {
+		code, err := s.down(string(mod))
+		if err != nil {
 			return err
 		}
-		held = append(held, string(mod))
+		held = append(held, code)
 	}
 	switch in.Kind {
 	case driver.Key:
@@ -56,20 +55,27 @@ func (s *session) input(ctx context.Context, in driver.Input) (err error) {
 		return s.pointer(ctx, in)
 	}
 }
-func (s *session) key(name string, down bool) error {
+
+// down presses the key name and returns the keycode it pressed.
+func (s *session) down(name string) (xproto.Keycode, error) {
 	sym, err := symbol(name)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	code, _, err := s.mapping(sym)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	kind := byte(xproto.KeyRelease)
-	if down {
-		kind = xproto.KeyPress
+	return code, s.fake(xproto.KeyPress, byte(code), 0)
+}
+
+// release releases codes in reverse order.
+func (s *session) release(codes []xproto.Keycode) error {
+	failures := make([]error, 0, len(codes))
+	for i := len(codes) - 1; i >= 0; i-- {
+		failures = append(failures, s.fake(xproto.KeyRelease, byte(codes[i]), 0))
 	}
-	return s.fake(kind, byte(code), 0)
+	return errors.Join(failures...)
 }
 
 // chord presses the keys of a driver.ParseChord value.
@@ -82,35 +88,30 @@ func (s *session) chord(text string) error {
 }
 
 // press holds keys down in order, adding shift for a key on the shifted
-// level, and releases them in reverse.
+// level, and releases the pressed keycodes in reverse.
 func (s *session) press(keys []string) (err error) {
-	var pressed []string
-	defer func() {
-		for i := len(pressed) - 1; i >= 0; i-- {
-			if releaseErr := s.key(pressed[i], false); err == nil {
-				err = releaseErr
-			}
-		}
-	}()
+	var pressed []xproto.Keycode
+	defer func() { err = errors.Join(err, s.release(pressed)) }()
 	for _, name := range keys {
 		sym, err := symbol(name)
 		if err != nil {
 			return err
 		}
-		_, shift, err := s.mapping(sym)
+		code, shift, err := s.mapping(sym)
 		if err != nil {
 			return err
 		}
 		if shift {
-			if err := s.key("shift", true); err != nil {
+			shiftCode, err := s.down("shift")
+			if err != nil {
 				return err
 			}
-			pressed = append(pressed, "shift")
+			pressed = append(pressed, shiftCode)
 		}
-		if err := s.key(name, true); err != nil {
+		if err := s.fake(xproto.KeyPress, byte(code), 0); err != nil {
 			return err
 		}
-		pressed = append(pressed, name)
+		pressed = append(pressed, code)
 	}
 	return nil
 }
