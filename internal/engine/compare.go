@@ -2,6 +2,7 @@ package engine
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -169,13 +170,13 @@ func DecodePNG(r io.ReadSeeker) (*image.RGBA, error) {
 	draw.Draw(img, img.Bounds(), decoded, decoded.Bounds().Min, draw.Src)
 	return img, nil
 }
-func loadPNG(path string) (*image.RGBA, error) {
+func loadPNG(path string) (_ *image.RGBA, err error) {
 	// #nosec G304 -- The caller supplies a local spec, baseline or artifact path to this file operation.
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = f.Close() }()
+	defer func() { err = errors.Join(err, f.Close()) }()
 	return DecodePNG(f)
 }
 func savePNG(path string, img *image.RGBA) error {

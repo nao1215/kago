@@ -2,6 +2,7 @@ package spec
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"sort"
 	"strings"
@@ -10,14 +11,24 @@ import (
 )
 
 // Format prints the canonical mapping form using vocabulary order.
-func Format(spec *Spec) ([]byte, error) { return yaml.Marshal(canonical(reflect.ValueOf(*spec))) }
+func Format(spec *Spec) ([]byte, error) {
+	value, err := canonical(reflect.ValueOf(*spec))
+	if err != nil {
+		return nil, err
+	}
+	return yaml.Marshal(value)
+}
 
-func canonical(value reflect.Value) any {
+func canonical(value reflect.Value) (any, error) {
 	if value.Kind() == reflect.Pointer {
 		return canonical(value.Elem())
 	}
 	if value.Type() == durationType {
-		return scalar(value.Interface().(Duration).String())
+		d, ok := value.Interface().(Duration)
+		if !ok {
+			return nil, fmt.Errorf("format: %s is not a Duration", value.Type())
+		}
+		return scalar(d.String()), nil
 	}
 	switch value.Kind() {
 	case reflect.Struct:
@@ -25,22 +36,34 @@ func canonical(value reflect.Value) any {
 		for _, w := range scopeWords(value.Type().Name()) {
 			field := value.FieldByName(w.Bindings[value.Type().Name()])
 			if !field.IsZero() || in(w.Required, value.Type().Name()) {
-				result = append(result, yaml.MapItem{Key: w.Key, Value: canonical(field)})
+				v, err := canonical(field)
+				if err != nil {
+					return nil, err
+				}
+				result = append(result, yaml.MapItem{Key: w.Key, Value: v})
 			}
 		}
-		return result
+		return result, nil
 	case reflect.Map:
-		return blockMap(value.Interface().(map[string]string))
+		m, ok := value.Interface().(map[string]string)
+		if !ok {
+			return nil, fmt.Errorf("format: %s is not a string map", value.Type())
+		}
+		return blockMap(m), nil
 	case reflect.String:
-		return scalar(value.String())
+		return scalar(value.String()), nil
 	case reflect.Slice:
 		result := make([]any, value.Len())
 		for i := range result {
-			result[i] = canonical(value.Index(i))
+			v, err := canonical(value.Index(i))
+			if err != nil {
+				return nil, err
+			}
+			result[i] = v
 		}
-		return result
+		return result, nil
 	default:
-		return value.Interface()
+		return value.Interface(), nil
 	}
 }
 

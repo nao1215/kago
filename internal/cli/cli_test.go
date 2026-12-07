@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -129,9 +130,31 @@ func TestUnsupportedPlatform(t *testing.T) {
 	}
 	for _, goos := range []string{"darwin", "windows"} {
 		var out bytes.Buffer
-		code := emit(&out, unsupported(goos))
+		code := emit(&output{w: &out}, unsupported(goos))
 		if code != 3 || out.String() != "KGO3003: kago run supports only Linux so far; "+goos+" is not supported yet\n" {
 			t.Fatalf("%s: exit %d: %q", goos, code, out.String())
 		}
+	}
+}
+
+// failingWriter fails every write, as stdout redirected to /dev/full does.
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("no space left on device") }
+
+func TestOutputWriteFailure(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.kago.yaml")
+	if err := os.WriteFile(path, []byte("version: '1'\napp: {command: app, size: [8, 8]}\nscenarios: [{name: s, steps: [{shot: initial}]}]\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{nil, {"help"}, {"version"}, {"explain"}, {"explain", "KGO5001"}, {"run", "--help"}, {"fmt", path}} {
+		var stderr bytes.Buffer
+		if code := Run(context.Background(), args, failingWriter{}, &stderr); code != 5 || !strings.HasPrefix(stderr.String(), "KGO5001: ") || !strings.Contains(stderr.String(), "no space left on device") {
+			t.Fatalf("%v: exit %d: %q", args, code, stderr.String())
+		}
+	}
+	// A failed stderr keeps the exit code of the error it could not report.
+	if code := Run(context.Background(), []string{"unknown"}, &bytes.Buffer{}, failingWriter{}); code != 3 {
+		t.Fatalf("unknown command with a failed stderr: exit %d", code)
 	}
 }

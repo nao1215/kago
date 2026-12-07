@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -284,7 +285,7 @@ func (a *application) openSecondary(dialog bool) error {
 
 // drawSecondary marks the secondary client's top-left corner so its frames are never one colour.
 // It uses its own graphics context because the secondary client can differ in depth from the main one.
-func (a *application) drawSecondary() error {
+func (a *application) drawSecondary() (err error) {
 	gc, err := xproto.NewGcontextId(a.c)
 	if err != nil {
 		return err
@@ -292,7 +293,7 @@ func (a *application) drawSecondary() error {
 	if err := xproto.CreateGCChecked(a.c, gc, xproto.Drawable(a.secondary), xproto.GcForeground, []uint32{0xffffff}).Check(); err != nil {
 		return err
 	}
-	defer func() { _ = xproto.FreeGCChecked(a.c, gc).Check() }()
+	defer func() { err = errors.Join(err, xproto.FreeGCChecked(a.c, gc).Check()) }()
 	if os.Getenv("KAGO_SECONDARY_UNPAINTED") == "1" {
 		// Without a background the client paints its own green.
 		if err := xproto.ChangeGCChecked(a.c, gc, xproto.GcForeground, []uint32{0x27ae60}).Check(); err != nil {

@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"image"
@@ -41,7 +42,7 @@ func WriteReport(dir string, results []Result) error {
 	if err := writeBytes(filepath.Join(dir, "report.json"), data); err != nil {
 		return err
 	}
-	page, err := template.New("trace").Funcs(template.FuncMap{"input": func(s spec.Step) string { data, _ := json.Marshal(s); return string(data) }}).Parse(reportTemplate)
+	page, err := template.New("trace").Funcs(template.FuncMap{"input": func(s spec.Step) (string, error) { data, err := json.Marshal(s); return string(data), err }}).Parse(reportTemplate)
 	if err != nil {
 		return err
 	}
@@ -58,15 +59,15 @@ func writeFile(path string, write func(io.Writer) error) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.Remove(f.Name()) }()
-	err = write(f)
-	if closeErr := f.Close(); err == nil {
-		err = closeErr
+	err = errors.Join(write(f), f.Close())
+	if err == nil {
+		err = os.Rename(f.Name(), path)
 	}
 	if err != nil {
-		return err
+		// The temporary file remains only when the write or the rename failed.
+		return errors.Join(err, os.Remove(f.Name()))
 	}
-	return os.Rename(f.Name(), path)
+	return nil
 }
 
 // writeBytes atomically replaces path with data.

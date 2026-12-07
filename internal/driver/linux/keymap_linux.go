@@ -4,6 +4,7 @@ package linux
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -168,9 +169,12 @@ func (s *session) premap(text string) error {
 			return err
 		}
 		code, err := unusedKey(mapping, xproto.Setup(s.conn).MinKeycode)
-		if err != nil {
-			// No unused keycode: the remaining characters are remapped while typing.
+		if errors.Is(err, errNoUnusedKey) {
+			// The remaining characters are remapped while typing.
 			return nil
+		}
+		if err != nil {
+			return err
 		}
 		if err := s.assignKey(mapping, sym, code); err != nil {
 			return err
@@ -245,5 +249,8 @@ func unusedKey(mapping *xproto.GetKeyboardMappingReply, first xproto.Keycode) (x
 			return first + xproto.Keycode(offset/width), nil
 		}
 	}
-	return 0, fmt.Errorf("private X11 keymap has no unused keycode for another Unicode character")
+	return 0, errNoUnusedKey
 }
+
+// errNoUnusedKey reports a keymap whose every keycode holds a keysym.
+var errNoUnusedKey = errors.New("private X11 keymap has no unused keycode for another Unicode character")

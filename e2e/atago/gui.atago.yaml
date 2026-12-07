@@ -28,6 +28,10 @@ scenarios:
           file:
             path: passing/__screens__/linux-x11-320x240/pixels/state.png
             exists: true
+      - run: {shell: true, command: '"${specdir}/../../bin/kago" run --parallel 1 --artifacts-dir passing-full test.kago.yaml > /dev/full'}
+      - assert:
+          exit_code: 5
+          stderr: {contains: ['KGO5001: write standard output: ', 'no space left on device']}
       - run: {command: '${specdir}/../../bin/kago run --parallel 1 --report json --artifacts-dir passing-json test.kago.yaml'}
       - assert:
           exit_code: 0

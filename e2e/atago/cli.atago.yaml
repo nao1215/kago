@@ -22,6 +22,21 @@ scenarios:
           exit_code: 0
           stdout: {snapshot: snapshots/explain.txt}
           stderr: {equals: ''}
+  - name: KGO5001 failed stdout write exits five
+    only: {os: linux}
+    steps:
+      - run: {shell: true, command: '"${specdir}/../../bin/kago" version > /dev/full'}
+      - assert:
+          exit_code: 5
+          stderr: {equals: "KGO5001: write standard output: write /dev/stdout: no space left on device (kago explain KGO5001)\n"}
+      - run: {shell: true, command: '"${specdir}/../../bin/kago" help > /dev/full'}
+      - assert:
+          exit_code: 5
+          stderr: {contains: ['KGO5001: write standard output: ', 'no space left on device']}
+      - run: {shell: true, command: '"${specdir}/../../bin/kago" explain > /dev/full'}
+      - assert:
+          exit_code: 5
+          stderr: {contains: ['KGO5001: write standard output: ', 'no space left on device']}
   - name: explain unknown diagnostic
     steps:
       - run: {command: '${specdir}/../../bin/kago explain KGO9999'}

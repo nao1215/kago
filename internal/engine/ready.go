@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,12 +14,12 @@ import (
 )
 
 // waitFile waits until the probe's file holds for its stable_for.
-func waitFile(ctx context.Context, p spec.Probe) (time.Time, error) {
+func waitFile(ctx context.Context, p spec.Probe) (_ time.Time, err error) {
 	w, err := newFileWait(p, false)
 	if err != nil {
 		return time.Time{}, err
 	}
-	defer w.close()
+	defer func() { err = errors.Join(err, w.close()) }()
 	return w.wait(ctx)
 }
 
@@ -36,17 +37,17 @@ func newFileWait(p spec.Probe, requireChange bool) (*fileWait, error) {
 		return nil, err
 	}
 	if err := watchParent(watcher, p.Path); err != nil {
-		_ = watcher.Close()
-		return nil, fmt.Errorf("%s.file directory: %w", p.Scope, err)
+		return nil, errors.Join(fmt.Errorf("%s.file directory: %w", p.Scope, err), watcher.Close())
 	}
 	timer := time.NewTimer(p.Hold)
 	timer.Stop()
 	return &fileWait{watcher: watcher, state: fileHold{probe: p, timer: timer, requireChange: requireChange}}, nil
 }
 
-func (r *fileWait) close() {
+// close stops the hold timer and the watcher.
+func (r *fileWait) close() error {
 	r.state.timer.Stop()
-	_ = r.watcher.Close()
+	return r.watcher.Close()
 }
 
 func (r *fileWait) wait(ctx context.Context) (time.Time, error) {
@@ -210,9 +211,12 @@ func (e *execution) awaitReady(ctx context.Context, t *Trace) error {
 		}
 		_, err = w.wait(ctx)
 		changed := w.state.changed
-		w.close()
+		closeErr := w.close()
 		if err != nil {
-			return fmt.Errorf("shot: %w", err)
+			return errors.Join(fmt.Errorf("shot: %w", err), closeErr)
+		}
+		if closeErr != nil {
+			return closeErr
 		}
 		if !changed {
 			return nil

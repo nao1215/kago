@@ -22,6 +22,8 @@ type Child struct {
 	err  error
 	// terminated and killed record what Stop had to send to the running child.
 	terminated, killed bool
+	// stopErr records the signals Stop failed to send.
+	stopErr error
 }
 
 // Start launches a command and stops it when ctx is canceled.
@@ -44,7 +46,8 @@ func Start(ctx context.Context, name string, args, env []string, dir string, out
 	go func() {
 		select {
 		case <-ctx.Done():
-			c.Stop()
+			// The outcome stays in c for the owner's own Stop call.
+			c.once.Do(c.halt)
 		case <-c.done:
 		}
 	}()
@@ -58,43 +61,55 @@ func (c *Child) PID() int { return c.cmd.Process.Pid }
 func (c *Child) Done() <-chan struct{} { return c.done }
 
 // Stop interrupts the child, escalates after a deadline, and reaps it. It
-// reports whether the child was still running when Stop terminated it, and
-// whether it had to be killed; later calls report the first call's result.
-func (c *Child) Stop() (terminated, killed bool) {
-	c.once.Do(func() {
-		running := true
-		select {
-		case <-c.done:
-			running = false
-		default:
+// reports whether the child was still running when Stop terminated it,
+// whether it had to be killed, and the signals it failed to send; later calls
+// report the first call's result.
+func (c *Child) Stop() (terminated, killed bool, err error) {
+	c.once.Do(c.halt)
+	return c.terminated, c.killed, c.stopErr
+}
+
+// halt is the body of Stop; it runs once.
+func (c *Child) halt() {
+	running := true
+	select {
+	case <-c.done:
+		running = false
+	default:
+	}
+	if c.stop != nil {
+		c.record(c.stop(c.PID(), false))
+	} else {
+		if !running {
+			return
 		}
+		c.record(c.cmd.Process.Signal(os.Interrupt))
+	}
+	c.terminated = running
+	timer := time.NewTimer(time.Second)
+	defer timer.Stop()
+	select {
+	case <-c.done:
+	case <-timer.C:
+		c.killed = true
 		if c.stop != nil {
-			_ = c.stop(c.PID(), false)
+			c.record(c.stop(c.PID(), true))
 		} else {
-			if !running {
-				return
-			}
-			_ = c.cmd.Process.Signal(os.Interrupt)
+			c.record(c.cmd.Process.Kill())
 		}
-		c.terminated = running
-		timer := time.NewTimer(time.Second)
-		defer timer.Stop()
-		select {
-		case <-c.done:
-		case <-timer.C:
-			c.killed = true
-			if c.stop != nil {
-				_ = c.stop(c.PID(), true)
-			} else {
-				_ = c.cmd.Process.Kill()
-			}
-			<-c.done
-		}
-		if c.stop != nil {
-			_ = c.stop(c.PID(), true)
-		}
-	})
-	return c.terminated, c.killed
+		<-c.done
+	}
+	if c.stop != nil {
+		c.record(c.stop(c.PID(), true))
+	}
+}
+
+// record keeps a failed signal. A child that finished before the signal
+// reached it (os.ErrProcessDone) is what Stop wants, not a failure.
+func (c *Child) record(err error) {
+	if err != nil && !errors.Is(err, os.ErrProcessDone) {
+		c.stopErr = errors.Join(c.stopErr, err)
+	}
 }
 
 // Run returns combined output after a bounded command completes.

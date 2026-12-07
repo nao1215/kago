@@ -52,7 +52,9 @@ var errClosed = errors.New("closed by WM_DELETE_WINDOW")
 
 func main() {
 	if err := run(); err != nil && !errors.Is(err, errClosed) {
-		_, _ = fmt.Fprintln(os.Stderr, err)
+		if _, werr := fmt.Fprintln(os.Stderr, err); werr != nil {
+			os.Exit(2) // stderr cannot carry the error; the distinct exit code does.
+		}
 		os.Exit(1)
 	}
 }
@@ -297,13 +299,19 @@ func (a *application) event(event xgb.Event) error {
 	}
 	return nil
 }
+
+// key handles a key press and, with KAGO_TRACE_INPUTS=1, prints the state it left.
 func (a *application) key(code xproto.Keycode, target xproto.Window) error {
-	received := time.Now()
+	err := a.handleKey(code, target)
 	if os.Getenv("KAGO_TRACE_INPUTS") == "1" {
-		defer func() {
-			_, _ = fmt.Fprintf(os.Stdout, "keycode=%d state=%d marker=%t animation=%t\n", code, a.state, a.marker, a.markerAnimation)
-		}()
+		_, werr := fmt.Fprintf(os.Stdout, "keycode=%d state=%d marker=%t animation=%t\n", code, a.state, a.marker, a.markerAnimation)
+		err = errors.Join(err, werr)
 	}
+	return err
+}
+
+func (a *application) handleKey(code xproto.Keycode, target xproto.Window) error {
+	received := time.Now()
 	mapping, err := xproto.GetKeyboardMapping(a.c, code, 1).Reply()
 	if err != nil {
 		return err
@@ -315,12 +323,8 @@ func (a *application) key(code xproto.Keycode, target xproto.Window) error {
 	if sym&0xff000000 == 0x01000000 {
 		sym &= 0x00ffffff
 	}
-	a.text += string(rune(sym))
-	if path := os.Getenv("KAGO_TYPED"); path != "" {
-		// #nosec G703 -- KAGO_TYPED explicitly selects this test process's receipt file.
-		if err := os.WriteFile(path, []byte(a.text), 0600); err != nil {
-			return err
-		}
+	if err := a.receive(rune(sym)); err != nil {
+		return err
 	}
 	if target == a.secondary && sym != 0xff1b {
 		if err := xproto.ChangeWindowAttributesChecked(a.c, target, xproto.CwBackPixel, []uint32{0x2980b9}).Check(); err != nil {
@@ -387,6 +391,17 @@ func (a *application) key(code xproto.Keycode, target xproto.Window) error {
 		a.state = 1
 	}
 	return a.draw()
+}
+
+// receive appends r to the typed text and, with KAGO_TYPED set, writes the text to that file.
+func (a *application) receive(r rune) error {
+	a.text += string(r)
+	path := os.Getenv("KAGO_TYPED")
+	if path == "" {
+		return nil
+	}
+	// #nosec G703 -- KAGO_TYPED explicitly selects this test process's receipt file.
+	return os.WriteFile(path, []byte(a.text), 0600)
 }
 
 func (a *application) tick() error {

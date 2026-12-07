@@ -12,6 +12,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - The minimum Go version for building from source is 1.26.9, the first 1.26 patch release without standard-library vulnerabilities that govulncheck finds reachable from kago.
 - Release archives and the .deb package include the Go standard library's license under `THIRD_PARTY_LICENSES/go/LICENSE`.
 
+### Fixed
+
+- `kago help`, `kago version`, `kago explain`, and `kago run` and `kago snapshot update` with the console report exit 5 with KGO5001 on stderr when standard output cannot be written (for example `> /dev/full`); they exited 0 before.
+- `kago run` reports a signal it failed to send to the application's or the display's process group while stopping them as an execution error (exit 4, KGO4002); the failure was ignored before.
+
 ## [0.1.0] - 2026-12-07
 
 Initial release.

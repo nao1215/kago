@@ -307,7 +307,7 @@ func TestExecutionErrorSize(t *testing.T) {
 		t.Fatal("lost the deadline")
 	}
 	coded := diag.BlankCapture.Errorf("blank")
-	if got := executionError(coded); got != coded {
+	if got := executionError(coded); !errors.Is(got, coded) || got.Error() != coded.Error() {
 		t.Fatal("recoded a diagnostic", got)
 	}
 	if code, _ := diag.Of(executionError(errors.New("x"))); code != diag.Execution {

@@ -25,7 +25,7 @@ func checkDefaults(path string, f *ast.File, add func(string, string)) {
 	}
 	alias := ""
 	for _, imp := range f.Imports {
-		if name, _ := strconv.Unquote(imp.Path.Value); name == "time" {
+		if stringLit(imp.Path) == "time" {
 			alias = "time"
 			if imp.Name != nil {
 				alias = imp.Name.Name
@@ -301,8 +301,7 @@ func expansionCalls(path string, f *ast.File, expanded map[string]bool) []string
 			case sel.Sel.Name == "Expand" && fn.Name.Name != "expandField" && loadExpansions[fn.Name.Name] == "":
 				issues = append(issues, path+": "+fn.Name.Name+" expands references outside expandField")
 			case sel.Sel.Name == "expandField":
-				lit, ok := call.Args[0].(*ast.BasicLit)
-				key, _ := strconv.Unquote(litValue(lit, ok))
+				key := stringLit(call.Args[0])
 				if key == "" {
 					issues = append(issues, path+": "+fn.Name.Name+" calls expandField without a literal key")
 				}
@@ -314,10 +313,17 @@ func expansionCalls(path string, f *ast.File, expanded map[string]bool) []string
 	return issues
 }
 
-// litValue returns the source text of a string literal, or "" for any other expression.
-func litValue(lit *ast.BasicLit, ok bool) string {
+// stringLit returns the value of a string literal, or "" for any other
+// expression. The parser accepted the literal, so it unquotes; a literal that
+// does not reads as no literal, which every caller rejects or skips.
+func stringLit(e ast.Expr) string {
+	lit, ok := e.(*ast.BasicLit)
 	if !ok || lit.Kind != token.STRING {
 		return ""
 	}
-	return lit.Value
+	text, err := strconv.Unquote(lit.Value)
+	if err != nil {
+		return ""
+	}
+	return text
 }

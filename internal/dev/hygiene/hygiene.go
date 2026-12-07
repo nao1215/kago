@@ -3,6 +3,7 @@ package hygiene
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/build/constraint"
@@ -12,7 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -99,7 +99,7 @@ func Check(root, path string, data []byte) map[string][]string {
 func checkImports(path string, f *ast.File, add func(string, string)) {
 	aliases := map[string]string{}
 	for _, imp := range f.Imports {
-		name, _ := strconv.Unquote(imp.Path.Value)
+		name := stringLit(imp.Path)
 		alias := filepath.Base(name)
 		if imp.Name != nil {
 			alias = imp.Name.Name
@@ -222,13 +222,12 @@ func Scan(root string) (map[string][]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = confined.Close() }()
 	for _, dir := range sourceDirs {
 		if err := scanSources(root, dir, confined, all); err != nil {
-			return all, err
+			return all, errors.Join(err, confined.Close())
 		}
 	}
-	return all, nil
+	return all, confined.Close()
 }
 
 // sourceDirs names the directories holding the repository's Go code.
@@ -360,7 +359,7 @@ func checkPlatformWiring(path string, f *ast.File, add func(string, string)) {
 		return
 	}
 	for _, imp := range f.Imports {
-		if name, _ := strconv.Unquote(imp.Path.Value); name != linuxDriver {
+		if stringLit(imp.Path) != linuxDriver {
 			continue
 		}
 		if !linuxOnly(f) {

@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"os"
@@ -34,7 +35,7 @@ type Metric struct {
 	Value float64 `json:"value"`
 }
 
-func (e *execution) measuredInput(ctx context.Context, pair measuredPair, trace *Trace) error {
+func (e *execution) measuredInput(ctx context.Context, pair measuredPair, trace *Trace) (err error) {
 	s, completion := pair.input, pair.completion
 	before, err := e.device.Capture(ctx)
 	if err != nil {
@@ -45,7 +46,7 @@ func (e *execution) measuredInput(ctx context.Context, pair measuredPair, trace 
 		return err
 	}
 	if file != nil {
-		defer file.close()
+		defer func() { err = errors.Join(err, file.close()) }()
 	}
 	start, err := e.deliver(ctx, s, trace)
 	if err != nil {

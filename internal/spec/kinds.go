@@ -49,10 +49,10 @@ func Kinds() []Kind {
 
 // jsonClass names the JSON value a kind's schema accepts.
 func jsonClass(schema map[string]any) string {
-	switch {
-	case schema["type"] != nil:
-		return schema["type"].(string)
-	case schema["$ref"] != nil:
+	if class, ok := schema["type"].(string); ok {
+		return class
+	}
+	if schema["$ref"] != nil {
 		return "object"
 	}
 	return "string"
@@ -180,7 +180,11 @@ var kinds = map[string]kind{
 	"drag":         {intsType, shape(integers(4, atLeast(0), atLeast(0), atLeast(0), atLeast(0))), coordinates(4, 4), []string{`[0, 0, 1, 1]`, `[0, 0, -1, 1]`, `[0, 0, 1]`}},
 	"wheel":        {intsType, shape(integers(3, atLeast(0), atLeast(0), map[string]any{"minimum": -maxNotches, "maximum": maxNotches})), checkWheel, []string{`[0, 0, 1]`, `[0, 0, -1000]`, `[0, 0, 1001]`, `[-1, 0, 1]`, `[0, 0]`}},
 	"rectangles": {reflect.TypeFor[[][]int](), shape(map[string]any{"type": "array", "items": integers(4, atLeast(0), atLeast(0), atLeast(1), atLeast(1))}), func(v reflect.Value) error {
-		return validateMasks(v.Interface().([][]int))
+		masks, ok := v.Interface().([][]int)
+		if !ok {
+			return fmt.Errorf("rectangles: %s is not [][]int", v.Type())
+		}
+		return validateMasks(masks)
 	}, []string{`[[0, 0, 1, 1]]`, `[]`, `[[0, 0, 0, 1]]`, `[[-1, 0, 1, 1]]`, `[[0, 0, 1]]`}},
 	"duration": {durationType, shape(map[string]any{"type": "string", "pattern": durationPattern, "not": map[string]any{"pattern": zeroDurationPattern}}), nil, []string{`1ns`, `1s`, `1h`, `0s`, `-1s`, `1`, `x`, `''`}},
 	"boolean":  {boolType, shape(map[string]any{"type": "boolean"}), nil, []string{`true`, `false`, `'true'`, `1`}},
@@ -232,8 +236,8 @@ func checkIdentifier(v reflect.Value) error {
 }
 
 func checkSize(v reflect.Value) error {
-	size := v.Interface().([]int)
-	if len(size) != 2 || driver.CheckSize(size[0], size[1]) != nil {
+	size, ok := v.Interface().([]int)
+	if !ok || len(size) != 2 || driver.CheckSize(size[0], size[1]) != nil {
 		return fmt.Errorf("app.size requires dimensions in 1..%d and at most %d pixels", driver.MaxSide, driver.MaxPixels)
 	}
 	return nil

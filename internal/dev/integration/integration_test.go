@@ -240,7 +240,11 @@ func TestHeadlessCancellation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer child.Stop()
+	t.Cleanup(func() {
+		if _, _, err := child.Stop(); err != nil {
+			t.Error(err)
+		}
+	})
 	timer := time.NewTicker(10 * time.Millisecond)
 	defer timer.Stop()
 	for {
@@ -346,7 +350,11 @@ func verifyPopup(t *testing.T, path string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = f.Close() }()
+	t.Cleanup(func() {
+		if err := f.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	frame, err := engine.DecodePNG(f)
 	if err != nil {
 		t.Fatal(err)
@@ -443,9 +451,15 @@ func validateMetricsFile(t *testing.T, path string) {
 	if err := schema.Validate(document); err != nil {
 		t.Fatal(err)
 	}
+	var metrics struct {
+		Metrics []struct{ Name string }
+	}
+	if err := json.Unmarshal(data, &metrics); err != nil {
+		t.Fatal(err)
+	}
 	seen := map[string]bool{}
-	for _, item := range document.(map[string]any)["metrics"].([]any) {
-		name := item.(map[string]any)["name"].(string)
+	for _, metric := range metrics.Metrics {
+		name := metric.Name
 		if seen[name] {
 			t.Fatal("duplicate metric", name)
 		}
@@ -1234,7 +1248,11 @@ func TestHeadlessFullSizeSecondWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = file.Close() }()
+	t.Cleanup(func() {
+		if err := file.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	config, err := png.DecodeConfig(file)
 	if err != nil {
 		t.Fatal(err)
@@ -1469,7 +1487,11 @@ func TestHeadlessActiveShotAwaitsPaint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = f.Close() }()
+	t.Cleanup(func() {
+		if err := f.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	img, err := engine.DecodePNG(f)
 	if err != nil {
 		t.Fatal(err)

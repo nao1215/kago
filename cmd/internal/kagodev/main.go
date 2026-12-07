@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -20,10 +21,15 @@ import (
 )
 
 func main() {
-	if err := run(); err != nil {
-		_, _ = fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+	err := run()
+	if err == nil {
+		return
 	}
+	if _, werr := fmt.Fprintln(os.Stderr, err); werr != nil {
+		// stderr cannot carry the error; the distinct exit code does.
+		os.Exit(2)
+	}
+	os.Exit(1)
 }
 
 func run() error {
@@ -53,13 +59,15 @@ func run() error {
 	}
 	for _, d := range hygiene.Decisions {
 		if issues := findings[d.ID]; len(issues) > 0 {
-			_, _ = fmt.Fprint(os.Stderr, hygiene.Format(d.ID, issues))
+			if _, err := io.WriteString(os.Stderr, hygiene.Format(d.ID, issues)); err != nil {
+				return err
+			}
 		}
 	}
 	out, err := process.Run(ctx, "", os.Environ(), "go", "test", "./internal/dev/hygiene", "-count=1", "-json")
-	reportTests(out)
+	err = errors.Join(err, reportTests(out))
 	if len(findings) > 0 {
-		return fmt.Errorf("hygiene decisions failed")
+		return errors.Join(errors.New("hygiene decisions failed"), err)
 	}
 	return err
 }
@@ -105,7 +113,9 @@ func deadcode(ctx context.Context) error {
 	return nil
 }
 
-func reportTests(data []byte) {
+// reportTests copies the test output to stdout and names the decision of
+// every failed test on stderr.
+func reportTests(data []byte) error {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	for decoder.More() {
 		var event struct {
@@ -117,11 +127,12 @@ func reportTests(data []byte) {
 			Output string
 		}
 		if err := decoder.Decode(&event); err != nil {
-			_, _ = fmt.Fprintln(os.Stderr, err)
-			return
+			return fmt.Errorf("read go test -json output: %w", err)
 		}
 		if event.Action == "output" {
-			_, _ = io.WriteString(os.Stdout, event.Output)
+			if _, err := io.WriteString(os.Stdout, event.Output); err != nil {
+				return err
+			}
 		}
 		if event.Action != "fail" || event.Test == "" {
 			continue
@@ -129,11 +140,14 @@ func reportTests(data []byte) {
 		for _, decision := range hygiene.Decisions {
 			for _, name := range strings.Split(decision.Tests, "/") {
 				if event.Test == name {
-					_, _ = io.WriteString(os.Stderr, hygiene.Format(decision.ID, []string{"test failed: " + name}))
+					if _, err := io.WriteString(os.Stderr, hygiene.Format(decision.ID, []string{"test failed: " + name})); err != nil {
+						return err
+					}
 				}
 			}
 		}
 	}
+	return nil
 }
 
 func generate() error {

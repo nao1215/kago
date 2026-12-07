@@ -52,8 +52,14 @@ func TestMetricsContract(t *testing.T) {
 			t.Fatal(err)
 		}
 		seen := map[string]bool{}
-		for _, item := range document.(map[string]any)["metrics"].([]any) {
-			name := item.(map[string]any)["name"].(string)
+		var metrics struct {
+			Metrics []struct{ Name string }
+		}
+		if err := json.Unmarshal(data, &metrics); err != nil {
+			t.Fatal(err)
+		}
+		for _, metric := range metrics.Metrics {
+			name := metric.Name
 			if seen[name] {
 				t.Fatal("duplicate metric", name)
 			}
@@ -157,7 +163,10 @@ func TestMeasuredLatencyExcludesQuiet(t *testing.T) {
 		}
 		return f, nil
 	}
-	initial, _ := frame(context.Background())
+	initial, err := frame(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
 	timer := time.AfterFunc(35*time.Millisecond, func() { changes <- struct{}{} })
 	defer timer.Stop()
 	last, err := settle(context.Background(), changes, frame, nil, 100*time.Millisecond, time.Second, initial, start)

@@ -88,7 +88,10 @@ func TestComparisonProperties(t *testing.T) {
 func TestSubimagesAndMasks(t *testing.T) {
 	a := solid(8, 8, color.RGBA{R: 3, A: 255})
 	b := solid(2, 2, color.RGBA{R: 3, A: 255})
-	sub := a.SubImage(image.Rect(3, 3, 5, 5)).(*image.RGBA)
+	sub, ok := a.SubImage(image.Rect(3, 3, 5, 5)).(*image.RGBA)
+	if !ok {
+		t.Fatal("SubImage of an RGBA is not an RGBA")
+	}
 	c, err := Compare(sub, b, nil, 0, 0)
 	if err != nil || !c.Match || c.Percent != 0 {
 		t.Fatal(c, err)
@@ -150,7 +153,10 @@ func TestBlankFrame(t *testing.T) {
 		height := rapid.IntRange(2, 16).Draw(t, "height")
 		pixel := color.RGBA{R: rapid.Byte().Draw(t, "red"), G: rapid.Byte().Draw(t, "green"), A: 255}
 		parent := solid(width+4, height+4, pixel)
-		frame := parent.SubImage(image.Rect(2, 2, width+2, height+2)).(*image.RGBA)
+		frame, ok := parent.SubImage(image.Rect(2, 2, width+2, height+2)).(*image.RGBA)
+		if !ok {
+			t.Fatal("SubImage of an RGBA is not an RGBA")
+		}
 		if !BlankFrame(frame) {
 			t.Fatal("uniform strided frame accepted")
 		}

@@ -315,7 +315,7 @@ func (s *Spec) checkSources() error {
 
 // readable rejects a path that is not a readable regular file; the error
 // names the reason without the path.
-func readable(path string) error {
+func readable(path string) (err error) {
 	// #nosec G304 -- The spec names the fixture source to copy.
 	file, err := os.Open(path)
 	var failed *fs.PathError
@@ -325,7 +325,7 @@ func readable(path string) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = file.Close() }()
+	defer func() { err = errors.Join(err, file.Close()) }()
 	info, err := file.Stat()
 	if err == nil && !info.Mode().IsRegular() {
 		err = errors.New("is not a regular file")

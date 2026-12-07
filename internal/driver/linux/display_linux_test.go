@@ -35,14 +35,20 @@ func TestOwnedProcessGroup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer child.Stop()
+	t.Cleanup(func() {
+		if _, _, err := child.Stop(); err != nil {
+			t.Error(err)
+		}
+	})
 	select {
 	case <-log.Changed:
 	case <-ctx.Done():
 		t.Fatal("child not ready")
 	}
 	pid := child.PID()
-	child.Stop()
+	if _, _, err := child.Stop(); err != nil {
+		t.Fatal(err)
+	}
 	if err := syscall.Kill(-pid, 0); !errors.Is(err, syscall.ESRCH) {
 		t.Fatalf("owned process group survived: %v", err)
 	}
@@ -83,7 +89,11 @@ func TestLongTemporarySocketDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = os.RemoveAll(work) }()
+	t.Cleanup(func() {
+		if err := os.RemoveAll(work); err != nil {
+			t.Error(err)
+		}
+	})
 	if !strings.HasPrefix(work, long) {
 		t.Fatal("artifact temp directory was moved")
 	}
