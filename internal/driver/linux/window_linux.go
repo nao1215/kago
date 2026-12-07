@@ -73,9 +73,15 @@ func (s *session) clientWindows(parent xproto.Window, depth int) ([]clientWindow
 	return clients, nil
 }
 
-func chooseClient(clients []clientWindow, current xproto.Window, exists bool) xproto.Window {
-	if exists {
-		return current
+// nextSubject returns the scenario subject after an identity check. top is
+// the child of the root that holds the current subject, or 0 when the subject
+// is gone. A subject keeps its identity while it exists: one reparented below
+// another window lives on as the top-level that holds it, mapped or not yet,
+// as Tk reparents each toplevel into a wrapper it maps later. Only a subject
+// that is gone is replaced, by the first normal client of clients.
+func nextSubject(top xproto.Window, clients []clientWindow) xproto.Window {
+	if top != 0 {
+		return top
 	}
 	for _, client := range clients {
 		if !client.override {
@@ -83,18 +89,6 @@ func chooseClient(clients []clientWindow, current xproto.Window, exists bool) xp
 		}
 	}
 	return 0
-}
-
-// preferClient moves the client whose id is preferred to the front, keeping
-// the order of the others.
-func preferClient(clients []clientWindow, preferred xproto.Window) []clientWindow {
-	for i, client := range clients {
-		if client.id == preferred && i > 0 {
-			reordered := append([]clientWindow{client}, clients[:i]...)
-			return append(reordered, clients[i+1:]...)
-		}
-	}
-	return clients
 }
 
 // eligibleClients lists the mapped application clients whose title matches the
@@ -177,26 +171,19 @@ func (s *session) refreshIdentity() (bool, error) {
 	}
 	var top xproto.Window
 	if exists {
-		top, err = s.topLevel(s.subject)
-		if err != nil {
+		if top, err = s.topLevel(s.subject); err != nil {
 			return false, err
 		}
-		// A subject moved below another window is no longer a client: Tk
-		// creates each toplevel as a child of the root and then reparents it
-		// into the wrapper the window manager manages.
-		exists = top == s.subject
 	}
 	var clients []clientWindow
-	if !exists {
-		clients, err = s.eligibleClients()
-		if err != nil {
+	if top == 0 {
+		if clients, err = s.eligibleClients(); err != nil {
 			return false, err
 		}
-		clients = preferClient(clients, top)
 	}
-	s.subject = chooseClient(clients, s.subject, exists)
+	s.subject = nextSubject(top, clients)
 	if s.explicitWindow {
-		exists, _, err = s.windowState(s.window)
+		exists, _, err := s.windowState(s.window)
 		if err != nil {
 			return false, err
 		}

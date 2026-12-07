@@ -17,27 +17,25 @@ import (
 
 func noRequest() error { return nil }
 
-func TestClientSelection(t *testing.T) {
+func TestSubjectIdentity(t *testing.T) {
 	for _, test := range []struct {
 		name    string
+		top     xproto.Window
 		clients []clientWindow
-		current xproto.Window
-		exists  bool
 		want    xproto.Window
 	}{
-		{"initial", []clientWindow{{id: 10}, {id: 40}}, 0, false, 10},
-		{"new client stacked above subject", []clientWindow{{id: 10}, {id: 40}}, 10, true, 10},
-		{"subject unmapped", []clientWindow{{id: 40}}, 10, true, 10},
-		{"subject destroyed", []clientWindow{{id: 40}}, 10, false, 40},
-		{"no replacement", nil, 10, false, 0},
-		{"popup only", []clientWindow{{id: 30, override: true}}, 0, false, 0},
-		{"popup before main", []clientWindow{{id: 30, override: true}, {id: 40}}, 0, false, 40},
-		// The subject 10 was reparented into wrapper 50; an older client 20 stacks below it.
-		{"subject wrapped", preferClient([]clientWindow{{id: 20}, {id: 50}}, 50), 10, false, 50},
-		{"subject wrapped into an unlisted window", preferClient([]clientWindow{{id: 20}}, 50), 10, false, 20},
+		{"initial", 0, []clientWindow{{id: 10}, {id: 40}}, 10},
+		{"subject still a top-level", 10, nil, 10},
+		{"subject destroyed", 0, []clientWindow{{id: 40}}, 40},
+		{"no replacement", 0, nil, 0},
+		{"popup only", 0, []clientWindow{{id: 30, override: true}}, 0},
+		{"popup before main", 0, []clientWindow{{id: 30, override: true}, {id: 40}}, 40},
+		// The subject 10 was reparented into wrapper 50, which is not mapped
+		// yet, while an unrelated client 20 is: the subject follows 50.
+		{"subject wrapped into an unmapped wrapper", 50, nil, 50},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if got := chooseClient(test.clients, test.current, test.exists); got != test.want {
+			if got := nextSubject(test.top, test.clients); got != test.want {
 				t.Fatalf("got %d want %d", got, test.want)
 			}
 		})
