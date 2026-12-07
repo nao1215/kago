@@ -458,14 +458,6 @@ func checkIdentifier(v reflect.Value) error {
 	return nil
 }
 
-// checkWorkdirPath rejects a relative path that walks out of the scenario workdir.
-func checkWorkdirPath(v reflect.Value) error {
-	if escapesWorkdir(v.String()) {
-		return fmt.Errorf("%q escapes the scenario workdir (no ../ traversal)", v.String())
-	}
-	return nil
-}
-
 func checkSize(v reflect.Value) error {
 	size := v.Interface().([]int)
 	if len(size) != 2 || driver.CheckSize(size[0], size[1]) != nil {

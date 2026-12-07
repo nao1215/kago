@@ -149,20 +149,27 @@ func TestUnknownVariablesRejectedWhileParsing(t *testing.T) {
 }
 
 func TestWorkdirPaths(t *testing.T) {
-	for path, escapes := range map[string]bool{"a": false, "a/b": false, ".": false, "${workdir}/a": false, "/abs": false, "../a": true, "a/../../b": true, "..": true} {
-		if escapesWorkdir(path) != escapes {
-			t.Errorf("escapesWorkdir(%q) != %t", path, escapes)
-		}
-	}
-	for path, want := range map[string]string{"a": "/w/a", "/w/b/../c": "/w/c", "/w": "/w", "/other": "", "/w/../x": "", "../x": ""} {
-		got, err := workdirPath("fixture path", "/w", path)
+	for path, want := range map[string]string{"a": "/w/a", "/w/b/../c": "/w/c", "/w": "/w", "": "/w", "/other": "", "/w/../x": "", "../x": "", "a/../../b": ""} {
+		got, err := confine("/w", path)
 		if want == "" && err == nil || want != "" && got != want {
-			t.Errorf("workdirPath(%q) = %q, %v", path, got, err)
+			t.Errorf("confine(%q) = %q, %v", path, got, err)
 		}
 	}
-	for cwd, want := range map[string]string{"": "/w", ".": "/w", "sub": "/w/sub", "/abs": "/abs"} {
-		if got := directory("/w", cwd); got != want {
-			t.Errorf("directory(%q) = %q", cwd, got)
+	for cwd, want := range map[string]string{"": "/w", ".": "/w", "sub": "/w/sub", "/abs": "/abs", "../x": ""} {
+		got, err := resolvers["dir"]("/w", cwd)
+		if want == "" && err == nil || want != "" && got != want {
+			t.Errorf("dir %q = %q, %v", cwd, got, err)
+		}
+	}
+	// Parsing accepts a workdir file only where running can confine it.
+	for path, ok := range map[string]bool{"a": true, ".": true, "${workdir}/a": true, "${scenario}.txt": true, "/abs": false, "../a": false, "a/../../b": false, "${workdir}/../a": false, "$${workdir}/a": true} {
+		if err := checkPath("workdir_file")(reflect.ValueOf(path)); (err == nil) != ok {
+			t.Errorf("workdir_file %q: %v", path, err)
+		}
+	}
+	for path, ok := range map[string]bool{"sub": true, "/abs": true, "${workdir}": true, "../a": false} {
+		if err := checkPath("dir")(reflect.ValueOf(path)); (err == nil) != ok {
+			t.Errorf("dir %q: %v", path, err)
 		}
 	}
 }

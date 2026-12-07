@@ -245,8 +245,24 @@ func TestVocabularyMeasureNamesGuard(t *testing.T) {
 	}
 }
 
+func TestResolveGuard(t *testing.T) {
+	kinds := engine.Kinds()
+	for i, k := range kinds {
+		if k.Name == "workdir_file" {
+			kinds[i].Resolve = func(string, string) (string, error) { return "", fmt.Errorf("seeded refusal") }
+		}
+	}
+	if len(CheckResolve(engine.Vocabulary(), kinds, engine.Parse)) == 0 {
+		t.Fatal("parse/run path drift accepted")
+	}
+	guard(t, "K016", "internal/engine/engine.go", "package engine\nimport \"path/filepath\"\nfunc (e *execution) quit() string { return filepath.Join(e.work, \"quit\") }")
+}
+
 func TestBindingEquivalence(t *testing.T) {
 	if issues := CheckBindingEquivalence(engine.Vocabulary(), engine.Kinds(), engine.Parse); len(issues) > 0 {
+		t.Fatal(strings.Join(issues, "\n"))
+	}
+	if issues := CheckResolve(engine.Vocabulary(), engine.Kinds(), engine.Parse); len(issues) > 0 {
 		t.Fatal(strings.Join(issues, "\n"))
 	}
 }

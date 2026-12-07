@@ -48,16 +48,16 @@ var vocabulary = []Word{
 	{"command", map[string]string{"App": "Command"}, "string", "Program to launch: tokenized and executed directly as atago's run.command, quoting included, unless shell is true; ${name} references expand first.", []string{"App"}, nil, nil},
 	{"shell", map[string]string{"App": "Shell"}, "boolean", "Runs command through /bin/sh -c, as atago's shell: true does, for pipes, redirects and shell expansion.", nil, nil, nil},
 	{"env", map[string]string{"App": "Env"}, "strings", "Application environment overrides; values expand ${name} references.", nil, nil, nil},
-	{"cwd", map[string]string{"App": "Cwd"}, "workdir_path", "Application working directory, relative to the scenario workdir unless absolute.", nil, nil, nil},
+	{"cwd", map[string]string{"App": "Cwd"}, "dir", "Application working directory: an absolute directory, or a directory inside the scenario workdir.", nil, nil, nil},
 	{"window_title", map[string]string{"App": "WindowTitle"}, "regexp", "Go regular expression filtering eligible initial or replacement subject titles. Omission accepts any title; focus changes never replace a live subject.", nil, nil, nil},
 	{"size", map[string]string{"App": "Size"}, "size", "Logical client width and height.", []string{"App"}, nil, nil},
 	{"ready", map[string]string{"App": "Ready"}, "Ready", "Readiness probe, atago's service ready on a file: the steps start once the file exists and is non-empty, or equals the given text.", nil, nil, nil},
 	{"quit", map[string]string{"App": "Quit"}, "Quit", "Clean exit protocol: when the scenario ends kago creates the file and waits up to timeout for the application to exit. Without it kago sends WM_DELETE_WINDOW and waits one second, then SIGTERM, then SIGKILL after one second.", nil, nil, nil},
 	{"fixtures", map[string]string{"App": "Fixtures"}, "Fixture[]", "Files written into the scenario workdir before launch, each in atago's fixture shape.", nil, nil, nil},
-	{"path", map[string]string{"Fixture": "Path"}, "workdir_path", "The file to create, relative to the scenario workdir.", []string{"Fixture"}, nil, nil},
+	{"path", map[string]string{"Fixture": "Path"}, "workdir_file", "The file to create in the scenario workdir.", []string{"Fixture"}, nil, nil},
 	{"content", map[string]string{"Fixture": "Content"}, "string", "Inline text content of the file; ${name} references expand.", nil, nil, nil},
 	{"from", map[string]string{"Fixture": "From"}, "string", "Copies an existing file, resolved relative to the spec file's directory unless absolute.", nil, nil, nil},
-	{"file", map[string]string{"Ready": "File", "Quit": "File", "Wait": "File"}, "workdir_path", "File in the scenario workdir. app.ready and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit.", []string{"Ready", "Quit"}, wait, nil},
+	{"file", map[string]string{"Ready": "File", "Quit": "File", "Wait": "File"}, "workdir_file", "File in the scenario workdir. app.ready and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit.", []string{"Ready", "Quit"}, wait, nil},
 	{"equals", map[string]string{"Ready": "Equals", "Wait": "Equals"}, "string", "Text the file must equal, with CRLF read as LF and one trailing newline ignored on both sides.", nil, nil, nil},
 	{"timeout", map[string]string{"App": "Timeout", "Ready": "Timeout", "Quit": "Timeout", "Settling": "Timeout", "Wait": "Timeout"}, "duration", "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for stable_for and screen and to 5s for file; delay takes none.", nil, nil, nil},
 	{"stable_for", map[string]string{"Ready": "StableFor", "Settling": "StableFor", "Wait": "StableFor"}, "duration", "How long the observed state must hold without interruption: the file of app.ready or a file wait, or else the unmasked pixels. In a wait, stable_for alone is the visual condition; beside file it is how long the file must hold.", nil, wait, map[string]string{"Wait": "file"}},
@@ -495,13 +495,15 @@ type Kind struct {
 	Samples []string
 	// JSON is the JSON value class the schema accepts: string, integer, number, boolean, array or object.
 	JSON string
+	// Resolve resolves an expanded path of a path kind against a workdir; nil for other kinds.
+	Resolve func(workdir, path string) (string, error)
 }
 
 // Kinds returns the value contracts in name order.
 func Kinds() []Kind {
 	out := make([]Kind, 0, len(kinds))
 	for name, k := range kinds {
-		out = append(out, Kind{Name: name, Type: k.goType, Samples: append([]string(nil), k.samples...), JSON: jsonClass(k.schema())})
+		out = append(out, Kind{Name: name, Type: k.goType, Samples: append([]string(nil), k.samples...), JSON: jsonClass(k.schema()), Resolve: resolvers[name]})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
@@ -607,7 +609,8 @@ var kinds = map[string]kind{
 	}, []string{`ctrl-a`, `'-'`, `enter`, `A`, `ctrl+a`, `ctrl-`, `Escape`, `''`}},
 	"string[]":     {reflect.TypeFor[[]string](), shape(map[string]any{"type": "array", "items": map[string]any{"type": "string"}}), nil, []string{`[a, b]`, `[]`, `[1]`, `x`}},
 	"strings":      {stringsType, shape(map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}), nil, []string{`{A: b}`, `{}`, `{A: 1}`, `[a]`}},
-	"workdir_path": {stringType, shape(map[string]any{"type": "string"}), checkWorkdirPath, []string{`a.txt`, `'${workdir}/a'`, `../a`, `/abs`, `a/../../b`}},
+	"workdir_file": {stringType, shape(map[string]any{"type": "string"}), checkPath("workdir_file"), []string{`a.txt`, `'${workdir}/a'`, `../a`, `/abs`, `a/../../b`, `'${workdir}/../a'`, `'$${workdir}/a'`}},
+	"dir":          {stringType, shape(map[string]any{"type": "string"}), checkPath("dir"), []string{`sub`, `/abs`, `../a`, `'${workdir}'`, `'.'`}},
 	"size":         {intsType, shape(integers(2, map[string]any{"minimum": 1, "maximum": driver.MaxSide}, map[string]any{"minimum": 1, "maximum": driver.MaxSide})), checkSize, []string{`[1, 1]`, `[8192, 3906]`, `[0, 1]`, `[8193, 1]`, `[8192, 8192]`, `[1]`}},
 	"point":        {intsType, shape(integers(2, atLeast(0), atLeast(0))), coordinates(2, 2), []string{`[0, 0]`, `[-1, 0]`, `[1]`, `[1, 2, 3]`}},
 	"drag":         {intsType, shape(integers(4, atLeast(0), atLeast(0), atLeast(0), atLeast(0))), coordinates(4, 4), []string{`[0, 0, 1, 1]`, `[0, 0, -1, 1]`, `[0, 0, 1]`}},

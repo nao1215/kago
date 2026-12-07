@@ -33,7 +33,7 @@ var Decisions = []Decision{
 	{"K019", "explain-hint", "The explain hint is appended by the diagnostic itself, so it cannot drift from the code", "Remove the hand-written hint; diag appends it", "TestExplainHint/TestExplainHintGuard"},
 	{"K018", "atomic-output", "Engine outputs are replaced atomically and privately in one place", "Write through writeFile or writeBytes", "TestAtomicOutput/TestAtomicOutputGuard"},
 	{"K017", "engine-defaults", "Engine defaults are named once so the schema and the runtime cannot disagree", "Add a constant to the engine defaults block and use it", "TestEngineDefaults/TestEngineDefaultsGuard"},
-	{"K016", "binding-equivalence", "A key bound in several scopes accepts and means the same values in each", "Split the key or move its value rule into its kind", "TestBindingEquivalence/TestBindingEquivalenceGuard"},
+	{"K016", "binding-equivalence", "A key bound in several scopes accepts and means the same values in each, and a path kind accepts while parsing exactly what its resolver accepts while running", "Split the key or move its value rule into its kind; resolve paths with execution.resolvePath, never by joining the workdir", "TestBindingEquivalence/TestBindingEquivalenceGuard/TestResolveGuard"},
 	{"K015", "thirdparty-matrix", "Required toolkit features need input and checkpoint evidence", "Add a concrete spec probe for every missing matrix cell", "TestThirdpartyMatrix/TestThirdpartyMatrixGuard"},
 	{"K014", "measure-names", "Metric labels are local to a scenario", "Remove the scenario prefix from measure labels", "TestVocabularyMeasureNames/TestVocabularyMeasureNamesGuard"},
 	{"K013", "format-round-trip", "Canonical formatting preserves the spec and reaches a fixed point", "Preserve every value and emit deterministic YAML", "TestFormatProperties/TestFormatPropertiesGuard"},
@@ -72,6 +72,7 @@ func Check(root, path string, data []byte) map[string][]string {
 	checkValueRules(path, f, add)
 	checkSizeLimits(path, f, add)
 	checkWaitCondition(path, f, add)
+	checkWorkdirJoins(path, f, add)
 	if strings.HasSuffix(path, "_test.go") {
 		impl := strings.TrimSuffix(path, "_test.go") + ".go"
 		if _, err := os.Stat(filepath.Join(root, impl)); err != nil || badTest.MatchString(path) {
@@ -572,4 +573,29 @@ func receiver(fn *ast.FuncDecl) string {
 		return ident.Name
 	}
 	return ""
+}
+
+// checkWorkdirJoins rejects engine code that joins a path onto the scenario
+// workdir instead of resolving it through its kind's resolver.
+func checkWorkdirJoins(path string, f *ast.File, add func(string, string)) {
+	if !strings.HasPrefix(path, "internal/engine/") || strings.HasSuffix(path, "_test.go") {
+		return
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok || len(call.Args) == 0 {
+			return true
+		}
+		fun, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || fun.Sel.Name != "Join" {
+			return true
+		}
+		if pkg, ok := fun.X.(*ast.Ident); !ok || pkg.Name != "filepath" {
+			return true
+		}
+		if arg, ok := call.Args[0].(*ast.SelectorExpr); ok && arg.Sel.Name == "work" {
+			add("K016", "joins a path onto the workdir; resolve it with execution.resolvePath")
+		}
+		return true
+	})
 }

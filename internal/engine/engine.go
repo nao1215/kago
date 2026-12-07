@@ -228,7 +228,7 @@ func (e *execution) prepare() error {
 // fixture writes one fixture into the workdir as atago's fixture step does:
 // the path is confined to the workdir and from is read beside the spec.
 func (e *execution) fixture(f Fixture) error {
-	path, err := workdirPath("fixture path", e.work, e.vars.expand(f.Path))
+	path, err := e.resolvePath("fixtures[].path", "workdir_file", f.Path)
 	if err != nil {
 		return err
 	}
@@ -259,7 +259,11 @@ func (e *execution) launch(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	app := driver.App{WindowTitle: e.app.WindowTitle, Command: command, Args: args, Env: env, Dir: directory(e.work, e.vars.expand(e.app.Cwd))}
+	dir, err := e.resolvePath("app.cwd", "dir", e.app.Cwd)
+	if err != nil {
+		return err
+	}
+	app := driver.App{WindowTitle: e.app.WindowTitle, Command: command, Args: args, Env: env, Dir: dir}
 	if err := e.device.Launch(ctx, app); err != nil {
 		return err
 	}
@@ -293,7 +297,7 @@ func (e *execution) stop(ctx context.Context) (string, error) {
 	grace, request := defaultCloseGrace, "WM_DELETE_WINDOW"
 	quit := e.app.Quit
 	if quit != nil {
-		path, err := workdirPath("quit.file", e.work, e.vars.expand(quit.File))
+		path, err := e.resolvePath("app.quit.file", "workdir_file", quit.File)
 		if err != nil {
 			return "", err
 		}
@@ -717,9 +721,18 @@ func (e *execution) extraBaselines() error {
 	return nil
 }
 
+// resolvePath expands a path field and resolves it with its kind's resolver.
+func (e *execution) resolvePath(field, kind, path string) (string, error) {
+	resolved, err := resolvers[kind](e.work, e.vars.expand(path))
+	if err != nil {
+		return "", fmt.Errorf("%s %w", field, err)
+	}
+	return resolved, nil
+}
+
 // resolveProbe expands the probe's file and text and resolves the file in the scenario workdir.
 func (e *execution) resolveProbe(p probe) (probe, error) {
-	file, err := workdirPath(p.scope+".file", e.work, e.vars.expand(p.file))
+	file, err := e.resolvePath(p.scope+".file", "workdir_file", p.file)
 	if err != nil {
 		return p, err
 	}

@@ -291,7 +291,7 @@ func scanVocabulary(root string) map[string][]string {
 	if len(single) > 0 {
 		findings["K010"] = append(findings["K010"], single...)
 	}
-	if issues := CheckBindingEquivalence(words, engine.Kinds(), engine.Parse); len(issues) > 0 {
+	if issues := append(CheckBindingEquivalence(words, engine.Kinds(), engine.Parse), CheckResolve(words, engine.Kinds(), engine.Parse)...); len(issues) > 0 {
 		findings["K016"] = issues
 	}
 	for _, dir := range []string{"examples", "e2e"} {
@@ -501,6 +501,9 @@ func bindingSpec(scope, key, value string) (string, func(*engine.Spec) reflect.V
 	case "Quit":
 		app = app.set("quit", pairs{{"file", "quit"}}.set(key, value).String())
 		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(s.App.Quit).Elem() }
+	case "Fixture":
+		app = app.set("fixtures", "["+pairs{{"path", "a"}}.set(key, value).String()+"]")
+		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.App.Fixtures[0]).Elem() }
 	case "Settling":
 		top = top.set("settling", pairs{{"timeout", "1h"}, {"stable_for", "1ns"}}.set(key, value).String())
 		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(&s.Settling).Elem() }
@@ -577,6 +580,45 @@ func CheckBindingEquivalence(words []engine.Word, kinds []engine.Kind, parse fun
 			}
 		}
 	}
+	return issues
+}
+
+// sampleWorkdir stands for the scenario workdir when path samples are resolved.
+const sampleWorkdir = "/kago-sample-workdir"
+
+// CheckResolve requires every path sample a scope accepts while parsing to
+// resolve at run time with its kind's resolver, so parsing never accepts a
+// path that running must refuse.
+func CheckResolve(words []engine.Word, kinds []engine.Kind, parse func(string, []byte) (*engine.Spec, error)) []string {
+	table := map[string]engine.Kind{}
+	for _, k := range kinds {
+		table[k.Name] = k
+	}
+	var issues []string
+	for _, w := range words {
+		k := table[w.Kind]
+		if k.Resolve == nil {
+			continue
+		}
+		for scope, field := range w.Bindings {
+			for _, sample := range k.Samples {
+				source, locate, ok := bindingSpec(scope, w.Key, sample)
+				if !ok {
+					issues = append(issues, fmt.Sprintf("%s: no binding template for scope %s", w.Key, scope))
+					continue
+				}
+				spec, err := parse("binding.kago.yaml", []byte(source))
+				if err != nil {
+					continue
+				}
+				value := strings.ReplaceAll(locate(spec).FieldByName(field).String(), "${workdir}", sampleWorkdir)
+				if _, err := k.Resolve(sampleWorkdir, value); err != nil {
+					issues = append(issues, fmt.Sprintf("%s.%s accepts %s while parsing, but running refuses it: %v", scope, w.Key, sample, err))
+				}
+			}
+		}
+	}
+	sort.Strings(issues)
 	return issues
 }
 

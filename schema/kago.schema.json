@@ -8,7 +8,7 @@
           "type": "string"
         },
         "cwd": {
-          "description": "Application working directory, relative to the scenario workdir unless absolute.",
+          "description": "Application working directory: an absolute directory, or a directory inside the scenario workdir.",
           "type": "string"
         },
         "env": {
@@ -104,7 +104,7 @@
           "type": "string"
         },
         "path": {
-          "description": "The file to create, relative to the scenario workdir.",
+          "description": "The file to create in the scenario workdir.",
           "type": "string"
         }
       },

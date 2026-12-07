@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"sort"
 	"strings"
@@ -235,39 +236,51 @@ func metacharAt(runes []rune, i int) string {
 	return ""
 }
 
-// escapesWorkdir reports whether a relative path walks out of the scenario
-// workdir. An absolute path is explicit and is checked after expansion.
-func escapesWorkdir(path string) bool {
-	if path == "" || strings.HasPrefix(path, "/") || filepath.IsAbs(path) {
-		return false
-	}
-	return !filepath.IsLocal(path) && filepath.Clean(path) != "."
-}
-
-// workdirPath resolves an expanded path against the scenario workdir and
-// rejects a result outside it, as atago resolves fixture paths and ready files.
-func workdirPath(field, workdir, path string) (string, error) {
+// confine resolves an expanded path against the scenario workdir and rejects
+// a result outside it. It is the only workdir confinement: parsing applies it
+// with ${workdir} standing for a placeholder directory, and running applies it
+// to the expanded path.
+func confine(workdir, path string) (string, error) {
 	dest := path
 	if !filepath.IsAbs(dest) {
 		dest = filepath.Join(workdir, dest)
 	}
 	dest = filepath.Clean(dest)
 	if rel, err := filepath.Rel(workdir, dest); err != nil || !filepath.IsLocal(rel) && rel != "." {
-		return "", fmt.Errorf("%s %q escapes the scenario workdir", field, path)
+		return "", fmt.Errorf("%q escapes the scenario workdir", path)
 	}
 	return dest, nil
 }
 
-// directory resolves an expanded cwd as atago does: relative to the scenario
-// workdir, an absolute path as given, and the workdir when empty.
-func directory(workdir, cwd string) string {
-	if cwd == "" || cwd == "." {
-		return workdir
+// placeholderWorkdir stands for ${workdir} while a spec is parsed.
+const placeholderWorkdir = "/kago-workdir"
+
+// resolvers resolve the expanded value of each path kind against the scenario
+// workdir: workdir_file stays inside it, dir is absolute or inside it.
+var resolvers = map[string]func(workdir, path string) (string, error){
+	"workdir_file": confine,
+	"dir": func(workdir, path string) (string, error) {
+		if filepath.IsAbs(path) {
+			return filepath.Clean(path), nil
+		}
+		return confine(workdir, path)
+	},
+}
+
+// checkPath applies a path kind's resolver while parsing, with ${workdir}
+// replaced by a placeholder directory, so parsing accepts exactly the paths
+// running accepts.
+func checkPath(kind string) func(reflect.Value) error {
+	return func(v reflect.Value) error {
+		text := varRef.ReplaceAllStringFunc(v.String(), func(m string) string {
+			if sub := varRef.FindStringSubmatch(m); sub[1] == "" && sub[2] == builtinWorkdir {
+				return placeholderWorkdir
+			}
+			return m
+		})
+		_, err := resolvers[kind](placeholderWorkdir, text)
+		return err
 	}
-	if filepath.IsAbs(cwd) {
-		return cwd
-	}
-	return filepath.Join(workdir, cwd)
 }
 
 // specPath resolves a fixture source relative to the spec directory.

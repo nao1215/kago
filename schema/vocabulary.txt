@@ -8,16 +8,16 @@ name | Scenario, Shot, Suite | identifier | required: Scenario, Shot, Suite | ch
 command | App | string | required: App | choice:  | qualifies:  | Program to launch: tokenized and executed directly as atago's run.command, quoting included, unless shell is true; ${name} references expand first.
 shell | App | boolean | required:  | choice:  | qualifies:  | Runs command through /bin/sh -c, as atago's shell: true does, for pipes, redirects and shell expansion.
 env | App | strings | required:  | choice:  | qualifies:  | Application environment overrides; values expand ${name} references.
-cwd | App | workdir_path | required:  | choice:  | qualifies:  | Application working directory, relative to the scenario workdir unless absolute.
+cwd | App | dir | required:  | choice:  | qualifies:  | Application working directory: an absolute directory, or a directory inside the scenario workdir.
 window_title | App | regexp | required:  | choice:  | qualifies:  | Go regular expression filtering eligible initial or replacement subject titles. Omission accepts any title; focus changes never replace a live subject.
 size | App | size | required: App | choice:  | qualifies:  | Logical client width and height.
 ready | App | Ready | required:  | choice:  | qualifies:  | Readiness probe, atago's service ready on a file: the steps start once the file exists and is non-empty, or equals the given text.
 quit | App | Quit | required:  | choice:  | qualifies:  | Clean exit protocol: when the scenario ends kago creates the file and waits up to timeout for the application to exit. Without it kago sends WM_DELETE_WINDOW and waits one second, then SIGTERM, then SIGKILL after one second.
 fixtures | App | Fixture[] | required:  | choice:  | qualifies:  | Files written into the scenario workdir before launch, each in atago's fixture shape.
-path | Fixture | workdir_path | required: Fixture | choice:  | qualifies:  | The file to create, relative to the scenario workdir.
+path | Fixture | workdir_file | required: Fixture | choice:  | qualifies:  | The file to create in the scenario workdir.
 content | Fixture | string | required:  | choice:  | qualifies:  | Inline text content of the file; ${name} references expand.
 from | Fixture | string | required:  | choice:  | qualifies:  | Copies an existing file, resolved relative to the spec file's directory unless absolute.
-file | Quit, Ready, Wait | workdir_path | required: Ready, Quit | choice: Wait | qualifies:  | File in the scenario workdir. app.ready and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit.
+file | Quit, Ready, Wait | workdir_file | required: Ready, Quit | choice: Wait | qualifies:  | File in the scenario workdir. app.ready and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit.
 equals | Ready, Wait | string | required:  | choice:  | qualifies:  | Text the file must equal, with CRLF read as LF and one trailing newline ignored on both sides.
 timeout | App, Quit, Ready, Settling, Wait | duration | required:  | choice:  | qualifies:  | Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for stable_for and screen and to 5s for file; delay takes none.
 stable_for | Ready, Settling, Wait | duration | required:  | choice: Wait | qualifies: Wait.file | How long the observed state must hold without interruption: the file of app.ready or a file wait, or else the unmasked pixels. In a wait, stable_for alone is the visual condition; beside file it is how long the file must hold.
