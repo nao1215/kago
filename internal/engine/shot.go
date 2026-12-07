@@ -94,6 +94,7 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *Trace, subject boo
 	if compareErr != nil {
 		return assertion{compareErr.Error()}
 	}
+	t.ChangedPercent, t.ThresholdPercent = &comparison.Percent, &percent
 	changed, limit := percentPair(comparison.Percent, percent)
 	return assertion{fmt.Sprintf("%s: %s%% changed exceeds %s%%", s.Name, changed, limit)}
 }

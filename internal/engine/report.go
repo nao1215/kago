@@ -135,6 +135,10 @@ type Trace struct {
 	Approved string `json:"approved,omitempty"`
 	// Diff locates a magenta difference PNG.
 	Diff string `json:"diff,omitempty"`
+	// ChangedPercent is the changed share of unmasked pixels of a shot that exceeded its threshold.
+	ChangedPercent *float64 `json:"changed_percent,omitempty"`
+	// ThresholdPercent is the share that shot allowed.
+	ThresholdPercent *float64 `json:"threshold_percent,omitempty"`
 	// Error describes a failed step.
 	Error string `json:"error,omitempty"`
 }

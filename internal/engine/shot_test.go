@@ -61,6 +61,10 @@ func TestFailureArtifactsAndMask(t *testing.T) {
 		t.Fatal(r)
 	}
 	trace := r.Steps[0]
+	// One of 64 pixels changed; the frame is 8x8.
+	if trace.ChangedPercent == nil || *trace.ChangedPercent != 1.5625 || trace.ThresholdPercent == nil {
+		t.Fatalf("changed %v", *trace.ChangedPercent)
+	}
 	for _, path := range []string{trace.Actual, trace.Approved, trace.Diff} {
 		if path == "" {
 			t.Fatal("missing artifact")

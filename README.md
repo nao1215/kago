@@ -101,7 +101,7 @@ The specs are in [e2e/thirdparty](./e2e/thirdparty). [e2e/rosier](./e2e/rosier) 
 | `kago fmt [paths]` | Print specs in canonical form |
 | `kago explain CODE` | Describe a diagnostic such as `KGO4002` and how to fix it |
 
-`kago run` takes `--parallel N`, `--keep-shots`, `--debug-steps`, `--artifacts-dir DIR` and `--metrics-out FILE`. `--metrics-out` writes input latency and memory measurements in the format [himorime](https://github.com/nao1215/himorime) compares between two commits. The [reference](https://nao1215.github.io/kago/reference/) lists every spec key, and [schema/kago.schema.json](./schema/kago.schema.json) is the JSON Schema for editors.
+`kago run` takes `--parallel N`, `--keep-shots`, `--debug-steps`, `--report console|json|junit|gha|tap`, `--artifacts-dir DIR` and `--metrics-out FILE`. `--metrics-out` writes input latency and memory measurements in the format [himorime](https://github.com/nao1215/himorime) compares between two commits. The [reference](https://nao1215.github.io/kago/reference/) lists every spec key, and [schema/kago.schema.json](./schema/kago.schema.json) is the JSON Schema for editors.
 
 ## License
 

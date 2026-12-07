@@ -33,6 +33,7 @@ Commands:
   version                     Print version
   help                        Show help
 Run options: --parallel N --keep-shots --debug-steps
+             --report console|json|junit|gha|tap (default console)
              --artifacts-dir DIR (default .kago; every captured shot is also written to
                DIR/__screens__/<platform>-<width>x<height>/<scenario>/<shot>.png,
                the layout of approved images)
@@ -73,6 +74,8 @@ func Run(ctx context.Context, args []string, out, stderr io.Writer) int {
 type job struct {
 	suite    *spec.Spec
 	scenario spec.Scenario
+	// line is the scenario's line in its spec file.
+	line int
 }
 
 // run executes the selected specs; with update it approves the captured
@@ -85,6 +88,7 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	keep := flags.Bool("keep-shots", false, "keep passing captured PNGs")
 	metrics := flags.String("metrics-out", "", "write himorime metrics and force serial execution")
 	artifacts := flags.String("artifacts-dir", ".kago", "trace report directory")
+	report := flags.String("report", string(formatConsole), "report format written to stdout")
 	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			_, _ = io.WriteString(out, help)
@@ -94,6 +98,10 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	}
 	if *parallel < 1 {
 		return emit(stderr, diag.Invocation.Errorf("parallel must be positive"))
+	}
+	format, err := parseFormat(*report)
+	if err != nil {
+		return emit(stderr, err)
 	}
 	name, factory, err := platformDriver()
 	if err != nil {
@@ -110,7 +118,11 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	if *metrics != "" {
 		*parallel = 1
 	}
-	progress := newProgress(out)
+	// Only the console report streams markers; a machine report keeps stdout its own.
+	progress := newProgress(io.Discard)
+	if format == formatConsole {
+		progress = newProgress(out)
+	}
 	start := time.Now()
 	results := execute(ctx, jobs, *parallel, factory, engine.Options{Platform: name, Update: update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir}, progress.scenario)
 	elapsed := time.Since(start)
@@ -123,7 +135,12 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 			return emit(stderr, diag.Output.Errorf("metrics: %w", err))
 		}
 	}
-	writeReport(out, jobs, results, summary{dir: dir, elapsed: elapsed, color: progress.color})
+	s := summary{dir: dir, elapsed: elapsed, color: progress.color}
+	if format == formatConsole {
+		writeReport(out, jobs, results, s)
+	} else if err := renderReport(out, format, jobs, results, s); err != nil {
+		return emit(stderr, diag.Output.Errorf("report: %w", err))
+	}
 	code := 0
 	for _, r := range results {
 		switch statusOf(r) {
@@ -165,20 +182,22 @@ func loadJobs(paths []string) ([]job, error) {
 		return nil, err
 	}
 	specs := make([]*spec.Spec, 0, len(files))
+	lines := make([][]int, 0, len(files))
 	for _, path := range files {
-		suite, err := spec.Load(path)
+		suite, located, err := spec.LoadLines(path)
 		if err != nil {
 			return nil, err
 		}
 		specs = append(specs, suite)
+		lines = append(lines, located)
 	}
 	if err := spec.CheckRun(specs); err != nil {
 		return nil, err
 	}
 	var jobs []job
-	for _, suite := range specs {
-		for _, s := range suite.Scenarios {
-			jobs = append(jobs, job{suite, s})
+	for i, suite := range specs {
+		for k, s := range suite.Scenarios {
+			jobs = append(jobs, job{suite, s, lines[i][k]})
 		}
 	}
 	return jobs, nil

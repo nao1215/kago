@@ -1,0 +1,26 @@
+{
+  "schema_version": "1",
+  "suites": [
+    {
+      "suite": "demo",
+      "spec_path": "e2e/app.kago.yaml",
+      "status": "passed",
+      "duration_ms": 2000,
+      "scenarios": [
+        {
+          "name": "launch",
+          "status": "passed",
+          "duration_ms": 1000
+        },
+        {
+          "name": "pixels",
+          "status": "passed",
+          "duration_ms": 1000
+        }
+      ],
+      "failures": []
+    }
+  ],
+  "snapshots_updated": 3,
+  "artifacts_dir": "/trace"
+}

@@ -264,19 +264,30 @@ func parse(path string, data []byte) (*Spec, decoder, error) {
 
 // Load reads and parses one spec and checks that every fixture source beside it can be read.
 func Load(path string) (*Spec, error) {
+	spec, _, err := LoadLines(path)
+	return spec, err
+}
+
+// LoadLines is Load that also returns the source line of each scenario, by
+// index, so a report can point at the scenario in the file.
+func LoadLines(path string) (*Spec, []int, error) {
 	// #nosec G304 -- The caller supplies a local spec, baseline or artifact path to this file operation.
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	spec, lines, err := parse(path, data)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := spec.checkSources(); err != nil {
-		return nil, diag.Spec.Errorf("%s:%d: %w", path, lines.line(err), err)
+		return nil, nil, diag.Spec.Errorf("%s:%d: %w", path, lines.line(err), err)
 	}
-	return spec, nil
+	located := make([]int, len(spec.Scenarios))
+	for i := range spec.Scenarios {
+		located[i] = lines[reflect.ValueOf(&spec.Scenarios[i]).Pointer()]
+	}
+	return spec, located, nil
 }
 
 // checkSources rejects a fixture whose from cannot be read, resolved beside the spec.

@@ -1,0 +1,12 @@
+TAP version 13
+1..2
+ok 1 - demo / launch
+not ok 2 - demo / pixels
+  ---
+  message: "state: 0.5% changed exceeds 0.05%"
+  data: |
+    Error in step 2 (shot): state: 0.5% changed exceeds 0.05%
+    Artifact (approved): /trace/pixels/state-approved.png
+    Artifact (actual): /trace/pixels/state-actual.png
+    Artifact (diff): /trace/pixels/state-diff.png
+  ...

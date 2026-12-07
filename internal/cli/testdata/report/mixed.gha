@@ -1,0 +1,5 @@
+::warning file=e2e/app.kago.yaml,line=6,title=demo / quit::forced stop: kago sent SIGTERM
+::error file=e2e/app.kago.yaml,line=9,title=demo / growth::assert.rss_growth: grew 3x — Error: assert.rss_growth: grew 3x
+::error file=e2e/other.kago.yaml,line=4,title=KGO4002 start #1%2C 100%25%3A �[31mred::Error: KGO4002: launch failed; exec: "app": not found (kago explain KGO4002); Forced stop: kago sent SIGKILL
+::error file=e2e/other.kago.yaml,line=8,title=KGO4002 wait::Error in step 1 (wait): KGO4002: timed out
+::notice title=kago::4 scenarios: 1 passed, 1 failed, 2 errored, 0 skipped

@@ -34,6 +34,13 @@ scenarios:
       - assert:
           exit_code: 3
           stderr: {contains: [KGO3001]}
+  - name: unknown report format is coded
+    steps:
+      - run: {command: '${specdir}/../../bin/kago run --report xml'}
+      - assert:
+          exit_code: 3
+          stdout: {equals: ''}
+          stderr: {equals: "KGO3001: unknown --report \"xml\" (want console, json, junit, gha, or tap)\n"}
   - name: KGO2001 malformed YAML has source location
     steps:
       - fixture: {path: bad.kago.yaml, content: 'version: ['}

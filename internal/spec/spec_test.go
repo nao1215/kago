@@ -1,6 +1,9 @@
 package spec
 
 import (
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -88,4 +91,22 @@ func dur(text string) Duration {
 		panic(err)
 	}
 	return d
+}
+
+func TestLoadLines(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.kago.yaml")
+	source := minimalSpec + "  - {name: flow, steps: [{shot: second}]}\n"
+	if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	spec, lines, err := LoadLines(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(spec.Scenarios) != 2 || !slices.Equal(lines, []int{4, 7}) {
+		t.Fatalf("lines %v", lines)
+	}
+	if _, _, err := LoadLines(filepath.Join(t.TempDir(), "missing.kago.yaml")); err == nil {
+		t.Fatal("missing file accepted")
+	}
 }

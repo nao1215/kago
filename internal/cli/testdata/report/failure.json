@@ -1,0 +1,67 @@
+{
+  "schema_version": "1",
+  "suites": [
+    {
+      "suite": "demo",
+      "spec_path": "e2e/app.kago.yaml",
+      "status": "failed",
+      "duration_ms": 2250,
+      "scenarios": [
+        {
+          "steps": [
+            {
+              "index": 0,
+              "kind": "shot",
+              "duration_ms": 750
+            }
+          ],
+          "name": "launch",
+          "status": "passed",
+          "duration_ms": 750
+        },
+        {
+          "steps": [
+            {
+              "index": 0,
+              "kind": "key",
+              "duration_ms": 250
+            },
+            {
+              "index": 1,
+              "kind": "shot",
+              "duration_ms": 1250
+            }
+          ],
+          "name": "pixels",
+          "status": "failed",
+          "duration_ms": 1500
+        }
+      ],
+      "failures": [
+        {
+          "scenario": "pixels",
+          "step": "shot",
+          "index": 1,
+          "error": "state: 0.5% changed exceeds 0.05%",
+          "artifacts": [
+            {
+              "role": "approved",
+              "path": "pixels/state-approved.png"
+            },
+            {
+              "role": "actual",
+              "path": "pixels/state-actual.png"
+            },
+            {
+              "role": "diff",
+              "path": "pixels/state-diff.png"
+            }
+          ],
+          "changed_percent": 0.5,
+          "threshold_percent": 0.05
+        }
+      ]
+    }
+  ],
+  "artifacts_dir": "/trace"
+}

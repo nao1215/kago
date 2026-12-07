@@ -1,0 +1,141 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"encoding/xml"
+	"flag"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/nao1215/kago/internal/engine"
+	"github.com/nao1215/kago/internal/spec"
+)
+
+var updateGolden = flag.Bool("update", false, "rewrite the report golden files")
+
+// reportCases are the runs every format is checked against.
+func reportCases() map[string]struct {
+	jobs    []job
+	results []engine.Result
+} {
+	demo := &spec.Spec{Suite: spec.Suite{Name: "demo"}, Path: "e2e/app.kago.yaml"}
+	plain := &spec.Spec{Path: "e2e/other.kago.yaml"}
+	key, changed, limit := "Return", 0.5, 0.05
+	shot := spec.Step{Shot: &spec.Shot{Name: "state"}}
+	mismatch := engine.Result{Name: "pixels", Spec: demo.Path, Duration: 1500 * time.Millisecond, Error: "state: 0.5% changed exceeds 0.05%", Steps: []engine.Trace{
+		{Step: spec.Step{Key: &key}, Duration: 250 * time.Millisecond},
+		{Step: shot, Duration: 1250 * time.Millisecond, Error: "state: 0.5% changed exceeds 0.05%", Approved: "pixels/state-approved.png", Actual: "pixels/state-actual.png", Diff: "pixels/state-diff.png", ChangedPercent: &changed, ThresholdPercent: &limit},
+	}}
+	ok := engine.Result{Name: "launch", Spec: demo.Path, Duration: 750 * time.Millisecond, Steps: []engine.Trace{{Step: shot, Duration: 750 * time.Millisecond}}}
+	return map[string]struct {
+		jobs    []job
+		results []engine.Result
+	}{
+		"failure": {[]job{{suite: demo, line: 6}, {suite: demo, line: 9}}, []engine.Result{ok, mismatch}},
+		"mixed": {
+			[]job{{suite: demo, line: 6}, {suite: plain, line: 4}, {suite: plain, line: 8}, {suite: demo, line: 9}},
+			[]engine.Result{
+				{Name: "quit", Spec: demo.Path, Duration: time.Second, Forced: "kago sent SIGTERM"},
+				{Name: "start #1, 100%: \x1b[31mred", Spec: plain.Path, Duration: 2 * time.Second, Execution: true, Error: "KGO4002: launch failed\nexec: \"app\": not found (kago explain KGO4002)", Forced: "kago sent SIGKILL"},
+				{Name: "wait", Spec: plain.Path, Duration: 3 * time.Second, Execution: true, Error: "KGO4002: timed out", Steps: []engine.Trace{
+					{Step: spec.Step{Wait: &spec.Wait{}}, Duration: 3 * time.Second, Error: "KGO4002: timed out"},
+				}},
+				{Name: "growth", Spec: demo.Path, Duration: time.Second, Error: "assert.rss_growth: grew 3x"},
+			},
+		},
+		"update": {[]job{{suite: demo, line: 6}, {suite: demo, line: 9}}, []engine.Result{
+			{Name: "launch", Spec: demo.Path, Duration: time.Second, SnapshotsUpdated: 1},
+			{Name: "pixels", Spec: demo.Path, Duration: time.Second, SnapshotsUpdated: 2},
+		}},
+	}
+}
+
+func TestRenderReportGolden(t *testing.T) {
+	dir := filepath.Join(string(filepath.Separator), "trace")
+	extensions := map[reportFormat]string{formatJSON: "json", formatJUnit: "xml", formatGHA: "gha", formatTAP: "tap"}
+	for name, tc := range reportCases() {
+		for format, ext := range extensions {
+			var out bytes.Buffer
+			if err := renderReport(&out, format, tc.jobs, tc.results, summary{dir: dir}); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join("testdata", "report", name+"."+ext)
+			if *updateGolden {
+				if err := os.WriteFile(path, out.Bytes(), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				continue
+			}
+			// #nosec G304 -- The path names a golden file under testdata.
+			want, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out.String() != string(want) {
+				t.Errorf("%s: got\n%s\nwant\n%s", path, out.String(), want)
+			}
+		}
+	}
+}
+
+// TestRenderReportParses checks that each machine report is well formed for
+// its consumer whatever the scenario names and messages hold.
+func TestRenderReportParses(t *testing.T) {
+	for name, tc := range reportCases() {
+		var out bytes.Buffer
+		if err := renderReport(&out, formatJSON, tc.jobs, tc.results, summary{dir: "/trace"}); err != nil {
+			t.Fatal(err)
+		}
+		var doc jsonDocument
+		if err := json.Unmarshal(out.Bytes(), &doc); err != nil || doc.SchemaVersion != "1" {
+			t.Fatalf("%s json: %v", name, err)
+		}
+		out.Reset()
+		if err := renderReport(&out, formatJUnit, tc.jobs, tc.results, summary{dir: "/trace"}); err != nil {
+			t.Fatal(err)
+		}
+		var root junitTestsuites
+		if err := xml.Unmarshal(out.Bytes(), &root); err != nil || root.Tests != len(tc.results) {
+			t.Fatalf("%s junit: %v %d", name, err, root.Tests)
+		}
+		for _, format := range []reportFormat{formatGHA, formatTAP} {
+			out.Reset()
+			if err := renderReport(&out, format, tc.jobs, tc.results, summary{dir: "/trace"}); err != nil {
+				t.Fatal(err)
+			}
+			for line := range strings.SplitSeq(strings.TrimSuffix(out.String(), "\n"), "\n") {
+				if strings.ContainsFunc(line, func(r rune) bool { return r < 0x20 && r != '\t' }) {
+					t.Fatalf("%s %s: control byte in %q", name, format, line)
+				}
+				if format == formatGHA && !strings.HasPrefix(line, "::") {
+					t.Fatalf("%s gha: %q is not a workflow command", name, line)
+				}
+			}
+		}
+	}
+}
+
+func TestParseFormat(t *testing.T) {
+	for _, f := range reportFormats {
+		if got, err := parseFormat(string(f)); err != nil || got != f {
+			t.Fatalf("%s: %v", f, err)
+		}
+	}
+	for _, args := range [][]string{{"run", "--report", "xml"}, {"snapshot", "update", "--report", ""}, {"run", "--report=JSON"}} {
+		var stdout, stderr bytes.Buffer
+		if code := Run(context.Background(), args, &stdout, &stderr); code != 3 {
+			t.Fatalf("%v: exit %d", args, code)
+		}
+		if stdout.Len() != 0 || !strings.HasPrefix(stderr.String(), "KGO3001: unknown --report ") || !strings.Contains(stderr.String(), "(want console, json, junit, gha, or tap)") {
+			t.Fatalf("%v: stdout %q stderr %q", args, stdout.String(), stderr.String())
+		}
+	}
+	if err := renderReport(&bytes.Buffer{}, formatConsole, nil, nil, summary{}); err == nil {
+		t.Fatal("console has no machine writer")
+	}
+}

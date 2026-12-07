@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="2" failures="0" errors="0" skipped="0" time="2.000000">
+  <testsuite name="demo" tests="2" failures="0" errors="0" skipped="0" time="2.000000">
+    <testcase name="launch" file="e2e/app.kago.yaml" line="6" time="1.000000"></testcase>
+    <testcase name="pixels" file="e2e/app.kago.yaml" line="9" time="1.000000"></testcase>
+  </testsuite>
+</testsuites>

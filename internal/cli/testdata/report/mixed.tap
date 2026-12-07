@@ -1,0 +1,24 @@
+TAP version 13
+1..4
+ok 1 - demo / quit
+# forced stop: kago sent SIGTERM
+not ok 2 - demo / growth
+  ---
+  message: "assert.rss_growth: grew 3x"
+  data: |
+    Error: assert.rss_growth: grew 3x
+  ...
+not ok 3 - start \#1, 100%: �[31mred
+  ---
+  message: "KGO4002: launch failed"
+  data: |
+    Error: KGO4002: launch failed
+    exec: "app": not found (kago explain KGO4002)
+    Forced stop: kago sent SIGKILL
+  ...
+not ok 4 - wait
+  ---
+  message: "KGO4002: timed out"
+  data: |
+    Error in step 1 (wait): KGO4002: timed out
+  ...
