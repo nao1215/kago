@@ -114,3 +114,32 @@ scenarios:
           file: {path: failing/pixels/state-actual.png, exists: true}
       - assert:
           file: {path: failing/pixels/state-approved.png, exists: true}
+  - name: sibling specs may not share a scenario name or its approved images
+    steps:
+      - fixture:
+          path: login.kago.yaml
+          content: |
+            version: '1'
+            app:
+              command: '${specdir}/../../bin/kago-testapp'
+              size: [320, 240]
+            scenarios:
+              - name: smoke
+                steps: [{shot: state}]
+      - fixture:
+          path: settings.kago.yaml
+          content: |
+            version: '1'
+            app:
+              command: '${specdir}/../../bin/kago-testapp'
+              size: [320, 240]
+            scenarios:
+              - name: smoke
+                steps: [{shot: other}]
+      - fixture: {path: __screens__/linux-x11-320x240/smoke/other.png, content: settings baseline}
+      - run: {command: '${specdir}/../../bin/kago snapshot update --parallel 1 --artifacts-dir approval login.kago.yaml'}
+      - assert:
+          exit_code: 2
+          stdout: {equals: ''}
+          stderr: {equals: "KGO2002: settings.kago.yaml:6: scenario smoke is also defined at login.kago.yaml:6; spec files in one directory share the approved images under __screens__/<platform>/<scenario>, so rename one of the scenarios\n"}
+          file: {path: __screens__/linux-x11-320x240/smoke/other.png, exists: true}

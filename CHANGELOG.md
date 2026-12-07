@@ -19,6 +19,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - A shot, input or `wait.file` after an input step with `after_input: false` waits until the application has read that input before it reads `app.ready` or the file; it could accept the value written before the input and capture the frame from before it.
 - A measured input waits for its first visible change, or the first write of its `wait.file`, until the timeout; it failed with "no visible change after input" after one quiet interval, or at once when the file already held the expected value.
 - `wait.screen` keeps waiting while the capture has another size than the approved image, as a window that is still resizing; it failed at once with "baseline size differs from captured size". On timeout it names both sizes.
+- `kago run` and `kago snapshot update` refuse (KGO2002, with both files and lines) a scenario name that another `*.kago.yaml` or `*.kago.yml` file in the same directory also defines, whether or not that file was selected. Such scenarios shared one directory of approved images, so one spec compared with the other's images, overwrote them on approval and deleted the ones it did not take.
 
 ## [0.1.0] - 2026-12-07
 

@@ -1,6 +1,9 @@
 package spec
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -262,5 +265,35 @@ func TestAppLimits(t *testing.T) {
 	source = strings.Replace(minimalSpec, "- shot: initial", "- {key: x, measure: op, stable_for: 1s}\n      - wait: {stable_for: 1s}", 1)
 	if _, err := Parse("measure.kago.yaml", []byte(source)); err == nil || !strings.Contains(err.Error(), "stable_for on a measured input is unused") {
 		t.Errorf("measured stable_for: %v", err)
+	}
+}
+
+// TestCheckDirectories rejects a scenario name that two spec files of one
+// directory define, whether or not the run selected both files, because they
+// share the approved images under __screens__/<platform>/<scenario>.
+func TestCheckDirectories(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, source string) string {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	login := write("login.kago.yaml", "version: '1'\napp: {command: app, size: [8, 8]}\nscenarios:\n  - name: smoke\n    steps: [{shot: initial}]\n")
+	write("nested/other.kago.yaml", "version: '1'\napp: {command: app, size: [8, 8]}\nscenarios: [{name: smoke, steps: [{shot: initial}]}]\n")
+	write("broken.kago.yaml", "version: [")
+	write("notes.yaml", "scenarios: [{name: smoke}]\n")
+	if err := CheckDirectories([]string{login}); err != nil {
+		t.Fatal("a nested, broken or unrelated file counted as a sibling:", err)
+	}
+	write("settings.kago.yml", "version: '1'\napp: {command: app, size: [8, 8]}\nscenarios:\n  - name: other\n    steps: [{shot: initial}]\n  - {name: smoke, steps: [{shot: initial}]}\n")
+	err := CheckDirectories([]string{login})
+	want := fmt.Sprintf("%s:6: scenario smoke is also defined at %s:4;", filepath.Join(dir, "settings.kago.yml"), login)
+	if code, _ := diag.Of(err); code != diag.Spec || !strings.Contains(err.Error(), want) {
+		t.Fatalf("want %q, got %v", want, err)
 	}
 }
