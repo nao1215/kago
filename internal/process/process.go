@@ -13,6 +13,10 @@ import (
 	"time"
 )
 
+// outputDrain bounds how long Stop and Wait read output after the child
+// exited: a descendant that left the process group can hold the pipe open.
+const outputDrain = 500 * time.Millisecond
+
 // Child owns one started process until it has been reaped.
 type Child struct {
 	stop func(int, bool) error
@@ -20,6 +24,13 @@ type Child struct {
 	done chan struct{}
 	once sync.Once
 	err  error
+	// output is the read end of the child's stdout and stderr; copied closes
+	// when it reached end of file or was closed.
+	output     *os.File
+	copied     chan struct{}
+	outputOnce sync.Once
+	// outputErr records a failed copy or close of the output pipe.
+	outputErr error
 	// terminated and killed record what Stop had to send to the running child.
 	terminated, killed bool
 	// stopErr records the signals Stop failed to send.
@@ -31,17 +42,34 @@ func Start(ctx context.Context, name string, args, env []string, dir string, out
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	// kago owns the pipe, so the child's exit is observed apart from the end
+	// of its output: exec.Cmd's own pipes make Wait wait for that end.
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		return nil, err
+	}
 	cmd := exec.Command(name, args...) // #nosec G204 -- Specs explicitly select the application to execute.
-	cmd.Env, cmd.Dir, cmd.Stdout, cmd.Stderr = env, dir, output, output
+	cmd.Env, cmd.Dir, cmd.Stdout, cmd.Stderr = env, dir, writer, writer
 	var stop func(int, bool) error
 	if len(options) > 0 {
 		cmd.SysProcAttr = options[0].Attributes
 		stop = options[0].Stop
 	}
-	if err := cmd.Start(); err != nil {
-		return nil, err
+	err = cmd.Start()
+	// The child holds its own copy of the write end.
+	err = errors.Join(err, writer.Close())
+	if err != nil {
+		return nil, errors.Join(err, reader.Close())
 	}
-	c := &Child{cmd: cmd, done: make(chan struct{}), stop: stop}
+	c := &Child{cmd: cmd, done: make(chan struct{}), stop: stop, output: reader, copied: make(chan struct{})}
+	go func() {
+		_, err := io.Copy(output, reader)
+		// A read of the pipe closeOutput closed is the expected end of the copy.
+		if !errors.Is(err, os.ErrClosed) {
+			c.outputErr = err
+		}
+		close(c.copied)
+	}()
 	go func() { c.err = cmd.Wait(); close(c.done) }()
 	go func() {
 		select {
@@ -57,7 +85,8 @@ func Start(ctx context.Context, name string, args, env []string, dir string, out
 // PID identifies the owned process.
 func (c *Child) PID() int { return c.cmd.Process.Pid }
 
-// Done closes after the child is reaped.
+// Done closes after the child is reaped, whether or not a descendant still
+// holds its output open.
 func (c *Child) Done() <-chan struct{} { return c.done }
 
 // Status reports how the reaped child ended: the signal that terminated it,
@@ -76,11 +105,30 @@ func (c *Child) Status() (code int, signal syscall.Signal) {
 
 // Stop interrupts the child, escalates after a deadline, and reaps it. It
 // reports whether the child was still running when Stop terminated it,
-// whether it had to be killed, and the signals it failed to send; later calls
-// report the first call's result.
+// whether it had to be killed, and the signals it failed to send or a failed
+// read of its output; later calls report the first call's result.
 func (c *Child) Stop() (terminated, killed bool, err error) {
 	c.once.Do(c.halt)
-	return c.terminated, c.killed, c.stopErr
+	c.closeOutput()
+	return c.terminated, c.killed, errors.Join(c.stopErr, c.outputErr)
+}
+
+// closeOutput reads the output still buffered or written within outputDrain,
+// then closes the pipe, so a descendant that keeps it open cannot hold the
+// caller. It runs once, after the child was reaped.
+func (c *Child) closeOutput() {
+	c.outputOnce.Do(func() {
+		drain := time.NewTimer(outputDrain)
+		defer drain.Stop()
+		select {
+		case <-c.copied:
+		case <-drain.C:
+		}
+		// Closing interrupts the copy's pending read.
+		err := c.output.Close()
+		<-c.copied
+		c.outputErr = errors.Join(c.outputErr, err)
+	})
 }
 
 // halt is the body of Stop; it runs once.
@@ -174,8 +222,13 @@ type Options struct {
 	Stop func(pid int, force bool) error
 }
 
-// Wait returns the exit error after the child and its output have been reaped.
-func (c *Child) Wait() error { <-c.done; return c.err }
+// Wait returns the exit error after the child has been reaped and its output
+// read: to its end, or for at most outputDrain after the exit.
+func (c *Child) Wait() error {
+	<-c.done
+	c.closeOutput()
+	return errors.Join(c.err, c.outputErr)
+}
 
 // CheckExecutable verifies that a command can be resolved on the current PATH.
 func CheckExecutable(name string) error {

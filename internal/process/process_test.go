@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -134,5 +135,50 @@ func TestStatusReportsExitCodeAndSignal(t *testing.T) {
 		if code, signal := child.Status(); code != test.code || signal != test.signal {
 			t.Fatalf("%s: status %d signal %v, want %d %v", test.script, code, signal, test.code, test.signal)
 		}
+	}
+}
+
+// TestStopReturnsWhileDetachedDescendantHoldsOutput proves Stop and Done
+// follow the child's exit, not the end of its output: a descendant in a new
+// session that keeps the output pipe open cannot hold teardown.
+func TestStopReturnsWhileDetachedDescendantHoldsOutput(t *testing.T) {
+	log := NewLog()
+	child, err := Start(context.Background(), "sh", []string{"-c", "setsid sleep 30 & echo $!"}, os.Environ(), "", log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for !strings.HasSuffix(log.String(), "\n") {
+		<-log.Changed
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(log.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		descendant, err := os.FindProcess(pid)
+		if err == nil {
+			err = descendant.Kill()
+		}
+		if err != nil && !errors.Is(err, os.ErrProcessDone) {
+			t.Error(err)
+		}
+	})
+	stopped := make(chan error, 1)
+	go func() { _, _, err := child.Stop(); stopped <- err }()
+	select {
+	case err := <-stopped:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Stop waits for the output a detached descendant holds open")
+	}
+	select {
+	case <-child.Done():
+	default:
+		t.Fatal("Done is open after Stop returned")
+	}
+	if err := child.Wait(); err != nil {
+		t.Fatalf("exit status: %v", err)
 	}
 }
