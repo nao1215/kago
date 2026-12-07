@@ -44,7 +44,7 @@ scenarios:
           stdout:
             contains:
               - "F\n\nFAILED: pixels  (test.kago.yaml)\n  step 1 (shot): state: "
-              - changed exceeds
+              - "% changed exceeds 0.05%\n"
               - "\nArtifacts:\n  approved: "
               - failing/pixels/state-approved.png
               - failing/pixels/state-actual.png
