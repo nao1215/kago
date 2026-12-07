@@ -389,15 +389,23 @@ func (s *session) Launch(ctx context.Context, app driver.App) error {
 	return nil
 }
 
-// Stop asks the application to close its windows unless asked, waits up to
-// grace for its process to exit, and then stops its process group. An
-// application with no window that accepts the request is stopped at once.
-func (s *session) Stop(ctx context.Context, asked bool, grace time.Duration) (driver.Exit, error) {
+// closeRequest is the X11 client message that asks a window to close.
+const closeRequest = "WM_DELETE_WINDOW"
+
+// closeGrace is how long Stop waits after closeRequest before it signals.
+const closeGrace = time.Second
+
+// Stop sends closeRequest to the application's windows unless the engine
+// asked it to quit, waits for its process to exit, and then stops its process
+// group. An application with no window that accepts the request is stopped at once.
+func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, error) {
 	if s.app == nil {
 		return driver.Exit{}, nil
 	}
 	var exit driver.Exit
-	if !asked {
+	grace := quit
+	if quit == 0 {
+		exit.Request, exit.Grace, grace = closeRequest, closeGrace, closeGrace
 		sent, err := s.closeWindows()
 		if err != nil {
 			return exit, err

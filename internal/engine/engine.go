@@ -292,14 +292,16 @@ func (e *execution) launch(ctx context.Context) error {
 
 // stop ends the application before the driver closes. With app.quit it
 // creates the quit file and waits for the exit; a timeout fails the scenario.
-// Without it the driver asks the application to close its windows. Either
+// Without it the driver asks the application to close its windows and names
+// its request and grace in the exit. Either
 // way an application that does not exit is signaled, and the note says so.
 func (e *execution) stop(ctx context.Context) (string, error) {
 	stopper, ok := e.device.(driver.Stopper)
 	if !ok {
 		return "", nil
 	}
-	grace, request := defaultCloseGrace, "WM_DELETE_WINDOW"
+	var grace time.Duration
+	var request string
 	quit := e.app.Quit
 	if quit != nil {
 		path, err := e.resolvePath("app.quit.file", "workdir_file", e.expandField("file", quit.File))
@@ -311,9 +313,12 @@ func (e *execution) stop(ctx context.Context) (string, error) {
 		}
 		grace, request = quit.Timeout.Or(defaultQuitTimeout), "kago created "+path
 	}
-	exit, err := stopper.Stop(ctx, quit != nil, grace)
+	exit, err := stopper.Stop(ctx, grace)
 	if err != nil || exit.Signal == "" {
 		return "", err
+	}
+	if quit == nil {
+		grace, request = exit.Grace, exit.Request
 	}
 	note := fmt.Sprintf("the application did not exit within %s after %s; kago sent %s", grace, request, exit.Signal)
 	if exit.Unrequested {

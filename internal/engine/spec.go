@@ -728,7 +728,6 @@ const (
 	defaultStableFor     = 100 * time.Millisecond
 	defaultReadyTimeout  = 5 * time.Second
 	defaultQuitTimeout   = 10 * time.Second
-	defaultCloseGrace    = time.Second
 	defaultChannel       = 40
 	defaultPercent       = 0.05
 )

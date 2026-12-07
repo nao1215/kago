@@ -264,16 +264,22 @@ type Exit struct {
 	// Unrequested reports that no window accepted the driver's close request,
 	// so the driver signaled the application without waiting.
 	Unrequested bool
+	// Request names the close request the driver sent, in the platform's
+	// terms; empty when the engine had asked the application to quit.
+	Request string
+	// Grace is how long the driver waited after its close request.
+	Grace time.Duration
 }
 
 // Stopper ends the application before Close, so it can exit cleanly.
 type Stopper interface {
-	// Stop waits up to grace for the application process to exit, first
-	// asking it to close its windows (WM_DELETE_WINDOW on X11) unless asked
-	// reports that the engine already asked it to quit. An application still
-	// running after grace, or with no window that accepts the request, is
-	// terminated, and killed one second later.
-	Stop(ctx context.Context, asked bool, grace time.Duration) (Exit, error)
+	// Stop waits for the application process to exit. With quit zero the
+	// driver first asks the application to close its windows and waits its
+	// own grace, reported in Exit; otherwise the engine already asked the
+	// application to quit and quit bounds the wait. An application still
+	// running after the wait, or with no window that accepts the driver's
+	// request, is terminated, and killed one second later.
+	Stop(ctx context.Context, quit time.Duration) (Exit, error)
 }
 
 // DefaultOperationTimeout bounds each driver operation when no timeout was configured.

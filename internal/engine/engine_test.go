@@ -657,9 +657,9 @@ type stoppingDriver struct {
 	quit  string
 }
 
-func (d *stoppingDriver) Stop(_ context.Context, asked bool, grace time.Duration) (driver.Exit, error) {
-	d.asked, d.grace = asked, grace
-	if asked {
+func (d *stoppingDriver) Stop(_ context.Context, quit time.Duration) (driver.Exit, error) {
+	d.asked, d.grace = quit != 0, quit
+	if d.asked {
 		if _, err := os.Stat(d.quit); err != nil {
 			return driver.Exit{Signal: "SIGTERM"}, nil
 		}
@@ -675,14 +675,14 @@ func TestStop(t *testing.T) {
 	spec, options := makeSpec(t)
 	options.Update = true
 	graceful := &stoppingDriver{fakeDriver: newFake()}
-	if r := run(spec, options, graceful); r.Error != "" || r.Forced != "" || graceful.asked || graceful.grace != defaultCloseGrace {
+	if r := run(spec, options, graceful); r.Error != "" || r.Forced != "" || graceful.asked {
 		t.Fatalf("default stop: %+v %+v", r, graceful)
 	}
-	forced := &stoppingDriver{fakeDriver: newFake(), exit: driver.Exit{Signal: "SIGTERM, then SIGKILL"}}
-	if r := run(spec, options, forced); r.Error != "" || !strings.Contains(r.Forced, "WM_DELETE_WINDOW; kago sent SIGTERM, then SIGKILL") {
+	forced := &stoppingDriver{fakeDriver: newFake(), exit: driver.Exit{Signal: "SIGTERM, then SIGKILL", Request: "WM_DELETE_WINDOW", Grace: time.Second}}
+	if r := run(spec, options, forced); r.Error != "" || !strings.Contains(r.Forced, "did not exit within 1s after WM_DELETE_WINDOW; kago sent SIGTERM, then SIGKILL") {
 		t.Fatalf("forced stop: %+v", r)
 	}
-	unrequested := &stoppingDriver{fakeDriver: newFake(), exit: driver.Exit{Signal: "SIGTERM", Unrequested: true}}
+	unrequested := &stoppingDriver{fakeDriver: newFake(), exit: driver.Exit{Signal: "SIGTERM", Unrequested: true, Request: "WM_DELETE_WINDOW", Grace: time.Second}}
 	if r := run(spec, options, unrequested); !strings.Contains(r.Forced, "no application window accepts WM_DELETE_WINDOW") {
 		t.Fatalf("unrequested stop: %+v", r)
 	}
