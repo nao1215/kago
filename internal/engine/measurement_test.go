@@ -86,7 +86,7 @@ func TestMetricBoundaries(t *testing.T) {
 		t.Fatal("median overflow")
 	}
 	stale := filepath.Join(t.TempDir(), "metrics.json")
-	if err := os.WriteFile(stale, []byte("stale"), 0600); err != nil {
+	if err := os.WriteFile(stale, []byte(`{"format": "himorime-metrics/1", "metrics": []}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := WriteMetrics(stale, nil); err != nil {
@@ -517,6 +517,50 @@ func TestMeasuredInputWaitsForTheFirstChange(t *testing.T) {
 			}
 			if m := result.Steps[0].Measurement; m == nil || m.Duration < 300*time.Millisecond {
 				t.Fatalf("measurement %+v ended before the change", m)
+			}
+		})
+	}
+}
+
+// TestMetricsOutputKeepsAForeignFile proves --metrics-out replaces or
+// removes only an empty file or earlier metrics: a file of other content,
+// such as a spec given as the output by mistake, is kept and refused,
+// whether or not the run measured anything.
+func TestMetricsOutputKeepsAForeignFile(t *testing.T) {
+	rss := uint64(1)
+	measured := []Result{{Name: "ok", RSSEnd: &rss}}
+	for _, test := range []struct {
+		name    string
+		content string
+		results []Result
+		keep    bool
+	}{
+		{name: "spec without samples", content: "version: \"1\"\n", keep: true},
+		{name: "spec with samples", content: "version: \"1\"\n", results: measured, keep: true},
+		{name: "other JSON", content: `{"format": "other"}`, keep: true},
+		{name: "empty file", content: ""},
+		{name: "earlier metrics with samples", content: `{"format": "himorime-metrics/1", "metrics": []}`, results: measured},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "out")
+			if err := os.WriteFile(path, []byte(test.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			err := WriteMetrics(path, test.results)
+			// #nosec G304 -- The path lies in the test-owned temporary directory.
+			data, readErr := os.ReadFile(path)
+			if !test.keep {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			want := "metrics output " + path + " is not a himorime-metrics/1 file; choose another path or remove it"
+			if err == nil || err.Error() != want {
+				t.Fatalf("error %v, want %q", err, want)
+			}
+			if readErr != nil || string(data) != test.content {
+				t.Fatalf("file changed: %q, %v", data, readErr)
 			}
 		})
 	}
