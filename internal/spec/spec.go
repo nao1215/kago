@@ -70,12 +70,15 @@ type App struct {
 }
 
 // Ready is atago's service readiness probe on a file: ready once the file
-// exists and is non-empty, or holds Equals, for StableFor without interruption.
+// exists and is non-empty, or holds Equals when written, for StableFor
+// without interruption.
 type Ready struct {
 	// File is relative to the scenario workdir.
 	File string
-	// Equals is compared with CRLF read as LF and one trailing newline ignored on both sides.
-	Equals string
+	// Equals is compared with CRLF read as LF and one trailing newline
+	// ignored on both sides; nil when omitted, and a written empty value
+	// requires an empty file.
+	Equals *string
 	// StableFor is how long the file must stay ready without interruption.
 	StableFor Duration
 	// Timeout bounds the wait.
@@ -215,10 +218,11 @@ type Wait struct {
 	StableFor Duration `json:"stable_for,omitzero"`
 	// Screen selects an approved checkpoint to wait for.
 	Screen string `json:"screen,omitempty"`
-	// File waits until a workdir file exists and is non-empty, or equals Equals.
+	// File waits until a workdir file exists and is non-empty, or equals Equals when written.
 	File string `json:"file,omitempty"`
-	// Equals is the text File must hold.
-	Equals string `json:"equals,omitempty"`
+	// Equals is the text File must hold; nil when omitted, and a written
+	// empty value requires an empty file.
+	Equals *string `json:"equals,omitempty"`
 	// Timeout bounds the selected condition.
 	Timeout Duration `json:"timeout,omitzero"`
 	// Masks excludes client rectangles from visual waiting.

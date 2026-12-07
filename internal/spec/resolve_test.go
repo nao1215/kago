@@ -61,18 +61,21 @@ func TestScenarioOverridesKeyByKey(t *testing.T) {
 }
 
 // TestReadyHolds pins atago's rules: without equals the file must be
-// non-empty, and equals folds CRLF and ignores one trailing newline per side.
+// non-empty, equals folds CRLF and ignores one trailing newline per side, and
+// a written empty equals requires an empty file.
 func TestReadyHolds(t *testing.T) {
 	for _, test := range []struct {
-		equals, content string
-		holds           bool
+		equals  *string
+		content string
+		holds   bool
 	}{
-		{"", "", false}, {"", " ", true}, {"", "127.0.0.1:80", true},
-		{"idle", "idle", true}, {"idle", "idle\n", true}, {"idle", "idle\r\n", true}, {"idle\n", "idle", true},
-		{"idle", "idle\n\n", false}, {"idle", " idle", false}, {"idle", "busy: decode", false}, {"a\nb", "a\r\nb\r\n", true},
+		{nil, "", false}, {nil, " ", true}, {nil, "127.0.0.1:80", true},
+		{new(""), "", true}, {new(""), "\n", true}, {new(""), "busy", false}, {new(""), " ", false},
+		{new("idle"), "idle", true}, {new("idle"), "idle\n", true}, {new("idle"), "idle\r\n", true}, {new("idle\n"), "idle", true},
+		{new("idle"), "idle\n\n", false}, {new("idle"), " idle", false}, {new("idle"), "busy: decode", false}, {new("a\nb"), "a\r\nb\r\n", true},
 	} {
 		if got := (Probe{Equals: test.equals}).Holds(test.content); got != test.holds {
-			t.Errorf("equals %q content %q: holds=%t", test.equals, test.content, got)
+			t.Errorf("equals %v content %q: holds=%t", test.equals, test.content, got)
 		}
 	}
 }

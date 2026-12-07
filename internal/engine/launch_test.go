@@ -387,12 +387,12 @@ func TestWorkdirSymlinkEscape(t *testing.T) {
 		t.Fatalf("file outside the workdir changed: %q %v", data, err)
 	}
 	suite.App.Quit = nil
-	suite.App.Ready = &spec.Ready{File: "out/ready", Equals: "idle", Timeout: dur("1s")}
+	suite.App.Ready = &spec.Ready{File: "out/ready", Equals: new("idle"), Timeout: dur("1s")}
 	if r := run(suite, options); !r.Execution || !strings.Contains(r.Error, "escapes the scenario workdir through a symbolic link") {
 		t.Fatalf("app.ready through a link: %+v", r)
 	}
 	suite.App.Ready = nil
-	suite.Scenarios[0].Steps = append([]spec.Step{{Wait: &spec.Wait{File: "out/ready", Equals: "idle", Timeout: dur("1s")}}}, suite.Scenarios[0].Steps...)
+	suite.Scenarios[0].Steps = append([]spec.Step{{Wait: &spec.Wait{File: "out/ready", Equals: new("idle"), Timeout: dur("1s")}}}, suite.Scenarios[0].Steps...)
 	if r := run(suite, options); !r.Execution || !strings.Contains(r.Error, "escapes the scenario workdir through a symbolic link") {
 		t.Fatalf("wait.file through a link: %+v", r)
 	}

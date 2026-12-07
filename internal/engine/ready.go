@@ -315,6 +315,9 @@ func (e *execution) resolveProbe(p spec.Probe) (spec.Probe, error) {
 		return p, err
 	}
 	p.Path = file
-	p.Equals = e.expandField("equals", p.Equals)
+	if p.Equals != nil {
+		equals := e.expandField("equals", *p.Equals)
+		p.Equals = &equals
+	}
 	return p, nil
 }

@@ -137,7 +137,7 @@ func validatePoints(points []int, app App) error {
 
 func validateWait(w Wait) error {
 	c := w.Condition()
-	if w.Equals != "" && c != ConditionFile {
+	if w.Equals != nil && c != ConditionFile {
 		return fmt.Errorf("wait.equals requires wait.file")
 	}
 	if len(w.Masks) > 0 && c != ConditionStable && c != ConditionScreen {
