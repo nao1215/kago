@@ -55,11 +55,16 @@ var Decisions = []Decision{
 	{"K002", "sleep", "Engine waits must observe events, so its only timers are the ones a spec asks for (wait.delay, a settling quiet interval, a file's stable_for), and the Linux driver polls in one place", "Use notifications, or poll in internal/driver/linux/poll_linux.go", "TestSleep/TestSleepGuard"},
 	{"K004", "cgo", "Only the Darwin adapter needs cgo", "Move cgo into a Darwin driver file", "TestCGO/TestCGOGuard"},
 	{"K005", "comments", "Comments use direct English", "Remove filler, stock phrases, non-English text and emoji", "TestComments/TestCommentsGuard"},
-	{"K006", "test-names", "Tests belong to their implementation", "Extend the matching implementation test file", "TestNames/TestNamesGuard"},
+	{"K006", "test-names", "Tests belong to their implementation; the end-to-end tests in internal/dev/integration name the area of the binary they cover", "Extend the matching implementation test file", "TestNames/TestNamesGuard"},
 	{"K007", "docs", "Exported contracts have named comments", "Start the doc comment with the identifier", "TestDocs/TestDocsGuard"},
 }
 
 var filler = regexp.MustCompile(`(?i)\b(robust|seamless|comprehensive|leverage|effortless|powerful|simply|just|in today.s (world|landscape)|in conclusion|in summary|it.s worth noting|look no further|happy coding|thank you again for considering|this document explains how to)\b`)
+
+// integrationDir holds the end-to-end tests of the kago binary. They have no
+// implementation file of their own, so each test file names the area it covers.
+const integrationDir = "internal/dev/integration/"
+
 var badTest = regexp.MustCompile(`(_more|_extra|_cov|[0-9]+)_test\.go$`)
 
 // Check examines one source file against the decision table.
@@ -87,7 +92,7 @@ func Check(root, path string, data []byte) map[string][]string {
 	checkPlatformTerms(path, f, add)
 	if strings.HasSuffix(path, "_test.go") {
 		impl := strings.TrimSuffix(path, "_test.go") + ".go"
-		if _, err := os.Stat(filepath.Join(root, impl)); err != nil || badTest.MatchString(path) {
+		if _, err := os.Stat(filepath.Join(root, impl)); err != nil && !strings.HasPrefix(path, integrationDir) || badTest.MatchString(path) {
 			add("K006", "test has no matching implementation")
 		}
 	} else if !strings.HasPrefix(path, "internal/dev/") {

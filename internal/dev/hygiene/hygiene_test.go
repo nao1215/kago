@@ -73,6 +73,11 @@ func TestCommentsGuard(t *testing.T) {
 func TestNames(t *testing.T) { rule(t, "K006") }
 func TestNamesGuard(t *testing.T) {
 	guard(t, "K006", "internal/engine/engine_more_test.go", "package engine")
+	guard(t, "K006", "internal/engine/window_test.go", "package engine")
+	guard(t, "K006", integrationDir+"window_more_test.go", "package integration")
+	if got := Check(t.TempDir(), integrationDir+"window_test.go", []byte("package integration")); len(got["K006"]) != 0 {
+		t.Fatal("K006 rejected an end-to-end test named after its area", got["K006"])
+	}
 }
 func TestDocs(t *testing.T) { rule(t, "K007") }
 func TestDocsGuard(t *testing.T) {
