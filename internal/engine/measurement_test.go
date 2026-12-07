@@ -169,13 +169,26 @@ func TestRepeatedMeasurementsAndFailureOutput(t *testing.T) {
 	}
 }
 
+// TestMeasuredLatencyExcludesQuiet proves a measured input ends when the
+// changed frame was captured, not when the quiet interval confirmed it: the
+// end lies between the capture that first showed the change and the next
+// capture, which the quiet interval wakes. The comparisons use the captures'
+// own times, so a slow machine cannot fail them.
 func TestMeasuredLatencyExcludesQuiet(t *testing.T) {
 	changes := make(chan struct{}, 1)
 	start := time.Now()
+	visible := 30 * time.Millisecond
+	quiet := 100 * time.Millisecond
+	var captures []time.Time
+	changedAt := -1
 	frame := func(context.Context) (*image.RGBA, error) {
+		captures = append(captures, time.Now())
 		f := image.NewRGBA(image.Rect(0, 0, 1, 1))
-		if time.Since(start) > 30*time.Millisecond {
+		if time.Since(start) > visible {
 			f.Pix[0] = 255
+			if changedAt < 0 {
+				changedAt = len(captures) - 1
+			}
 		}
 		return f, nil
 	}
@@ -183,17 +196,24 @@ func TestMeasuredLatencyExcludesQuiet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	timer := time.AfterFunc(35*time.Millisecond, func() { changes <- struct{}{} })
+	timer := time.AfterFunc(visible+5*time.Millisecond, func() { changes <- struct{}{} })
 	defer timer.Stop()
-	last, err := settle(context.Background(), changes, frame, nil, 100*time.Millisecond, time.Second, initial, start)
+	last, err := settle(context.Background(), changes, frame, nil, quiet, time.Minute, initial, start)
+	returned := time.Now()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if last.Sub(start) < 30*time.Millisecond || last.Sub(start) > 90*time.Millisecond {
-		t.Fatal("latency included quiet", last.Sub(start))
+	if changedAt < 1 || changedAt+1 >= len(captures) {
+		t.Fatalf("change captured at %d of %d captures", changedAt, len(captures))
 	}
-	if time.Since(last) < 100*time.Millisecond {
-		t.Fatal("quiet confirmation omitted")
+	if last.Before(captures[changedAt]) || !last.Before(captures[changedAt+1]) {
+		t.Fatal("latency is not the capture of the changed frame", last.Sub(captures[changedAt]), captures[changedAt+1].Sub(last))
+	}
+	if last.Sub(start) < visible {
+		t.Fatal("latency ends before the change was visible", last.Sub(start))
+	}
+	if returned.Sub(last) < quiet {
+		t.Fatal("quiet confirmation omitted", returned.Sub(last))
 	}
 }
 

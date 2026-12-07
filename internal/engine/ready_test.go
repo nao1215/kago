@@ -143,23 +143,31 @@ func TestShotWaitsForAppReady(t *testing.T) {
 // TestInputWaitsForAppReady proves an input is never sent while app.ready
 // says busy, and that a file that has held for stable_for since its last
 // write lets inputs go at once, so keys pressed in a row pay no hold each.
+// Each bound is a duration the engine must wait: a key after load waits at
+// least the work, and a key that waited for the hold would take at least the
+// hold, which is long enough that no machine needs it for a quick key.
 func TestInputWaitsForAppReady(t *testing.T) {
+	work := 150 * time.Millisecond
 	for _, test := range []struct {
 		name  string
 		keys  []string
-		hold  string
+		hold  time.Duration
 		idle  bool
 		quick bool
 		error string
 	}{
-		{"busy then idle", []string{"load", "other"}, "20ms", true, false, ""},
-		{"held since the last write", []string{"other", "other", "other"}, "300ms", true, true, ""},
-		{"stays busy", []string{"load", "other"}, "20ms", false, false, "input: app.ready.file"},
+		{"busy then idle", []string{"load", "other"}, 20 * time.Millisecond, true, false, ""},
+		{"held since the last write", []string{"other", "other", "other"}, 2 * time.Second, true, true, ""},
+		{"stays busy", []string{"load", "other"}, 20 * time.Millisecond, false, false, "input: app.ready.file"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			suite, options := readySpec(t, test.keys...)
-			suite.App.Ready.StableFor = dur(test.hold)
-			device := &busyApp{fakeDriver: newFake(), work: 150 * time.Millisecond, idle: test.idle}
+			suite.App.Ready.StableFor = dur(test.hold.String())
+			suite.App.Ready.Timeout = dur("10s")
+			if test.error != "" {
+				suite.App.Ready.Timeout = dur("1s")
+			}
+			device := &busyApp{fakeDriver: newFake(), work: work, idle: test.idle}
 			result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
 			if err := device.idleWriteError(); err != nil {
 				t.Fatal(err)
@@ -177,8 +185,11 @@ func TestInputWaitsForAppReady(t *testing.T) {
 				t.Fatal(result.Error)
 			}
 			for _, step := range result.Steps[1:len(test.keys)] {
-				if quick := step.Duration < 150*time.Millisecond; quick != test.quick {
-					t.Fatalf("key step took %s, want quick=%t: only a busy file or a recent write holds an input", step.Duration, test.quick)
+				if test.quick && step.Duration >= test.hold {
+					t.Fatalf("key step took %s, at least the %s hold: an input waited although the file had held since its last write", step.Duration, test.hold)
+				}
+				if !test.quick && step.Duration < work {
+					t.Fatalf("key step took %s, less than the %s the application was busy", step.Duration, work)
 				}
 			}
 		})
@@ -277,17 +288,22 @@ func TestReadyEndpointUsesSuccessfulHoldStart(t *testing.T) {
 		written <- [2]time.Time{started, time.Now()}
 		failures <- nil
 	}()
+	hold := 200 * time.Millisecond
 	endpoint, err := waitFile(context.Background(), testWorkdir(t, path), spec.Ready{File: path, Equals: "idle", StableFor: dur("200ms"), Timeout: dur("1s")}.Probe())
+	returned := time.Now()
 	if err != nil {
 		t.Fatal(err)
 	}
 	lastWrite := <-written
-	// An endpoint taken when the 200 ms hold was confirmed lies past this bound.
-	if endpoint.Before(lastWrite[0]) || endpoint.Sub(lastWrite[1]) > 150*time.Millisecond {
-		t.Fatal("endpoint is not the successful hold's first observation", endpoint.Sub(lastWrite[0]), endpoint.Sub(lastWrite[1]))
+	// The successful hold starts at the last write, and the wait returns a
+	// full hold after it began. An endpoint taken at an earlier write, or
+	// when the hold was confirmed, fails one of the two comparisons; neither
+	// depends on how fast the machine runs.
+	if endpoint.Before(lastWrite[0]) {
+		t.Fatal("endpoint precedes the last write", lastWrite[0].Sub(endpoint))
 	}
-	if time.Since(endpoint) < 200*time.Millisecond {
-		t.Fatal("hold was not confirmed")
+	if returned.Sub(endpoint) < hold {
+		t.Fatal("endpoint is not the successful hold's first observation", returned.Sub(endpoint))
 	}
 	if err := <-failures; err != nil {
 		t.Fatal(err)
