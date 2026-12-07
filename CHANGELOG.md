@@ -13,6 +13,15 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - When the X server does not answer a request, for example while an application holds a server grab, the operation fails about 2 seconds after `app.timeout` with "the X11 display did not answer within the operation timeout", and kago ends the display session; the run waited for good before, also during cleanup.
 - When the launched command is a launcher that exits after starting the application in its process group, kago waits for that application during the close request or `app.quit` grace and reports the SIGTERM or SIGKILL it had to send; it killed the application at once and reported a clean exit before. A process that leaves the process group, for example with `setsid`, is neither waited for nor signaled.
 - `app.ready`, `wait.file` and a fixture's `from` refuse a path that is not a regular file, such as a FIFO, with "is not a regular file"; a FIFO with no writer blocked the run for good before. `app.ready` and `wait.file` also refuse a file larger than 1 MiB.
+- An application window that is reparented into a wrapper the application maps later, as Tk does, stays the subject while kago waits for the wrapper; kago chose another of the application's windows before and kept it for the rest of the run.
+- `window: active` selects the active window while the application has hidden its main window, for example behind a wizard; the step timed out waiting for the hidden window before.
+- A window that reuses the X11 id of a destroyed window is watched for changes, sized and mapped again like a new window; kago treated it as the destroyed window, so a `wait.screen` could miss its repaint.
+- After input to a dialog that another process of the application owns, such as a helper's dialog in front of the main window, settling waits until that process has read the input; it waited for the main window only and could take the shot before the dialog changed.
+- Unrelated `_NET_WM_PING` replies, for example from another client, no longer make kago drop the application's reply and fail with "did not answer _NET_WM_PING".
+- When a click or drag fails because the press is not acknowledged in time, kago still releases the mouse button; it stayed pressed for the rest of the run before.
+- Keys and modifiers held during an input are released by the keys that were pressed, also when the application changes the keyboard mapping meanwhile; another key was released before and the pressed key stayed down.
+- A popup with a nonrectangular X SHAPE region, such as rounded corners, is captured with the windows below showing outside its shape, and a change of the shape alone counts as a change for settling; the screenshot covered those parts with the popup's rectangle before.
+- A capture waits for the repaint kago requests after the window manager removes a window's border, and stopping the session waits for it too; a capture could show the window black before the repaint, or the repaint could fail a later step.
 
 ## [0.1.1] - 2026-12-08
 
