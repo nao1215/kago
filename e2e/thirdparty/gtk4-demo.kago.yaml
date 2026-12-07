@@ -360,7 +360,7 @@ scenarios:
   # GTK 4 drops the keyboard focus ring of the main window a few seconds
   # after its last key press, and feature-dialog-closed was approved with the
   # ring. Settling after alt-m fences twice (the dialog takes the focus), which
-  # pushed the closed shot past that time in two of five CI runs, so this
+  # pushed the closed shot past that time in two of four CI runs, so this
   # step keeps the shorter unfenced wait it was approved with.
   - key: alt-m
     after_input: false
