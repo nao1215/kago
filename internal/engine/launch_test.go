@@ -372,3 +372,19 @@ func TestWorkdirSymlinkEscape(t *testing.T) {
 		t.Fatalf("wait.file through a link: %+v", r)
 	}
 }
+
+// TestLaunchErrorKeepsExpandedValuesOut proves a command that no longer
+// tokenizes after its references are expanded, as when a secret holds a
+// quote, is reported with the command as written, so the value never
+// reaches the console, report.json or annotations.
+func TestLaunchErrorKeepsExpandedValuesOut(t *testing.T) {
+	t.Setenv("KAGO_TEST_SECRET", "s3cr'et")
+	suite, options := makeSpec(t)
+	suite.App.Command, suite.App.Shell = new("app --token ${env:KAGO_TEST_SECRET}"), nil
+	f := newFake()
+	r := runFake(t, suite, options, f)
+	want := `KGO4002: app.command "app --token ${env:KAGO_TEST_SECRET}" does not tokenize after expanding its references: cannot parse command: invalid command line string (kago explain KGO4002)`
+	if r.Error != want || !r.Execution {
+		t.Fatalf("error\n%q\nwant\n%q", r.Error, want)
+	}
+}

@@ -503,3 +503,82 @@ func TestRunStopsWhenCanceled(t *testing.T) {
 		t.Fatalf("canceled run: %+v", result)
 	}
 }
+
+// TestRunKeepsTheFirstFailureBeforeCleanupFailures proves a failed teardown
+// never replaces the scenario's first failure: the error starts with that
+// failure, keeps its diagnostic code and its class, which decides between
+// exit code 1 (assertion) and 4 (execution error), and lists each cleanup
+// failure on a line of its own. Without an earlier failure the cleanup
+// failure is the scenario's failure.
+func TestRunKeepsTheFirstFailureBeforeCleanupFailures(t *testing.T) {
+	exitCode := func(r Result) int {
+		if r.Execution {
+			return 4
+		}
+		return 1
+	}
+	for _, test := range []struct {
+		name   string
+		update bool
+		blank  bool
+		lock   bool
+		want   func(dir, work string) string
+		exit   int
+	}{
+		{name: "passing scenario", update: true, want: func(string, string) string {
+			return "KGO4002: close failed (kago explain KGO4002)"
+		}, exit: 4},
+		{name: "assertion", want: func(dir, _ string) string {
+			return "baseline initial: open " + filepath.Join(dir, "__screens__", "test-8x8", "test", "initial.png") + ": no such file or directory\ncleanup: close failed"
+		}, exit: 1},
+		{name: "coded execution error", update: true, blank: true, want: func(string, string) string {
+			return "KGO4003: shot initial is uniform; inspect " + filepath.Join("test", "initial-actual.png") + " (kago explain KGO4003)\ncleanup: close failed"
+		}, exit: 4},
+		{name: "workdir removal", update: true, lock: true, want: func(_, work string) string {
+			return "KGO4002: unlinkat " + filepath.Join(work, "locked", "file") + ": permission denied (kago explain KGO4002)"
+		}, exit: 4},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			suite, options := makeSpec(t)
+			options.Update = test.update
+			device := &failingDriver{fakeDriver: newFake(), closeErr: errors.New("close failed")}
+			if test.blank {
+				device.fakeDriver = blankFake(suite, color.RGBA{A: 255})
+				suite.Scenarios[0].Steps[0].Shot.AllowBlank = false
+			}
+			if test.lock {
+				device.closeErr = nil
+				// A directory without write permission keeps its file, so removing the workdir fails.
+				device.launchHook = func(a driver.App) {
+					locked := filepath.Join(a.Dir, "locked")
+					if err := os.MkdirAll(locked, 0o700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(filepath.Join(locked, "file"), nil, 0o600); err != nil {
+						t.Fatal(err)
+					}
+					// #nosec G302 -- The directory must lack write permission to fail the removal.
+					if err := os.Chmod(locked, 0o500); err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(func() {
+						// #nosec G302 -- Restores the permission so the test can remove the workdir.
+						if err := os.Chmod(locked, 0o700); err != nil {
+							t.Error(err)
+						}
+						if err := os.RemoveAll(a.Dir); err != nil {
+							t.Error(err)
+						}
+					})
+				}
+			}
+			r := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+			if want := test.want(filepath.Dir(suite.Path), device.launched.Dir); r.Error != want {
+				t.Errorf("error\n%q\nwant\n%q", r.Error, want)
+			}
+			if got := exitCode(r); got != test.exit {
+				t.Errorf("exit code %d, want %d", got, test.exit)
+			}
+		})
+	}
+}

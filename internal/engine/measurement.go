@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"io"
 	"os"
 	"slices"
 	"time"
@@ -119,22 +120,78 @@ func measurements(results []Result) []Metric {
 	return metrics
 }
 
-// WriteMetrics atomically writes median observations, or removes stale output if no samples exist.
+// metricsFormat identifies the himorime protocol version of the metrics file.
+const metricsFormat = "himorime-metrics/1"
+
+// WriteMetrics atomically writes median observations, or removes stale output
+// if no samples exist. An existing output is replaced or removed only when it
+// is empty or holds earlier metrics.
 func WriteMetrics(path string, results []Result) error {
+	exists, err := checkMetricsOutput(path)
+	if err != nil {
+		return err
+	}
 	metrics := measurements(results)
 	if len(metrics) == 0 {
-		return removeEmptyMetrics(path)
+		if !exists {
+			return nil
+		}
+		// #nosec G703 -- Remove only the explicitly selected stale metrics file.
+		return os.Remove(path)
 	}
 	data, err := json.MarshalIndent(struct {
 		// Format identifies the himorime protocol version.
 		Format string `json:"format"`
 		// Metrics contains one observation per name.
 		Metrics []Metric `json:"metrics"`
-	}{"himorime-metrics/1", metrics}, "", "  ")
+	}{metricsFormat, metrics}, "", "  ")
 	if err != nil {
 		return err
 	}
 	return writeBytes(path, append(data, '\n'))
+}
+
+// maxMetricsOutput bounds how much of an existing output is read to recognize it.
+const maxMetricsOutput = 16 << 20
+
+// checkMetricsOutput reports whether the metrics output exists. It refuses
+// a directory, and a file that is neither empty nor earlier metrics, so a
+// path given by mistake, such as a spec, is never replaced or removed.
+func checkMetricsOutput(path string) (bool, error) {
+	// #nosec G703 -- The caller explicitly selects the output file.
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if info.IsDir() {
+		return false, fmt.Errorf("metrics output is a directory")
+	}
+	// #nosec G304 -- The caller explicitly selects the output file.
+	file, err := os.Open(path)
+	if err != nil {
+		return false, err
+	}
+	data, err := io.ReadAll(io.LimitReader(file, maxMetricsOutput+1))
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return false, err
+	}
+	if len(data) == 0 {
+		return true, nil
+	}
+	var earlier struct {
+		// Format is the protocol version an earlier run wrote.
+		Format string `json:"format"`
+	}
+	if len(data) > maxMetricsOutput || json.Unmarshal(data, &earlier) != nil || earlier.Format != metricsFormat {
+		return false, fmt.Errorf("metrics output %s is not a %s file; choose another path or remove it", path, metricsFormat)
+	}
+	return true, nil
 }
 
 func checkGrowth(scenario spec.Scenario, traces []Trace) error {
@@ -159,22 +216,6 @@ func checkGrowth(scenario spec.Scenario, traces []Trace) error {
 	return nil
 }
 
-func removeEmptyMetrics(path string) error {
-	// #nosec G703 -- The caller explicitly selects the output file.
-	info, err := os.Lstat(path)
-	if os.IsNotExist(err) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if info.IsDir() {
-		return fmt.Errorf("metrics output is a directory")
-	}
-	// #nosec G703 -- Remove only the explicitly selected stale output file.
-	return os.Remove(path)
-}
-
 // measurementEnd waits for the pair's completion, or for settling after the
 // input without one, and returns when it was observed.
 func (e *execution) measurementEnd(ctx context.Context, pair measuredPair, before *image.RGBA, start time.Time, file *fileWait) (time.Time, error) {
@@ -187,8 +228,12 @@ func (e *execution) measurementEnd(ctx context.Context, pair measuredPair, befor
 		case spec.ConditionFile:
 			return file.wait(ctx)
 		case spec.ConditionScreen:
-			err := e.awaitScreen(ctx, w, before)
-			return time.Now(), err
+			rule, ok := e.approvalSettle(w)
+			if !ok {
+				err := e.awaitScreen(ctx, w, before)
+				return time.Now(), err
+			}
+			stability = rule
 		default:
 			stability = w.Settle()
 		}

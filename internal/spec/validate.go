@@ -462,7 +462,11 @@ func metricNames(scenario Scenario) ([]string, error) {
 		if step.Measure == "" {
 			return nil
 		}
-		if strings.HasPrefix(step.Measure, strings.ToLower(scenario.Name)) {
+		// Metric names already start with the scenario name and a dot; a
+		// label that repeats them is rejected, one that only shares leading
+		// characters with the name, such as zoom-in in zoom, is not.
+		prefix := strings.ToLower(scenario.Name)
+		if step.Measure == prefix || strings.HasPrefix(step.Measure, prefix+".") {
 			return at(step, fmt.Errorf("measure %q must not start with its scenario name %q", step.Measure, scenario.Name))
 		}
 		names = append(names, MetricName(scenario.Name, step.Measure), MetricName(scenario.Name, step.Measure)+".rss")

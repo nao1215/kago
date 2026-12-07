@@ -335,3 +335,61 @@ func TestShotReportsUnsavableEvidence(t *testing.T) {
 		}
 	})
 }
+
+// TestSnapshotUpdateApprovesScreenWaitTarget proves kago snapshot update
+// approves an image that a wait.screen waits for before the shot of the same
+// name approves it: the wait settles instead of matching a missing or stale
+// approved image. An image this run already approved, or one no shot of the
+// scenario approves, is still matched.
+func TestSnapshotUpdateApprovesScreenWaitTarget(t *testing.T) {
+	red := painted(color.RGBA{R: 255, A: 255})
+	key := "red"
+	screen := func(timeout string) spec.Step {
+		return spec.Step{Wait: &spec.Wait{Screen: "opened", Timeout: dur(timeout)}}
+	}
+	shot := func(name string) spec.Step { return spec.Step{Shot: &spec.Shot{Name: name}} }
+	for _, test := range []struct {
+		name     string
+		baseline *image.RGBA
+		steps    []spec.Step
+		error    string
+		updated  int
+	}{
+		{name: "no approved image", steps: []spec.Step{{Key: &key}, screen("2s"), shot("opened")}, updated: 1},
+		{name: "stale approved image", baseline: painted(color.RGBA{G: 255, A: 255}), steps: []spec.Step{{Key: &key}, screen("2s"), shot("opened")}, updated: 1},
+		{name: "measured input", steps: []spec.Step{{Key: &key, Measure: "open"}, screen("2s"), shot("opened")}, updated: 1},
+		{name: "inside a repeat", steps: []spec.Step{{Key: &key}, {Repeat: &spec.Repeat{Count: 1, Steps: []spec.Step{screen("2s"), shot("opened")}}}}, updated: 1},
+		{name: "approved earlier in the run", steps: []spec.Step{{Key: &key}, shot("opened"), screen("2s")}, updated: 1},
+		{name: "no shot approves it", steps: []spec.Step{{Key: &key}, screen("2s"), shot("other")}, error: "opened.png: no such file or directory"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			suite, options := makeSpec(t)
+			options.Update = true
+			suite.Settling = spec.Settling{StableFor: dur("20ms"), Timeout: dur("2s")}
+			suite.Scenarios[0].Steps = test.steps
+			approved := filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8", "test", "opened.png")
+			if test.baseline != nil {
+				if err := savePNG(approved, test.baseline); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r := runFake(t, suite, options, newFake())
+			if test.error != "" {
+				if !strings.Contains(r.Error, test.error) || r.Execution {
+					t.Fatalf("error %q, want %q", r.Error, test.error)
+				}
+				return
+			}
+			if r.Error != "" || r.SnapshotsUpdated != test.updated {
+				t.Fatalf("update: %+v", r)
+			}
+			got, err := loadPNG(approved)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if comparison, err := Compare(red, got, nil, 0, 0); err != nil || !comparison.Match {
+				t.Fatal("the approved image is not the screen after the input", err)
+			}
+		})
+	}
+}
