@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jezek/xgb/xproto"
 	"github.com/nao1215/kago/internal/driver"
@@ -140,21 +141,46 @@ func (s *session) move(ctx context.Context, x, y int) error {
 // inside every toolkit's double-click interval.
 const clickGap = 30
 
-func (s *session) button(ctx context.Context, button byte, down bool, delay uint32) error {
-	kind := byte(xproto.ButtonRelease)
-	if down {
-		kind = xproto.ButtonPress
-	}
-	if err := s.fake(kind, button, delay); err != nil {
-		return err
-	}
+// acknowledge waits until the server reports button down or up.
+func (s *session) acknowledge(ctx context.Context, button byte, down bool) error {
 	// Scroll buttons can be synthesized as an atomic press/release pair.
 	if button > 3 {
 		return nil
 	}
 	return awaitButton(ctx, button, down, func() (*xproto.QueryPointerReply, error) { return xproto.QueryPointer(s.conn, s.root).Reply() })
 }
-func (s *session) pointer(ctx context.Context, in driver.Input) (err error) {
+
+// releaseTimeout bounds the release of a button after a failure, when the
+// operation's own deadline may have passed.
+const releaseTimeout = time.Second
+
+// hold presses button, runs during while it is held and releases it. Once
+// the press is injected the button is released, also when the press is not
+// acknowledged or during fails; that release runs with its own context
+// bounded by releaseTimeout.
+func (s *session) hold(ctx context.Context, button byte, delay uint32, during func() error) (err error) {
+	if err := s.fake(xproto.ButtonPress, button, delay); err != nil {
+		return err
+	}
+	defer func() {
+		release := ctx
+		if err != nil {
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseTimeout)
+			defer cancel()
+			release = cleanup
+		}
+		if releaseErr := s.fake(xproto.ButtonRelease, button, 0); releaseErr != nil {
+			err = errors.Join(err, releaseErr)
+			return
+		}
+		err = errors.Join(err, s.acknowledge(release, button, false))
+	}()
+	if err := s.acknowledge(ctx, button, true); err != nil {
+		return err
+	}
+	return during()
+}
+func (s *session) pointer(ctx context.Context, in driver.Input) error {
 	p := in.Points
 	if len(p) < 2 {
 		return fmt.Errorf("pointer action needs coordinates")
@@ -169,16 +195,14 @@ func (s *session) pointer(ctx context.Context, in driver.Input) (err error) {
 		if len(p) != 4 {
 			return fmt.Errorf("drag needs four coordinates")
 		}
-		if err := s.button(ctx, 1, true, 0); err != nil {
-			return err
-		}
-		defer func() { err = errors.Join(err, s.button(ctx, 1, false, 0)) }()
-		for i := 1; i <= 5; i++ {
-			if err := s.move(ctx, p[0]+(p[2]-p[0])*i/5, p[1]+(p[3]-p[1])*i/5); err != nil {
-				return err
+		return s.hold(ctx, 1, 0, func() error {
+			for i := 1; i <= 5; i++ {
+				if err := s.move(ctx, p[0]+(p[2]-p[0])*i/5, p[1]+(p[3]-p[1])*i/5); err != nil {
+					return err
+				}
 			}
-		}
-		return nil
+			return nil
+		})
 	case driver.Click, driver.Wheel:
 		return s.clicks(ctx, in)
 	default:
@@ -216,10 +240,7 @@ func (s *session) clicks(ctx context.Context, in driver.Input) error {
 		if i > 0 && button <= 3 {
 			delay = clickGap
 		}
-		if err := s.button(ctx, button, true, delay); err != nil {
-			return err
-		}
-		if err := s.button(ctx, button, false, 0); err != nil {
+		if err := s.hold(ctx, button, delay, func() error { return nil }); err != nil {
 			return err
 		}
 	}

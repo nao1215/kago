@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -178,4 +179,162 @@ func TestStalledDisplayEndsWithinTheDeadline(t *testing.T) {
 	if err := syscall.Kill(-compositor.PID(), 0); !errors.Is(err, syscall.ESRCH) {
 		t.Fatalf("compositor survived Close: %v", err)
 	}
+}
+
+// fakeRequest is one request a fakeDisplay received.
+type fakeRequest struct {
+	major, minor byte
+	sequence     uint16
+	body         []byte
+}
+
+// fakeDisplay is an X server for one client that a test scripts. It answers
+// the connection setup with keycodes 8 to 255 and no screens, records every
+// request, answers GetInputFocus, the round trip that xgb's Check sends, and
+// answers other requests with what respond returns: a reply or an error
+// packet whose sequence number it fills in, or nil for none. send writes an
+// event to the client.
+type fakeDisplay struct {
+	conn     *xgb.Conn
+	server   net.Conn
+	respond  func(fakeRequest) []byte
+	mu       sync.Mutex
+	requests []fakeRequest
+	received chan struct{}
+	writeMu  sync.Mutex
+}
+
+// newFakeDisplay connects an xgb client to a fakeDisplay and registers the
+// extensions kago uses with fixed major opcodes.
+func newFakeDisplay(t *testing.T, respond func(fakeRequest) []byte) *fakeDisplay {
+	t.Helper()
+	client, server := net.Pipe()
+	d := &fakeDisplay{server: server, respond: respond, received: make(chan struct{}, 1)}
+	served := make(chan error, 1)
+	go func() { served <- d.serve() }()
+	conn, err := xgb.NewConnNet(client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.ExtLock.Lock()
+	for name, opcode := range fakeExtensions {
+		conn.Extensions[name] = opcode
+	}
+	conn.ExtLock.Unlock()
+	d.conn = conn
+	t.Cleanup(func() {
+		if err := ignoreClosed(client.Close()); err != nil {
+			t.Error(err)
+		}
+		if err := <-served; err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrClosedPipe) {
+			t.Error(err)
+		}
+	})
+	return d
+}
+
+// fakeExtensions are the major opcodes a fakeDisplay gives the extensions.
+var fakeExtensions = map[string]byte{"XTEST": 130, "DAMAGE": 131, "Composite": 132, "SHAPE": 133}
+
+func (d *fakeDisplay) serve() (err error) {
+	defer func() { err = errors.Join(err, ignoreClosed(d.server.Close())) }()
+	request := make([]byte, 12)
+	if _, err := io.ReadFull(d.server, request); err != nil {
+		return err
+	}
+	auth := xgb.Pad(int(xgb.Get16(request[6:]))) + xgb.Pad(int(xgb.Get16(request[8:])))
+	if _, err := io.ReadFull(d.server, make([]byte, auth)); err != nil {
+		return err
+	}
+	setup := make([]byte, 40)
+	setup[0] = 1
+	xgb.Put16(setup[2:], 11)
+	xgb.Put16(setup[6:], 8)
+	xgb.Put32(setup[12:], 0x00200000)
+	xgb.Put32(setup[16:], 0x001fffff)
+	xgb.Put16(setup[26:], 0xffff)
+	setup[34], setup[35] = 8, 255
+	if err := d.write(setup); err != nil {
+		return err
+	}
+	for sequence := uint16(1); ; sequence++ {
+		header := make([]byte, 4)
+		if _, err := io.ReadFull(d.server, header); err != nil {
+			return err
+		}
+		body := make([]byte, int(xgb.Get16(header[2:]))*4-4)
+		if _, err := io.ReadFull(d.server, body); err != nil {
+			return err
+		}
+		r := fakeRequest{major: header[0], minor: header[1], sequence: sequence, body: body}
+		d.mu.Lock()
+		d.requests = append(d.requests, r)
+		d.mu.Unlock()
+		select {
+		case d.received <- struct{}{}:
+		default:
+		}
+		var response []byte
+		if d.respond != nil {
+			response = d.respond(r)
+		}
+		if response == nil && r.major == 43 {
+			response = make([]byte, 32)
+			response[0] = 1
+		}
+		if response == nil {
+			continue
+		}
+		xgb.Put16(response[2:], sequence)
+		if err := d.write(response); err != nil {
+			return err
+		}
+	}
+}
+
+func (d *fakeDisplay) write(data []byte) error {
+	d.writeMu.Lock()
+	defer d.writeMu.Unlock()
+	_, err := d.server.Write(data)
+	return err
+}
+
+// send writes a 32-byte event to the client.
+func (d *fakeDisplay) send(t *testing.T, event []byte) {
+	t.Helper()
+	if err := d.write(event); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// matching returns the received requests for which keep reports true.
+func (d *fakeDisplay) matching(keep func(fakeRequest) bool) []fakeRequest {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var out []fakeRequest
+	for _, r := range d.requests {
+		if keep(r) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// fakeReply returns a reply packet carrying data after its 8-byte header.
+func fakeReply(data []byte) []byte {
+	size := max(32, 8+len(data))
+	size += (4 - size%4) % 4
+	reply := make([]byte, size)
+	reply[0] = 1
+	xgb.Put32(reply[4:], uint32((size-32)/4))
+	copy(reply[8:], data)
+	return reply
+}
+
+// fakeError returns an error packet with the given X error code.
+func fakeError(code byte, r fakeRequest) []byte {
+	packet := make([]byte, 32)
+	packet[1] = code
+	packet[10] = r.major
+	return packet
 }
