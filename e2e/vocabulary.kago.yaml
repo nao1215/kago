@@ -21,7 +21,7 @@ settling:
 threshold: {channel: 40, percent: 0.05}
 scenarios:
   - name: vocabulary
-    assert: {rss_growth: {after: repeated, at_most: 1.5}}
+    assert: {rss_growth: {measure: repeated, at_most: 1.5}}
     steps:
       - key: x
         window: subject

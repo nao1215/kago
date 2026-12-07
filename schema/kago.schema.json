@@ -134,19 +134,19 @@
     "RSSGrowth": {
       "additionalProperties": false,
       "properties": {
-        "after": {
-          "description": "Repeated measurement whose first and last RSS samples are compared.",
-          "pattern": "^[a-z0-9][a-z0-9_.-]*$",
-          "type": "string"
-        },
         "at_most": {
           "description": "Maximum last-to-first resident memory ratio.",
           "exclusiveMinimum": 0,
           "type": "number"
+        },
+        "measure": {
+          "description": "Scenario-local metric label without the scenario prefix: an input step records its latency and resident memory under it, and rss_growth compares the first and last memory samples recorded under it. Completion is the following condition wait, or automatic settling, observed after the input: the pixels change, the approved image appears only after the input, or the file is written, or read not holding, after the input before it holds for stable_for.",
+          "pattern": "^[a-z0-9][a-z0-9_.-]*$",
+          "type": "string"
         }
       },
       "required": [
-        "after",
+        "measure",
         "at_most"
       ],
       "type": "object"
@@ -516,7 +516,7 @@
           "type": "string"
         },
         "measure": {
-          "description": "Scenario-local metric label without the scenario prefix. Completion is the following condition wait, or automatic settling, observed after the input: the pixels change, the approved image appears only after the input, or the file is written, or read not holding, after the input before it holds for stable_for.",
+          "description": "Scenario-local metric label without the scenario prefix: an input step records its latency and resident memory under it, and rss_growth compares the first and last memory samples recorded under it. Completion is the following condition wait, or automatic settling, observed after the input: the pixels change, the approved image appears only after the input, or the file is written, or read not holding, after the input before it holds for stable_for.",
           "pattern": "^[a-z0-9][a-z0-9_.-]*$",
           "type": "string"
         },

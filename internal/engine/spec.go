@@ -133,8 +133,8 @@ type Assert struct {
 
 // RSSGrowth bounds relative resident memory growth.
 type RSSGrowth struct {
-	// After identifies a repeated measurement.
-	After string
+	// Measure names the repeated measurement whose memory samples are compared.
+	Measure string
 	// AtMost is the maximum last-to-first RSS ratio.
 	AtMost float64
 }
@@ -514,8 +514,8 @@ func validateScenarioSteps(s Scenario, app App, settling settleRule) error {
 	if _, err := metricNames(s); err != nil {
 		return err
 	}
-	if s.Assert != nil && (s.Assert.RSSGrowth == nil || measures[s.Assert.RSSGrowth.After] < 2) {
-		return fmt.Errorf("rss_growth requires an after measurement repeated at least twice")
+	if s.Assert != nil && (s.Assert.RSSGrowth == nil || measures[s.Assert.RSSGrowth.Measure] < 2) {
+		return fmt.Errorf("rss_growth.measure must name a measure that runs at least twice")
 	}
 	return nil
 }

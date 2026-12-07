@@ -552,6 +552,10 @@ func bindingSpec(scope, key, value string) (string, func(*engine.Spec) reflect.V
 	case "Step":
 		stepValue = pairs{{"click", "[1, 1]"}}.set(key, value).String()
 		locate = first
+	case "RSSGrowth":
+		scenario = scenario.set("assert", pairs{{"rss_growth", pairs{{"at_most", "1.5"}}.set(key, value).String()}}.String())
+		stepValue = pairs{{"repeat", pairs{{"count", "2"}, {"steps", "[" + pairs{{"key", "x"}, {"measure", value}}.String() + "]"}}.String()}}.String()
+		locate = func(s *engine.Spec) reflect.Value { return reflect.ValueOf(s.Scenarios[0].Assert.RSSGrowth).Elem() }
 	case "Repeat":
 		stepValue = pairs{{"repeat", pairs{{"count", "1"}, {"steps", "[{key: x}]"}}.set(key, value).String()}}.String()
 		locate = func(s *engine.Spec) reflect.Value { return first(s).FieldByName("Repeat").Elem() }

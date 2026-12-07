@@ -193,7 +193,6 @@ var atagoExceptions = map[string]string{
 	"type":    "atago's type selects a runner or generator kind; kago's type types literal text, which atago writes with send (send also carries keys, pastes and mouse events that kago keeps as separate actions)",
 	"click":   "atago's click names a CSS selector in a browser; kago's click is a client coordinate [x, y], because GUI applications have no DOM",
 	"screen":  "atago's screen asserts the rendered terminal text; kago's screen names an approved image to wait for",
-	"after":   "atago's after places an image region; kago's after names the repeated measurement an rss_growth assertion reads",
 }
 
 // CheckAtagoAlignment requires every key spelled by both tools to have an atago

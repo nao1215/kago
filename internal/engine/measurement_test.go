@@ -122,7 +122,7 @@ func TestMeasurementVocabulary(t *testing.T) {
 		key := "x"
 		spec.Scenarios[0].Name = "Mixed.Case-1"
 		spec.Scenarios[0].Steps = []Step{{Repeat: &Repeat{Count: n, Steps: []Step{{Key: &key, Measure: "op"}}}}}
-		spec.Scenarios[0].Assert = &Assert{RSSGrowth: &RSSGrowth{After: "op", AtMost: 1.5}}
+		spec.Scenarios[0].Assert = &Assert{RSSGrowth: &RSSGrowth{Measure: "op", AtMost: 1.5}}
 		data, err := Format(spec)
 		if err != nil {
 			t.Fatal(err)
@@ -169,7 +169,7 @@ func TestRepeatedMeasurementsAndFailureOutput(t *testing.T) {
 		spec, options := makeSpec(t)
 		key := "x"
 		spec.Scenarios[0].Steps = []Step{{Repeat: &Repeat{Count: 2, Steps: []Step{{Key: &key, Measure: "op"}}}}}
-		spec.Scenarios[0].Assert = &Assert{RSSGrowth: &RSSGrowth{After: "op", AtMost: 1.5}}
+		spec.Scenarios[0].Assert = &Assert{RSSGrowth: &RSSGrowth{Measure: "op", AtMost: 1.5}}
 		d := &measuredDriver{fakeDriver: newFake(), rss: []uint64{100, growth, 300}}
 		result := Run(context.Background(), spec, spec.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
 		if (growth == 200) != (result.Error != "") || result.Execution {
@@ -233,7 +233,7 @@ func TestRepeatFailureKeepsCompletedSamples(t *testing.T) {
 }
 
 func TestGrowthBoundaries(t *testing.T) {
-	scenario := Scenario{Name: "case", Assert: &Assert{RSSGrowth: &RSSGrowth{After: "op", AtMost: 1.5}}}
+	scenario := Scenario{Name: "case", Assert: &Assert{RSSGrowth: &RSSGrowth{Measure: "op", AtMost: 1.5}}}
 	for _, tc := range []struct {
 		first, last uint64
 		fails       bool
@@ -264,12 +264,12 @@ func TestRepeatAndExpectationValidation(t *testing.T) {
 	key := "x"
 	disabled := false
 	spec.Scenarios[0].Steps = []Step{{Repeat: &Repeat{Count: 2, Steps: []Step{{Key: &key, Measure: "op"}}}}}
-	spec.Scenarios[0].Assert = &Assert{RSSGrowth: &RSSGrowth{After: "missing", AtMost: 1.5}}
+	spec.Scenarios[0].Assert = &Assert{RSSGrowth: &RSSGrowth{Measure: "missing", AtMost: 1.5}}
 	if err := spec.validate(); err == nil {
 		t.Fatal("unrepeated measurement accepted")
 	}
 	for _, ratio := range []string{"0", ".inf"} {
-		source := strings.Replace(minimalSpec, "  - name: test\n", "  - name: test\n    assert: {rss_growth: {after: op, at_most: "+ratio+"}}\n", 1)
+		source := strings.Replace(minimalSpec, "  - name: test\n", "  - name: test\n    assert: {rss_growth: {measure: op, at_most: "+ratio+"}}\n", 1)
 		source = strings.Replace(source, "shot: initial", "repeat: {count: 2, steps: [{key: x, measure: op}]}", 1)
 		if _, err := Parse("growth.kago.yaml", []byte(source)); err == nil {
 			t.Fatal(ratio, err)

@@ -171,7 +171,7 @@ func checkGrowth(scenario Scenario, traces []Trace) error {
 		return nil
 	}
 	g := scenario.Assert.RSSGrowth
-	name := metricName(scenario.Name, g.After)
+	name := metricName(scenario.Name, g.Measure)
 	var samples []uint64
 	for _, trace := range traces {
 		if m := trace.Measurement; m != nil && m.Name == name {
@@ -183,7 +183,7 @@ func checkGrowth(scenario Scenario, traces []Trace) error {
 	}
 	first, last := samples[0], samples[len(samples)-1]
 	if float64(last) > float64(first)*g.AtMost {
-		return assertion{message: fmt.Sprintf("rss_growth after %s: %d bytes exceeds %.6g times %d bytes", g.After, last, g.AtMost, first)}
+		return assertion{message: fmt.Sprintf("rss_growth %s: %d bytes exceeds %.6g times %d bytes", g.Measure, last, g.AtMost, first)}
 	}
 	return nil
 }
