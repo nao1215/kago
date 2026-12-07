@@ -126,6 +126,12 @@ func TestStepThumbnails(t *testing.T) {
 			t.Errorf("artifact %q, want %s", got, want)
 		}
 	}
+	for _, phase := range []string{"before", "after"} {
+		state := filepath.Join(options.Artifacts, filepath.Dir(step.Before), "001-"+phase+"-state.json")
+		if _, err := os.Stat(state); err != nil {
+			t.Errorf("driver state of the %s frame: %v", phase, err)
+		}
+	}
 	for _, tc := range []struct {
 		name   string
 		inside color.RGBA

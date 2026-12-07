@@ -198,6 +198,10 @@ func TestStepLimits(t *testing.T) {
 		"click: [-1, 0]":                             "must not be negative",
 		"click: [0, -1]":                             "must not be negative",
 		"wheel: [319, 239, 500]":                     "",
+		"wheel: [0, 0, 1000]":                        "",
+		"wheel: [0, 0, -1000]":                       "",
+		"wheel: [0, 0, 1001]":                        "wheel notches exceed 1000",
+		"wheel: [0, 0, -1001]":                       "wheel notches exceed 1000",
 		"wheel: [320, 0, 1]":                         "outside client area",
 		"click: [1, 1], times: 1":                    "",
 		"click: [1, 1], times: 2":                    "",
@@ -248,6 +252,10 @@ func TestAppLimits(t *testing.T) {
 	source := strings.Replace(minimalSpec, "  - name: test\n", "  - name: test\n    settling: {stable_for: 2s, timeout: 1s}\n", 1)
 	if _, err := Parse("settling.kago.yaml", []byte(source)); err == nil || !strings.Contains(err.Error(), "settling.kago.yaml:5: test: settling.stable_for exceeds settling.timeout") {
 		t.Errorf("scenario settling: %v", err)
+	}
+	source = strings.Replace(minimalSpec, "  - name: test\n", "  - name: test\n    app: {ready: {file: busy, stable_for: 6s}}\n", 1)
+	if _, err := Parse("app.kago.yaml", []byte(source)); err == nil || !strings.Contains(err.Error(), "app.kago.yaml:5: test: app.ready.stable_for exceeds") {
+		t.Errorf("scenario app: %v", err)
 	}
 	source = strings.Replace(minimalSpec, "- shot: initial", "- {key: x, measure: op, stable_for: 1s}\n      - wait: {stable_for: 1s}", 1)
 	if _, err := Parse("measure.kago.yaml", []byte(source)); err == nil || !strings.Contains(err.Error(), "stable_for on a measured input is unused") {
