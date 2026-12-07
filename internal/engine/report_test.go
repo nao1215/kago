@@ -2,6 +2,8 @@ package engine
 
 import (
 	"encoding/json"
+	"image/color"
+	"image/jpeg"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -103,4 +105,65 @@ func TestReportDurationRoundTrip(t *testing.T) {
 			t.Fatal("accepted", bad)
 		}
 	}
+}
+
+// TestStepThumbnails checks the names and the scaling of the step
+// thumbnails the HTML report shows: each spans the frame, so the contrasting
+// corner pixel of the fake window lands in the thumbnail's corner.
+func TestStepThumbnails(t *testing.T) {
+	suite, options := makeSpec(t)
+	options.Update = true
+	options.DebugSteps = true
+	key := "red"
+	suite.Scenarios[0].Steps = []spec.Step{{Key: &key}, {Shot: &spec.Shot{AllowBlank: true, Name: "red"}}}
+	r := runFake(t, suite, options, newFake())
+	if r.Error != "" {
+		t.Fatal(r.Error)
+	}
+	step := r.Steps[0]
+	for got, want := range map[string]string{step.Before: "001-before.jpg", step.After: "001-after.jpg", step.DebugBefore: "001-before.png", step.DebugAfter: "001-after.png"} {
+		if filepath.Base(got) != want {
+			t.Errorf("artifact %q, want %s", got, want)
+		}
+	}
+	for _, tc := range []struct {
+		name   string
+		inside color.RGBA
+	}{{step.Before, color.RGBA{A: 255}}, {step.After, color.RGBA{R: 255, A: 255}}} {
+		// #nosec G304 -- The path names an artifact of this test.
+		file, err := os.Open(filepath.Join(options.Artifacts, tc.name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, err := jpeg.Decode(file)
+		if cerr := file.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b := img.Bounds(); b.Dx() != 240 || b.Dy() != 240 {
+			t.Fatalf("%s: thumbnail %v, want 240x240 for an 8x8 frame", tc.name, b)
+		}
+		corner := color.RGBA{R: ^tc.inside.R, G: ^tc.inside.G, B: ^tc.inside.B, A: 255}
+		for _, p := range []struct {
+			x, y int
+			want color.RGBA
+		}{{5, 5, tc.inside}, {120, 120, tc.inside}, {234, 5, tc.inside}, {5, 234, tc.inside}, {234, 234, corner}} {
+			if !near(img.At(p.x, p.y), p.want) {
+				t.Errorf("%s: pixel %d,%d is %v, want about %v", tc.name, p.x, p.y, img.At(p.x, p.y), p.want)
+			}
+		}
+	}
+}
+
+// near reports whether c is within JPEG error of want on every channel.
+func near(c color.Color, want color.RGBA) bool {
+	r, g, b, _ := c.RGBA()
+	for _, d := range []int{int(r>>8) - int(want.R), int(g>>8) - int(want.G), int(b>>8) - int(want.B)} {
+		if d > 48 || d < -48 {
+			return false
+		}
+	}
+	return true
 }

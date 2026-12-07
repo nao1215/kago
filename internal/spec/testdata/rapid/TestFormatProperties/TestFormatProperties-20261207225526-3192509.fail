@@ -1,0 +1,31 @@
+# 2026/12/07 22:55:26.952828 [TestFormatProperties] [rapid] draw text: "A"
+# 2026/12/07 22:55:26.952833 [TestFormatProperties] [rapid] draw key: "A"
+# 2026/12/07 22:55:26.953068 [TestFormatProperties] "A": KGO2002: prop.kago.yaml:10: test: fixture f sets both content and from; set exactly one source
+# version: "1"
+# app:
+#   command: app
+#   env:
+#     A: A
+#   size:
+#   - 320
+#   - 240
+#   fixtures:
+#   - path: f
+#     content: A
+# scenarios:
+# - name: test
+#   steps:
+#   - type: A
+#   - shot:
+#       name: initial
+# 
+v0.4.8#8119093440686240953
+0x5555555555555
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0

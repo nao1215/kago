@@ -25,8 +25,12 @@ func TestBaselineLifecycle(t *testing.T) {
 	}
 	base := filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8", "test")
 	extra := filepath.Join(base, "obsolete.png")
-	if err := savePNG(extra, solid(8, 8, color.RGBA{A: 255})); err != nil {
-		t.Fatal(err)
+	// A second stale baseline checks that pruning does not stop after the first.
+	second := filepath.Join(base, "older.png")
+	for _, path := range []string{extra, second} {
+		if err := savePNG(path, solid(8, 8, color.RGBA{A: 255})); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if r := runFake(t, suite, options, newFake()); !strings.Contains(r.Error, "extra baseline") || r.Execution {
 		t.Fatal(r)
@@ -35,8 +39,10 @@ func TestBaselineLifecycle(t *testing.T) {
 	if r := runFake(t, suite, options, newFake()); r.Error != "" {
 		t.Fatal(r)
 	}
-	if _, err := os.Stat(extra); !os.IsNotExist(err) {
-		t.Fatal("stale baseline not pruned")
+	for _, path := range []string{extra, second} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatal("stale baseline not pruned", path)
+		}
 	}
 	options.Update = false
 	if err := savePNG(filepath.Join(base, "initial.png"), solid(4, 4, color.RGBA{A: 255})); err != nil {

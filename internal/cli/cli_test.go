@@ -158,3 +158,16 @@ func TestOutputWriteFailure(t *testing.T) {
 		t.Fatalf("unknown command with a failed stderr: exit %d", code)
 	}
 }
+
+// TestInvocationBoundaries checks the smallest accepted invocation of each
+// limit: one worker, and snapshot update with no path, which searches the
+// working directory instead of printing the usage.
+func TestInvocationBoundaries(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, args := range [][]string{{"run", "--parallel", "1", "."}, {"snapshot", "update"}} {
+		var out bytes.Buffer
+		if code := Run(context.Background(), args, &out, &out); code != 3 || !strings.HasPrefix(out.String(), "KGO3002: no *.kago.yaml") {
+			t.Fatalf("%v: exit %d: %q", args, code, out.String())
+		}
+	}
+}

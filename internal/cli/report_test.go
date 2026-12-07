@@ -139,3 +139,13 @@ func TestParseFormat(t *testing.T) {
 		t.Fatal("console has no machine writer")
 	}
 }
+
+// TestSanitizeControlBytes pins the edges of the C0 and C1 control ranges
+// that reports fold, and the neighbours they keep.
+func TestSanitizeControlBytes(t *testing.T) {
+	in := "\x1f \x20 \x7e \x7f \u0080 \u009f   \t \n \xff"
+	want := "� \x20 \x7e � � �   \t \n �"
+	if got := sanitizeControlBytes(in); got != want {
+		t.Fatalf("got %q want %q", got, want)
+	}
+}

@@ -184,3 +184,73 @@ func TestMeasurementWindowSelection(t *testing.T) {
 		}
 	}
 }
+
+// TestStepLimits pins each step limit on both sides of its edge against the
+// 320x240 client area of minimalSpec and the default 10s settling timeout.
+func TestStepLimits(t *testing.T) {
+	nested := func(levels int) string {
+		return strings.Repeat("repeat: {count: 1, steps: [{", levels) + "key: x" + strings.Repeat("}]}", levels)
+	}
+	for body, want := range map[string]string{
+		"click: [319, 239]":                          "",
+		"click: [320, 0]":                            "outside client area",
+		"click: [0, 240]":                            "outside client area",
+		"click: [-1, 0]":                             "must not be negative",
+		"click: [0, -1]":                             "must not be negative",
+		"wheel: [319, 239, 500]":                     "",
+		"wheel: [320, 0, 1]":                         "outside client area",
+		"click: [1, 1], times: 1":                    "",
+		"click: [1, 1], times: 2":                    "",
+		"key: x, stable_for: 10s":                    "",
+		"key: x, stable_for: 11s":                    "exceeds settling.timeout",
+		"key: x, stable_for: 1s, after_input: false": "after_input: false turns off",
+		"repeat: {count: 1, steps: [{key: x}]}":      "",
+		"repeat: {count: 1000, steps: [{key: x}]}":   "",
+		"repeat: {count: 0, steps: [{key: x}]}":      "must be in 1..1000",
+		"repeat: {count: 1001, steps: [{key: x}]}":   "must be in 1..1000",
+		nested(8): "",
+		nested(9): "repeat requires depth <= 8",
+		"repeat: {count: 1000, steps: [{repeat: {count: 100, steps: [{key: x}]}}]}":           "",
+		"repeat: {count: 1000, steps: [{key: x}, {repeat: {count: 100, steps: [{key: x}]}}]}": "expanded steps",
+		"wait: {stable_for: 1s, timeout: 1s}":                                                 "",
+		"wait: {stable_for: 1s, masks: [[0, 0, 1, 1]]}":                                       "",
+		"wait: {stable_for: 1s, masks: [[0, 0, 0, 1]]}":                                       "positive width,height",
+		"wait: {stable_for: 1s, masks: [[0, 0, 1, 0]]}":                                       "positive width,height",
+		"wait: {stable_for: 1s, masks: [[-1, 0, 1, 1]]}":                                      "nonnegative x,y",
+		"wait: {stable_for: 1s, masks: [[0, -1, 1, 1]]}":                                      "nonnegative x,y",
+		"wait: {stable_for: 1s, masks: [[0, 0, 1]]}":                                          "positive width,height",
+	} {
+		source := strings.Replace(minimalSpec, "shot: initial", "{"+body+"}", 1)
+		_, err := Parse("limits.kago.yaml", []byte(source))
+		if (err == nil) != (want == "") || err != nil && !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: want %q, got %v", body, want, err)
+		}
+	}
+}
+
+// TestAppLimits checks that every app rule is reached after the earlier
+// ones pass, and that a scenario's own settling is named in its error.
+func TestAppLimits(t *testing.T) {
+	for app, want := range map[string]string{
+		"ready: {file: busy, stable_for: 5s}":                             "",
+		"ready: {file: busy, stable_for: 6s}":                             "app.ready.stable_for exceeds app.ready.timeout",
+		"fixtures: [{path: a, content: x}]":                               "",
+		"fixtures: [{path: a, from: b}]":                                  "",
+		"fixtures: [{path: a, content: x, from: b}]":                      "sets both content and from",
+		"ready: {file: busy}, fixtures: [{path: a, content: x, from: b}]": "sets both content and from",
+	} {
+		source := strings.Replace(minimalSpec, "size: [320, 240]}", "size: [320, 240], "+app+"}", 1)
+		_, err := Parse("app.kago.yaml", []byte(source))
+		if (err == nil) != (want == "") || err != nil && !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: want %q, got %v", app, want, err)
+		}
+	}
+	source := strings.Replace(minimalSpec, "  - name: test\n", "  - name: test\n    settling: {stable_for: 2s, timeout: 1s}\n", 1)
+	if _, err := Parse("settling.kago.yaml", []byte(source)); err == nil || !strings.Contains(err.Error(), "settling.kago.yaml:5: test: settling.stable_for exceeds settling.timeout") {
+		t.Errorf("scenario settling: %v", err)
+	}
+	source = strings.Replace(minimalSpec, "- shot: initial", "- {key: x, measure: op, stable_for: 1s}\n      - wait: {stable_for: 1s}", 1)
+	if _, err := Parse("measure.kago.yaml", []byte(source)); err == nil || !strings.Contains(err.Error(), "stable_for on a measured input is unused") {
+		t.Errorf("measured stable_for: %v", err)
+	}
+}
