@@ -341,10 +341,13 @@ const closeRequest = "WM_DELETE_WINDOW"
 const closeGrace = time.Second
 
 // Stop sends closeRequest to the application's windows unless the engine
-// asked it to quit, waits for its process to exit, and then stops its process
-// group. An application with no window that accepts the request is stopped at
-// once. An application that exited before any signal reports its exit status
-// or the signal that ended it.
+// asked it to quit, waits until every process of its process group exited,
+// and then stops the group. A launcher that exited does not end the wait
+// while the application it started is left in the group, and a signal sent
+// to that application is reported. An application with no window that
+// accepts the request is stopped at once. An application that exited before
+// any signal reports the exit status of the launched process or the signal
+// that ended it.
 func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, error) {
 	if s.app == nil {
 		return driver.Exit{}, nil
@@ -363,10 +366,7 @@ func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, er
 	}
 	wait, cancel := context.WithTimeout(ctx, grace)
 	defer cancel()
-	select {
-	case <-s.app.Done():
-	case <-wait.Done():
-	}
+	s.app.AwaitExit(wait)
 	terminated, killed, err := s.app.Stop()
 	switch {
 	case killed:

@@ -19,11 +19,12 @@ const outputDrain = 500 * time.Millisecond
 
 // Child owns one started process until it has been reaped.
 type Child struct {
-	stop func(int, bool) error
-	cmd  *exec.Cmd
-	done chan struct{}
-	once sync.Once
-	err  error
+	stop  func(int, bool) error
+	alive func(int) bool
+	cmd   *exec.Cmd
+	done  chan struct{}
+	once  sync.Once
+	err   error
 	// output is the read end of the child's stdout and stderr; copied closes
 	// when it reached end of file or was closed.
 	output     *os.File
@@ -51,9 +52,10 @@ func Start(ctx context.Context, name string, args, env []string, dir string, out
 	cmd := exec.Command(name, args...) // #nosec G204 -- Specs explicitly select the application to execute.
 	cmd.Env, cmd.Dir, cmd.Stdout, cmd.Stderr = env, dir, writer, writer
 	var stop func(int, bool) error
+	var alive func(int) bool
 	if len(options) > 0 {
 		cmd.SysProcAttr = options[0].Attributes
-		stop = options[0].Stop
+		stop, alive = options[0].Stop, options[0].Alive
 	}
 	err = cmd.Start()
 	// The child holds its own copy of the write end.
@@ -61,7 +63,7 @@ func Start(ctx context.Context, name string, args, env []string, dir string, out
 	if err != nil {
 		return nil, errors.Join(err, reader.Close())
 	}
-	c := &Child{cmd: cmd, done: make(chan struct{}), stop: stop, output: reader, copied: make(chan struct{})}
+	c := &Child{cmd: cmd, done: make(chan struct{}), stop: stop, alive: alive, output: reader, copied: make(chan struct{})}
 	go func() {
 		_, err := io.Copy(output, reader)
 		// A read of the pipe closeOutput closed is the expected end of the copy.
@@ -104,7 +106,8 @@ func (c *Child) Status() (code int, signal syscall.Signal) {
 }
 
 // Stop interrupts the child, escalates after a deadline, and reaps it. It
-// reports whether the child was still running when Stop terminated it,
+// reports whether the child or its owned tree was still running when Stop
+// terminated it,
 // whether it had to be killed, and the signals it failed to send or a failed
 // read of its output; later calls report the first call's result.
 func (c *Child) Stop() (terminated, killed bool, err error) {
@@ -131,38 +134,84 @@ func (c *Child) closeOutput() {
 	})
 }
 
-// halt is the body of Stop; it runs once.
-func (c *Child) halt() {
-	running := true
+// stopGrace is how long Stop waits after its first signal before it kills.
+const stopGrace = time.Second
+
+// exitPoll spaces checks for processes the child left in its owned tree:
+// nothing notifies kago when a process it is not the parent of exits.
+const exitPoll = 10 * time.Millisecond
+
+// Running reports whether the child or, with Options.Alive, any process of
+// its owned tree is still running. A launcher that exited after starting the
+// application in its tree is not the end of the application.
+func (c *Child) Running() bool {
 	select {
 	case <-c.done:
-		running = false
 	default:
+		return true
 	}
-	if c.stop != nil {
-		c.record(c.stop(c.PID(), false))
-	} else {
-		if !running {
-			return
-		}
-		c.record(c.cmd.Process.Signal(os.Interrupt))
-	}
-	c.terminated = running
-	timer := time.NewTimer(time.Second)
-	defer timer.Stop()
+	return c.alive != nil && c.alive(c.PID())
+}
+
+// AwaitExit waits until Running reports false, and reports whether it did
+// before ctx ended.
+func (c *Child) AwaitExit(ctx context.Context) bool {
 	select {
 	case <-c.done:
-	case <-timer.C:
-		c.killed = true
+	case <-ctx.Done():
+		return false
+	}
+	ticker := time.NewTicker(exitPoll)
+	defer ticker.Stop()
+	for c.Running() {
+		select {
+		case <-ctx.Done():
+			return !c.Running()
+		case <-ticker.C:
+		}
+	}
+	return true
+}
+
+// halt is the body of Stop; it runs once. It signals while Running reports
+// the owned tree alive, so processes a launcher left behind get the same
+// grace and are reported the same way as the launcher itself.
+func (c *Child) halt() {
+	if !c.Running() {
+		// Sweep a process the tree started after the check; nothing is reported.
 		if c.stop != nil {
 			c.record(c.stop(c.PID(), true))
-		} else {
-			c.record(c.cmd.Process.Kill())
 		}
+		return
+	}
+	c.terminated = true
+	c.record(c.signal(false))
+	grace, cancel := context.WithTimeout(context.Background(), stopGrace)
+	defer cancel()
+	if !c.AwaitExit(grace) {
+		c.killed = true
+		c.record(c.signal(true))
 		<-c.done
+		// Killed processes outside kago's children stay visible until
+		// their parent reaps them; wait a bounded time for that.
+		reaped, cancel := context.WithTimeout(context.Background(), stopGrace)
+		defer cancel()
+		c.AwaitExit(reaped)
 	}
 	if c.stop != nil {
 		c.record(c.stop(c.PID(), true))
+	}
+}
+
+// signal asks the owned tree to stop, or kills it when force is true.
+func (c *Child) signal(force bool) error {
+	switch {
+	case c.stop != nil:
+		return c.stop(c.PID(), force)
+	case force:
+		return c.cmd.Process.Kill()
+	default:
+		return c.cmd.Process.Signal(os.Interrupt)
 	}
 }
 
@@ -220,6 +269,9 @@ type Options struct {
 	Attributes *syscall.SysProcAttr
 	// Stop terminates the owned process tree, escalating when force is true.
 	Stop func(pid int, force bool) error
+	// Alive reports whether any process of the owned tree is left; nil
+	// means the tree is the child alone.
+	Alive func(pid int) bool
 }
 
 // Wait returns the exit error after the child has been reaped and its output

@@ -81,6 +81,11 @@ func (s *session) waitWindowManager(ctx context.Context) error {
 	}, func(err error) error { return fmt.Errorf("X11 window manager readiness: %w", err) })
 }
 
+// ownedProcess starts a child in its own process group and owns the group:
+// Stop signals it and Alive reports a process left in it, such as the
+// application a launcher script started before it exited. A descendant that
+// calls setsid or setpgid leaves the group, so kago neither waits for nor
+// signals it.
 func ownedProcess() process.Options {
 	return process.Options{Attributes: &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}, Stop: func(pid int, force bool) error {
 		sig := syscall.SIGTERM
@@ -92,6 +97,8 @@ func ownedProcess() process.Options {
 			return nil
 		}
 		return err
+	}, Alive: func(pid int) bool {
+		return syscall.Kill(-pid, 0) != syscall.ESRCH
 	}}
 }
 
