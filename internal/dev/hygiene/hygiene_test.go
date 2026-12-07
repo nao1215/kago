@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/process"
+	"github.com/nao1215/kago/internal/spec"
 )
 
 func repository(t *testing.T) string {
@@ -49,6 +50,14 @@ func TestSleepGuard(t *testing.T) {
 	}
 	if got := Check(t.TempDir(), pollFile, []byte("package linux\nimport \"time\"\nvar _ = time.NewTicker(1)")); len(got["K002"]) != 0 {
 		t.Fatal("K002 rejected the poll helper", got["K002"])
+	}
+	for _, wait := range []string{"<-time.After(d)", "t := time.NewTimer(d); <-t.C", "time.AfterFunc(d, func() {})", "for range time.Tick(d) {}"} {
+		guard(t, "K002", "internal/engine/shot.go", "package engine\nimport \"time\"\nfunc (e *execution) shot(d time.Duration) { "+wait+" }")
+	}
+	for name := range engineTimers {
+		if got := Check(t.TempDir(), "internal/engine/wait.go", []byte("package engine\nimport \"time\"\nfunc "+name+"(d time.Duration) { t := time.NewTimer(d); <-t.C }")); len(got["K002"]) != 0 {
+			t.Fatal("K002 rejected the timer a spec asks for in", name, got["K002"])
+		}
 	}
 }
 func TestCGO(t *testing.T) { rule(t, "K004") }
@@ -225,5 +234,19 @@ func TestFormat(t *testing.T) {
 	}
 	if got := Format("K000", []string{"x"}); got != "" {
 		t.Fatalf("unknown rule formatted as %q", got)
+	}
+}
+
+// TestBlankApproved names exactly the shots that declare allow_blank, also
+// inside a repeat, so scan-shots still reports every other uniform image.
+func TestBlankApproved(t *testing.T) {
+	source := "version: '1'\napp: {command: app, size: [8, 8]}\nscenarios:\n  - name: start\n    steps:\n      - shot: {name: empty, allow_blank: true}\n      - shot: painted\n      - repeat: {count: 2, steps: [{shot: {name: again, allow_blank: true}}]}\n"
+	suite, err := spec.Parse("blank.kago.yaml", []byte(source))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := BlankApproved(suite)
+	if len(got) != 2 || !got["start/empty"] || !got["start/again"] || got["start/painted"] {
+		t.Fatal("allow_blank shots:", got)
 	}
 }

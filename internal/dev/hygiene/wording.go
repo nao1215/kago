@@ -23,14 +23,24 @@ import (
 var retiredText = regexp.MustCompile(`(?i)(^|[^a-z0-9_.])(signal|until|app_ready|copy_files)([^a-z0-9_]|$)|\b(args|files):|\{\{work\}\}`)
 
 // retiredIdentifier matches the words of a declared engine or diag identifier
-// that name a retired key or a migration from old spellings.
-var retiredIdentifier = regexp.MustCompile(`(?i)signal|until|appready|removed|retired|legacy|deprecated|renamed|migrat`)
+// that name a key dropped before release.
+var retiredIdentifier = regexp.MustCompile(`(?i)signal|until|appready`)
+
+// migrationIdentifier matches the words of an identifier that maps old
+// spellings to new ones.
+var migrationIdentifier = regexp.MustCompile(`(?i)removed|retired|legacy|deprecated|renamed|migrat`)
+
+// deprecationFile is the one file that may map a key renamed after release to
+// its new spelling, so a spec written for a released kago keeps loading with a
+// warning while users migrate. Keys dropped before release stay rejected there.
+const deprecationFile = "internal/spec/deprecated.go"
 
 // retiredPackages are the packages whose identifiers and strings users read in messages.
 var retiredPackages = []string{"internal/spec/", "internal/engine/", "internal/diag/"}
 
 // checkRetiredCode rejects retired words in the identifiers declared and the
-// string literals written in the engine and diag packages.
+// string literals written in the spec, engine and diag packages, and
+// migration words in their identifiers outside deprecationFile.
 func checkRetiredCode(path string, f *ast.File, add func(string, string)) {
 	owned := false
 	for _, prefix := range retiredPackages {
@@ -39,9 +49,10 @@ func checkRetiredCode(path string, f *ast.File, add func(string, string)) {
 	if !owned || strings.HasSuffix(path, "_test.go") {
 		return
 	}
+	migration := path != deprecationFile
 	declare := func(ids ...*ast.Ident) {
 		for _, id := range ids {
-			if id != nil && retiredIdentifier.MatchString(id.Name) {
+			if id != nil && (retiredIdentifier.MatchString(id.Name) || migration && migrationIdentifier.MatchString(id.Name)) {
 				add("K026", "identifier "+id.Name+" names a retired word")
 			}
 		}

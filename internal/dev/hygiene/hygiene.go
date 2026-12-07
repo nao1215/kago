@@ -27,12 +27,12 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 var Decisions = []Decision{
 	{"K033", "platform-terms", "The spec and engine hold for every driver, so their messages and meanings do not name one driver's display stack", "Let the driver report the detail, as driver.Exit names the close request, and word the engine text without it", "TestPlatformTerms/TestPlatformTermsGuard"},
 	{"K032", "driver-methods", "Every method of the driver contract is called by the engine, so a new driver implements nothing unused", "Call the method from the engine, or remove it from the interface and keep it private to the driver that needs it", "TestDriverMethods/TestDriverMethodsGuard"},
-	{"K031", "file-size", "A file holds one responsibility; past 500 lines every file in kago held several", "Split the file by responsibility, moving declarations without changing them, and move their tests along", "TestFileSize/TestFileSizeGuard"},
+	{"K031", "file-size", "A file holds one responsibility; past 500 lines every file in kago held several, and past 800 lines a test file did", "Split the file by responsibility, moving declarations without changing them, and move their tests along", "TestFileSize/TestFileSizeGuard"},
 	{"K027", "key-references", "Diagnostics, meanings and engine messages that name a key as scope.key must name a key that exists, so a rename cannot leave users searching for a key", "Write the current scope and key, or drop the reference", "TestKeyReferences/TestKeyReferencesGuard"},
-	{"K026", "retired-vocabulary", "kago is unreleased, so words it no longer spells must not survive in identifiers, messages or documents, and no table may map old keys to new ones", "Use the current key; delete the old word, the alias or the migration table", "TestRetiredVocabulary/TestRetiredVocabularyGuard"},
+	{"K026", "retired-vocabulary", "Spellings kago dropped before its first release never shipped, so they must not survive in identifiers, messages or documents; a key renamed after release keeps loading with a warning, mapped in internal/spec/deprecated.go alone", "Use the current key and delete the pre-release word; map a released key to its new spelling only in internal/spec/deprecated.go", "TestRetiredVocabulary/TestRetiredVocabularyGuard"},
 	{"K030", "expansion-table", "Word.Expands is the one list of fields whose ${name} references expand, so parsing checks exactly the fields running expands", "Expand through execution.expandField with the key as a literal, and set Expands on that word", "TestExpansionTable/TestExpansionTableGuard"},
 	{"K029", "checked-kinds", "Every value reaching a driver was checked while parsing, so a typo fails at load time and not inside a driver", "Give the kind a check in the kind table, or list it in uncheckedKinds with the reason free text is enough", "TestCheckedKinds/TestCheckedKindsGuard"},
-	{"K028", "wait-condition", "Which condition a wait selects is decided in one place, so execution and measurement cannot disagree", "Branch on Wait.condition() instead of the Wait fields delay, stable_for, screen and file", "TestWaitCondition/TestWaitConditionGuard"},
+	{"K028", "wait-condition", "Which condition a wait selects is decided in one place, so execution and measurement cannot disagree", "Branch on Wait.Condition() instead of the Wait fields delay, stable_for, screen and file", "TestWaitCondition/TestWaitConditionGuard"},
 	{"K025", "platform-wiring", "Only Linux builds import the Linux driver, so kago still builds for other systems", "Import internal/driver/linux from a _linux.go file or a file whose build constraint requires linux", "TestPlatformWiring/TestPlatformWiringGuard"},
 	{"K024", "size-limits", "The client and frame size limits are named once in the driver contract", "Use driver.MaxSide, driver.MaxPixels or driver.CheckSize", "TestSizeLimits/TestSizeLimitsGuard"},
 	{"K023", "atago-alignment", "A key kago shares with atago keeps atago's kind and meaning unless an exception says why, a key atago lacks records why a GUI test needs it, meanings do not name atago, and schema/atago-alignment.txt shows both meanings for review", "Rename the key to atago's word, or record the counterpart, exception or kago-only reason in atago.go, then run go tool kagodev generate", "TestAtagoAlignment/TestAtagoAlignmentGuard/TestAtagoKeysGuard/TestAtagoSnapshot"},
@@ -52,7 +52,7 @@ var Decisions = []Decision{
 	{"K011", "vocabulary-coverage", "Every key is exercised by an E2E spec that CI runs, so no key ships untested", "Exercise the key in a spec under e2e/", "TestVocabularyCoverage/TestVocabularyCoverageGuard"},
 	{"K012", "vocabulary-golden", "Vocabulary changes must be reviewable", "Regenerate and review schema/vocabulary.txt", "TestVocabularyGolden/TestVocabularyGoldenGuard"},
 	{"K001", "dependencies", "Application code is parseable and lives under internal; package edges are checked only by go-arch-lint and external bans only by depguard", "Fix the syntax or move the package under internal; change edges in .go-arch-lint.yml and bans in .golangci.yml", "TestDependencies/TestDependenciesGuard/TestArchitectureContract/TestDepguardContract"},
-	{"K002", "sleep", "Engine waits must observe events, and the Linux driver polls in one place", "Use notifications, or poll in internal/driver/linux/poll_linux.go", "TestSleep/TestSleepGuard"},
+	{"K002", "sleep", "Engine waits must observe events, so its only timers are the ones a spec asks for (wait.delay, a settling quiet interval, a file's stable_for), and the Linux driver polls in one place", "Use notifications, or poll in internal/driver/linux/poll_linux.go", "TestSleep/TestSleepGuard"},
 	{"K004", "cgo", "Only the Darwin adapter needs cgo", "Move cgo into a Darwin driver file", "TestCGO/TestCGOGuard"},
 	{"K005", "comments", "Comments use direct English", "Remove filler, stock phrases, non-English text and emoji", "TestComments/TestCommentsGuard"},
 	{"K006", "test-names", "Tests belong to their implementation", "Extend the matching implementation test file", "TestNames/TestNamesGuard"},
@@ -121,31 +121,46 @@ func checkImports(path string, f *ast.File, add func(string, string)) {
 // pollFile holds the Linux driver's only polling loop.
 const pollFile = "internal/driver/linux/poll_linux.go"
 
-// driverTimers start a hand-written polling loop in the Linux driver.
-var driverTimers = map[string]bool{"NewTicker": true, "Tick": true, "NewTimer": true, "After": true, "AfterFunc": true}
+// timers start a timer: a hand-written polling loop in the Linux driver, or
+// a fixed wait in the engine.
+var timers = map[string]bool{"NewTicker": true, "Tick": true, "NewTimer": true, "After": true, "AfterFunc": true}
 
-// checkWaits rejects time.Sleep outside pollFile, and timers in the Linux driver outside pollFile.
+// engineTimers are the engine functions whose timer a spec asks for:
+// waitDuration runs wait.delay, settle times the settling quiet interval
+// after the last change, and newFileWait times a probe file's stable_for.
+var engineTimers = map[string]bool{"waitDuration": true, "settle": true, "newFileWait": true}
+
+// checkWaits rejects time.Sleep outside pollFile, timers in the Linux driver
+// outside pollFile, and timers in the engine outside engineTimers.
 func checkWaits(path string, aliases map[string]string, f *ast.File, add func(string, string)) {
 	if path == pollFile {
 		return
 	}
-	driver := strings.HasPrefix(path, "internal/driver/linux/") && !strings.HasSuffix(path, "_test.go")
-	ast.Inspect(f, func(n ast.Node) bool {
-		s, ok := n.(*ast.SelectorExpr)
-		if !ok {
+	production := !strings.HasSuffix(path, "_test.go")
+	driver := production && strings.HasPrefix(path, "internal/driver/linux/")
+	engine := production && strings.HasPrefix(path, "internal/engine/")
+	for _, decl := range f.Decls {
+		fn, _ := decl.(*ast.FuncDecl)
+		allowed := fn != nil && engineTimers[fn.Name.Name]
+		ast.Inspect(decl, func(n ast.Node) bool {
+			s, ok := n.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			if ident, ok := s.X.(*ast.Ident); !ok || aliases[ident.Name] != "time" {
+				return true
+			}
+			switch {
+			case s.Sel.Name == "Sleep":
+				add("K002", "time.Sleep outside polling fallback")
+			case driver && timers[s.Sel.Name]:
+				add("K002", "time."+s.Sel.Name+" outside poll; use poll in "+pollFile)
+			case engine && !allowed && timers[s.Sel.Name]:
+				add("K002", "time."+s.Sel.Name+" is a fixed wait; wait on a change notification, a file or an approved image")
+			}
 			return true
-		}
-		if ident, ok := s.X.(*ast.Ident); !ok || aliases[ident.Name] != "time" {
-			return true
-		}
-		switch {
-		case s.Sel.Name == "Sleep":
-			add("K002", "time.Sleep outside polling fallback")
-		case driver && driverTimers[s.Sel.Name]:
-			add("K002", "time."+s.Sel.Name+" outside poll; use poll in "+pollFile)
-		}
-		return true
-	})
+		})
+	}
 }
 
 func checkComments(f *ast.File, add func(string, string)) {
@@ -381,4 +396,26 @@ func linuxOnly(f *ast.File) bool {
 		}
 	}
 	return false
+}
+
+// BlankApproved names, as scenario/shot, the shots of suite that declare
+// allow_blank: true, including shots inside repeat steps. Their approved
+// images may be uniform, so scan-shots does not report them.
+func BlankApproved(suite *spec.Spec) map[string]bool {
+	allowed := map[string]bool{}
+	var walk func(scenario string, steps []spec.Step)
+	walk = func(scenario string, steps []spec.Step) {
+		for _, step := range steps {
+			if step.Shot != nil && step.Shot.AllowBlank {
+				allowed[scenario+"/"+step.Shot.Name] = true
+			}
+			if step.Repeat != nil {
+				walk(scenario, step.Repeat.Steps)
+			}
+		}
+	}
+	for _, scenario := range suite.Scenarios {
+		walk(scenario.Name, scenario.Steps)
+	}
+	return allowed
 }

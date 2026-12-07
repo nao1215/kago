@@ -1,1 +1,11 @@
-# One exact function name followed by | and the reason it is retained.
+# One package directory and function, as internal/spec.Kinds, followed by |
+# and the reason it is retained. The kago binary is the only root.
+internal/spec.Vocabulary | kagodev generate and the hygiene rules read every key through it
+internal/spec.Word.meaning | VocabularyReference and JSONSchema render each key's meaning for kagodev generate
+internal/spec.VocabularyReference | kagodev generate writes schema/vocabulary.txt from it
+internal/spec.JSONSchema | kagodev generate writes schema/kago.schema.json from it
+internal/spec.schemaObject | JSONSchema builds each object of the schema with it
+internal/spec.Kinds | kagodev generate and the hygiene rules read the kind table through it
+internal/spec.jsonClass | Kinds maps each kind to its JSON type with it
+internal/spec.Defaults | the hygiene rule K017 checks that every default is bound to a key through it
+internal/spec.Parse | the hygiene rules parse repository specs and in-memory fixtures with it; kago itself reads files through Load

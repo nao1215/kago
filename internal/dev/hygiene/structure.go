@@ -27,13 +27,20 @@ import (
 // responsibility per file and fails a file that grows a second.
 const maxFileLines = 500
 
-// checkFileSize rejects a non-test Go file longer than maxFileLines.
+// maxTestFileLines bounds a Go test file. Tests hold fixtures and tables, so
+// they run longer than their implementation; after the headless integration
+// tests were split by area the longest test file held 736 lines.
+const maxTestFileLines = 800
+
+// checkFileSize rejects a Go file longer than maxFileLines, or a test file
+// longer than maxTestFileLines.
 func checkFileSize(path string, data []byte, add func(string, string)) {
+	limit := maxFileLines
 	if strings.HasSuffix(path, "_test.go") {
-		return
+		limit = maxTestFileLines
 	}
-	if lines := bytes.Count(data, []byte("\n")); lines > maxFileLines {
-		add("K031", fmt.Sprintf("%d lines exceed %d; split the file by responsibility", lines, maxFileLines))
+	if lines := bytes.Count(data, []byte("\n")); lines > limit {
+		add("K031", fmt.Sprintf("%d lines exceed %d; split the file by responsibility", lines, limit))
 	}
 }
 

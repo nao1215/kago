@@ -8,7 +8,7 @@ kago runs GUI regression tests from plain YAML. It starts an application, sends 
 - Dependencies point downward: `cmd` -> `internal/cli` -> `internal/engine` -> `internal/spec` -> `internal/driver` (interface) <- `internal/driver/<target>`. Neither the spec nor the engine imports a concrete driver; only the CLI wires them. `.go-arch-lint.yml` holds the levels; restructure code instead of adding exceptions.
 - Platform code lives in build-tagged files of its driver package. cgo is allowed only in the darwin driver.
 - Coordinates in specs are logical pixels relative to the window's client area. Drivers convert DPI.
-- No fixed sleeps in the engine. Wait on change notifications (settling, wait.stable_for), an approved image (wait.screen), or a file the application writes (app.ready, wait.file). `time.Sleep` outside a driver's polling fallback is a lint failure.
+- No fixed sleeps in the engine. Wait on change notifications (settling, wait.stable_for), an approved image (wait.screen), or a file the application writes (app.ready, wait.file). `time.Sleep` outside a driver's polling fallback, and an engine timer other than the ones a spec asks for (wait.delay, the settling quiet interval, a file's stable_for), is a lint failure.
 - Keep application packages under `internal/`. Only executable entry points live outside it.
 
 ## Quality gates
@@ -16,7 +16,7 @@ kago runs GUI regression tests from plain YAML. It starts an application, sends 
 `make lint` must pass before you report work as done. It runs:
 
 - golangci-lint (including `unused`, `dupl`, `depguard`) and `golangci-lint fmt --diff`
-- a deadcode gate: functions no program reaches, tests not counted, fail unless listed with a reason in `.deadcode-allow`
+- a deadcode gate: functions the kago binary does not reach, tests not counted, fail unless listed with a reason in `.deadcode-allow`
 - go-arch-lint for the levels above
 - cognitive complexity and function length of new and changed code, and of all code in `internal/spec` and `internal/engine`
 - hygiene decision tests in `internal/dev/hygiene`: each repository rule is a Go test plus a guard test proving the rule rejects a violating fixture. `go tool kagodev lint` prints each failing rule with its id, reason and fix.
@@ -26,7 +26,7 @@ When you move or replace behavior, delete the superseded code, duplicate logic a
 
 ## Files and tests
 
-- Extend the file that owns the behavior instead of adding small files. A non-test Go file stays within 500 lines (K031); when one grows past it, split it by responsibility in a commit that only moves declarations. Name tests after their implementation (`compare.go` -> `compare_test.go`); no `_more_test.go`, `_extra_test.go` or numbered variants.
+- Extend the file that owns the behavior instead of adding small files. A non-test Go file stays within 500 lines and a test file within 800 (K031); when one grows past it, split it by responsibility in a commit that only moves declarations. Name tests after their implementation (`compare.go` -> `compare_test.go`); no `_more_test.go`, `_extra_test.go` or numbered variants.
 - Test observable contracts: boundaries, failed I/O, state transitions, deterministic inputs. Use `pgregory.net/rapid` for property tests of pure code (comparison, masks, spec parsing) and `go test -fuzz` targets for spec and image parsing.
 - Tests that need a display run under the headless compositor the Linux driver starts. Never report skipped, placeholder or cross-compiled tests as verified.
 

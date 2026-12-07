@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -72,6 +73,13 @@ func run() error {
 	return err
 }
 
+// deadcodeRoot is the program whose reachable functions count as live: the
+// kago binary. kagodev and the test application are left out, so a function
+// only they reach is reported unless .deadcode-allow names it.
+const deadcodeRoot = "./cmd/kago"
+
+// deadcode reports functions the kago binary never reaches, tests not
+// counted, unless .deadcode-allow lists them as package.Function with a reason.
 func deadcode(ctx context.Context) error {
 	data, err := os.ReadFile(".deadcode-allow")
 	if err != nil {
@@ -89,7 +97,7 @@ func deadcode(ctx context.Context) error {
 		}
 		allow[strings.TrimSpace(name)] = true
 	}
-	out, err := process.Run(ctx, "", os.Environ(), "go", "tool", "-modfile=tools/go.mod", "deadcode", "-test=false", "./...")
+	out, err := process.Run(ctx, "", os.Environ(), "go", "tool", "-modfile=tools/go.mod", "deadcode", "-test=false", deadcodeRoot)
 	if err != nil {
 		return fmt.Errorf("deadcode: %w\n%s", err, out)
 	}
@@ -102,8 +110,9 @@ func deadcode(ctx context.Context) error {
 		if strings.HasPrefix(line, "go: downloading ") {
 			continue
 		}
-		_, name, ok := strings.Cut(line, "unreachable func: ")
-		if !ok || !allow[name] {
+		position, name, ok := strings.Cut(line, "unreachable func: ")
+		file, _, _ := strings.Cut(position, ":")
+		if !ok || !allow[filepath.Dir(file)+"."+name] {
 			failures = append(failures, line)
 		}
 	}
@@ -210,46 +219,79 @@ func atagoVocabulary(ctx context.Context, version string) error {
 	return os.WriteFile(hygiene.AtagoSnapshotPath, append(data, '\n'), 0600)
 }
 
+// scanShots reports uniform approved images under e2e, which usually mean an
+// image approved before the window painted, unless the shot declares
+// allow_blank: true in a spec beside the __screens__ directory.
 func scanShots() error {
 	count, offenders := 0, 0
-	for _, root := range []string{"e2e"} {
-		err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
-			if os.IsNotExist(err) && path == root {
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-			if entry.IsDir() || !strings.Contains(filepath.ToSlash(path), "/__screens__/") || filepath.Ext(path) != ".png" {
-				return nil
-			}
-			// #nosec G304 -- The scanner opens baseline paths beneath its fixed repository roots.
-			file, err := os.OpenInRoot(".", path)
-			if err != nil {
-				return err
-			}
-			frame, decodeErr := engine.DecodePNG(file)
-			closeErr := file.Close()
-			if decodeErr != nil {
-				return fmt.Errorf("%s: %w", path, decodeErr)
-			}
-			if closeErr != nil {
-				return closeErr
-			}
-			count++
-			if engine.BlankFrame(frame) {
-				offenders++
-				_, err = fmt.Fprintln(os.Stdout, path)
-			}
-			return err
-		})
+	allowed := map[string]map[string]bool{}
+	err := filepath.WalkDir("e2e", func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
+		specDir, shot, ok := strings.Cut(filepath.ToSlash(path), "/__screens__/")
+		if entry.IsDir() || !ok || filepath.Ext(path) != ".png" {
+			return nil
+		}
+		// #nosec G304 -- The scanner opens baseline paths beneath its fixed repository root.
+		file, err := os.OpenInRoot(".", path)
+		if err != nil {
+			return err
+		}
+		frame, decodeErr := engine.DecodePNG(file)
+		closeErr := file.Close()
+		if decodeErr != nil {
+			return fmt.Errorf("%s: %w", path, decodeErr)
+		}
+		if closeErr != nil {
+			return closeErr
+		}
+		count++
+		if !engine.BlankFrame(frame) {
+			return nil
+		}
+		if allowed[specDir] == nil {
+			if allowed[specDir], err = blankApproved(specDir); err != nil {
+				return err
+			}
+		}
+		// shot is <platform>/<scenario>/<name>.png.
+		parts := strings.Split(strings.TrimSuffix(shot, ".png"), "/")
+		if len(parts) == 3 && allowed[specDir][parts[1]+"/"+parts[2]] {
+			return nil
+		}
+		offenders++
+		_, err = fmt.Fprintln(os.Stdout, path)
+		return err
+	})
+	if err != nil {
+		return err
 	}
 	if offenders > 0 {
 		return fmt.Errorf("%d suspicious images among %d approved PNGs", offenders, count)
 	}
-	_, err := fmt.Fprintf(os.Stdout, "No suspicious images among %d approved PNGs\n", count)
+	_, err = fmt.Fprintf(os.Stdout, "No suspicious images among %d approved PNGs\n", count)
 	return err
+}
+
+// blankApproved collects hygiene.BlankApproved over the specs of dir.
+func blankApproved(dir string) (map[string]bool, error) {
+	allowed := map[string]bool{}
+	paths, err := filepath.Glob(filepath.Join(dir, "*.kago.yaml"))
+	if err != nil {
+		return nil, err
+	}
+	for _, path := range paths {
+		// #nosec G304 -- The glob enumerates repository specs.
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		suite, err := spec.Parse(path, data)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(allowed, hygiene.BlankApproved(suite))
+	}
+	return allowed, nil
 }
