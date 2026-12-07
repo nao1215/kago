@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/nao1215/kago/internal/spec"
 
@@ -128,7 +129,11 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 				code = 4
 			}
 		}
-		_, _ = fmt.Fprintf(out, "%s %s (%s) %s\n", status, r.Name, r.Duration, r.Error)
+		line := fmt.Sprintf("%s %s (%s)", status, r.Name, r.Duration.Round(time.Millisecond))
+		if r.Error != "" {
+			line += " " + r.Error
+		}
+		_, _ = fmt.Fprintln(out, line)
 		if r.Forced != "" {
 			_, _ = fmt.Fprintf(out, "  forced stop: %s\n", r.Forced)
 		}
