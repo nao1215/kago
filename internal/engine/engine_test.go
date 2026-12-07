@@ -108,13 +108,13 @@ func TestInputUntilAndCleanup(t *testing.T) {
 	options.Update = true
 	f := newFake()
 	f.frame = painted(color.RGBA{R: 255, A: 255})
-	if r := runFake(t, suite, options, f); r.Error != "" {
+	if r := runFake(t, suite, options, f); r.Error != "" || r.SnapshotsUpdated != 1 {
 		t.Fatal(r)
 	}
 	options.Update = false
 	key := "red"
 	suite.Scenarios[0].Steps = []spec.Step{{Key: &key}, {Wait: &spec.Wait{Screen: "initial", Timeout: dur("1s")}}, {Shot: &spec.Shot{AllowBlank: true, Name: "initial"}}}
-	if r := runFake(t, suite, options, newFake()); r.Error != "" || r.Steps[0].Reason != "stable after input" {
+	if r := runFake(t, suite, options, newFake()); r.Error != "" || r.Steps[0].Reason != "stable after input" || r.SnapshotsUpdated != 0 {
 		t.Fatal(r)
 	}
 	suite.Scenarios[0].Steps = []spec.Step{{Wait: &spec.Wait{Screen: "initial", Timeout: dur("5ms")}}}

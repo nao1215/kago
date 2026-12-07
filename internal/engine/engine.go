@@ -51,6 +51,8 @@ type execution struct {
 	screens   string
 	artifacts string
 	seen      map[string]bool
+	// updated counts the approved images this scenario wrote.
+	updated int
 }
 
 // Run executes one isolated scenario and always closes its driver.
@@ -60,6 +62,7 @@ func Run(ctx context.Context, suite *spec.Spec, scenario spec.Scenario, factory 
 	defer func() { result.Duration = time.Since(start) }()
 	plan := suite.Resolve(scenario)
 	e := execution{suite: suite, scenario: scenario, app: plan.App, settling: plan.Settling, ready: plan.Probe, options: options, seen: map[string]bool{}}
+	defer func() { result.SnapshotsUpdated = e.updated }()
 	defer func() {
 		if e.work != "" {
 			if err := os.RemoveAll(e.work); err != nil {

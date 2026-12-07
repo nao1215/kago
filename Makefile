@@ -5,7 +5,7 @@ CLI_ARTIFACTS ?= plan/verify/cli-artifacts
 E2E_ARTIFACTS ?= $(CURDIR)/plan/verify/e2e-artifacts
 GOLANGCI_LINT ?= golangci-lint
 ATAGO_VERSION ?= latest
-.PHONY: test lint build e2e e2e-cli e2e-cli-core deadcode complexity arch atago-vocabulary
+.PHONY: test lint build e2e e2e-cli e2e-cli-core deadcode complexity arch atago-vocabulary website website-serve
 
 test:
 	$(GO) test ./...
@@ -29,6 +29,16 @@ deadcode:
 complexity:
 	$(GOLANGCI_LINT) run -c .golangci-complexity.yml --new-from-merge-base=$(BASE) ./...
 	$(GOLANGCI_LINT) run -c .golangci-complexity.yml ./internal/spec/... ./internal/engine/...
+
+# Build the documentation website into website/public and check that every
+# generated entry reached it (requires hugo on PATH; not part of make test).
+website:
+	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s website/tools -p 'test_*.py'
+	cd website && hugo --gc --minify --cleanDestinationDir
+	python3 -I website/tools/check-site.py
+
+website-serve:
+	cd website && hugo server
 
 # Refresh the atago vocabulary snapshot the K023 alignment rule compares against.
 atago-vocabulary:

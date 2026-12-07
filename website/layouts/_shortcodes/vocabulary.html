@@ -1,0 +1,66 @@
+{{- /* Renders the spec-key reference from schema/vocabulary.txt, the file
+     `go tool kagodev generate` writes from the spec package. Each line is
+       key | scopes | kind | required: S | choice: S | qualifies: S.key | meaning
+     and every scope (Spec, App, Step, ...) gets one section listing its keys.
+     The order below puts the sections in reading order; a scope it leaves out
+     is appended under its own name, so a new object cannot go missing. Use as
+     {{% vocabulary %}} so the output is Markdown and joins the table of
+     contents. */ -}}
+{{- $src := resources.Get "schema/vocabulary.txt" -}}
+{{- if not $src }}{{ errorf "vocabulary shortcode: schema/vocabulary.txt is not mounted" }}{{ end -}}
+{{- $order := slice "Spec" "Suite" "Scenario" "App" "Fixture" "Ready" "Quit" "Settling" "Threshold" "Step" "Repeat" "Shot" "Wait" "Assert" "RSSGrowth" -}}
+{{- $rows := slice -}}
+{{- $scopes := slice -}}
+{{- range split $src.Content "\n" -}}
+  {{- if and (trim . " ") (not (hasPrefix . "#")) -}}
+    {{- $f := split . " | " -}}
+    {{- if ne (len $f) 7 }}{{ errorf "vocabulary shortcode: line has %d fields, want 7: %s" (len $f) . }}{{ end -}}
+    {{- $in := slice -}}
+    {{- range split (index $f 1) ", " }}{{ $in = $in | append . }}{{ end -}}
+    {{- $row := dict
+        "key" (index $f 0)
+        "scopes" $in
+        "kind" (index $f 2)
+        "required" (split (strings.TrimPrefix "required: " (index $f 3)) ", ")
+        "choice" (split (strings.TrimPrefix "choice: " (index $f 4)) ", ")
+        "qualifies" (split (strings.TrimPrefix "qualifies: " (index $f 5)) ", ")
+        "meaning" (index $f 6) -}}
+    {{- $rows = $rows | append $row -}}
+    {{- range $in }}{{ if not (in $scopes .) }}{{ $scopes = $scopes | append . }}{{ end }}{{ end -}}
+  {{- end -}}
+{{- end -}}
+{{- $sections := slice -}}
+{{- range $order }}{{ if in $scopes . }}{{ $sections = $sections | append . }}{{ end }}{{ end -}}
+{{- range $scopes }}{{ if not (in $sections .) }}{{ $sections = $sections | append . }}{{ end }}{{ end -}}
+
+{{- $out := "" -}}
+{{- range $scope := $sections -}}
+  {{- $out = printf "%s\n## %s {#%s}\n\n" $out $scope (lower $scope) -}}
+  {{- $choices := slice -}}
+  {{- range $rows }}{{ if in .choice $scope }}{{ $choices = $choices | append (printf "`%s`" .key) }}{{ end }}{{ end -}}
+  {{- with $choices -}}
+    {{- $out = printf "%sSets exactly one of %s.\n\n" $out (delimit . ", " " or ") -}}
+  {{- end -}}
+  {{- $out = printf "%s| Key | Kind | Meaning |\n|---|---|---|\n" $out -}}
+  {{- range $r := $rows -}}
+    {{- if in $r.scopes $scope -}}
+      {{- $kind := $r.kind -}}
+      {{- $base := strings.TrimSuffix "[]" $kind -}}
+      {{- $kindCell := printf "`%s`" $kind -}}
+      {{- if in $sections $base -}}
+        {{- $kindCell = printf "[%s](#%s)" $kind (lower $base) -}}
+      {{- end -}}
+      {{- $notes := "" -}}
+      {{- if in $r.required $scope }}{{ $notes = "**Required.** " }}{{ end -}}
+      {{- if in $r.choice $scope }}{{ $notes = printf "%s**Choice.** " $notes }}{{ end -}}
+      {{- range $r.qualifies -}}
+        {{- $q := split . "." -}}
+        {{- if and (eq (len $q) 2) (eq (index $q 0) $scope) -}}
+          {{- $notes = printf "%sBeside `%s` it qualifies that condition. " $notes (index $q 1) -}}
+        {{- end -}}
+      {{- end -}}
+      {{- $out = printf "%s| `%s` | %s | %s%s |\n" $out $r.key $kindCell $notes (partial "md-cell.html" $r.meaning) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $out | safeHTML -}}

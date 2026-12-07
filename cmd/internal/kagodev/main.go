@@ -150,6 +150,13 @@ func generate() error {
 	if err := os.WriteFile("schema/vocabulary.txt", spec.VocabularyReference(), 0600); err != nil {
 		return err
 	}
+	catalog, err := hygiene.DiagnosticCatalog()
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(hygiene.DiagnosticsPath, catalog, 0600); err != nil {
+		return err
+	}
 	snapshot, err := hygiene.LoadAtago(".")
 	if err != nil {
 		return err

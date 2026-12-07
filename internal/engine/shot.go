@@ -49,6 +49,7 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *Trace, subject boo
 		if err := savePNG(path, cur); err != nil {
 			return err
 		}
+		e.updated++
 		if e.options.KeepShots {
 			return e.artifact(s.Name+"-actual.png", cur, &t.Actual)
 		}
@@ -93,7 +94,8 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *Trace, subject boo
 	if compareErr != nil {
 		return assertion{compareErr.Error()}
 	}
-	return assertion{fmt.Sprintf("%s: %.6f%% changed exceeds %.6f%%", s.Name, comparison.Percent, percent)}
+	changed, limit := percentPair(comparison.Percent, percent)
+	return assertion{fmt.Sprintf("%s: %s%% changed exceeds %s%%", s.Name, changed, limit)}
 }
 
 // awaitScreen waits until the capture matches the approved image wait.screen

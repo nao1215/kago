@@ -1,6 +1,8 @@
 package hygiene
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -209,4 +211,56 @@ func CheckSpecDiagnostics(data []byte, snapshots fs.FS) error {
 		}
 	}
 	return nil
+}
+
+// DiagnosticsPath is the generated diagnostic catalogue the documentation site renders.
+const DiagnosticsPath = "schema/diagnostics.json"
+
+// catalogEntry is one diagnostic as the catalogue publishes it.
+type catalogEntry struct {
+	// Code is the searchable identifier, such as KGO2001.
+	Code string `json:"code"`
+	// ExitCode is the process exit status the diagnostic produces.
+	ExitCode int `json:"exit_code"`
+	// Summary states the problem in one line.
+	Summary string `json:"summary"`
+	// Detail explains the failed contract.
+	Detail string `json:"detail"`
+	// Fix gives a concrete next action.
+	Fix string `json:"fix"`
+}
+
+// DiagnosticCatalog renders every registered diagnostic in numeric order as indented JSON.
+func DiagnosticCatalog() ([]byte, error) {
+	entries := []catalogEntry{}
+	for _, e := range diag.All() {
+		entries = append(entries, catalogEntry{Code: e.Code.String(), ExitCode: e.Code.ExitCode(), Summary: e.Summary, Detail: e.Detail, Fix: e.Fix})
+	}
+	data, err := json.MarshalIndent(entries, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(data, '\n'), nil
+}
+
+// CheckDiagnosticCatalog compares the committed catalogue with the registry.
+func CheckDiagnosticCatalog(want, got []byte) error {
+	if !bytes.Equal(want, got) {
+		return fmt.Errorf("%s drifted from the diagnostic registry; run go tool kagodev generate and review the diff", DiagnosticsPath)
+	}
+	return nil
+}
+
+// checkDiagnosticFile compares the committed catalogue under root with the registry.
+func checkDiagnosticFile(root string) error {
+	want, err := DiagnosticCatalog()
+	if err != nil {
+		return err
+	}
+	// #nosec G304 -- The generated catalogue is inside the repository being checked.
+	got, err := os.ReadFile(filepath.Join(root, DiagnosticsPath))
+	if err != nil {
+		return err
+	}
+	return CheckDiagnosticCatalog(want, got)
 }

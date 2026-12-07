@@ -27,6 +27,9 @@ func TestDiagnostics(t *testing.T) {
 			t.Fatal(args, err, out.String())
 		}
 	}
+	if err := checkDiagnosticFile(repository(t)); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestDiagnosticsGuard(t *testing.T) {
@@ -35,6 +38,13 @@ func TestDiagnosticsGuard(t *testing.T) {
 		if CheckDiagnostic(3, message) == nil {
 			t.Fatal("uncoded error accepted", message)
 		}
+	}
+	want, err := DiagnosticCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if CheckDiagnosticCatalog(want, []byte("[]\n")) == nil {
+		t.Fatal("catalogue drift accepted")
 	}
 }
 
