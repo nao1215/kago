@@ -23,6 +23,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K028", "wait-condition", "Which condition a wait selects is decided in one place, so execution and measurement cannot disagree", "Branch on Wait.condition() instead of the Wait fields delay, stable_for, screen and file", "TestWaitCondition/TestWaitConditionGuard"},
 	{"K025", "platform-wiring", "Only Linux builds import the Linux driver, so kago still builds for other systems", "Import internal/driver/linux from a _linux.go file or a file whose build constraint requires linux", "TestPlatformWiring/TestPlatformWiringGuard"},
 	{"K024", "size-limits", "The client and frame size limits are named once in the driver contract", "Use driver.MaxSide, driver.MaxPixels or driver.CheckSize", "TestSizeLimits/TestSizeLimitsGuard"},
 	{"K023", "atago-alignment", "A key kago shares with atago keeps atago's kind and meaning unless an exception says why", "Rename the key to atago's word, or record the atago counterpart or exception in atago.go", "TestAtagoAlignment/TestAtagoAlignmentGuard/TestAtagoKeysGuard/TestAtagoSnapshot"},
@@ -70,6 +71,7 @@ func Check(root, path string, data []byte) map[string][]string {
 	checkExplainHints(path, f, add)
 	checkValueRules(path, f, add)
 	checkSizeLimits(path, f, add)
+	checkWaitCondition(path, f, add)
 	if strings.HasSuffix(path, "_test.go") {
 		impl := strings.TrimSuffix(path, "_test.go") + ".go"
 		if _, err := os.Stat(filepath.Join(root, impl)); err != nil || badTest.MatchString(path) {
@@ -502,4 +504,72 @@ func linuxOnly(f *ast.File) bool {
 		}
 	}
 	return false
+}
+
+// conditionFields are the Wait fields that select its condition.
+var conditionFields = map[string]bool{"Delay": true, "StableFor": true, "Screen": true, "File": true}
+
+// conditionUsers are the engine functions that must branch on Wait.condition().
+var conditionUsers = []string{"wait", "measurementEnd"}
+
+// checkWaitCondition rejects engine branches on the condition fields outside
+// Wait.condition, and requires wait and measurementEnd to call it.
+func checkWaitCondition(path string, f *ast.File, add func(string, string)) {
+	if !strings.HasPrefix(path, "internal/engine/") || strings.HasSuffix(path, "_test.go") {
+		return
+	}
+	for _, decl := range f.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Name.Name == "condition" && fn.Recv != nil {
+			continue
+		}
+		calls := false
+		ast.Inspect(fn, func(n ast.Node) bool {
+			var conds []ast.Expr
+			switch v := n.(type) {
+			case *ast.IfStmt:
+				conds = append(conds, v.Cond)
+			case *ast.CaseClause:
+				conds = append(conds, v.List...)
+			case *ast.SelectorExpr:
+				calls = calls || v.Sel.Name == "condition"
+			}
+			for _, c := range conds {
+				if field := conditionField(c); field != "" {
+					add("K028", fn.Name.Name+" branches on the wait field "+field)
+				}
+			}
+			return true
+		})
+		if in(conditionUsers, fn.Name.Name) && receiver(fn) == "execution" && !calls {
+			add("K028", fn.Name.Name+" does not branch on Wait.condition()")
+		}
+	}
+}
+
+// conditionField returns the first condition field an expression reads.
+func conditionField(e ast.Expr) string {
+	found := ""
+	ast.Inspect(e, func(n ast.Node) bool {
+		if s, ok := n.(*ast.SelectorExpr); ok && found == "" && conditionFields[s.Sel.Name] {
+			found = s.Sel.Name
+		}
+		return found == ""
+	})
+	return found
+}
+
+// receiver names the type of a method's receiver, or "" for a function.
+func receiver(fn *ast.FuncDecl) string {
+	if fn.Recv == nil || len(fn.Recv.List) == 0 {
+		return ""
+	}
+	t := fn.Recv.List[0].Type
+	if star, ok := t.(*ast.StarExpr); ok {
+		t = star.X
+	}
+	if ident, ok := t.(*ast.Ident); ok {
+		return ident.Name
+	}
+	return ""
 }

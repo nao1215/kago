@@ -34,9 +34,9 @@ scenarios:
         after_input: false
       - drag: [30, 80, 120, 100]
       - wheel: [80, 80, 1]
-      - wait: {delay: 1ms, timeout: 1s}
+      - wait: {delay: 1ms}
       - wait: {stable_for: 60ms, timeout: 2s, masks: [[290, 210, 30, 30]]}
-      - wait: {app_ready: true, timeout: 3s}
+      - wait: {file: ready, equals: idle, stable_for: 20ms, timeout: 3s}
       - shot: {name: state, allow_blank: false, masks: [[290, 210, 30, 30]], threshold: {channel: 0, percent: 0}}
       - wait: {screen: state, timeout: 1s}
       - repeat:

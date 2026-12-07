@@ -204,12 +204,14 @@ type Shot struct {
 type Wait struct {
 	// Delay holds for an explicit positive duration.
 	Delay Duration `json:"delay,omitzero"`
-	// StableFor requests an interval without unmasked changes.
+	// StableFor requests an interval without unmasked changes, or beside File how long the file must hold.
 	StableFor Duration `json:"stable_for,omitzero"`
-	// AppReady waits until app.ready holds again.
-	AppReady bool `json:"app_ready,omitempty"`
 	// Screen selects an approved checkpoint to wait for.
 	Screen string `json:"screen,omitempty"`
+	// File waits until a workdir file exists and is non-empty, or equals Equals.
+	File string `json:"file,omitempty"`
+	// Equals is the text File must hold.
+	Equals string `json:"equals,omitempty"`
 	// Timeout bounds the selected condition.
 	Timeout Duration `json:"timeout,omitzero"`
 	// Masks excludes client rectangles from visual waiting.
@@ -299,8 +301,9 @@ func validateApp(a App) error {
 		return err
 	}
 	if a.Ready != nil {
-		if r := readinessOf(*a.Ready); r.stableFor > r.timeout {
-			return fmt.Errorf("ready stable_for exceeds timeout")
+		p := probeOf(*a.Ready)
+		if err := holdWithin("app.ready", p.stableFor, p.timeout); err != nil {
+			return err
 		}
 	}
 	for _, f := range a.Fixtures {
@@ -312,10 +315,8 @@ func validateApp(a App) error {
 }
 
 func validateSettling(s Settling) error {
-	if r := settleRuleOf(s); r.stableFor > r.timeout {
-		return fmt.Errorf("stable_for exceeds timeout")
-	}
-	return nil
+	r := settleRuleOf(s)
+	return holdWithin("settling", r.stableFor, r.timeout)
 }
 
 func validateStep(s Step, app App) error {
@@ -343,7 +344,7 @@ func validateStep(s Step, app App) error {
 		}
 	}
 	if s.Wait != nil {
-		return validateWait(*s.Wait, app)
+		return validateWait(*s.Wait)
 	}
 	return nil
 }
@@ -379,19 +380,75 @@ func validateMasks(masks [][]int) error {
 	return nil
 }
 
-func validateWait(w Wait, app App) error {
-	if w.AppReady && app.Ready == nil {
-		return fmt.Errorf("wait.app_ready requires app.ready")
+func validateWait(w Wait) error {
+	c := w.condition()
+	if w.Equals != "" && c != conditionFile {
+		return fmt.Errorf("wait.equals requires wait.file")
 	}
-	if len(w.Masks) > 0 && w.StableFor.IsZero() && w.Screen == "" {
-		return fmt.Errorf("masks require stable_for or screen")
+	if len(w.Masks) > 0 && c != conditionStable && c != conditionScreen {
+		return fmt.Errorf("wait.masks require wait.stable_for alone or wait.screen")
 	}
-	if !w.StableFor.IsZero() {
-		if r := waitSettling(w); r.stableFor > r.timeout {
-			return fmt.Errorf("stable_for exceeds timeout")
+	switch c {
+	case conditionDelay:
+		if !w.Timeout.IsZero() {
+			return fmt.Errorf("wait.delay takes no wait.timeout; a fixed wait cannot time out")
 		}
+	case conditionFile:
+		p := w.probe()
+		return holdWithin("wait", p.stableFor, p.timeout)
+	case conditionStable:
+		r := waitSettling(w)
+		return holdWithin("wait", r.stableFor, r.timeout)
 	}
 	return nil
+}
+
+// holdWithin rejects a hold longer than the deadline of the same scope.
+func holdWithin(scope string, stableFor, timeout time.Duration) error {
+	if stableFor > timeout {
+		return fmt.Errorf("%s.stable_for exceeds %s.timeout", scope, scope)
+	}
+	return nil
+}
+
+// condition names the one condition a wait selects.
+type condition string
+
+// The conditions of a wait.
+const (
+	conditionDelay  condition = "delay"
+	conditionStable condition = "stable_for"
+	conditionScreen condition = "screen"
+	conditionFile   condition = "file"
+)
+
+// condition returns the condition the wait selects; decoding guarantees
+// exactly one, and stable_for beside file qualifies the file.
+func (w Wait) condition() condition {
+	switch {
+	case w.File != "":
+		return conditionFile
+	case w.Screen != "":
+		return conditionScreen
+	case !w.Delay.IsZero():
+		return conditionDelay
+	default:
+		return conditionStable
+	}
+}
+
+// reason labels the condition in the trace.
+func (c condition) reason() string {
+	switch c {
+	case conditionFile:
+		return "file"
+	case conditionScreen:
+		return "approved image"
+	case conditionDelay:
+		return "explicit wait"
+	default:
+		return "stable"
+	}
 }
 
 func checkIdentifier(v reflect.Value) error {
@@ -524,7 +581,7 @@ func expandedSteps(steps []Step) []Step {
 func followingWait(steps []Step, index int) *Wait {
 	if index+1 < len(steps) {
 		w := steps[index+1].Wait
-		if w != nil && w.Delay.IsZero() {
+		if w != nil && w.condition() != conditionDelay {
 			return w
 		}
 	}
@@ -639,23 +696,28 @@ func waitSettling(w Wait) settleRule {
 	return settleRule{stableFor: w.StableFor.Or(defaultStableFor), timeout: w.Timeout.Or(defaultSettleTimeout), masks: w.Masks}
 }
 
-// readiness is a readiness probe with every default applied; an empty
-// equals accepts any non-empty content, as atago's ready.file does.
-type readiness struct {
-	file, equals       string
-	stableFor, timeout time.Duration
+// probe is a file condition with every default applied: app.ready or a file
+// wait. An empty equals accepts any non-empty content.
+type probe struct {
+	scope, file, equals string
+	stableFor, timeout  time.Duration
 }
 
-func readinessOf(r Ready) readiness {
-	return readiness{file: r.File, equals: r.Equals, stableFor: r.StableFor.Or(0), timeout: r.Timeout.Or(defaultReadyTimeout)}
+func probeOf(r Ready) probe {
+	return probe{scope: "app.ready", file: r.File, equals: r.Equals, stableFor: r.StableFor.Or(0), timeout: r.Timeout.Or(defaultReadyTimeout)}
 }
 
-// resolved is one scenario's effective launch, settling and readiness.
+// probe is the file condition of a file wait.
+func (w Wait) probe() probe {
+	return probe{scope: "wait", file: w.File, equals: w.Equals, stableFor: w.StableFor.Or(0), timeout: w.Timeout.Or(defaultReadyTimeout)}
+}
+
+// resolved is one scenario's effective launch, settling and readiness probe.
 type resolved struct {
 	app      App
 	timeout  time.Duration
 	settling settleRule
-	signal   *readiness
+	probe    *probe
 }
 
 // resolve applies scenario overrides and defaults; validation guarantees an app with a command.
@@ -669,8 +731,8 @@ func (s *Spec) resolve(scenario Scenario) resolved {
 	}
 	r.timeout = r.app.Timeout.Or(defaultTimeout)
 	if r.app.Ready != nil {
-		signal := readinessOf(*r.app.Ready)
-		r.signal = &signal
+		p := probeOf(*r.app.Ready)
+		r.probe = &p
 	}
 	return r
 }

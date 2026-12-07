@@ -8,7 +8,7 @@ kago runs GUI regression tests from plain YAML. It starts an application, sends 
 - Dependencies point downward: `cmd` -> `internal/cli` -> `internal/engine` -> `internal/driver` (interface) <- `internal/driver/<target>`. The engine never imports a concrete driver; only the CLI wires them. `.go-arch-lint.yml` holds the levels; restructure code instead of adding exceptions.
 - Platform code lives in build-tagged files of its driver package. cgo is allowed only in the darwin driver.
 - Coordinates in specs are logical pixels relative to the window's client area. Drivers convert DPI.
-- No fixed sleeps in the engine. Wait on change notifications (stable), an approved image (until), or an application signal (ready). `time.Sleep` outside a driver's polling fallback is a lint failure.
+- No fixed sleeps in the engine. Wait on change notifications (settling, wait.stable_for), an approved image (wait.screen), or a file the application writes (app.ready, wait.file). `time.Sleep` outside a driver's polling fallback is a lint failure.
 - Keep application packages under `internal/`. Only executable entry points live outside it.
 
 ## Quality gates

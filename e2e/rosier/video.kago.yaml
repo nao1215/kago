@@ -67,7 +67,10 @@ scenarios:
     - 900
     - 12
   - wait:
-      app_ready: true
+      file: busy
+      equals: idle
+      stable_for: 500ms
+      timeout: 60s
   - wait:
       stable_for: 2000ms
       timeout: 60s

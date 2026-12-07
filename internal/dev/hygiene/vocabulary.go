@@ -3,6 +3,7 @@ package hygiene
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"os"
@@ -67,6 +68,34 @@ func CheckVocabulary(words []engine.Word, kinds []engine.Kind) map[string][]stri
 		}
 	}
 	return findings
+}
+
+// singleValues lists keys whose kind accepts one value, and why.
+var singleValues = map[string]string{"version": "the schema version gains a value with each new version"}
+
+// CheckSingleValue rejects a key whose schema accepts exactly one value, a
+// const or a one-element enum: a condition is chosen by a key, not by a flag
+// that can only be true.
+func CheckSingleValue(schema []byte, allowed map[string]string) []string {
+	var doc struct {
+		Defs map[string]struct {
+			Properties map[string]map[string]any `json:"properties"`
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal(schema, &doc); err != nil {
+		return []string{err.Error()}
+	}
+	var issues []string
+	for scope, def := range doc.Defs {
+		for key, shape := range def.Properties {
+			enum, _ := shape["enum"].([]any)
+			if _, single := shape["const"]; (single || len(enum) == 1) && allowed[key] == "" {
+				issues = append(issues, fmt.Sprintf("%s.%s accepts a single value", scope, key))
+			}
+		}
+	}
+	sort.Strings(issues)
+	return issues
 }
 
 // CheckCoverage requires every key to occur in the supplied spec collection.
@@ -254,6 +283,14 @@ func CheckDiagnostic(exit int, output string) error {
 func scanVocabulary(root string) map[string][]string {
 	words := engine.Vocabulary()
 	findings := CheckVocabulary(words, engine.Kinds())
+	schema, err := engine.JSONSchema()
+	single := []string{fmt.Sprint(err)}
+	if err == nil {
+		single = CheckSingleValue(schema, singleValues)
+	}
+	if len(single) > 0 {
+		findings["K010"] = append(findings["K010"], single...)
+	}
 	if issues := CheckBindingEquivalence(words, engine.Kinds(), engine.Parse); len(issues) > 0 {
 		findings["K016"] = issues
 	}
@@ -480,7 +517,11 @@ func bindingSpec(scope, key, value string) (string, func(*engine.Spec) reflect.V
 		stepValue = pairs{{"repeat", pairs{{"count", "1"}, {"steps", "[{key: x}]"}}.set(key, value).String()}}.String()
 		locate = func(s *engine.Spec) reflect.Value { return first(s).FieldByName("Repeat").Elem() }
 	case "Wait":
-		stepValue = pairs{{"wait", pairs{{"stable_for", "1ns"}, {"timeout", "1h"}}.set(key, value).String()}}.String()
+		wait := pairs{{"stable_for", "1ns"}, {"timeout", "1h"}}
+		if key == "equals" {
+			wait = wait.set("file", "ready")
+		}
+		stepValue = pairs{{"wait", wait.set(key, value).String()}}.String()
 		locate = func(s *engine.Spec) reflect.Value { return first(s).FieldByName("Wait").Elem() }
 	case "Shot":
 		stepValue = pairs{{"shot", pairs{{"name", "initial"}}.set(key, value).String()}}.String()

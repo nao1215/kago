@@ -70,19 +70,19 @@ func (e *execution) measuredInput(ctx context.Context, s Step, trace *Trace, com
 	if err != nil {
 		return err
 	}
-	ready, err := e.measuredReady(completion)
+	file, err := e.measuredFile(completion)
 	if err != nil {
 		return err
 	}
-	if ready != nil {
-		defer ready.close()
+	if file != nil {
+		defer file.close()
 	}
 	start, err := e.deliver(ctx, s, trace)
 	if err != nil {
 		return err
 	}
 	waitStart := time.Now()
-	last, err := e.measurementEnd(ctx, before, start, completion, ready)
+	last, err := e.measurementEnd(ctx, before, start, completion, file)
 	trace.WaitDuration = time.Since(waitStart)
 	trace.Reason = "measured stable after input"
 	if completion != nil {
@@ -204,33 +204,34 @@ func removeEmptyMetrics(path string) error {
 	return os.Remove(path)
 }
 
-func (e *execution) measurementEnd(ctx context.Context, before *image.RGBA, start time.Time, completion *Trace, ready *readyWait) (time.Time, error) {
+func (e *execution) measurementEnd(ctx context.Context, before *image.RGBA, start time.Time, completion *Trace, file *fileWait) (time.Time, error) {
 	stability := e.settling
 	if completion != nil {
 		w := *completion.Step.Wait
-		if ready != nil {
-			completion.Reason = "ready"
-			return ready.wait(ctx)
-		}
-		if w.Screen != "" {
-			completion.Reason = "approved image"
-			err := e.until(ctx, w, before)
+		c := w.condition()
+		completion.Reason = c.reason()
+		switch c {
+		case conditionFile:
+			return file.wait(ctx)
+		case conditionScreen:
+			err := e.awaitScreen(ctx, w, before)
 			return time.Now(), err
+		default:
+			stability = waitSettling(w)
 		}
-		completion.Reason = "stable"
-		stability = waitSettling(w)
 	}
 	return settle(ctx, e.device.Changes(), e.device.Capture, stability.masks, stability.stableFor, stability.timeout, before, start)
 }
 
-func (e *execution) measuredReady(completion *Trace) (*readyWait, error) {
-	if completion == nil || !completion.Step.Wait.AppReady {
+// measuredFile starts watching the file of a following file wait before the
+// measured input is delivered, so no write after the input is missed.
+func (e *execution) measuredFile(completion *Trace) (*fileWait, error) {
+	if completion == nil || completion.Step.Wait.condition() != conditionFile {
 		return nil, nil
 	}
-	ready, err := e.readiness()
+	p, err := e.resolveProbe(completion.Step.Wait.probe())
 	if err != nil {
 		return nil, err
 	}
-	ready.timeout = completion.Step.Wait.Timeout.Or(ready.timeout)
-	return newReadyWait(ready, true)
+	return newFileWait(p, true)
 }

@@ -111,3 +111,30 @@ func TestCheckRun(t *testing.T) {
 		}
 	}
 }
+
+// TestWaitConditions pins which keys select a wait's condition and which qualify it.
+func TestWaitConditions(t *testing.T) {
+	for wait, want := range map[string]string{
+		"{file: busy}": "",
+		"{file: busy, equals: idle, stable_for: 1s}": "",
+		"{stable_for: 1s, masks: [[0, 0, 1, 1]]}":    "",
+		"{screen: initial, masks: [[0, 0, 1, 1]]}":   "",
+		"{delay: 1s}":                               "",
+		"{equals: idle}":                            "exactly one",
+		"{stable_for: 1s, equals: idle}":            "wait.equals requires wait.file",
+		"{file: busy, masks: [[0, 0, 1, 1]]}":       "wait.masks require",
+		"{file: busy, screen: initial}":             "exactly one",
+		"{delay: 1s, stable_for: 1s}":               "exactly one",
+		"{delay: 1s, timeout: 2s}":                  "wait.delay takes no wait.timeout",
+		"{file: busy, stable_for: 2s, timeout: 1s}": "wait.stable_for exceeds wait.timeout",
+		"{stable_for: 2s, timeout: 1s}":             "wait.stable_for exceeds wait.timeout",
+		"{file: busy, stable_for: 6s}":              "wait.stable_for exceeds wait.timeout",
+		"{timeout: 1s}":                             "exactly one",
+	} {
+		source := strings.Replace(minimalSpec, "- shot: initial", "- shot: initial\n      - wait: "+wait, 1)
+		_, err := Parse("wait.kago.yaml", []byte(source))
+		if (err == nil) != (want == "") || err != nil && !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: want %q, got %v", wait, want, err)
+		}
+	}
+}

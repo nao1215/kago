@@ -37,6 +37,13 @@ func TestVocabularyMeaning(t *testing.T) {
 	if issues := CheckVocabulary(engine.Vocabulary(), engine.Kinds())["K010"]; len(issues) > 0 {
 		t.Fatal(issues)
 	}
+	schema, err := engine.JSONSchema()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if issues := CheckSingleValue(schema, singleValues); len(issues) > 0 {
+		t.Fatal(issues)
+	}
 }
 func TestVocabularyMeaningGuard(t *testing.T) {
 	badKind := engine.Vocabulary()
@@ -48,6 +55,12 @@ func TestVocabularyMeaningGuard(t *testing.T) {
 	words[0].Bindings["App"] = "Size"
 	if len(CheckVocabulary(words, engine.Kinds())["K010"]) == 0 {
 		t.Fatal("conflicting types accepted")
+	}
+	for _, shape := range []string{`{"const": true}`, `{"enum": ["on"]}`} {
+		schema := []byte(`{"$defs": {"Wait": {"properties": {"ready": ` + shape + `}}}}`)
+		if len(CheckSingleValue(schema, singleValues)) == 0 {
+			t.Fatal("single-value kind accepted", shape)
+		}
 	}
 	unused := append(engine.Kinds(), engine.Kind{Name: "unused", Type: reflect.TypeFor[string]()})
 	if len(CheckVocabulary(engine.Vocabulary(), unused)["K010"]) == 0 {

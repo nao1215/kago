@@ -343,7 +343,7 @@ func (d *changingDriver) Capture(ctx context.Context) (*image.RGBA, error) {
 }
 
 func TestMeasuredFollowingWait(t *testing.T) {
-	for _, kind := range []string{"ready", "stable", "screen", "default", "for", "timeout"} {
+	for _, kind := range []string{"file", "stable", "screen", "default", "for", "timeout"} {
 		t.Run(kind, func(t *testing.T) {
 			spec, options := makeSpec(t)
 			file := "ready"
@@ -353,7 +353,7 @@ func TestMeasuredFollowingWait(t *testing.T) {
 			key := "a"
 			steps := []Step{{Key: &key, Measure: "animation"}}
 			waits := map[string]*Wait{
-				"ready": {AppReady: true}, "timeout": {AppReady: true, Timeout: dur("5ms")},
+				"file": {File: file, Equals: "idle", StableFor: dur("10ms"), Timeout: dur("1s")}, "timeout": {File: file, Equals: "idle", Timeout: dur("5ms")},
 				"stable": {StableFor: dur("10ms"), Timeout: dur("60ms"), Masks: [][]int{{0, 0, 8, 8}}},
 				"screen": {Screen: "target", Masks: [][]int{{0, 0, 8, 8}}},
 				"for":    {Delay: dur("1ms")},
@@ -373,7 +373,7 @@ func TestMeasuredFollowingWait(t *testing.T) {
 			if err := <-d.writes; err != nil {
 				t.Fatal(err)
 			}
-			failed := kind != "ready"
+			failed := kind != "file"
 			if (result.Error != "") != failed {
 				t.Fatal(result.Error)
 			}
@@ -503,15 +503,14 @@ func TestNoVisibleChangeRejectsSample(t *testing.T) {
 	}
 }
 
-func TestMeasuredReadyRejectsUnchangedSignal(t *testing.T) {
+func TestMeasuredFileRejectsUnchangedFile(t *testing.T) {
 	spec, options := makeSpec(t)
 	spec.App.Fixtures = []Fixture{{Path: "ready", Content: "idle"}}
-	spec.App.Ready = &Ready{File: "ready", Equals: "idle", StableFor: dur("10ms"), Timeout: dur("1s")}
 	key := "x"
-	spec.Scenarios[0].Steps = []Step{{Key: &key, Measure: "unchanged"}, {Wait: &Wait{AppReady: true}}}
+	spec.Scenarios[0].Steps = []Step{{Key: &key, Measure: "unchanged"}, {Wait: &Wait{File: "ready", Equals: "idle", StableFor: dur("10ms"), Timeout: dur("1s")}}}
 	result := runFake(t, spec, options, newFake())
-	if !strings.Contains(result.Error, `KGO4002: measure "test.unchanged": no signal change after input`) || result.Steps[0].Measurement != nil {
-		t.Fatal("stale ready signal exported as a duration", result)
+	if !strings.Contains(result.Error, `KGO4002: measure "test.unchanged": wait.file `) || !strings.Contains(result.Error, "already held the value before the input") || result.Steps[0].Measurement != nil {
+		t.Fatal("stale file exported as a duration", result)
 	}
 }
 

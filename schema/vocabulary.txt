@@ -1,51 +1,50 @@
-version | Spec | version | required: Spec | choice:  | Schema version, currently 1.
-suite | Spec | Suite | required:  | choice:  | Suite report label.
-app | Scenario, Spec | App | required:  | choice:  | Application launch configuration.
-settling | Scenario, Spec | Settling | required:  | choice:  | Automatic visual settling after launch and input.
-threshold | Shot, Spec | Threshold | required:  | choice:  | Allowed channel delta and changed-pixel percentage.
-scenarios | Spec | Scenario[] | required: Spec | choice:  | Isolated scenarios to execute.
-name | Scenario, Shot, Suite | identifier | required: Scenario, Shot, Suite | choice:  | Filesystem-safe identifier that labels the object.
-command | App | string | required: App | choice:  | Program to launch: tokenized and executed directly as atago's run.command, quoting included, unless shell is true; ${name} references expand first.
-shell | App | boolean | required:  | choice:  | Runs command through /bin/sh -c, as atago's shell: true does, for pipes, redirects and shell expansion.
-env | App | strings | required:  | choice:  | Application environment overrides; values expand ${name} references.
-cwd | App | workdir_path | required:  | choice:  | Application working directory, relative to the scenario workdir unless absolute.
-window_title | App | regexp | required:  | choice:  | Go regular expression filtering eligible initial or replacement subject titles. Omission accepts any title; focus changes never replace a live subject.
-size | App | size | required: App | choice:  | Logical client width and height.
-ready | App | Ready | required:  | choice:  | Readiness probe, atago's service ready on a file: the steps start once the file exists and is non-empty, or equals the given text.
-quit | App | Quit | required:  | choice:  | Clean exit protocol: when the scenario ends kago creates the file and waits up to timeout for the application to exit. Without it kago sends WM_DELETE_WINDOW and waits one second, then SIGTERM, then SIGKILL after one second.
-fixtures | App | Fixture[] | required:  | choice:  | Files written into the scenario workdir before launch, each in atago's fixture shape.
-path | Fixture | workdir_path | required: Fixture | choice:  | The file to create, relative to the scenario workdir.
-content | Fixture | string | required:  | choice:  | Inline text content of the file; ${name} references expand.
-from | Fixture | string | required:  | choice:  | Copies an existing file, resolved relative to the spec file's directory unless absolute.
-file | Quit, Ready | workdir_path | required: Ready, Quit | choice:  | File relative to the scenario workdir: the readiness file kago reads, or the file kago creates to ask the application to quit.
-equals | Ready | string | required:  | choice:  | Text the readiness file must equal, with CRLF read as LF and one trailing newline ignored on both sides.
-timeout | App, Quit, Ready, Settling, Wait | duration | required:  | choice:  | Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime.
-stable_for | Ready, Settling, Wait | duration | required:  | choice: Wait | How long the observed state must hold without interruption: the readiness file, or the unmasked pixels.
-after_input | Settling, Step | boolean | required:  | choice:  | Whether input is followed by automatic settling.
-masks | Settling, Shot, Wait | rectangles | required:  | choice:  | Client rectangles excluded from visual changes.
-channel | Threshold | channel | required:  | choice:  | Largest permitted RGB channel delta, 0 through 255.
-percent | Threshold | percentage | required:  | choice:  | Largest permitted changed-pixel percentage, 0 through 100.
-steps | Repeat, Scenario | Step[] | required: Scenario, Repeat | choice:  | Ordered scenario actions.
-window | Step | window | required:  | choice:  | Step-local subject or active client for input, waits and capture; omission selects the launch subject, replaced only after destruction. Active waits up to app.timeout for the window manager to report an active application client other than the subject; it is not resized, and its shots have its own size, flattened onto opaque black like every capture. A destroyed explicit target returns to the subject.
-measure | Step | metric_name | required:  | choice:  | Scenario-local metric label without the scenario prefix; completion uses the following condition wait or automatic settling.
-repeat | Step | Repeat | required:  | choice: Step | Repeated action sequence.
-assert | Scenario | Assert | required:  | choice:  | Machine-independent assertions checked after the steps.
-rss_growth | Assert | RSSGrowth | required: Assert | choice:  | Relative resident memory growth between repeated samples.
-after | RSSGrowth | metric_name | required: RSSGrowth | choice:  | Repeated measurement whose first and last RSS samples are compared.
-at_most | RSSGrowth | ratio | required: RSSGrowth | choice:  | Maximum last-to-first resident memory ratio.
-key | Step | chord | required:  | choice: Step | Named key or chord to send, keys joined with '-' as in atago (ctrl-a, ctrl-shift-n, f10).
-type | Step | string | required:  | choice: Step | Literal text to type.
-click | Step | point | required:  | choice: Step | Client position to click.
-button | Step | button | required:  | choice:  | Click button: left, right or middle.
-times | Step | clicks | required:  | choice:  | Presses the click button this many times as one click sequence: 1, or 2 for a double click.
-count | Repeat | iterations | required: Repeat | choice:  | Number of times the repeated steps run, 1 through 1000.
-move | Step | point | required:  | choice: Step | Client position to move the pointer to.
-drag | Step | drag | required:  | choice: Step | Client start and end coordinates [x1,y1,x2,y2].
-wheel | Step | wheel | required:  | choice: Step | Client coordinates and signed wheel notches [x,y,notches].
-mods | Step | string[] | required:  | choice:  | Modifier keys held during the input action.
-wait | Step | Wait | required:  | choice: Step | One waiting condition.
-allow_blank | Shot | boolean | required:  | choice:  | Explicitly permit a uniform checkpoint or an entirely transparent approved image; ignores masks when checking for blank frames.
-shot | Step | Shot | required:  | choice: Step | Approved image comparison or update.
-delay | Wait | duration | required:  | choice: Wait | Fixed wait, for when no observable condition exists.
-app_ready | Wait | true | required:  | choice: Wait | Wait until app.ready holds again.
-screen | Wait | identifier | required:  | choice: Wait | Approved image name to wait for.
+version | Spec | version | required: Spec | choice:  | qualifies:  | Schema version, currently 1.
+suite | Spec | Suite | required:  | choice:  | qualifies:  | Suite report label.
+app | Scenario, Spec | App | required:  | choice:  | qualifies:  | Application launch configuration.
+settling | Scenario, Spec | Settling | required:  | choice:  | qualifies:  | Automatic visual settling after launch and input.
+threshold | Shot, Spec | Threshold | required:  | choice:  | qualifies:  | Allowed channel delta and changed-pixel percentage.
+scenarios | Spec | Scenario[] | required: Spec | choice:  | qualifies:  | Isolated scenarios to execute.
+name | Scenario, Shot, Suite | identifier | required: Scenario, Shot, Suite | choice:  | qualifies:  | Filesystem-safe identifier that labels the object.
+command | App | string | required: App | choice:  | qualifies:  | Program to launch: tokenized and executed directly as atago's run.command, quoting included, unless shell is true; ${name} references expand first.
+shell | App | boolean | required:  | choice:  | qualifies:  | Runs command through /bin/sh -c, as atago's shell: true does, for pipes, redirects and shell expansion.
+env | App | strings | required:  | choice:  | qualifies:  | Application environment overrides; values expand ${name} references.
+cwd | App | workdir_path | required:  | choice:  | qualifies:  | Application working directory, relative to the scenario workdir unless absolute.
+window_title | App | regexp | required:  | choice:  | qualifies:  | Go regular expression filtering eligible initial or replacement subject titles. Omission accepts any title; focus changes never replace a live subject.
+size | App | size | required: App | choice:  | qualifies:  | Logical client width and height.
+ready | App | Ready | required:  | choice:  | qualifies:  | Readiness probe, atago's service ready on a file: the steps start once the file exists and is non-empty, or equals the given text.
+quit | App | Quit | required:  | choice:  | qualifies:  | Clean exit protocol: when the scenario ends kago creates the file and waits up to timeout for the application to exit. Without it kago sends WM_DELETE_WINDOW and waits one second, then SIGTERM, then SIGKILL after one second.
+fixtures | App | Fixture[] | required:  | choice:  | qualifies:  | Files written into the scenario workdir before launch, each in atago's fixture shape.
+path | Fixture | workdir_path | required: Fixture | choice:  | qualifies:  | The file to create, relative to the scenario workdir.
+content | Fixture | string | required:  | choice:  | qualifies:  | Inline text content of the file; ${name} references expand.
+from | Fixture | string | required:  | choice:  | qualifies:  | Copies an existing file, resolved relative to the spec file's directory unless absolute.
+file | Quit, Ready, Wait | workdir_path | required: Ready, Quit | choice: Wait | qualifies:  | File in the scenario workdir. app.ready and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit.
+equals | Ready, Wait | string | required:  | choice:  | qualifies:  | Text the file must equal, with CRLF read as LF and one trailing newline ignored on both sides.
+timeout | App, Quit, Ready, Settling, Wait | duration | required:  | choice:  | qualifies:  | Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for stable_for and screen and to 5s for file; delay takes none.
+stable_for | Ready, Settling, Wait | duration | required:  | choice: Wait | qualifies: Wait.file | How long the observed state must hold without interruption: the file of app.ready or a file wait, or else the unmasked pixels. In a wait, stable_for alone is the visual condition; beside file it is how long the file must hold.
+after_input | Settling, Step | boolean | required:  | choice:  | qualifies:  | Whether input is followed by automatic settling.
+masks | Settling, Shot, Wait | rectangles | required:  | choice:  | qualifies:  | Client rectangles excluded from visual changes.
+channel | Threshold | channel | required:  | choice:  | qualifies:  | Largest permitted RGB channel delta, 0 through 255.
+percent | Threshold | percentage | required:  | choice:  | qualifies:  | Largest permitted changed-pixel percentage, 0 through 100.
+steps | Repeat, Scenario | Step[] | required: Scenario, Repeat | choice:  | qualifies:  | Ordered scenario actions.
+window | Step | window | required:  | choice:  | qualifies:  | Step-local subject or active client for input, waits and capture; omission selects the launch subject, replaced only after destruction. Active waits up to app.timeout for the window manager to report an active application client other than the subject; it is not resized, and its shots have its own size, flattened onto opaque black like every capture. A destroyed explicit target returns to the subject.
+measure | Step | metric_name | required:  | choice:  | qualifies:  | Scenario-local metric label without the scenario prefix. Completion is the following condition wait, or automatic settling, observed after the input: the pixels change, the approved image appears only after the input, or the file is written, or read not holding, after the input before it holds for stable_for.
+repeat | Step | Repeat | required:  | choice: Step | qualifies:  | Repeated action sequence.
+assert | Scenario | Assert | required:  | choice:  | qualifies:  | Machine-independent assertions checked after the steps.
+rss_growth | Assert | RSSGrowth | required: Assert | choice:  | qualifies:  | Relative resident memory growth between repeated samples.
+after | RSSGrowth | metric_name | required: RSSGrowth | choice:  | qualifies:  | Repeated measurement whose first and last RSS samples are compared.
+at_most | RSSGrowth | ratio | required: RSSGrowth | choice:  | qualifies:  | Maximum last-to-first resident memory ratio.
+key | Step | chord | required:  | choice: Step | qualifies:  | Named key or chord to send, keys joined with '-' as in atago (ctrl-a, ctrl-shift-n, f10).
+type | Step | string | required:  | choice: Step | qualifies:  | Literal text to type.
+click | Step | point | required:  | choice: Step | qualifies:  | Client position to click.
+button | Step | button | required:  | choice:  | qualifies:  | Click button: left, right or middle.
+times | Step | clicks | required:  | choice:  | qualifies:  | Presses the click button this many times as one click sequence: 1, or 2 for a double click.
+count | Repeat | iterations | required: Repeat | choice:  | qualifies:  | Number of times the repeated steps run, 1 through 1000.
+move | Step | point | required:  | choice: Step | qualifies:  | Client position to move the pointer to.
+drag | Step | drag | required:  | choice: Step | qualifies:  | Client start and end coordinates [x1,y1,x2,y2].
+wheel | Step | wheel | required:  | choice: Step | qualifies:  | Client coordinates and signed wheel notches [x,y,notches].
+mods | Step | string[] | required:  | choice:  | qualifies:  | Modifier keys held during the input action.
+wait | Step | Wait | required:  | choice: Step | qualifies:  | One waiting condition: delay, stable_for, screen or file.
+allow_blank | Shot | boolean | required:  | choice:  | qualifies:  | Explicitly permit a uniform checkpoint or an entirely transparent approved image; ignores masks when checking for blank frames.
+shot | Step | Shot | required:  | choice: Step | qualifies:  | Approved image comparison or update.
+delay | Wait | duration | required:  | choice: Wait | qualifies:  | Fixed wait, for when no observable condition exists.
+screen | Wait | identifier | required:  | choice: Wait | qualifies:  | Approved image name to wait for.

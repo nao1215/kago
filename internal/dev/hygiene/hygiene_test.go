@@ -205,6 +205,13 @@ func TestSizeLimitsGuard(t *testing.T) {
 	}
 }
 
+func TestWaitCondition(t *testing.T) { rule(t, "K028") }
+func TestWaitConditionGuard(t *testing.T) {
+	guard(t, "K028", "internal/engine/measurement.go", "package engine\nfunc (e *execution) measurementEnd(w Wait) bool { if w.Screen != \"\" { return true }; return w.condition() == conditionFile }")
+	guard(t, "K028", "internal/engine/engine.go", "package engine\nfunc (e *execution) wait(w Wait) error { return nil }")
+	guard(t, "K028", "internal/engine/engine.go", "package engine\nfunc pick(w Wait) int { switch { case !w.Delay.IsZero(): return 1 }; return 0 }")
+}
+
 func TestPlatformWiring(t *testing.T) { rule(t, "K025") }
 func TestPlatformWiringGuard(t *testing.T) {
 	for _, header := range []string{"", "//go:build e2e\n\n", "//go:build linux || darwin\n\n"} {

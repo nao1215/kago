@@ -102,7 +102,7 @@ type execution struct {
 	scenario  Scenario
 	app       App
 	settling  settleRule
-	ready     *readiness
+	ready     *probe
 	options   Options
 	device    driver.Driver
 	work      string
@@ -119,7 +119,7 @@ func Run(ctx context.Context, spec *Spec, scenario Scenario, factory driver.Fact
 	result = Result{Name: scenario.Name, Spec: spec.Path}
 	defer func() { result.Duration = time.Since(start) }()
 	plan := spec.resolve(scenario)
-	e := execution{spec: spec, scenario: scenario, app: plan.app, settling: plan.settling, ready: plan.signal, options: options, seen: map[string]bool{}}
+	e := execution{spec: spec, scenario: scenario, app: plan.app, settling: plan.settling, ready: plan.probe, options: options, seen: map[string]bool{}}
 	defer func() {
 		if e.work != "" {
 			if err := os.RemoveAll(e.work); err != nil {
@@ -264,11 +264,11 @@ func (e *execution) launch(ctx context.Context) error {
 		return err
 	}
 	if e.ready != nil {
-		ready, err := e.readiness()
+		ready, err := e.resolveProbe(*e.ready)
 		if err != nil {
 			return err
 		}
-		if _, err := waitReady(ctx, ready); err != nil {
+		if _, err := waitFile(ctx, ready); err != nil {
 			return err
 		}
 	}
@@ -561,7 +561,9 @@ func (e *execution) deliver(ctx context.Context, s Step, t *Trace) (time.Time, e
 	return start, err
 }
 
-func (e *execution) until(ctx context.Context, u Wait, before *image.RGBA) error {
+// awaitScreen waits until the capture matches the approved image wait.screen
+// names. With before, the image must not match before the input.
+func (e *execution) awaitScreen(ctx context.Context, u Wait, before *image.RGBA) error {
 	e.seen[u.Screen] = true
 	old, err := loadPNG(filepath.Join(e.baselines, u.Screen+".png"))
 	if err != nil {
@@ -593,7 +595,7 @@ func (e *execution) until(ctx context.Context, u Wait, before *image.RGBA) error
 		}
 		select {
 		case <-ctx.Done():
-			return assertion{fmt.Sprintf("until %s: %v", u.Screen, ctx.Err())}
+			return assertion{fmt.Sprintf("wait.screen %s: %v", u.Screen, ctx.Err())}
 		case _, ok := <-e.device.Changes():
 			if !ok {
 				return fmt.Errorf("driver stopped")
@@ -715,43 +717,33 @@ func (e *execution) extraBaselines() error {
 	return nil
 }
 
-// readiness returns the readiness probe with variables expanded and its file
-// resolved in the scenario workdir.
-func (e *execution) readiness() (readiness, error) {
-	r := *e.ready
-	file, err := workdirPath("ready.file", e.work, e.vars.expand(r.file))
+// resolveProbe expands the probe's file and text and resolves the file in the scenario workdir.
+func (e *execution) resolveProbe(p probe) (probe, error) {
+	file, err := workdirPath(p.scope+".file", e.work, e.vars.expand(p.file))
 	if err != nil {
-		return r, err
+		return p, err
 	}
-	r.file = file
-	r.equals = e.vars.expand(r.equals)
-	return r, nil
+	p.file = file
+	p.equals = e.vars.expand(p.equals)
+	return p, nil
 }
 
 func (e *execution) wait(ctx context.Context, w Wait, t *Trace) error {
-	switch {
-	case !w.StableFor.IsZero():
-		t.Reason = "stable"
+	c := w.condition()
+	t.Reason = c.reason()
+	switch c {
+	case conditionStable:
 		return e.stable(ctx, waitSettling(w))
-	case w.AppReady:
-		t.Reason = "app ready"
-		ready, err := e.readiness()
+	case conditionFile:
+		p, err := e.resolveProbe(w.probe())
 		if err != nil {
 			return err
 		}
-		ready.timeout = w.Timeout.Or(ready.timeout)
-		_, err = waitReady(ctx, ready)
+		_, err = waitFile(ctx, p)
 		return err
-	case w.Screen != "":
-		t.Reason = "approved image"
-		return e.until(ctx, w, nil)
+	case conditionScreen:
+		return e.awaitScreen(ctx, w, nil)
 	default:
-		t.Reason = "explicit wait"
-		if !w.Timeout.IsZero() {
-			var cancel context.CancelFunc
-			ctx, cancel = context.WithTimeout(ctx, w.Timeout.value)
-			defer cancel()
-		}
 		return waitDuration(ctx, w.Delay.value)
 	}
 }

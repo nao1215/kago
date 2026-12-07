@@ -60,7 +60,7 @@
         },
         "timeout": {
           "default": "30s",
-          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime.",
+          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for stable_for and screen and to 5s for file; delay takes none.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -117,12 +117,12 @@
       "additionalProperties": false,
       "properties": {
         "file": {
-          "description": "File relative to the scenario workdir: the readiness file kago reads, or the file kago creates to ask the application to quit.",
+          "description": "File in the scenario workdir. app.ready and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit.",
           "type": "string"
         },
         "timeout": {
           "default": "10s",
-          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime.",
+          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for stable_for and screen and to 5s for file; delay takes none.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -159,15 +159,15 @@
       "additionalProperties": false,
       "properties": {
         "equals": {
-          "description": "Text the readiness file must equal, with CRLF read as LF and one trailing newline ignored on both sides.",
+          "description": "Text the file must equal, with CRLF read as LF and one trailing newline ignored on both sides.",
           "type": "string"
         },
         "file": {
-          "description": "File relative to the scenario workdir: the readiness file kago reads, or the file kago creates to ask the application to quit.",
+          "description": "File in the scenario workdir. app.ready and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit.",
           "type": "string"
         },
         "stable_for": {
-          "description": "How long the observed state must hold without interruption: the readiness file, or the unmasked pixels.",
+          "description": "How long the observed state must hold without interruption: the file of app.ready or a file wait, or else the unmasked pixels. In a wait, stable_for alone is the visual condition; beside file it is how long the file must hold.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -176,7 +176,7 @@
         },
         "timeout": {
           "default": "5s",
-          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime.",
+          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for stable_for and screen and to 5s for file; delay takes none.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -288,7 +288,7 @@
         },
         "stable_for": {
           "default": "100ms",
-          "description": "How long the observed state must hold without interruption: the readiness file, or the unmasked pixels.",
+          "description": "How long the observed state must hold without interruption: the file of app.ready or a file wait, or else the unmasked pixels. In a wait, stable_for alone is the visual condition; beside file it is how long the file must hold.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -297,7 +297,7 @@
         },
         "timeout": {
           "default": "10s",
-          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime.",
+          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for stable_for and screen and to 5s for file; delay takes none.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -520,7 +520,7 @@
           "type": "string"
         },
         "measure": {
-          "description": "Scenario-local metric label without the scenario prefix; completion uses the following condition wait or automatic settling.",
+          "description": "Scenario-local metric label without the scenario prefix. Completion is the following condition wait, or automatic settling, observed after the input: the pixels change, the approved image appears only after the input, or the file is written, or read not holding, after the input before it holds for stable_for.",
           "pattern": "^[a-z0-9][a-z0-9_.-]*$",
           "type": "string"
         },
@@ -571,7 +571,7 @@
         },
         "wait": {
           "$ref": "#/$defs/Wait",
-          "description": "One waiting condition."
+          "description": "One waiting condition: delay, stable_for, screen or file."
         },
         "wheel": {
           "description": "Client coordinates and signed wheel notches [x,y,notches].",
@@ -645,6 +645,16 @@
       "oneOf": [
         {
           "required": [
+            "file"
+          ]
+        },
+        {
+          "not": {
+            "required": [
+              "file"
+            ]
+          },
+          "required": [
             "stable_for"
           ]
         },
@@ -655,26 +665,25 @@
         },
         {
           "required": [
-            "app_ready"
-          ]
-        },
-        {
-          "required": [
             "screen"
           ]
         }
       ],
       "properties": {
-        "app_ready": {
-          "const": true,
-          "description": "Wait until app.ready holds again."
-        },
         "delay": {
           "description": "Fixed wait, for when no observable condition exists.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
           "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
+          "type": "string"
+        },
+        "equals": {
+          "description": "Text the file must equal, with CRLF read as LF and one trailing newline ignored on both sides.",
+          "type": "string"
+        },
+        "file": {
+          "description": "File in the scenario workdir. app.ready and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit.",
           "type": "string"
         },
         "masks": {
@@ -713,7 +722,7 @@
           "type": "string"
         },
         "stable_for": {
-          "description": "How long the observed state must hold without interruption: the readiness file, or the unmasked pixels.",
+          "description": "How long the observed state must hold without interruption: the file of app.ready or a file wait, or else the unmasked pixels. In a wait, stable_for alone is the visual condition; beside file it is how long the file must hold.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -721,7 +730,7 @@
           "type": "string"
         },
         "timeout": {
-          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime.",
+          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for stable_for and screen and to 5s for file; delay takes none.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
