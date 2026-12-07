@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Stopping the application or the display no longer waits for a process that left the application's process group, for example with `setsid`, and still holds the application's standard output or error open; kago stopped there for good before.
+- When the X server does not answer a request, for example while an application holds a server grab, the operation fails about 2 seconds after `app.timeout` with "the X11 display did not answer within the operation timeout", and kago ends the display session; the run waited for good before, also during cleanup.
+- When the launched command is a launcher that exits after starting the application in its process group, kago waits for that application during the close request or `app.quit` grace and reports the SIGTERM or SIGKILL it had to send; it killed the application at once and reported a clean exit before. A process that leaves the process group, for example with `setsid`, is neither waited for nor signaled.
+- `app.ready`, `wait.file` and a fixture's `from` refuse a path that is not a regular file, such as a FIFO, with "is not a regular file"; a FIFO with no writer blocked the run for good before. `app.ready` and `wait.file` also refuse a file larger than 1 MiB.
+
 ## [0.1.1] - 2026-12-08
 
 ### Changed
