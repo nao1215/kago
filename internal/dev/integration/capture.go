@@ -4,16 +4,11 @@ package integration
 
 import (
 	"bytes"
-	"context"
 	"fmt"
-	"image"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
-
-	"github.com/nao1215/kago/internal/driver"
-	"github.com/nao1215/kago/internal/driver/linux"
 )
 
 func verifyMinimumSize(t *testing.T, app, mode string) {
@@ -46,43 +41,4 @@ func verifyMinimumSize(t *testing.T, app, mode string) {
 	if _, err := os.Stat(filepath.Join(dir, "__screens__")); !os.IsNotExist(err) {
 		t.Fatal("refused size approved", err)
 	}
-}
-
-// presentedFrame launches app with a border and Present and returns the frame
-// shown once the window has been quiet for half a second. The frame goes wrong
-// only after the window manager removed the border, so an early frame proves
-// nothing.
-func presentedFrame(t *testing.T, app string) *image.RGBA {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	session, err := linux.New(ctx, 320, 240)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if err := session.Close(); err != nil {
-			t.Error(err)
-		}
-	}()
-	if err := session.Launch(ctx, driver.App{Command: app, Env: map[string]string{"KAGO_BORDER": "1"}}); err != nil {
-		t.Fatal(err)
-	}
-	quiet := time.NewTimer(500 * time.Millisecond)
-	defer quiet.Stop()
-	for waiting := true; waiting; {
-		select {
-		case <-ctx.Done():
-			t.Fatal(ctx.Err())
-		case <-session.Changes():
-			quiet.Reset(500 * time.Millisecond)
-		case <-quiet.C:
-			waiting = false
-		}
-	}
-	frame, err := session.Capture(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return frame
 }
