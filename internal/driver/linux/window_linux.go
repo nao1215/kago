@@ -138,6 +138,9 @@ func (s *session) windowState(window xproto.Window) (exists, mapped bool, err er
 	return true, attrs.MapState == xproto.MapStateViewable, nil
 }
 
+// refreshTarget waits until the subject or selected client is mapped and
+// configured; under driver.WithoutWindowWait an unmapped one returns
+// driver.ErrWindowUnavailable instead.
 func (s *session) refreshTarget(ctx context.Context) error {
 	expired := func(err error) error {
 		return fmt.Errorf("waiting for the scenario subject or selected client: %w", err)
@@ -155,6 +158,9 @@ func (s *session) refreshTarget(ctx context.Context) error {
 		}
 		if !mapped && s.applicationGone() {
 			return false, fmt.Errorf("application exited without a mapped client window: %w", s.app.Wait())
+		}
+		if !mapped && !driver.WaitsForWindow(ctx) {
+			return false, driver.ErrWindowUnavailable
 		}
 		if !mapped {
 			return false, nil

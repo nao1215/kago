@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"image"
@@ -113,10 +114,16 @@ type Trace struct {
 	Error string `json:"error,omitempty"`
 }
 
+// traceFrame records the frame before or after a step. It does not wait for
+// the selected window: a step can hide it, as a key that opens a wizard in
+// place of the main window, and the trace then has no frame for that phase.
 func (e *execution) traceFrame(ctx context.Context, index int, phase string, t *Trace) error {
 	start := time.Now()
 	defer func() { t.CaptureDuration += time.Since(start) }()
-	frame, err := e.device.Capture(ctx)
+	frame, err := e.device.Capture(driver.WithoutWindowWait(ctx))
+	if errors.Is(err, driver.ErrWindowUnavailable) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}

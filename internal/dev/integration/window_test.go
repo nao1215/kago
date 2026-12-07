@@ -155,6 +155,20 @@ func TestHeadlessActiveWhileSubjectHidden(t *testing.T) {
 	approvePixels(t, "hidden", source, map[string]color.RGBA{"wizard": {R: 0x27, G: 0xae, B: 0x60, A: 255}, "back": {R: 0x18, G: 0x30, B: 0x46, A: 255}})
 }
 
+// TestHeadlessInputThatHidesTheSubject checks that a key whose handling
+// replaces the subject with a wizard does not wait for the hidden subject to
+// record its trace, so the next step selects the wizard.
+func TestHeadlessInputThatHidesTheSubject(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	// F12 maps a second client and unmaps the subject; Escape to the second
+	// client closes it and maps the subject again.
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], timeout: 5s}\nsettling: {stable_for: 300ms, timeout: 15s}\nscenarios:\n  - name: replaced\n    steps:\n      - key: f12\n        after_input: false\n      - shot: wizard\n        window: active\n      - key: esc\n        window: active\n      - shot: back\n", app)
+	approvePixels(t, "replaced", source, map[string]color.RGBA{"wizard": {R: 0x27, G: 0xae, B: 0x60, A: 255}, "back": {R: 0x18, G: 0x30, B: 0x46, A: 255}})
+}
+
 // TestHeadlessFenceReachesTheFocusedHelper checks that the input fence waits
 // for the client that received the key: a dialog of a helper process,
 // transient for the subject, that handles the key slowly while the subject

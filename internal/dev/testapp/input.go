@@ -64,6 +64,14 @@ func (a *application) handleKey(code xproto.Keycode, target xproto.Window) error
 		return nil
 	case 0xffc8:
 		return a.startHelper()
+	case 0xffc9:
+		// Open the second client in place of the main window, like a wizard
+		// whose first page replaces it; Escape to it brings the main window back.
+		if err := a.openSecondary(false); err != nil {
+			return err
+		}
+		a.hidden = true
+		return xproto.UnmapWindowChecked(a.c, a.window).Check()
 	case 0xffc6:
 		return xproto.ConfigureWindowChecked(a.c, a.window, xproto.ConfigWindowWidth|xproto.ConfigWindowHeight, []uint32{400, 300}).Check()
 	case 0xffc4:

@@ -601,3 +601,60 @@ func TestRunKeepsTheFirstFailureBeforeCleanupFailures(t *testing.T) {
 		})
 	}
 }
+
+// hidingDriver is an application whose key opens a wizard that hides the
+// subject. A capture of the hidden subject that may wait does wait, until
+// its context ends, as a driver waits for a window to map; one that may not
+// wait reports the window unavailable.
+type hidingDriver struct {
+	*fakeDriver
+	hidden, active bool
+}
+
+func (h *hidingDriver) Input(context.Context, driver.Input) error {
+	h.hidden = true
+	return nil
+}
+
+func (h *hidingDriver) SelectWindow(_ context.Context, target driver.Window) error {
+	h.active = target == driver.Active
+	return nil
+}
+
+func (h *hidingDriver) Capture(ctx context.Context) (*image.RGBA, error) {
+	if !h.hidden || h.active {
+		return h.frame, nil
+	}
+	if !driver.WaitsForWindow(ctx) {
+		return nil, driver.ErrWindowUnavailable
+	}
+	ctx, cancel := context.WithTimeout(ctx, driver.OperationTimeout(ctx))
+	defer cancel()
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// TestTraceCaptureDoesNotWaitForAHiddenWindow proves the after-step trace
+// frame of an input that hides the subject is left out instead of waiting
+// for the subject, so the next step can select the wizard, and that a shot
+// of the hidden subject still waits for it.
+func TestTraceCaptureDoesNotWaitForAHiddenWindow(t *testing.T) {
+	suite, options := makeSpec(t)
+	options.Update = true
+	suite.App.Timeout = dur("300ms")
+	key, off := "x", false
+	suite.Scenarios[0].Steps = []spec.Step{{Key: &key, AfterInput: &off}, {Window: driver.Active, Shot: &spec.Shot{Name: "wizard"}}}
+	run := func() Result {
+		return Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) {
+			return &hidingDriver{fakeDriver: newFake()}, nil
+		}, options)
+	}
+	r := run()
+	if r.Error != "" || len(r.Steps) != 2 || r.Steps[0].After != "" || r.Steps[1].After == "" {
+		t.Fatalf("trace capture of the hidden subject: %+v", r)
+	}
+	suite.Scenarios[0].Steps = []spec.Step{{Key: &key, AfterInput: &off}, {Shot: &spec.Shot{Name: "subject"}}}
+	if r := run(); r.Error == "" {
+		t.Fatalf("a shot of the hidden subject did not wait for it: %+v", r)
+	}
+}
