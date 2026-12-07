@@ -91,3 +91,41 @@ func TestCheckDirectories(t *testing.T) {
 		t.Fatalf("want %q, got %v", want, err)
 	}
 }
+
+// TestCheckArtifacts rejects an artifacts directory whose writes would land
+// among a spec's approved images: the spec directory itself, a symbolic link
+// to it, a directory inside __screens__, and a scenario trace directory that
+// links into __screens__. A separate directory passes.
+func TestCheckArtifacts(t *testing.T) {
+	dir := t.TempDir()
+	specDir := filepath.Join(dir, "specs")
+	if err := os.MkdirAll(filepath.Join(specDir, "__screens__", "test-8x8", "test"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	suite, err := spec.Parse(filepath.Join(specDir, "case.kago.yaml"), []byte(minimalSpec))
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(specDir, link); err != nil {
+		t.Fatal(err)
+	}
+	traced := filepath.Join(dir, "traced")
+	if err := os.MkdirAll(traced, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(specDir, "__screens__", "test-8x8", "test"), filepath.Join(traced, "test")); err != nil {
+		t.Fatal(err)
+	}
+	for _, artifacts := range []string{specDir, link, filepath.Join(link, "__screens__", "test-8x8"), filepath.Join(specDir, "__screens__", "missing", "deeper"), traced} {
+		err := CheckArtifacts([]*spec.Spec{suite}, artifacts)
+		if code, _ := diag.Of(err); code != diag.Invocation || !strings.Contains(err.Error(), "approved images") {
+			t.Errorf("%s: %v", artifacts, err)
+		}
+	}
+	for _, artifacts := range []string{filepath.Join(dir, ".kago"), filepath.Join(specDir, ".kago"), dir} {
+		if err := CheckArtifacts([]*spec.Spec{suite}, artifacts); err != nil {
+			t.Errorf("%s: %v", artifacts, err)
+		}
+	}
+}

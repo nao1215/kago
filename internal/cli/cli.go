@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -175,6 +176,9 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	if err != nil {
 		return emit(stderr, diag.Invocation.Errorf("%w", err))
 	}
+	if err := engine.CheckArtifacts(suites(jobs), dir); err != nil {
+		return emit(stderr, diag.Ensure(err, diag.Invocation))
+	}
 	if *metrics != "" {
 		*parallel = 1
 	}
@@ -236,6 +240,18 @@ func execute(ctx context.Context, jobs []job, parallel int, factory driver.Facto
 	workers.Wait()
 	return results
 }
+
+// suites returns the specs of jobs, each once, in job order.
+func suites(jobs []job) []*spec.Spec {
+	var out []*spec.Spec
+	for _, j := range jobs {
+		if !slices.Contains(out, j.suite) {
+			out = append(out, j.suite)
+		}
+	}
+	return out
+}
+
 func loadJobs(paths []string) ([]job, error) {
 	files, err := specTargets(paths)
 	if err != nil {

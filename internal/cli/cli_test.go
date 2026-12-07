@@ -188,3 +188,33 @@ func TestSiblingScenarioCollision(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestRunRejectsArtifactsAmongApprovedImages refuses an artifacts directory
+// that is the spec directory before any scenario starts, so an ordinary run
+// neither replaces an approved image nor creates a missing one.
+func TestRunRejectsArtifactsAmongApprovedImages(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "a.kago.yaml")
+	if err := os.WriteFile(path, []byte("version: '1'\napp: {command: app, size: [8, 8]}\nscenarios: [{name: s, steps: [{shot: initial}, {shot: other}]}]\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	baselines := filepath.Join(dir, "__screens__", "linux-x11-8x8", "s")
+	if err := os.MkdirAll(baselines, 0700); err != nil {
+		t.Fatal(err)
+	}
+	approved := filepath.Join(baselines, "initial.png")
+	if err := os.WriteFile(approved, []byte("approved"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if code := Run(context.Background(), []string{"run", "--artifacts-dir", dir, path}, &out, &out); code != 3 || !strings.Contains(out.String(), "KGO3001") {
+		t.Fatalf("exit %d: %s", code, out.String())
+	}
+	// #nosec G304 -- The approved image lies in the test-owned temporary directory.
+	if data, err := os.ReadFile(approved); err != nil || string(data) != "approved" {
+		t.Fatalf("approved image changed: %q %v", data, err)
+	}
+	if _, err := os.Stat(filepath.Join(baselines, "other.png")); !os.IsNotExist(err) {
+		t.Fatalf("missing approved image created: %v", err)
+	}
+}
