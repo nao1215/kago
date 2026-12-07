@@ -34,7 +34,11 @@ jobs:
         with:
           name: screens
           path: .kago
+          include-hidden-files: true
+          if-no-files-found: error
 ```
+
+`include-hidden-files` is needed because upload-artifact skips directories whose name starts with a dot, and `.kago` is one.
 
 Pin `version` to a release so a new kago release cannot change your results without a commit, and pin the actions by commit SHA. setup-kago checks the archive against the release's `checksums.txt` by default.
 
