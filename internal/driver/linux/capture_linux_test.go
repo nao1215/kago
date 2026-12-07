@@ -3,10 +3,12 @@
 package linux
 
 import (
+	"context"
 	"image"
 	"image/color"
 	"image/draw"
 	"testing"
+	"time"
 
 	"github.com/jezek/xgb/xproto"
 	"pgregory.net/rapid"
@@ -100,22 +102,64 @@ func TestOpaqueFrame(t *testing.T) {
 	})
 }
 
-func TestBorderChanged(t *testing.T) {
-	borders := map[xproto.Window]uint16{}
-	if borderChanged(borders, 7, 1) {
-		t.Fatal("first configure of an unknown window reported a change")
+// TestReusedWindowIsWatchedAgain proves each lifetime of a reused window id
+// gets its own damage object, as the server destroys the old one with the old
+// window: the step that follows a DestroyNotify forgets the window's state
+// once the event loop has read it. The event loop only queues the destroyed
+// windows, so go test -race checks that the per-window maps stay with the
+// step operations.
+func TestReusedWindowIsWatchedAgain(t *testing.T) {
+	d := newFakeDisplay(t, nil)
+	s := &session{conn: d.conn, root: 1, owner: 2, syncAtom: 9, watched: map[xproto.Window]bool{}, tracked: map[xproto.Window]bool{}, configured: map[xproto.Window]bool{5: true}, changes: make(chan struct{}, 1), eventsDone: make(chan struct{})}
+	go s.events()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	const lifetimes = 20
+	for range lifetimes {
+		if err := s.watchDamage(5); err != nil {
+			t.Fatal(err)
+		}
+		// No wait for the event loop: the sync orders the step after it.
+		d.send(t, xproto.DestroyNotifyEvent{Event: 5, Window: 5}.Bytes())
+		if err := s.currentLifetimes(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if s.configured[5] || s.tracked[5] {
+			t.Fatal("the destroyed window kept its state")
+		}
 	}
-	if borderChanged(borders, 7, 1) {
-		t.Fatal("unchanged border reported a change")
+	created := d.matching(func(r fakeRequest) bool { return r.major == fakeExtensions["DAMAGE"] && r.minor == 1 }) // DamageCreate
+	if len(created) != lifetimes {
+		t.Fatalf("created %d damage objects for %d lifetimes of window 5", len(created), lifetimes)
 	}
-	if !borderChanged(borders, 7, 0) {
-		t.Fatal("removed border not reported")
-	}
-	if borderChanged(borders, 7, 0) {
-		t.Fatal("removal reported twice")
-	}
-	borders[8] = 1
-	if !borderChanged(borders, 8, 0) {
-		t.Fatal("border recorded at creation not compared")
-	}
+}
+
+// TestClipToRegion proves a pixel survives clipping exactly when a
+// rectangle of the bounding region covers it, and turns transparent otherwise.
+func TestClipToRegion(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		width, height := rapid.IntRange(1, 12).Draw(t, "width"), rapid.IntRange(1, 12).Draw(t, "height")
+		img := image.NewRGBA(image.Rect(0, 0, width, height))
+		draw.Draw(img, img.Bounds(), image.NewUniform(color.RGBA{R: 200, G: 100, B: 50, A: 255}), image.Point{}, draw.Src)
+		rectangles := rapid.SliceOfN(rapid.Custom(func(t *rapid.T) xproto.Rectangle {
+			// #nosec G115 -- The drawn values are small.
+			return xproto.Rectangle{X: int16(rapid.IntRange(-4, 14).Draw(t, "x")), Y: int16(rapid.IntRange(-4, 14).Draw(t, "y")), Width: uint16(rapid.IntRange(0, 8).Draw(t, "w")), Height: uint16(rapid.IntRange(0, 8).Draw(t, "h"))}
+		}), 0, 4).Draw(t, "region")
+		clipToRegion(img, rectangles)
+		for y := range height {
+			for x := range width {
+				covered := false
+				for _, r := range rectangles {
+					covered = covered || (x >= int(r.X) && x < int(r.X)+int(r.Width) && y >= int(r.Y) && y < int(r.Y)+int(r.Height))
+				}
+				want := color.RGBA{}
+				if covered {
+					want = color.RGBA{R: 200, G: 100, B: 50, A: 255}
+				}
+				if got := img.RGBAAt(x, y); got != want {
+					t.Fatalf("pixel (%d, %d) = %v, covered %t", x, y, got, covered)
+				}
+			}
+		}
+	})
 }

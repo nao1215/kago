@@ -90,7 +90,7 @@ scenarios:
     - 1100
     - 692
   - wait:
-      delay: 2500ms
+      screen: slid
   - shot: slid
   - move:
     - 640

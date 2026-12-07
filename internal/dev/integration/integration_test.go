@@ -367,6 +367,44 @@ func verifyPopup(t *testing.T, path string) {
 	}
 }
 
+// TestHeadlessShapedPopup checks that capture composites an override-redirect
+// popup through its SHAPE bounding region: the popup at (80, 80, 80x60) keeps
+// only its left half, and the subject shows through the right half.
+func TestHeadlessShapedPopup(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "shaped.kago.yaml")
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], env: {KAGO_SHAPED_POPUP: '1'}}\nsettling: {stable_for: 300ms, timeout: 15s}\nscenarios: [{name: shaped, steps: [{key: p}, {shot: open}]}]\n", app)
+	// #nosec G703 -- The spec is written inside the test-owned temporary directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
+		t.Fatalf("shaped popup exit %d", code)
+	}
+	// #nosec G304 -- The baseline is generated inside this test's directory.
+	data, err := os.ReadFile(filepath.Join(dir, "__screens__", "linux-x11-320x240", "shaped", "open.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	frame, err := engine.DecodePNG(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, check := range []struct {
+		x, y int
+		want color.RGBA
+	}{{100, 100, color.RGBA{R: 0x27, G: 0xae, B: 0x60, A: 255}}, {140, 100, color.RGBA{R: 0x18, G: 0x30, B: 0x46, A: 255}}} {
+		if got := frame.RGBAAt(check.x, check.y); got != check.want {
+			t.Fatalf("pixel (%d, %d) = %v want %v", check.x, check.y, got, check.want)
+		}
+	}
+}
+
 func TestHeadlessMeasurements(t *testing.T) {
 	app := os.Getenv("KAGO_TESTAPP")
 	if app == "" {
@@ -907,6 +945,54 @@ func TestHeadlessSubjectWrapped(t *testing.T) {
 	if title := results[0].Steps[1].AfterState["captured_window_title"]; title != "kago wrapper" {
 		t.Fatalf("captured window %q, want the wrapper", title)
 	}
+}
+
+// approvePixels approves the spec source as name.kago.yaml in a new test
+// directory and checks the pixel at (100, 100) of each approved image of
+// scenario name.
+func approvePixels(t *testing.T, name, source string, want map[string]color.RGBA) {
+	t.Helper()
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, name+".kago.yaml")
+	// #nosec G703 -- The spec is written inside the test-owned temporary directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
+		t.Fatalf("%s exit %d", name, code)
+	}
+	for image, pixel := range want {
+		verifyPixel(t, filepath.Join(dir, "__screens__", "linux-x11-320x240", name, image+".png"), pixel)
+	}
+}
+
+// TestHeadlessActiveWhileSubjectHidden checks that window: active selects the
+// focused second client while the subject is unmapped, instead of waiting for
+// the subject to map again.
+func TestHeadlessActiveWhileSubjectHidden(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	// F7 maps a second client, F10 to it unmaps the subject, and Escape to it
+	// closes it and maps the subject again.
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], timeout: 5s}\nsettling: {stable_for: 300ms, timeout: 15s}\nscenarios:\n  - name: hidden\n    steps:\n      - key: f7\n      - key: f10\n        window: active\n      - shot: wizard\n        window: active\n      - key: esc\n        window: active\n      - shot: back\n", app)
+	approvePixels(t, "hidden", source, map[string]color.RGBA{"wizard": {R: 0x27, G: 0xae, B: 0x60, A: 255}, "back": {R: 0x18, G: 0x30, B: 0x46, A: 255}})
+}
+
+// TestHeadlessFenceReachesTheFocusedHelper checks that the input fence waits
+// for the client that received the key: a dialog of a helper process,
+// transient for the subject, that handles the key slowly while the subject
+// answers at once.
+func TestHeadlessFenceReachesTheFocusedHelper(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	// F11 starts the helper; its dialog turns blue 1.2s after a key.
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], timeout: 10s}\nsettling: {stable_for: 300ms, timeout: 15s}\nscenarios:\n  - name: helper\n    steps:\n      - key: f11\n      - shot: dialog\n        window: active\n      - key: x\n      - shot: typed\n        window: active\n", app)
+	approvePixels(t, "helper", source, map[string]color.RGBA{"dialog": {R: 0x27, G: 0xae, B: 0x60, A: 255}, "typed": {R: 0x29, G: 0x80, B: 0xb9, A: 255}})
 }
 
 func TestHeadlessSelectedWindowBounds(t *testing.T) {

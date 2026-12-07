@@ -48,9 +48,12 @@ type session struct {
 	unicode          keyPool
 	wmProtocols      xproto.Atom
 	netWmPing        xproto.Atom
-	pingSerial       uint32
-	pongs            chan uint32
+	replies          replies
 	watched          map[xproto.Window]bool
+	tracked          map[xproto.Window]bool
+	destroyed        destroyed
+	owner            xproto.Window
+	syncAtom         xproto.Atom
 	damageEvents     atomic.Uint64
 	keymapEpoch      atomic.Uint64
 	keymapGeneration uint64
@@ -64,15 +67,17 @@ type session struct {
 	conn             *xgb.Conn
 	// socket carries conn; end closes it. endMu guards it, ended and endErr,
 	// which the watchdog of bounded writes.
-	socket         net.Conn
-	endMu          sync.Mutex
-	ended          bool
-	endErr         error
-	timeout        time.Duration
-	root           xproto.Window
-	display        string
-	window         xproto.Window
-	subject        xproto.Window
+	socket  net.Conn
+	endMu   sync.Mutex
+	ended   bool
+	endErr  error
+	timeout time.Duration
+	root    xproto.Window
+	display string
+	window  xproto.Window
+	subject xproto.Window
+	// recipient is the client that received the last input, 0 when unknown.
+	recipient      xproto.Window
 	titlePattern   *regexp.Regexp
 	explicitWindow bool
 	capturedWindow xproto.Window
@@ -81,8 +86,7 @@ type session struct {
 	eventsDone     chan struct{}
 	log            *process.Log
 	width, height  int
-	repaintMu      sync.Mutex
-	repaintErr     error
+	repairs        repairs
 	closeOnce      sync.Once
 	closeErr       error
 }
@@ -103,7 +107,7 @@ func New(ctx context.Context, width, height int) (driver.Driver, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &session{timeout: driver.OperationTimeout(ctx), icd: paths[0], atoms: map[string]xproto.Atom{}, watched: map[xproto.Window]bool{}, runtime: dir, width: width, height: height, changes: make(chan struct{}, 1), pongs: make(chan uint32, 4), log: process.NewLog(), appLog: process.NewLog()}
+	s := &session{timeout: driver.OperationTimeout(ctx), icd: paths[0], atoms: map[string]xproto.Atom{}, watched: map[xproto.Window]bool{}, tracked: map[xproto.Window]bool{}, runtime: dir, width: width, height: height, changes: make(chan struct{}, 1), log: process.NewLog(), appLog: process.NewLog()}
 	if err := s.start(ctx); err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
@@ -189,6 +193,9 @@ func (s *session) connect(timeout context.Context) error {
 	if s.netWmPing, err = s.atom("_NET_WM_PING"); err != nil {
 		return err
 	}
+	if s.syncAtom, err = s.atom("_KAGO_SYNC"); err != nil {
+		return err
+	}
 	s.eventsDone = make(chan struct{})
 	go s.events()
 	return nil
@@ -232,6 +239,9 @@ func (s *session) fake(kind, detail byte, delay uint32) error {
 	return xtest.FakeInputChecked(s.conn, kind, detail, delay, s.root, 0, 0, 0).Check()
 }
 
+// decorate creates kago's own window, which owns the compositing manager
+// selections and receives the client messages kago sends itself, and
+// advertises _GTK_FRAME_EXTENTS.
 func (s *session) decorate() error {
 	owner, err := xproto.NewWindowId(s.conn)
 	if err != nil {
@@ -240,6 +250,7 @@ func (s *session) decorate() error {
 	if err := xproto.CreateWindowChecked(s.conn, 0, owner, s.root, 0, 0, 1, 1, 0, xproto.WindowClassInputOutput, 0, 0, nil).Check(); err != nil {
 		return err
 	}
+	s.owner = owner
 	for _, name := range []string{fmt.Sprintf("_NET_WM_CM_S%d", s.root), "_NET_WM_CM_S0"} {
 		atom, err := s.atom(name)
 		if err != nil {
@@ -260,57 +271,6 @@ func (s *session) decorate() error {
 	data := make([]byte, 4)
 	xgb.Put32(data, uint32(extents))
 	return xproto.ChangePropertyChecked(s.conn, xproto.PropModeAppend, s.root, supported, xproto.AtomAtom, 32, 1, data).Check()
-}
-func (s *session) events() {
-	defer close(s.eventsDone)
-	defer close(s.changes)
-	borders := map[xproto.Window]uint16{}
-	for {
-		event, err := s.conn.WaitForEvent()
-		if err != nil || event == nil {
-			return
-		}
-		if _, ok := event.(xproto.MappingNotifyEvent); ok {
-			s.keymapEpoch.Add(1)
-		}
-		if message, ok := event.(xproto.ClientMessageEvent); ok {
-			s.pong(message)
-			continue
-		}
-		switch e := event.(type) {
-		case xproto.CreateNotifyEvent:
-			if e.Parent == s.root {
-				borders[e.Window] = e.BorderWidth
-			}
-			continue
-		case xproto.ConfigureNotifyEvent:
-			if e.Event == s.root && borderChanged(borders, e.Window, e.BorderWidth) {
-				go s.recordRepaint(e.Window)
-			}
-		case xproto.DestroyNotifyEvent:
-			delete(borders, e.Window)
-		case damage.NotifyEvent:
-			s.damageEvents.Add(1)
-		case xproto.MapNotifyEvent, xproto.UnmapNotifyEvent, xproto.PropertyNotifyEvent:
-		default:
-			continue
-		}
-		select {
-		case s.changes <- struct{}{}:
-		default:
-		}
-	}
-}
-
-// pong forwards a client's _NET_WM_PING reply to a waiting ping.
-func (s *session) pong(message xproto.ClientMessageEvent) {
-	if message.Type != s.wmProtocols || message.Format != 32 || xproto.Atom(message.Data.Data32[0]) != s.netWmPing {
-		return
-	}
-	select {
-	case s.pongs <- message.Data.Data32[1]:
-	default:
-	}
 }
 
 // Launch discovers new client windows on the exclusively owned display.

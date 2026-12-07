@@ -19,6 +19,7 @@ import (
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/composite"
 	"github.com/jezek/xgb/damage"
+	"github.com/jezek/xgb/shape"
 	"github.com/jezek/xgb/xproto"
 	"github.com/jezek/xgb/xtest"
 	"github.com/nao1215/kago/internal/diag"
@@ -154,9 +155,11 @@ func socketDirectory(parents []string) (string, error) {
 
 func init() { xgb.Logger.SetOutput(io.Discard) }
 
+// displays holds, per extension with events, the layout whose decoders xgb
+// registered for the process.
 var displays struct {
 	sync.Mutex
-	damage *xproto.QueryExtensionReply
+	layouts map[string]*xproto.QueryExtensionReply
 }
 
 // connectDisplay connects to the local X display, such as ":3", over a socket
@@ -328,32 +331,48 @@ func initializeExtensions(conn *xgb.Conn) error {
 	if err := xtest.Init(conn); err != nil {
 		return err
 	}
-	reply, err := xproto.QueryExtension(conn, 6, "DAMAGE").Reply()
+	if err := registerExtension(conn, "DAMAGE", damage.Init); err != nil {
+		return err
+	}
+	return registerExtension(conn, "SHAPE", shape.Init)
+}
+
+// registerExtension makes the extension name usable on conn. Its init
+// registers the event and error decoders in process-wide maps, so it runs
+// for the first display only; a later display must use the same event and
+// error numbers and only records its opcode. The caller holds displays.
+func registerExtension(conn *xgb.Conn, name string, init func(*xgb.Conn) error) error {
+	// #nosec G115 -- Extension names are short constants.
+	reply, err := xproto.QueryExtension(conn, uint16(len(name)), name).Reply()
 	if err != nil {
 		return err
 	}
-	if err := compatibleDamage(displays.damage, reply); err != nil {
+	registered := displays.layouts[name]
+	if err := compatibleLayout(name, registered, reply); err != nil {
 		return err
 	}
-	if displays.damage == nil {
-		if err := damage.Init(conn); err != nil {
+	if registered == nil {
+		if err := init(conn); err != nil {
 			return err
 		}
-		displays.damage = reply
+		if displays.layouts == nil {
+			displays.layouts = map[string]*xproto.QueryExtensionReply{}
+		}
+		displays.layouts[name] = reply
 		return nil
 	}
 	conn.ExtLock.Lock()
-	conn.Extensions["DAMAGE"] = reply.MajorOpcode
+	conn.Extensions[name] = reply.MajorOpcode
 	conn.ExtLock.Unlock()
 	return nil
 }
 
-func compatibleDamage(registered, current *xproto.QueryExtensionReply) error {
+func compatibleLayout(name string, registered, current *xproto.QueryExtensionReply) error {
 	if !current.Present {
-		return fmt.Errorf("X11 display does not support DAMAGE")
+		return fmt.Errorf("X11 display does not support %s", name)
 	}
 	if registered != nil && (registered.FirstEvent != current.FirstEvent || registered.FirstError != current.FirstError) {
-		return fmt.Errorf("X11 DAMAGE event/error layout differs across worker displays")
+		return fmt.Errorf("X11 %s event/error layout differs across worker displays", name)
 	}
 	return nil
 }

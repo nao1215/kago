@@ -107,14 +107,14 @@ func TestSocketDirectoryFailureIsCoded(t *testing.T) {
 	}
 }
 
-func TestDamageLayout(t *testing.T) {
+func TestExtensionLayout(t *testing.T) {
 	first := &xproto.QueryExtensionReply{Present: true, FirstEvent: 90, FirstError: 150, MajorOpcode: 140}
-	if err := compatibleDamage(nil, first); err != nil {
+	if err := compatibleLayout("DAMAGE", nil, first); err != nil {
 		t.Fatal(err)
 	}
 	otherOpcode := *first
 	otherOpcode.MajorOpcode++
-	if err := compatibleDamage(first, &otherOpcode); err != nil {
+	if err := compatibleLayout("DAMAGE", first, &otherOpcode); err != nil {
 		t.Fatal(err)
 	}
 	for _, current := range []xproto.QueryExtensionReply{
@@ -122,9 +122,12 @@ func TestDamageLayout(t *testing.T) {
 		{Present: true, FirstEvent: 91, FirstError: 150},
 		{Present: true, FirstEvent: 90, FirstError: 151},
 	} {
-		if compatibleDamage(first, &current) == nil {
+		if compatibleLayout("DAMAGE", first, &current) == nil {
 			t.Fatalf("incompatible decoder layout accepted: %+v", current)
 		}
+	}
+	if err := compatibleLayout("SHAPE", nil, &xproto.QueryExtensionReply{}); err == nil || !strings.Contains(err.Error(), "does not support SHAPE") {
+		t.Fatalf("missing SHAPE accepted: %v", err)
 	}
 }
 
