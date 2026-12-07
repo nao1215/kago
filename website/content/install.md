@@ -24,6 +24,8 @@ Then install kago:
 go install github.com/nao1215/kago/cmd/kago@latest
 ```
 
+Prebuilt Linux binaries and a .deb package that installs the packages above are on the [release page](https://github.com/nao1215/kago/releases).
+
 Check that it runs:
 
 ```shell
