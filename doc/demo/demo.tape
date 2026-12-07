@@ -32,5 +32,5 @@ Sleep 800ms
 Type "kago run doc/demo/rosier.kago.yaml"
 Sleep 600ms
 Enter
-Wait+Screen@60s /PASS|FAIL/
+Wait+Screen@60s /(PASSED|FAILED)  [0-9]+ scenario/
 Sleep 3s
