@@ -140,8 +140,8 @@ func checkWaits(path string, aliases map[string]string, f *ast.File, add func(st
 	driver := production && strings.HasPrefix(path, "internal/driver/linux/")
 	engine := production && strings.HasPrefix(path, "internal/engine/")
 	for _, decl := range f.Decls {
-		fn, _ := decl.(*ast.FuncDecl)
-		allowed := fn != nil && engineTimers[fn.Name.Name]
+		fn, ok := decl.(*ast.FuncDecl)
+		allowed := ok && engineTimers[fn.Name.Name]
 		ast.Inspect(decl, func(n ast.Node) bool {
 			s, ok := n.(*ast.SelectorExpr)
 			if !ok {
