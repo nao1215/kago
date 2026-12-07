@@ -90,10 +90,13 @@ runs:
         # The network part (index and .deb downloads) runs under a time
         # limit and again on failure, the later attempts from
         # archive.ubuntu.com instead of the runner's mirror. What one attempt
-        # downloaded stays in $DEBS. The install itself is local.
+        # downloaded stays in $DEBS. The install itself is local. On a healthy
+        # mirror the download of a whole list took 2 to 48 seconds (gimp
+        # the slowest); a stalled one ran until cancelled. Three attempts of at most 3 minutes stay inside the 10 and
+        # 12 minute job timeouts.
         fetch() {
-          timeout 60 sudo apt-get update -o Acquire::Retries=3 -o Acquire::http::Timeout=30 \
-            && timeout 180 sudo apt-get install -y --download-only --no-install-recommends "${apt_opts[@]}" "${packages[@]}"
+          timeout -k 10 60 sudo apt-get update -o Acquire::Retries=3 -o Acquire::http::Timeout=30 \
+            && timeout -k 10 120 sudo apt-get install -y --download-only --no-install-recommends "${apt_opts[@]}" "${packages[@]}"
         }
         for attempt in 1 2 3; do
           if fetch; then
