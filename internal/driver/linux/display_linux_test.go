@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -23,6 +24,16 @@ func TestIsolatedEnvironment(t *testing.T) {
 	env := environment([]string{"DISPLAY=:0", "A=old", "KEEP=yes"}, map[string]string{"DISPLAY": ":9", "A": "new"})
 	joined := strings.Join(env, "\n")
 	if strings.Contains(joined, "DISPLAY=:0") || strings.Contains(joined, "A=old") || !strings.Contains(joined, "KEEP=yes") || !strings.Contains(joined, "DISPLAY=:9") {
+		t.Fatal(env)
+	}
+}
+
+// TestSessionLeavesHostBus starts the display session without the host's
+// session bus, so a single-instance application cannot hand its launch to
+// an instance on the user's desktop.
+func TestSessionLeavesHostBus(t *testing.T) {
+	env := hostEnvironment([]string{"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus", "KEEP=yes", "DBUS_SESSION_BUS_ADDRESSX=other"})
+	if !slices.Equal(env, []string{"KEEP=yes", "DBUS_SESSION_BUS_ADDRESSX=other"}) {
 		t.Fatal(env)
 	}
 }

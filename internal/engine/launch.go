@@ -20,6 +20,11 @@ func (e *execution) prepare() error {
 	}
 	e.work = work
 	e.vars = spec.NewVariables(work.dir, e.suite.Path, e.scenario.Name)
+	for _, entry := range privateHome {
+		if err := work.root.MkdirAll(entry.dir, 0700); err != nil {
+			return fmt.Errorf("private %s: %w", entry.key, err)
+		}
+	}
 	screens := filepath.Join("__screens__", fmt.Sprintf("%s-%dx%d", e.options.Platform, e.app.Size[0], e.app.Size[1]), e.scenario.Name)
 	e.baselines = filepath.Join(filepath.Dir(e.suite.Path), screens)
 	e.screens = filepath.Join(e.options.Artifacts, screens)
@@ -66,8 +71,24 @@ func readFixture(path string) (data []byte, err error) {
 	return io.ReadAll(file)
 }
 
+// privateHome lists the environment entries that point into the scenario
+// workdir unless app.env sets them, and the directories kago creates for
+// them, so the application neither reads nor changes the user's settings and
+// parallel scenarios do not share state. The XDG directories take the places
+// XDG gives them under HOME, so applications that ignore the variables agree.
+var privateHome = []struct{ key, dir string }{
+	{"HOME", "home"},
+	{"XDG_CONFIG_HOME", "home/.config"},
+	{"XDG_DATA_HOME", "home/.local/share"},
+	{"XDG_CACHE_HOME", "home/.cache"},
+	{"XDG_STATE_HOME", "home/.local/state"},
+}
+
 func (e *execution) launch(ctx context.Context) error {
 	env := map[string]string{}
+	for _, entry := range privateHome {
+		env[entry.key] = filepath.Join(e.work.dir, entry.dir)
+	}
 	for k, v := range e.app.Env {
 		env[k] = e.expandField("env", v)
 	}

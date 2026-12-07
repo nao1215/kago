@@ -37,6 +37,38 @@ func TestSetupExpansion(t *testing.T) {
 	}
 }
 
+// TestPrivateHome gives every scenario its own HOME and XDG base
+// directories under the workdir, created before the fixtures are written, and
+// lets app.env replace each of them.
+func TestPrivateHome(t *testing.T) {
+	suite, options := makeSpec(t)
+	options.Update = true
+	suite.App.Fixtures = []spec.Fixture{{Path: "home/.config/app/settings.ini", Content: "seeded"}}
+	want := map[string]string{"HOME": "home", "XDG_CONFIG_HOME": "home/.config", "XDG_DATA_HOME": "home/.local/share", "XDG_CACHE_HOME": "home/.cache", "XDG_STATE_HOME": "home/.local/state"}
+	f := newFake()
+	f.launchHook = func(a driver.App) {
+		for key, rel := range want {
+			if a.Env[key] != filepath.Join(a.Dir, rel) {
+				t.Errorf("%s=%q, want %q", key, a.Env[key], filepath.Join(a.Dir, rel))
+			}
+			if info, err := os.Stat(a.Env[key]); err != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
+				t.Errorf("%s: %v %v", key, info, err)
+			}
+		}
+	}
+	if r := runFake(t, suite, options, f); r.Error != "" {
+		t.Fatal(r)
+	}
+	suite.App.Env = map[string]string{"HOME": "/elsewhere", "XDG_CACHE_HOME": "${workdir}/cache"}
+	f = newFake()
+	if r := runFake(t, suite, options, f); r.Error != "" {
+		t.Fatal(r)
+	}
+	if f.launched.Env["HOME"] != "/elsewhere" || f.launched.Env["XDG_CACHE_HOME"] != filepath.Join(f.launched.Dir, "cache") || f.launched.Env["XDG_CONFIG_HOME"] != filepath.Join(f.launched.Dir, "home/.config") {
+		t.Fatalf("app.env must win over the private defaults: %v", f.launched.Env)
+	}
+}
+
 func TestStartupFailureRetainsLastFrame(t *testing.T) {
 	suite, options := makeSpec(t)
 	suite.Settling = spec.Settling{StableFor: dur("1s"), Timeout: dur("5ms")}

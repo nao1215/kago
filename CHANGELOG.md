@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Each scenario gets a private environment by default: `HOME` is `${workdir}/home`, and `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME` and `XDG_STATE_HOME` are `.config`, `.local/share`, `.cache` and `.local/state` under it; kago creates these directories before it writes the fixtures, so a fixture such as `home/.config/app/settings.ini` seeds a setting. `DBUS_SESSION_BUS_ADDRESS` is no longer inherited. Before, the application inherited the user's home, XDG directories and session bus: a single-instance application could hand its launch to an instance on the user's desktop, so no window appeared on kago's display, and applications read and changed the user's settings and shared them between parallel scenarios. A key set in `app.env` still wins; set `HOME` or `DBUS_SESSION_BUS_ADDRESS` there to use the host's.
+
 ### Fixed
 
 - Stopping the application or the display no longer waits for a process that left the application's process group, for example with `setsid`, and still holds the application's standard output or error open; kago stopped there for good before.

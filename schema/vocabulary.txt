@@ -7,7 +7,7 @@ scenarios | Spec | Scenario[] | required: Spec | choice:  | qualifies:  | Isolat
 name | Scenario, Shot, Suite | identifier | required: Scenario, Shot, Suite | choice:  | qualifies:  | Filesystem-safe identifier that labels the object.
 command | App | string | required:  | choice:  | qualifies:  | Program to launch: split into words with shell quoting and executed directly, unless shell is true. ${name} references expand.
 shell | App | boolean | required:  | choice:  | qualifies:  | Runs command through /bin/sh -c, for pipes, redirects and shell expansion.
-env | App | strings | required:  | choice:  | qualifies:  | Application environment overrides. ${name} references expand.
+env | App | strings | required:  | choice:  | qualifies:  | Application environment overrides. Unless set here, HOME is ${workdir}/home and XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_CACHE_HOME and XDG_STATE_HOME are home/.config, home/.local/share, home/.cache and home/.local/state under it, created empty before the fixtures; DBUS_SESSION_BUS_ADDRESS is not inherited. ${name} references expand.
 cwd | App | dir | required:  | choice:  | qualifies:  | Application working directory: an absolute directory, or a directory inside the scenario workdir. ${name} references expand.
 window_title | App | regexp | required:  | choice:  | qualifies:  | Go regular expression filtering eligible initial or replacement subject titles. Omission accepts any title; focus changes never replace a live subject.
 size | App | size | required:  | choice:  | qualifies:  | Logical client width and height.
