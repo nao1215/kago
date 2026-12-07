@@ -7,12 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/composite"
@@ -157,12 +159,44 @@ var displays struct {
 	damage *xproto.QueryExtensionReply
 }
 
-func connectDisplay(display string) (*xgb.Conn, error) {
+// connectDisplay connects to the local X display, such as ":3", over a socket
+// kago owns, so ending the session can close it under requests that would
+// otherwise wait for good. Ending ctx interrupts the setup and the extension
+// queries.
+func connectDisplay(ctx context.Context, display string) (*xgb.Conn, net.Conn, error) {
+	number, ok := strings.CutPrefix(display, ":")
+	if !ok || number == "" || strings.Trim(number, "0123456789") != "" {
+		return nil, nil, fmt.Errorf("unsupported X11 display %q", display)
+	}
+	var dialer net.Dialer
+	socket, err := dialer.DialContext(ctx, "unix", "/tmp/.X11-unix/X"+number)
+	if err != nil {
+		return nil, nil, err
+	}
+	// A past deadline fails the socket's pending and later reads and writes.
+	interrupted := make(chan error, 1)
+	interrupt := context.AfterFunc(ctx, func() { interrupted <- socket.SetDeadline(time.Unix(1, 0)) })
+	conn, err := handshake(socket)
+	if !interrupt() {
+		if conn != nil {
+			conn.Close()
+		}
+		err = errors.Join(fmt.Errorf("X11 connection setup: %w", ctx.Err()), <-interrupted, err)
+	}
+	if err != nil {
+		return nil, nil, errors.Join(err, ignoreClosed(socket.Close()))
+	}
+	return conn, socket, nil
+}
+
+// handshake runs the X11 connection setup on socket and registers the
+// extensions kago uses.
+func handshake(socket net.Conn) (*xgb.Conn, error) {
 	// xgb registers extension decoders in process-wide maps without locking readers.
 	// Register before subscribing to events, and never rewrite those maps for later workers.
 	displays.Lock()
 	defer displays.Unlock()
-	conn, err := xgb.NewConnDisplay(display)
+	conn, err := xgb.NewConnNet(socket)
 	if err != nil {
 		return nil, err
 	}
@@ -171,6 +205,120 @@ func connectDisplay(display string) (*xgb.Conn, error) {
 		return nil, err
 	}
 	return conn, nil
+}
+
+// ignoreClosed drops the error of closing a connection that was already closed.
+func ignoreClosed(err error) error {
+	if errors.Is(err, net.ErrClosed) {
+		return nil
+	}
+	return err
+}
+
+// stallGrace is how long an operation may run past its deadline before the
+// X server counts as not answering: a request blocked on its reply observes
+// no deadline.
+const stallGrace = 2 * time.Second
+
+// bounded runs one driver operation within the operation timeout. An
+// operation still running stallGrace after its deadline or after ctx ended
+// waits on an X server that does not answer, such as one an application
+// grabbed: bounded ends the display session, which makes the pending request
+// fail, and returns an error that says so. Every later operation fails with
+// that error at once.
+func (s *session) bounded(ctx context.Context, op func(context.Context) error) error {
+	if err := s.endedError(); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, s.timeout)
+	defer cancel()
+	returned, watched := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(watched)
+		select {
+		case <-returned:
+			return
+		case <-ctx.Done():
+		}
+		grace, cancel := context.WithTimeout(context.WithoutCancel(ctx), stallGrace)
+		defer cancel()
+		select {
+		case <-returned:
+		case <-grace.Done():
+			s.end()
+		}
+	}()
+	err := op(ctx)
+	close(returned)
+	<-watched
+	if ended := s.endedError(); ended != nil {
+		return errors.Join(ended, err)
+	}
+	return err
+}
+
+// end ends the display session once: it closes the X11 socket, so every
+// pending and later request fails at once, and stops the compositor's
+// process group, which holds Xwayland.
+func (s *session) end() {
+	s.endMu.Lock()
+	if s.ended {
+		s.endMu.Unlock()
+		return
+	}
+	s.ended = true
+	socket := s.socket
+	s.endMu.Unlock()
+	var failures []error
+	if socket != nil {
+		failures = append(failures, ignoreClosed(socket.Close()))
+	}
+	if s.compositor != nil {
+		_, _, err := s.compositor.Stop()
+		failures = append(failures, err)
+	}
+	s.endMu.Lock()
+	s.endErr = errors.Join(failures...)
+	s.endMu.Unlock()
+}
+
+// awaitEvents waits up to stallGrace for the event loop to stop after end
+// closed its socket; teardown goes on either way.
+func (s *session) awaitEvents() error {
+	if s.eventsDone == nil {
+		return nil
+	}
+	wait, cancel := context.WithTimeout(context.Background(), stallGrace)
+	defer cancel()
+	select {
+	case <-s.eventsDone:
+		return nil
+	case <-wait.Done():
+		return errors.New("the X11 event loop did not stop after its connection closed")
+	}
+}
+
+// adopt records the X11 socket that end closes, closing it at once when the
+// session already ended.
+func (s *session) adopt(socket net.Conn) error {
+	s.endMu.Lock()
+	s.socket = socket
+	ended := s.ended
+	s.endMu.Unlock()
+	if ended {
+		return errors.Join(s.endedError(), ignoreClosed(socket.Close()))
+	}
+	return nil
+}
+
+// endedError reports that bounded ended the display session, nil before.
+func (s *session) endedError() error {
+	s.endMu.Lock()
+	defer s.endMu.Unlock()
+	if !s.ended {
+		return nil
+	}
+	return fmt.Errorf("the X11 display did not answer within the operation timeout %s and %s more; kago ended the display session", s.timeout, stallGrace)
 }
 
 func initializeExtensions(conn *xgb.Conn) error {

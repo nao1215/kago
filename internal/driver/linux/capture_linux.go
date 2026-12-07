@@ -18,11 +18,17 @@ import (
 )
 
 // Capture reads the selected client's actual bounds and owned overlapping clients.
-func (s *session) Capture(ctx context.Context) (*image.RGBA, error) {
+func (s *session) Capture(ctx context.Context) (frame *image.RGBA, err error) {
 	start := time.Now()
 	defer func() { s.captureCount.Add(1); s.captureNanos.Add(time.Since(start).Nanoseconds()) }()
-	ctx, cancel := context.WithTimeout(ctx, driver.OperationTimeout(ctx))
-	defer cancel()
+	err = s.bounded(ctx, func(ctx context.Context) error {
+		frame, err = s.capture(ctx)
+		return err
+	})
+	return frame, err
+}
+
+func (s *session) capture(ctx context.Context) (*image.RGBA, error) {
 	var frame *image.RGBA
 	err := poll(ctx, windowPoll, func() (bool, error) {
 		if err := s.refreshTarget(ctx); err != nil {

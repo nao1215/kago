@@ -220,9 +220,11 @@ func (s *session) applicationGone() bool {
 
 // SelectWindow freezes the subject or active application client for one engine step.
 func (s *session) SelectWindow(ctx context.Context, target driver.Window) error {
+	return s.bounded(ctx, func(ctx context.Context) error { return s.selectWindow(ctx, target) })
+}
+
+func (s *session) selectWindow(ctx context.Context, target driver.Window) error {
 	s.explicitWindow = false
-	ctx, cancel := context.WithTimeout(ctx, driver.OperationTimeout(ctx))
-	defer cancel()
 	if err := s.awaitShown(ctx); err != nil {
 		return err
 	}
