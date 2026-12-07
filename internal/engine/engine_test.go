@@ -709,7 +709,6 @@ func TestStop(t *testing.T) {
 // the artifacts directory in the layout of approved images.
 func TestScreensLayout(t *testing.T) {
 	spec, options := makeSpec(t)
-	options.Screens = true
 	shot := filepath.Join(options.Artifacts, "__screens__", "test-8x8", "test", "initial.png")
 	approved := filepath.Join(filepath.Dir(spec.Path), "__screens__", "test-8x8", "test", "initial.png")
 	if r := runFake(t, spec, options, newFake()); r.Error == "" {
@@ -737,13 +736,5 @@ func TestScreensLayout(t *testing.T) {
 	// #nosec G304 -- Both images lie in the test-owned temporary directory.
 	if want, _ := os.ReadFile(approved); string(written) != string(want) {
 		t.Fatal("written capture differs from the approved image of the same frame")
-	}
-	options.Screens = false
-	if err := os.Remove(shot); err != nil {
-		t.Fatal(err)
-	}
-	runFake(t, spec, options, newFake())
-	if _, err := os.Stat(shot); !os.IsNotExist(err) {
-		t.Fatal("capture written without Screens")
 	}
 }

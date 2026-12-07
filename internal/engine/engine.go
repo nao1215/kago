@@ -26,10 +26,9 @@ type Options struct {
 	DebugSteps bool
 	// KeepShots retains passing full-resolution captures.
 	KeepShots bool
-	// Screens writes every admissible capture to Artifacts/__screens__ in the
-	// layout of approved images, so the directory can be copied over them.
-	Screens bool
-	// Artifacts is the trace output directory.
+	// Artifacts is the trace output directory. Every admissible capture is
+	// also written to Artifacts/__screens__ in the layout of approved images,
+	// so the directory can be copied over them.
 	Artifacts string
 }
 
@@ -643,10 +642,8 @@ func (e *execution) shot(ctx context.Context, s Shot, t *Trace, subject bool) er
 		return err
 	}
 	e.seen[s.Name] = true
-	if e.options.Screens {
-		if err := savePNG(filepath.Join(e.screens, s.Name+".png"), cur); err != nil {
-			return err
-		}
+	if err := savePNG(filepath.Join(e.screens, s.Name+".png"), cur); err != nil {
+		return err
 	}
 	path := filepath.Join(e.baselines, s.Name+".png")
 	if e.options.Update {

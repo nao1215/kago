@@ -30,8 +30,8 @@ Commands:
   version                     Print version
   help                        Show help
 Run options: --parallel N --update-snapshots --keep-shots --debug-steps
-             --artifacts-dir DIR (default .kago; when given, every captured shot is also
-               written to DIR/__screens__/<platform>-<width>x<height>/<scenario>/<shot>.png,
+             --artifacts-dir DIR (default .kago; every captured shot is also written to
+               DIR/__screens__/<platform>-<width>x<height>/<scenario>/<shot>.png,
                the layout of approved images)
              --metrics-out FILE (himorime-metrics/1; forces serial execution)
 Exit codes: 0 passed, 1 assertion failure, 2 spec error, 3 configuration error,
@@ -106,9 +106,7 @@ func run(ctx context.Context, args []string, out, stderr io.Writer) int {
 	if *metrics != "" {
 		*parallel = 1
 	}
-	screens := false
-	flags.Visit(func(f *flag.Flag) { screens = screens || f.Name == "artifacts-dir" })
-	results := execute(ctx, jobs, *parallel, factory, engine.Options{Platform: name, Update: *update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir, Screens: screens})
+	results := execute(ctx, jobs, *parallel, factory, engine.Options{Platform: name, Update: *update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir})
 	if err := engine.WriteReport(dir, results); err != nil {
 		return emit(stderr, diag.Output.Errorf("%w", err))
 	}
