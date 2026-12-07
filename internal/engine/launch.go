@@ -50,7 +50,7 @@ func (e *execution) fixture(f spec.Fixture) error {
 		if err != nil {
 			return err
 		}
-		data, err = readFixture(from)
+		data, err = readRegular(os.OpenFile, from, unbounded)
 		if err != nil {
 			return fmt.Errorf("fixture %q: copy from %q: %w", f.Path, f.From, err)
 		}
@@ -59,16 +59,6 @@ func (e *execution) fixture(f spec.Fixture) error {
 		return fmt.Errorf("fixture %q: %w", f.Path, err)
 	}
 	return nil
-}
-
-// readFixture reads a fixture source that must be a regular file.
-func readFixture(path string) (data []byte, err error) {
-	file, err := spec.OpenRegular(path)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { err = errors.Join(err, file.Close()) }()
-	return io.ReadAll(file)
 }
 
 // privateHome lists the environment entries that point into the scenario
@@ -250,13 +240,13 @@ func (w *workdir) remove() error {
 	return errors.Join(w.root.Close(), os.RemoveAll(w.dir))
 }
 
-// read reads the regular file at path as spec.ReadRegular does.
+// read reads the regular file at path as readRegular does.
 func (w *workdir) read(path string, limit int64) ([]byte, error) {
 	name, err := w.name(path)
 	if err != nil {
 		return nil, err
 	}
-	data, err := spec.ReadRegular(w.root.OpenFile, name, limit)
+	data, err := readRegular(w.root.OpenFile, name, limit)
 	return data, escaped(path, err)
 }
 
