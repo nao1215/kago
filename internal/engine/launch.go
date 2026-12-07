@@ -1,0 +1,163 @@
+package engine
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/spec"
+)
+
+func (e *execution) prepare() error {
+	work, err := os.MkdirTemp("", "kago-scenario-")
+	if err != nil {
+		return err
+	}
+	e.work = work
+	e.vars = spec.NewVariables(work, e.suite.Path, e.scenario.Name)
+	screens := filepath.Join("__screens__", fmt.Sprintf("%s-%dx%d", e.options.Platform, e.app.Size[0], e.app.Size[1]), e.scenario.Name)
+	e.baselines = filepath.Join(filepath.Dir(e.suite.Path), screens)
+	e.screens = filepath.Join(e.options.Artifacts, screens)
+	e.artifacts = filepath.Join(e.options.Artifacts, e.scenario.Name)
+	for _, f := range e.app.Fixtures {
+		if err := e.fixture(f); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// fixture writes one fixture into the workdir as atago's fixture step does:
+// the path is confined to the workdir and from is read beside the spec.
+func (e *execution) fixture(f spec.Fixture) error {
+	path, err := e.resolvePath("fixtures[].path", "workdir_file", e.expandField("path", f.Path))
+	if err != nil {
+		return err
+	}
+	data := []byte(e.expandField("content", f.Content))
+	if f.From != "" {
+		from, err := e.resolvePath("fixtures[].from", "spec_file", e.expandField("from", f.From))
+		if err != nil {
+			return err
+		}
+		// #nosec G304 -- The spec names the fixture source to copy.
+		data, err = os.ReadFile(from)
+		if err != nil {
+			return fmt.Errorf("fixture %q: copy from %q: %w", f.Path, f.From, err)
+		}
+	}
+	if err := writeBytes(path, data); err != nil {
+		return fmt.Errorf("fixture %q: %w", f.Path, err)
+	}
+	return nil
+}
+
+func (e *execution) launch(ctx context.Context) error {
+	env := map[string]string{}
+	for k, v := range e.app.Env {
+		env[k] = e.expandField("env", v)
+	}
+	if err := e.vars.Guard("app.command", e.app.Command, e.app.RunsInShell()); err != nil {
+		return err
+	}
+	if err := e.vars.Guard("app.cwd", e.app.Cwd, false); err != nil {
+		return err
+	}
+	command, args, err := spec.CommandLine(e.expandField("command", e.app.Command), e.app.RunsInShell())
+	if err != nil {
+		return err
+	}
+	dir, err := e.resolvePath("app.cwd", "dir", e.expandField("cwd", e.app.Cwd))
+	if err != nil {
+		return err
+	}
+	app := driver.App{WindowTitle: e.app.WindowTitle, Command: command, Args: args, Env: env, Dir: dir}
+	if err := e.device.Launch(ctx, app); err != nil {
+		return err
+	}
+	if e.ready != nil {
+		ready, err := e.resolveProbe(*e.ready)
+		if err != nil {
+			return err
+		}
+		if _, err := waitFile(ctx, ready); err != nil {
+			return err
+		}
+	}
+	// A first checkpoint that declares a blank start screen accepts a blank frame as settled.
+	if first := firstShot(e.scenario.Steps); first == nil || !first.AllowBlank {
+		if err := e.awaitPaint(ctx); err != nil {
+			return err
+		}
+	}
+	return e.stable(ctx, e.settling)
+}
+
+// stop ends the application before the driver closes. With app.quit it
+// creates the quit file and waits for the exit; a timeout fails the scenario.
+// Without it the driver asks the application to close its windows and names
+// its request and grace in the exit. Either
+// way an application that does not exit is signaled, and the note says so.
+func (e *execution) stop(ctx context.Context) (string, error) {
+	stopper, ok := e.device.(driver.Stopper)
+	if !ok {
+		return "", nil
+	}
+	var grace time.Duration
+	var request string
+	quit := e.app.Quit
+	if quit != nil {
+		path, err := e.resolvePath("app.quit.file", "workdir_file", e.expandField("file", quit.File))
+		if err != nil {
+			return "", err
+		}
+		if err := writeBytes(path, nil); err != nil {
+			return "", err
+		}
+		grace, request = quit.Deadline(), "kago created "+path
+	}
+	exit, err := stopper.Stop(ctx, grace)
+	if err != nil || exit.Signal == "" {
+		return "", err
+	}
+	if quit == nil {
+		grace, request = exit.Grace, exit.Request
+	}
+	note := fmt.Sprintf("the application did not exit within %s after %s; kago sent %s", grace, request, exit.Signal)
+	if exit.Unrequested {
+		note = fmt.Sprintf("no application window accepts %s; kago sent %s", request, exit.Signal)
+	}
+	if quit != nil {
+		return note, fmt.Errorf("quit: %s", note)
+	}
+	return note, nil
+}
+
+// firstShot returns the first checkpoint the steps reach, looking inside repeats.
+func firstShot(steps []spec.Step) *spec.Shot {
+	for _, step := range spec.ExpandRepeats(steps) {
+		if step.Shot != nil {
+			return step.Shot
+		}
+	}
+	return nil
+}
+
+// expandField expands the references in the value of the expanding key. It
+// is the engine's only expansion, so Word.Expands says exactly which values expand.
+func (e *execution) expandField(key, value string) string {
+	_ = key // K030 matches the literal keys of every call against Word.Expands.
+	return e.vars.Expand(value)
+}
+
+// resolvePath resolves an expanded path field with its kind's resolver.
+func (e *execution) resolvePath(field, kind, path string) (string, error) {
+	resolved, err := e.vars.Path(kind, path)
+	if err != nil {
+		return "", fmt.Errorf("%s %w", field, err)
+	}
+	return resolved, nil
+}

@@ -1,0 +1,371 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"image"
+	"image/color"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/spec"
+)
+
+// busyApp reports readiness in a file as rosier does: it writes busy when it
+// reads an input, repaints red after work, and writes idle only after that
+// repaint. Its quiet interval during the work is longer than the settling's.
+type busyApp struct {
+	*fakeDriver
+	mu    sync.Mutex
+	ready string
+	work  time.Duration
+	idle  bool
+	// busyInputs counts inputs that arrived while the file said busy.
+	busyInputs int
+}
+
+func (b *busyApp) Launch(ctx context.Context, a driver.App) error {
+	b.ready = a.Env["READY"]
+	return errors.Join(b.fakeDriver.Launch(ctx, a), os.WriteFile(b.ready, []byte("idle"), 0600))
+}
+
+func (b *busyApp) Input(_ context.Context, in driver.Input) error {
+	if state, err := os.ReadFile(b.ready); err != nil || string(state) == "busy" {
+		b.busyInputs++
+	}
+	if in.Text != "load" {
+		return nil
+	}
+	if err := os.WriteFile(b.ready, []byte("busy"), 0600); err != nil {
+		return err
+	}
+	time.AfterFunc(b.work, func() {
+		b.mu.Lock()
+		b.frame = painted(color.RGBA{R: 255, A: 255})
+		b.mu.Unlock()
+		b.changes <- struct{}{}
+		if b.idle {
+			_ = os.WriteFile(b.ready, []byte("idle"), 0600)
+		}
+	})
+	return nil
+}
+
+func (b *busyApp) Capture(context.Context) (*image.RGBA, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.frame, nil
+}
+
+// readySpec runs keys and then a shot named after the scenario, with app.ready set.
+func readySpec(t *testing.T, keys ...string) (*spec.Spec, Options) {
+	t.Helper()
+	suite, options := makeSpec(t)
+	options.Update = true
+	suite.App.Env = map[string]string{"READY": "${workdir}/ready"}
+	suite.App.Ready = &spec.Ready{File: "ready", Equals: "idle", StableFor: dur("20ms"), Timeout: dur("1s")}
+	steps := []spec.Step{}
+	for _, key := range keys {
+		steps = append(steps, spec.Step{Key: &key})
+	}
+	suite.Scenarios[0].Steps = append(steps, spec.Step{Shot: &spec.Shot{Name: "loaded"}})
+	return suite, options
+}
+
+// TestShotWaitsForAppReady proves a shot is never captured while app.ready
+// says busy: the application's work pauses the screen longer than the
+// settling quiet interval, so without the ready wait the shot shows the frame
+// from before the work. An input the application ignores leaves the file as
+// it was, and the shot passes without requiring a change.
+func TestShotWaitsForAppReady(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		keys  []string
+		idle  bool
+		red   bool
+		error string
+	}{
+		{"busy then idle", []string{"load"}, true, true, ""},
+		{"ignored input", []string{"other"}, true, false, ""},
+		{"no input", nil, true, false, ""},
+		{"stays busy", []string{"load"}, false, false, "shot: app.ready.file"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			suite, options := readySpec(t, test.keys...)
+			device := &busyApp{fakeDriver: newFake(), work: 150 * time.Millisecond, idle: test.idle}
+			result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+			if test.error != "" {
+				if !strings.Contains(result.Error, test.error) {
+					t.Fatalf("error %q, want %q", result.Error, test.error)
+				}
+				return
+			}
+			if result.Error != "" {
+				t.Fatal(result.Error)
+			}
+			frame, err := loadPNG(filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8", suite.Scenarios[0].Name, "loaded.png"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if red := frame.RGBAAt(1, 1).R == 255; red != test.red {
+				t.Fatalf("captured red=%t, want %t: the shot was taken while app.ready said busy", red, test.red)
+			}
+			shot := result.Steps[len(result.Steps)-1]
+			if shot.Reason != "app.ready" || shot.WaitDuration < 20*time.Millisecond {
+				t.Fatalf("shot trace %q waited %s, want the app.ready hold", shot.Reason, shot.WaitDuration)
+			}
+		})
+	}
+}
+
+// TestInputWaitsForAppReady proves an input is never sent while app.ready
+// says busy, and that a file that has held for stable_for since its last
+// write lets inputs go at once, so keys pressed in a row pay no hold each.
+func TestInputWaitsForAppReady(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		keys  []string
+		hold  string
+		idle  bool
+		quick bool
+		error string
+	}{
+		{"busy then idle", []string{"load", "other"}, "20ms", true, false, ""},
+		{"held since the last write", []string{"other", "other", "other"}, "300ms", true, true, ""},
+		{"stays busy", []string{"load", "other"}, "20ms", false, false, "input: app.ready.file"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			suite, options := readySpec(t, test.keys...)
+			suite.App.Ready.StableFor = dur(test.hold)
+			device := &busyApp{fakeDriver: newFake(), work: 150 * time.Millisecond, idle: test.idle}
+			result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+			if device.busyInputs != 0 {
+				t.Fatalf("%d inputs arrived while app.ready said busy", device.busyInputs)
+			}
+			if test.error != "" {
+				if !strings.Contains(result.Error, test.error) {
+					t.Fatalf("error %q, want %q", result.Error, test.error)
+				}
+				return
+			}
+			if result.Error != "" {
+				t.Fatal(result.Error)
+			}
+			for _, step := range result.Steps[1:len(test.keys)] {
+				if quick := step.Duration < 150*time.Millisecond; quick != test.quick {
+					t.Fatalf("key step took %s, want quick=%t: only a busy file or a recent write holds an input", step.Duration, test.quick)
+				}
+			}
+		})
+	}
+}
+
+func TestReadyTransitions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ready")
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	result := make(chan error, 1)
+	go func() {
+		_, err := waitFile(ctx, spec.Ready{File: path, Equals: "idle", StableFor: dur("30ms"), Timeout: dur("500ms")}.Probe())
+		result <- err
+	}()
+	if err := os.WriteFile(path, []byte("busy"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	timer := time.AfterFunc(40*time.Millisecond, func() {
+		resultErr := os.WriteFile(path, []byte("idle\n"), 0600)
+		if resultErr != nil {
+			cancel()
+		}
+	})
+	defer timer.Stop()
+	start := time.Now()
+	if err := <-result; err != nil {
+		t.Fatal(err)
+	}
+	if time.Since(start) < 60*time.Millisecond {
+		t.Fatal("ready hold duration not honored")
+	}
+	if _, err := waitFile(ctx, spec.Ready{File: path, Equals: "busy", Timeout: dur("40ms"), StableFor: dur("10ms")}.Probe()); err == nil {
+		t.Fatal("wrong file content accepted")
+	}
+}
+
+func TestReadyCreatesParentAndRenamesFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "nested", "signal")
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	writes := make(chan error, 1)
+	timer := time.AfterFunc(30*time.Millisecond, func() {
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			writes <- err
+			return
+		}
+		if err := os.WriteFile(path+".tmp", []byte("idle"), 0600); err != nil {
+			writes <- err
+			return
+		}
+		writes <- os.Rename(path+".tmp", path)
+	})
+	defer timer.Stop()
+	if _, err := waitFile(ctx, spec.Ready{File: path, Equals: "idle", StableFor: dur("20ms"), Timeout: dur("500ms")}.Probe()); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-writes; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestReadyTimeoutReportsObservedValue(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ready")
+	if err := os.WriteFile(path, []byte("busy: thumbnails"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := waitFile(context.Background(), spec.Ready{File: path, Equals: "idle", StableFor: dur("1ms"), Timeout: dur("10ms")}.Probe())
+	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "busy: thumbnails") {
+		t.Fatalf("missing timeout evidence: %v", err)
+	}
+}
+
+func TestReadyEndpointUsesSuccessfulHoldStart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "signal")
+	if err := os.WriteFile(path, []byte("busy"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// One goroutine writes the values in order. Separate timers could fire out
+	// of order on a loaded machine and leave "busy" as the final value.
+	// The last write is bracketed by the times taken before and after it:
+	// under -race on CI the writer was descheduled for 66 ms after its write,
+	// so a time taken after the write alone is no lower bound.
+	written := make(chan [2]time.Time, 1)
+	failures := make(chan error, 1)
+	go func() {
+		var started time.Time
+		for _, value := range []string{"idle", "busy", "idle"} {
+			<-time.After(30 * time.Millisecond)
+			started = time.Now()
+			if err := os.WriteFile(path, []byte(value), 0600); err != nil {
+				failures <- err
+				return
+			}
+		}
+		written <- [2]time.Time{started, time.Now()}
+		failures <- nil
+	}()
+	endpoint, err := waitFile(context.Background(), spec.Ready{File: path, Equals: "idle", StableFor: dur("200ms"), Timeout: dur("1s")}.Probe())
+	if err != nil {
+		t.Fatal(err)
+	}
+	lastWrite := <-written
+	// An endpoint taken when the 200 ms hold was confirmed lies past this bound.
+	if endpoint.Before(lastWrite[0]) || endpoint.Sub(lastWrite[1]) > 150*time.Millisecond {
+		t.Fatal("endpoint is not the successful hold's first observation", endpoint.Sub(lastWrite[0]), endpoint.Sub(lastWrite[1]))
+	}
+	if time.Since(endpoint) < 200*time.Millisecond {
+		t.Fatal("hold was not confirmed")
+	}
+	if err := <-failures; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestReadyWithoutEqualsAcceptsAnyContent(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "address")
+	if err := os.WriteFile(path, []byte("127.0.0.1:8080\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := waitFile(context.Background(), spec.Ready{File: path, Timeout: dur("1s")}.Probe()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := waitFile(context.Background(), spec.Ready{File: path, Timeout: dur("30ms")}.Probe()); err == nil {
+		t.Fatal("empty ready file accepted")
+	}
+}
+
+// TestFileWaitAfterInputRequiresChange pins the measured file wait: a file
+// that already holds is accepted only after a write or a non-holding read
+// that follows the watch start, while a standalone wait accepts it at once.
+func TestFileWaitAfterInputRequiresChange(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		writes []string
+		accept bool
+	}{
+		{"untouched", nil, false},
+		{"rewritten with the same value", []string{"idle"}, true},
+		{"busy then idle", []string{"busy", "idle"}, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "busy")
+			if err := os.WriteFile(path, []byte("idle"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			w, err := newFileWait(spec.Wait{File: path, Equals: "idle", StableFor: dur("40ms"), Timeout: dur("400ms")}.Probe(), true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer w.close()
+			start := time.Now()
+			for _, value := range test.writes {
+				if err := os.WriteFile(path, []byte(value), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			endpoint, err := w.wait(context.Background())
+			if (err == nil) != test.accept {
+				t.Fatal(err)
+			}
+			if err != nil && !strings.Contains(err.Error(), "wait.file "+path+": the file already held the value") {
+				t.Fatal(err)
+			}
+			if err == nil && endpoint.Before(start) {
+				t.Fatal("endpoint precedes the input", endpoint.Sub(start))
+			}
+		})
+	}
+	path := filepath.Join(t.TempDir(), "busy")
+	if err := os.WriteFile(path, []byte("idle"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := waitFile(context.Background(), spec.Wait{File: path, Equals: "idle", StableFor: dur("1ms"), Timeout: dur("400ms")}.Probe()); err != nil {
+		t.Fatal("standalone wait rejected a holding file", err)
+	}
+}
+
+// TestProbeHeld accepts a file only when it holds and its last write is at
+// least stable_for old.
+func TestProbeHeld(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ready")
+	p := spec.Probe{Scope: "app.ready", Path: path, Equals: "idle", Hold: time.Hour}
+	check := func(want bool) {
+		t.Helper()
+		if held, err := alreadyHeld(p); err != nil || held != want {
+			t.Fatalf("held = %t, %v; want %t", held, err, want)
+		}
+	}
+	check(false)
+	if err := os.WriteFile(path, []byte("idle\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check(false)
+	old := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	check(true)
+	if err := os.WriteFile(path, []byte("busy: decode"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	check(false)
+}
