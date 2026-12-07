@@ -8,6 +8,8 @@ kago needs no display, so it runs on the standard `ubuntu-latest` runner.
 
 ## GitHub Actions
 
+[setup-kago](https://github.com/nao1215/setup-kago) installs kago and the compositor packages (labwc, Xwayland, wlr-randr, Mesa's software Vulkan driver) on a Linux runner. `packages` adds more apt packages, such as fonts or the application under test.
+
 ```yaml
 name: GUI tests
 on: [push, pull_request]
@@ -18,15 +20,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: nao1215/setup-kago@v0
         with:
-          go-version: stable
-      - name: Install the compositor
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends labwc xwayland wlr-randr mesa-vulkan-drivers
-      - name: Install kago
-        run: go install github.com/nao1215/kago/cmd/kago@latest
+          version: v0.1.0
+          packages: fonts-noto-cjk
       - name: Build the application
         run: make build
       - name: Run the specs
@@ -39,7 +36,9 @@ jobs:
           path: .kago
 ```
 
-Pin `@latest` to a release in a real workflow, so a new kago release cannot change your results without a commit. Pin the actions by commit SHA as well.
+Pin `version` to a release so a new kago release cannot change your results without a commit, and pin the actions by commit SHA. setup-kago checks the archive against the release's `checksums.txt` by default.
+
+`--report gha` turns each failed scenario into an annotation on its spec line.
 
 ## Approve in CI, not on your machine
 
