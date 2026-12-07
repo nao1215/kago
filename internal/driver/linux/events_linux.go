@@ -3,6 +3,7 @@
 package linux
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"sync"
@@ -11,9 +12,18 @@ import (
 	"github.com/jezek/xgb/xproto"
 )
 
+// events reads the display's events until the connection ends. It runs the
+// border repairs it registers on a worker of its own and stops that worker
+// before it closes changes and eventsDone.
 func (s *session) events() {
 	defer close(s.eventsDone)
 	defer close(s.changes)
+	stop, repaired := make(chan struct{}), make(chan struct{})
+	go s.repairLoop(stop, repaired)
+	defer func() {
+		close(stop)
+		<-repaired
+	}()
 	borders := map[xproto.Window]uint16{}
 	for {
 		event, err := s.conn.WaitForEvent()
@@ -35,7 +45,9 @@ func (s *session) events() {
 			continue
 		case xproto.ConfigureNotifyEvent:
 			if e.Event == s.root && borderChanged(borders, e.Window, e.BorderWidth) {
-				go s.recordRepaint(e.Window)
+				// Registered before the change is published, so capture
+				// waits for the repair the change announces.
+				s.repairs.add(e.Window)
 			}
 		case xproto.DestroyNotifyEvent:
 			delete(borders, e.Window)
@@ -145,23 +157,109 @@ func (s *session) repaint(window xproto.Window) error {
 	return errors.Join(failures...)
 }
 
-// recordRepaint repaints window off the event loop and keeps a failure for
-// the next capture, whose frame the failed repaint can leave black.
-func (s *session) recordRepaint(window xproto.Window) {
-	err := s.repaint(window)
-	if err == nil {
-		return
-	}
-	s.repaintMu.Lock()
-	defer s.repaintMu.Unlock()
-	s.repaintErr = errors.Join(s.repaintErr, fmt.Errorf("repaint window %d after its border changed: %w", window, err))
+// repairs orders the border repairs the event loop registers. The worker
+// takes them in order; capture waits until none is pending.
+type repairs struct {
+	mu    sync.Mutex
+	queue []xproto.Window
+	wake  chan struct{}
+	// idle is closed when the last pending repair finished; nil while none
+	// is pending.
+	idle chan struct{}
+	err  error
 }
 
-// takeRepaintError returns and clears the repaint failures recorded since the last call.
-func (s *session) takeRepaintError() error {
-	s.repaintMu.Lock()
-	defer s.repaintMu.Unlock()
-	err := s.repaintErr
-	s.repaintErr = nil
+// signal returns the channel that wakes the worker.
+func (r *repairs) signal() chan struct{} {
+	if r.wake == nil {
+		r.wake = make(chan struct{}, 1)
+	}
+	return r.wake
+}
+
+// add registers a repair of window.
+func (r *repairs) add(window xproto.Window) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.queue) == 0 {
+		r.idle = make(chan struct{})
+	}
+	r.queue = append(r.queue, window)
+	select {
+	case r.signal() <- struct{}{}:
+	default:
+	}
+}
+
+// next returns the oldest pending repair, waiting for one until stop closes
+// with none pending.
+func (r *repairs) next(stop <-chan struct{}) (xproto.Window, bool) {
+	for {
+		r.mu.Lock()
+		wake := r.signal()
+		if len(r.queue) > 0 {
+			window := r.queue[0]
+			r.mu.Unlock()
+			return window, true
+		}
+		r.mu.Unlock()
+		select {
+		case <-wake:
+		case <-stop:
+			r.mu.Lock()
+			pending := len(r.queue)
+			r.mu.Unlock()
+			if pending == 0 {
+				return 0, false
+			}
+		}
+	}
+}
+
+// finish records the outcome of the oldest pending repair, of window.
+func (r *repairs) finish(window xproto.Window, err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err != nil {
+		r.err = errors.Join(r.err, fmt.Errorf("repaint window %d after its border changed: %w", window, err))
+	}
+	r.queue = r.queue[1:]
+	if len(r.queue) == 0 {
+		close(r.idle)
+		r.idle = nil
+	}
+}
+
+// settled waits until no repair is pending and returns and clears the
+// failures recorded since the last call; a failed repair can leave the next
+// frame black.
+func (r *repairs) settled(ctx context.Context) error {
+	r.mu.Lock()
+	idle := r.idle
+	r.mu.Unlock()
+	if idle != nil {
+		select {
+		case <-idle:
+		case <-ctx.Done():
+			return fmt.Errorf("waiting for the repaint after a border change: %w", ctx.Err())
+		}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	err := r.err
+	r.err = nil
 	return err
+}
+
+// repairLoop repaints the registered windows in order until stop closes and
+// none is pending, then closes done.
+func (s *session) repairLoop(stop <-chan struct{}, done chan<- struct{}) {
+	defer close(done)
+	for {
+		window, ok := s.repairs.next(stop)
+		if !ok {
+			return
+		}
+		s.repairs.finish(window, s.repaint(window))
+	}
 }

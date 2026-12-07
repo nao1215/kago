@@ -80,8 +80,7 @@ type session struct {
 	eventsDone     chan struct{}
 	log            *process.Log
 	width, height  int
-	repaintMu      sync.Mutex
-	repaintErr     error
+	repairs        repairs
 	closeOnce      sync.Once
 	closeErr       error
 }

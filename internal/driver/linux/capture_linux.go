@@ -34,6 +34,11 @@ func (s *session) capture(ctx context.Context) (*image.RGBA, error) {
 		if err := s.refreshTarget(ctx); err != nil {
 			return false, err
 		}
+		// A border repair announced before this capture finishes before
+		// its frame is read.
+		if err := s.repairs.settled(ctx); err != nil {
+			return false, err
+		}
 		var err error
 		frame, err = s.captureClients()
 		if err == nil {
@@ -47,9 +52,6 @@ func (s *session) capture(ctx context.Context) (*image.RGBA, error) {
 		return fmt.Errorf("application client changed during frame capture: %w", err)
 	})
 	if err != nil {
-		return nil, err
-	}
-	if err := s.takeRepaintError(); err != nil {
 		return nil, err
 	}
 	return frame, nil
