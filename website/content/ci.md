@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: nao1215/setup-kago@v0
         with:
-          version: v0.1.0
+          version: v0.1.1
           packages: fonts-noto-cjk
       - name: Build the application
         run: make build

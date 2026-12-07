@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-08
+
 ### Changed
 
 - The minimum Go version for building from source is 1.26.9, the first 1.26 patch release without standard-library vulnerabilities that govulncheck finds reachable from kago.
@@ -34,5 +36,6 @@ Initial release.
 - Runs on Linux only: X11 applications under a headless labwc and Xwayland. kago builds on macOS and Windows, but `kago run` stops there with KGO3003.
 - Release archives for Linux amd64 and arm64 and a .deb package, with a cosign-signed `checksums.txt`, an SPDX SBOM per archive and SLSA build provenance.
 
-[Unreleased]: https://github.com/nao1215/kago/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/nao1215/kago/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/nao1215/kago/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/nao1215/kago/releases/tag/v0.1.0
