@@ -219,7 +219,7 @@ var kagoOnly = map[string]string{
 // kagoBehaviours lists, for a key that keeps atago's kind and meaning, the
 // behaviour kago adds to it and why a GUI test needs that behaviour.
 var kagoBehaviours = map[string]string{
-	"ready":      "atago gates only the start of the run steps on readiness; a GUI that reports readiness keeps working after input (rosier loads and decodes a picture off the event loop), so kago also holds every shot until the file holds again, because an application that reports readiness must not be captured while it reports being busy",
+	"ready":      "atago gates only the start of the run steps on readiness; a GUI that reports readiness keeps working after input (rosier loads and decodes a picture off the event loop), so kago also holds every shot until the file holds again, because an application that reports readiness must not be captured while it reports being busy, and holds every input until the file holds, because input sent while the application reports being busy may be dropped or applied to the wrong state",
 	"stable_for": "atago's expectScreen holds one wait; kago settles after every input, and one input can start a change that pauses longer than the suite's quiet interval (a debounced search, a hover menu), so an input step may set the quiet interval of its own settling instead of turning settling off and adding a separate wait",
 }
 

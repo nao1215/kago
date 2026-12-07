@@ -748,6 +748,8 @@ type busyApp struct {
 	ready string
 	work  time.Duration
 	idle  bool
+	// busyInputs counts inputs that arrived while the file said busy.
+	busyInputs int
 }
 
 func (b *busyApp) Launch(ctx context.Context, a driver.App) error {
@@ -756,6 +758,9 @@ func (b *busyApp) Launch(ctx context.Context, a driver.App) error {
 }
 
 func (b *busyApp) Input(_ context.Context, in driver.Input) error {
+	if state, err := os.ReadFile(b.ready); err != nil || string(state) == "busy" {
+		b.busyInputs++
+	}
 	if in.Text != "load" {
 		return nil
 	}
@@ -870,5 +875,47 @@ func TestStepStableForReplacesQuietInterval(t *testing.T) {
 		if red := frame.RGBAAt(1, 1).R == 255; red != test.red {
 			t.Fatalf("stable_for %q: captured red=%t, want %t", test.quiet, red, test.red)
 		}
+	}
+}
+
+// TestInputWaitsForAppReady proves an input is never sent while app.ready
+// says busy, and that a file that has held for stable_for since its last
+// write lets inputs go at once, so keys pressed in a row pay no hold each.
+func TestInputWaitsForAppReady(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		keys  []string
+		hold  string
+		idle  bool
+		quick bool
+		error string
+	}{
+		{"busy then idle", []string{"load", "other"}, "20ms", true, false, ""},
+		{"held since the last write", []string{"other", "other", "other"}, "300ms", true, true, ""},
+		{"stays busy", []string{"load", "other"}, "20ms", false, false, "input: app.ready.file"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			spec, options := readySpec(t, test.keys...)
+			spec.App.Ready.StableFor = dur(test.hold)
+			device := &busyApp{fakeDriver: newFake(), work: 150 * time.Millisecond, idle: test.idle}
+			result := Run(context.Background(), spec, spec.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+			if device.busyInputs != 0 {
+				t.Fatalf("%d inputs arrived while app.ready said busy", device.busyInputs)
+			}
+			if test.error != "" {
+				if !strings.Contains(result.Error, test.error) {
+					t.Fatalf("error %q, want %q", result.Error, test.error)
+				}
+				return
+			}
+			if result.Error != "" {
+				t.Fatal(result.Error)
+			}
+			for _, step := range result.Steps[1:len(test.keys)] {
+				if quick := step.Duration < 150*time.Millisecond; quick != test.quick {
+					t.Fatalf("key step took %s, want quick=%t: only a busy file or a recent write holds an input", step.Duration, test.quick)
+				}
+			}
+		})
 	}
 }
