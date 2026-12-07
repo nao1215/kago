@@ -140,7 +140,13 @@ jobs:
             bin/thirdparty/rust
           key: thirdparty-rust-1.100.0-${{ hashFiles('e2e/thirdparty/fixtures/rust/**') }}
 
-      - run: make build
+      # A cover build: every kago run writes coverage data that coverage.yml
+      # merges into the reported number.
+      - name: Build kago with coverage
+        run: |
+          mkdir -p "$RUNNER_TEMP/covdata"
+          echo "GOCOVERDIR=$RUNNER_TEMP/covdata" >> "$GITHUB_ENV"
+          make build-cover
 
       # Scenarios listed in e2e/thirdparty/known_failures.yaml may fail
       # without failing the job; a listed one that passes fails it.
@@ -164,6 +170,14 @@ jobs:
           name: thirdparty-approved-${{ matrix.app }}
           path: e2e/thirdparty
 
+      - name: Upload the coverage data
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-thirdparty-${{ matrix.app }}
+          path: ${{ runner.temp }}/covdata
+          if-no-files-found: ignore
+          retention-days: 3
       - name: Keep failure evidence
         if: failure() || steps.compare.outputs.evidence == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

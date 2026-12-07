@@ -5,18 +5,49 @@ CLI_ARTIFACTS ?= plan/verify/cli-artifacts
 E2E_ARTIFACTS ?= $(CURDIR)/plan/verify/e2e-artifacts
 GOLANGCI_LINT ?= golangci-lint
 ATAGO_VERSION ?= latest
-.PHONY: test coverage lint build e2e e2e-cli e2e-cli-core deadcode complexity arch atago-vocabulary website website-serve
+.PHONY: test coverage coverage-merge lint build build-cover e2e e2e-cli e2e-cli-core deadcode complexity arch atago-vocabulary website website-serve
+# Extra go build flags for bin/kago; build-cover and make coverage set them.
+BUILD_FLAGS ?=
+# Extra go test flags and test-binary arguments for make e2e.
+E2E_TEST_FLAGS ?=
+E2E_TEST_ARGS ?=
+COVERAGE_DIR := $(CURDIR)/.coverage
+# Every package of the module except two outside the kago binary: the
+# application the GUI tests drive, a fixture, and kagodev, the command that
+# runs the repository-rule tests (it has none of its own and no test reaches a
+# main package).
+COVER_PKGS = $(shell $(GO) list ./... | grep -v -e '/internal/dev/testapp$$' -e '/cmd/internal/kagodev$$' | paste -sd, -)
+COVER_FLAGS = -cover -covermode=atomic -coverpkg=$(COVER_PKGS)
 
 test:
 	$(GO) test ./...
-# Unit-test coverage into cover.out, which .octocov.yml reports.
+# Merged unit, make e2e and make e2e-cli coverage into cover.out, which
+# .octocov.yml reports. The tests and every bin/kago they start are cover
+# builds writing binary coverage data under $(COVERAGE_DIR)/data; CI adds the
+# data of thirdparty.yml and rosier.yml there before coverage-merge. Needs
+# what make e2e and make e2e-cli need. bin/kago is rebuilt plain afterwards.
 coverage:
-	$(GO) test -count=1 -coverprofile=cover.out ./...
+	rm -rf $(COVERAGE_DIR)/data
+	mkdir -p $(COVERAGE_DIR)/data/unit $(COVERAGE_DIR)/data/e2e
+	$(GO) test -count=1 $(COVER_FLAGS) ./... -args -test.gocoverdir=$(COVERAGE_DIR)/data/unit
+	GOCOVERDIR=$(COVERAGE_DIR)/data/e2e $(MAKE) e2e e2e-cli BUILD_FLAGS='$(COVER_FLAGS)' E2E_TEST_FLAGS='$(COVER_FLAGS)' E2E_TEST_ARGS='-args -test.gocoverdir=$(COVERAGE_DIR)/data/e2e'
+	$(MAKE) build
+	$(MAKE) coverage-merge
+# Merge every coverage data directory under $(COVERAGE_DIR)/data into cover.out.
+coverage-merge:
+	rm -rf $(COVERAGE_DIR)/merged
+	mkdir -p $(COVERAGE_DIR)/merged
+	$(GO) tool covdata merge -i=$$(find $(COVERAGE_DIR)/data -name 'covmeta.*' -printf '%h\n' | sort -u | paste -sd, -) -o=$(COVERAGE_DIR)/merged
+	$(GO) tool covdata textfmt -i=$(COVERAGE_DIR)/merged -o=cover.out
+	$(GO) tool cover -func=cover.out | tail -n 1
 build:
-	$(GO) build -o bin/kago ./cmd/kago
+	$(GO) build $(BUILD_FLAGS) -o bin/kago ./cmd/kago
+# A bin/kago that writes coverage data to $$GOCOVERDIR, which must be set.
+build-cover:
+	$(MAKE) build BUILD_FLAGS='$(COVER_FLAGS)'
 e2e: build
 	$(GO) build -o bin/kago-testapp ./internal/dev/testapp
-	KAGO_E2E_ARTIFACTS=$(E2E_ARTIFACTS) KAGO_BIN=$(CURDIR)/bin/kago KAGO_TESTAPP=$(CURDIR)/bin/kago-testapp $(GO) test -tags=e2e -count=1 -timeout=5m ./internal/dev/integration
+	KAGO_E2E_ARTIFACTS=$(E2E_ARTIFACTS) KAGO_BIN=$(CURDIR)/bin/kago KAGO_TESTAPP=$(CURDIR)/bin/kago-testapp $(GO) test -tags=e2e -count=1 -timeout=5m $(E2E_TEST_FLAGS) ./internal/dev/integration $(E2E_TEST_ARGS)
 lint: arch deadcode complexity
 	KAGO_LINT_TOOLS=1 $(GO) tool kagodev lint
 	$(GO) tool kagodev scan-shots
