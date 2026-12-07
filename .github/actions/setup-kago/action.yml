@@ -27,16 +27,108 @@ runs:
         go-version: ${{ inputs.go-version-file == '' && inputs.go-version || '' }}
         go-version-file: ${{ inputs.go-version-file }}
         check-latest: ${{ inputs.go-version == 'stable' && inputs.go-version-file == '' }}
+
+    # The compositor and an application's packages are 150 to 400 MB of .deb
+    # files. Some runners reach the Ubuntu mirror at a few kB/s, and one
+    # 61 MB package (fonts-noto-cjk) then took the whole job timeout. The .deb
+    # files are kept in the Actions cache, one entry per package list and
+    # runner image, so apt downloads only what changed since the entry was
+    # saved.
+    #
+    # The key: the image (ImageOS, e.g. ubuntu26), the architecture, a hash
+    # of the sorted package list, then the image version. A new image version
+    # starts from the newest entry of the same list (restore-keys) and saves
+    # its own. Only pushes to main and scheduled runs on main save, and only
+    # when the exact key missed, so pull requests read main's entries but
+    # cannot write one main would restore.
+    - name: Compute the package cache key
+      id: apt-key
+      if: inputs.gui == 'true'
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+        ARCH: ${{ runner.arch }}
+      run: |
+        # Word splitting turns the space-separated input into apt arguments.
+        read -r -a extra <<< "$PACKAGES"
+        list=$(printf '%s\n' labwc xwayland wlr-randr mesa-vulkan-drivers "${extra[@]}" | sort -u)
+        hash=$(sha256sum <<< "$list" | cut -c1-16)
+        prefix="kago-apt-v1-${ImageOS:-unknown}-${ARCH}-${hash}-"
+        {
+          echo "dir=$HOME/.cache/kago-apt"
+          echo "prefix=$prefix"
+          echo "key=${prefix}${ImageVersion:-unknown}"
+        } >> "$GITHUB_OUTPUT"
+        echo "Packages: $(tr '\n' ' ' <<< "$list")"
+        echo "Cache key: ${prefix}${ImageVersion:-unknown}"
+    - name: Restore the downloaded packages
+      id: apt-restore
+      if: inputs.gui == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      env:
+        # A stalled cache download falls back to the mirrors instead of
+        # taking the job timeout.
+        SEGMENT_DOWNLOAD_TIMEOUT_MINS: "3"
+      with:
+        path: ${{ steps.apt-key.outputs.dir }}
+        key: ${{ steps.apt-key.outputs.key }}
+        restore-keys: ${{ steps.apt-key.outputs.prefix }}
     - name: Install the compositor
       if: inputs.gui == 'true'
       shell: bash
       env:
         PACKAGES: ${{ inputs.packages }}
+        DEBS: ${{ steps.apt-key.outputs.dir }}
       run: |
-        # Word splitting turns the space-separated input into apt arguments.
         read -r -a extra <<< "$PACKAGES"
-        sudo apt-get update
-        sudo apt-get install -y --no-install-recommends labwc xwayland wlr-randr mesa-vulkan-drivers "${extra[@]}"
+        packages=(labwc xwayland wlr-randr mesa-vulkan-drivers "${extra[@]}")
+        mkdir -p "$DEBS/partial"
+        cached=$(find "$DEBS" -maxdepth 1 -name '*.deb' | wc -l)
+        echo "$cached .deb files restored from the cache"
+        apt_opts=(-o Dir::Cache::Archives="$DEBS" -o APT::Keep-Downloaded-Packages=true
+          -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
+        # The network part (index and .deb downloads) runs under a time
+        # limit and again on failure, the later attempts from
+        # archive.ubuntu.com instead of the runner's mirror. What one attempt
+        # downloaded stays in $DEBS. The install itself is local.
+        fetch() {
+          timeout 60 sudo apt-get update -o Acquire::Retries=3 -o Acquire::http::Timeout=30 \
+            && timeout 180 sudo apt-get install -y --download-only --no-install-recommends "${apt_opts[@]}" "${packages[@]}"
+        }
+        for attempt in 1 2 3; do
+          if fetch; then
+            break
+          fi
+          if [ "$attempt" = 3 ]; then
+            echo "::error::apt could not download the packages in 3 attempts"
+            exit 1
+          fi
+          echo "::warning::apt download did not finish (attempt $attempt); trying again from archive.ubuntu.com"
+          if [ -f /etc/apt/apt-mirrors.txt ]; then
+            echo "http://archive.ubuntu.com/ubuntu/" | sudo tee /etc/apt/apt-mirrors.txt
+          fi
+        done
+        sudo apt-get install -y --no-install-recommends "${apt_opts[@]}" "${packages[@]}"
+        sudo rm -rf "$DEBS/partial" "$DEBS/lock"
+        sudo chown -R "$(id -u):$(id -g)" "$DEBS"
+        # Keep only the versions installed now, so old ones do not pile up
+        # in the entry a new image version starts from.
+        for f in "$DEBS"/*.deb; do
+          [ -e "$f" ] || continue
+          name=$(dpkg-deb -f "$f" Package)
+          [ "$(dpkg-query -W -f='${Version}' "$name" 2>/dev/null)" = "$(dpkg-deb -f "$f" Version)" ] || rm -f "$f"
+        done
+        du -sh "$DEBS"
+    - name: Save the downloaded packages
+      if: >-
+        inputs.gui == 'true'
+        && github.ref == 'refs/heads/main'
+        && github.event_name != 'pull_request'
+        && steps.apt-restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.apt-key.outputs.dir }}
+        key: ${{ steps.apt-key.outputs.key }}
     - if: inputs.atago == 'true'
       uses: nao1215/setup-atago@e573acee4be10bbfc6089f3319cb406918d566fa # v0.1.6
       with:
