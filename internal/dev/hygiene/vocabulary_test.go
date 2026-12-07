@@ -177,15 +177,28 @@ func TestFormatPropertiesGuard(t *testing.T) {
 	}
 }
 
+// TestVocabularyMeasureNames accepts labels that only share leading
+// characters with the scenario name: the scenario prefix is the name
+// followed by a dot.
 func TestVocabularyMeasureNames(t *testing.T) {
-	source := strings.Replace(formatFixture, "shot: initial", "key: x\n        measure: redraw", 1)
-	if _, err := spec.Parse("valid.kago.yaml", []byte(source)); err != nil {
-		t.Fatal(err)
+	for _, c := range []struct{ scenario, measure string }{
+		{"test", "redraw"},
+		{"s", "scroll"},
+		{"open", "open-dialog"},
+		{"zoom", "zoom-in"},
+		{"Test", "test-redraw"},
+		{"test", "tests.redraw"},
+	} {
+		source := strings.Replace(formatFixture, "shot: initial", "key: x\n        measure: "+c.measure, 1)
+		source = strings.Replace(source, "name: test", "name: "+c.scenario, 1)
+		if _, err := spec.Parse("valid.kago.yaml", []byte(source)); err != nil {
+			t.Error(c.scenario, c.measure, err)
+		}
 	}
 }
 
 func TestVocabularyMeasureNamesGuard(t *testing.T) {
-	for _, name := range []string{"test", "test.redraw", "test-redraw"} {
+	for _, name := range []string{"test", "test.redraw", "test.test"} {
 		source := strings.Replace(formatFixture, "shot: initial", "key: x\n        measure: "+name, 1)
 		source = strings.Replace(source, "name: test", "name: Test", 1)
 		_, err := spec.Parse("prefix.kago.yaml", []byte(source))
