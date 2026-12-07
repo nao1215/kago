@@ -45,7 +45,9 @@ kago run calc.kago.yaml
 ```
 
 ```text
-PASS add (753ms)
+.
+
+PASSED  1 scenario: 1 passed, 0 failed, 0 errored, 0 skipped (1.19s)
 Trace: .kago/report.html
 ```
 
