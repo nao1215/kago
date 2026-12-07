@@ -160,7 +160,7 @@ func TestFormatPropertiesGuard(t *testing.T) {
 	}
 	broken := func(s *spec.Spec) ([]byte, error) {
 		copySpec := *s
-		copySpec.App.Command = "changed"
+		copySpec.App.Command = new("changed")
 		return spec.Format(&copySpec)
 	}
 	if err := CheckFormat(suite, broken); err == nil || !strings.Contains(err.Error(), "changed spec") {

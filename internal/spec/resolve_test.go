@@ -87,3 +87,39 @@ func TestDefaults(t *testing.T) {
 		t.Fatalf("quit timeout %s", got)
 	}
 }
+
+// TestScenarioEmptyOverride writes an empty string over a suite value: the
+// scenario's empty value wins, an empty command is reported as missing, and
+// fmt keeps the empty value so the formatted spec resolves the same way.
+func TestScenarioEmptyOverride(t *testing.T) {
+	source := `version: "1"
+app: {command: app, size: [320, 240], window_title: '^Editor$', cwd: sub}
+scenarios:
+  - name: test
+    app: {window_title: "", cwd: ""}
+    steps:
+      - shot: initial
+`
+	parsed, err := Parse("empty.kago.yaml", []byte(source))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := Format(parsed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	formatted, err := Parse("empty.kago.yaml", data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []*Spec{parsed, formatted} {
+		app := s.Resolve(s.Scenarios[0]).App
+		if app.Title() != "" || app.Dir() != "" {
+			t.Fatalf("empty overrides ignored: window_title %q cwd %q\n%s", app.Title(), app.Dir(), data)
+		}
+	}
+	emptied := strings.Replace(source, `cwd: ""}`, `cwd: "", command: ""}`, 1)
+	if _, err := Parse("empty.kago.yaml", []byte(emptied)); err == nil || !strings.Contains(err.Error(), "app.command is required") {
+		t.Fatalf("empty command override: %v", err)
+	}
+}

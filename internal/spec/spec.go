@@ -44,18 +44,21 @@ type Suite struct {
 
 // App configures one application launch.
 type App struct {
-	// WindowTitle filters initial and replacement subjects by a Go regular expression.
-	WindowTitle string
+	// WindowTitle filters initial and replacement subjects by a Go regular
+	// expression; nil leaves it to the suite and an empty value accepts any title.
+	WindowTitle *string
 	// Timeout bounds each driver startup, window, input and capture operation.
 	Timeout Duration
-	// Command is tokenized and executed directly, as atago's run.command, unless Shell is set.
-	Command string
+	// Command is tokenized and executed directly, as atago's run.command,
+	// unless Shell is set; nil leaves it to the suite.
+	Command *string
 	// Shell runs Command through /bin/sh -c when true; nil leaves it to the suite.
 	Shell *bool
 	// Env overrides environment entries.
 	Env map[string]string
-	// Cwd is relative to the scenario workdir unless absolute.
-	Cwd string
+	// Cwd is relative to the scenario workdir unless absolute; nil leaves it to
+	// the suite and an empty value is the scenario workdir.
+	Cwd *string
 	// Size is the logical client width and height.
 	Size []int
 	// Ready is an optional readiness probe before steps begin.
@@ -441,3 +444,20 @@ func (s Step) Input() driver.Input {
 
 // RunsInShell reports whether the command runs through the shell.
 func (a App) RunsInShell() bool { return a.Shell != nil && *a.Shell }
+
+// Title is the window title filter; empty accepts any title.
+func (a App) Title() string { return text(a.WindowTitle) }
+
+// Cmd is the command as written; empty when no key set it.
+func (a App) Cmd() string { return text(a.Command) }
+
+// Dir is the working directory as written; empty is the scenario workdir.
+func (a App) Dir() string { return text(a.Cwd) }
+
+// text is the written value of an optional string, or empty when omitted.
+func text(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}

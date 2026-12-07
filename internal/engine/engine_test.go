@@ -278,7 +278,7 @@ func TestDriverOperationTimeout(t *testing.T) {
 	suite, options := makeSpec(t)
 	options.Update = true
 	suite.App.Timeout = dur("45s")
-	suite.App.WindowTitle = "^Example$"
+	suite.App.WindowTitle = new("^Example$")
 	device := newFake()
 	result := Run(context.Background(), suite, suite.Scenarios[0], func(ctx context.Context, _, _ int) (driver.Driver, error) {
 		if got := driver.OperationTimeout(ctx); got != 45*time.Second {

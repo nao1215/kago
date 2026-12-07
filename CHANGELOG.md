@@ -22,6 +22,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Keys and modifiers held during an input are released by the keys that were pressed, also when the application changes the keyboard mapping meanwhile; another key was released before and the pressed key stayed down.
 - A popup with a nonrectangular X SHAPE region, such as rounded corners, is captured with the windows below showing outside its shape, and a change of the shape alone counts as a change for settling; the screenshot covered those parts with the popup's rectangle before.
 - A capture waits for the repaint kago requests after the window manager removes a window's border, and stopping the session waits for it too; a capture could show the window black before the repaint, or the repaint could fail a later step.
+- A scenario's `app.window_title: ""`, `app.cwd: ""` or `app.command: ""` replaces the suite's value, and `kago fmt` keeps it; the empty value was ignored before, so the suite's title filter or working directory stayed in effect. An empty command is reported as missing.
 
 ## [0.1.1] - 2026-12-08
 

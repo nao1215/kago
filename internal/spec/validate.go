@@ -49,13 +49,13 @@ func (s *Spec) validate() error {
 }
 
 func validateApp(a App) error {
-	if a.Command == "" {
+	if a.Cmd() == "" {
 		return fmt.Errorf("app.command is required")
 	}
 	if a.Size == nil {
 		return fmt.Errorf("app.size is required")
 	}
-	if err := checkCommand(a.Command, a.RunsInShell()); err != nil {
+	if err := checkCommand(a.Cmd(), a.RunsInShell()); err != nil {
 		return err
 	}
 	if a.Ready != nil {
@@ -319,10 +319,10 @@ func (s Step) overridesQuiet() bool { return !s.StableFor.IsZero() }
 // unless it runs through the shell, app.cwd and every type step.
 func (s *Spec) checkEnvironment(scenario Scenario) error {
 	app := s.Resolve(scenario).App
-	if err := checkEnvironment("app.command", app.Command, app.RunsInShell()); err != nil {
+	if err := checkEnvironment("app.command", app.Cmd(), app.RunsInShell()); err != nil {
 		return err
 	}
-	if err := checkEnvironment("app.cwd", app.Cwd, false); err != nil {
+	if err := checkEnvironment("app.cwd", app.Dir(), false); err != nil {
 		return err
 	}
 	return walkSteps(scenario.Steps, func(step *Step, _ int) error {

@@ -71,21 +71,21 @@ func (e *execution) launch(ctx context.Context) error {
 	for k, v := range e.app.Env {
 		env[k] = e.expandField("env", v)
 	}
-	if err := e.vars.Guard("app.command", e.app.Command, e.app.RunsInShell()); err != nil {
+	if err := e.vars.Guard("app.command", e.app.Cmd(), e.app.RunsInShell()); err != nil {
 		return err
 	}
-	if err := e.vars.Guard("app.cwd", e.app.Cwd, false); err != nil {
+	if err := e.vars.Guard("app.cwd", e.app.Dir(), false); err != nil {
 		return err
 	}
-	command, args, err := spec.CommandLine(e.expandField("command", e.app.Command), e.app.RunsInShell())
+	command, args, err := spec.CommandLine(e.expandField("command", e.app.Cmd()), e.app.RunsInShell())
 	if err != nil {
 		return err
 	}
-	dir, err := e.resolvePath("app.cwd", "dir", e.expandField("cwd", e.app.Cwd))
+	dir, err := e.resolvePath("app.cwd", "dir", e.expandField("cwd", e.app.Dir()))
 	if err != nil {
 		return err
 	}
-	app := driver.App{WindowTitle: e.app.WindowTitle, Command: command, Args: args, Env: env, Dir: dir}
+	app := driver.App{WindowTitle: e.app.Title(), Command: command, Args: args, Env: env, Dir: dir}
 	if err := e.device.Launch(ctx, app); err != nil {
 		return err
 	}

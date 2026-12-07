@@ -137,8 +137,8 @@ func TestLaunchPaintWaitKeepsCaptureErrors(t *testing.T) {
 func TestLaunchResolvesCommandAndCwd(t *testing.T) {
 	for cwd, want := range map[string]string{"": "", "sub": "sub", "${workdir}/sub": "sub", "/abs": "/abs"} {
 		suite, options := makeSpec(t)
-		suite.App.Command = `app --title "a b" --dir=${workdir} ${scenario}`
-		suite.App.Cwd = cwd
+		suite.App.Command = new(`app --title "a b" --dir=${workdir} ${scenario}`)
+		suite.App.Cwd = new(cwd)
 		f := newFake()
 		var work string
 		f.launchHook = func(a driver.App) { work = a.Args[2][len("--dir="):] }
@@ -156,13 +156,13 @@ func TestLaunchResolvesCommandAndCwd(t *testing.T) {
 		}
 	}
 	suite, options := makeSpec(t)
-	suite.App.Command, suite.App.Shell = "app | tee ${workdir}/log", new(true)
+	suite.App.Command, suite.App.Shell = new("app | tee ${workdir}/log"), new(true)
 	f := newFake()
 	runFake(t, suite, options, f)
 	if f.launched.Command != "/bin/sh" || f.launched.Args[0] != "-c" || !strings.HasPrefix(f.launched.Args[1], "app | tee /") {
 		t.Fatalf("shell launch %s %q", f.launched.Command, f.launched.Args)
 	}
-	suite.App.Command, suite.App.Shell = "app ${env:KAGO_TEST_UNSET_X}", nil
+	suite.App.Command, suite.App.Shell = new("app ${env:KAGO_TEST_UNSET_X}"), nil
 	if r := runFake(t, suite, options, newFake()); !strings.Contains(r.Error, "KAGO_TEST_UNSET_X is not set") {
 		t.Fatal(r.Error)
 	}
