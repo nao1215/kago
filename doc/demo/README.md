@@ -7,7 +7,7 @@ The README and the website show kago testing [rosier](https://github.com/nao1215
 | `rosier.kago.yaml` | The spec: 16 short scenarios over the library. `open-a-photo` moves the selection to the barn owl, opens it and shows its info panel; the others open other photos, zoom, split into 2 and 4 panes, go back to the library, open folders and change the sort order | |
 | `__screens__/` | Its approved images | `kago snapshot update doc/demo/rosier.kago.yaml` |
 | `../img/failed-shot/photo-*.png` | Approved, actual and difference of a failed `photo` shot | `failure.sh` |
-| `../img/demo.webp` | The terminal running the spec with `--parallel 4` next to the four rosier windows running at once, at real speed | `record.sh` |
+| `../img/demo.webp` | The terminal running the spec with `--parallel 4` above the four rosier windows running at once, at real speed | `record.sh` |
 
 ## 1. Prepare rosier and the library
 
@@ -43,4 +43,4 @@ Needs [vhs](https://github.com/charmbracelet/vhs), wf-recorder, ffmpeg and Pillo
 doc/demo/record.sh
 ```
 
-vhs plays `demo.tape`, which types `kago run --parallel 4 doc/demo/rosier.kago.yaml` in `/tmp/kago-demo` (a short path, so the report path stays short). Every scenario gets its own display under `TMPDIR`; record.sh watches for each new Wayland socket there and records that display with wf-recorder until kago closes it. `compose.py` lines up the terminal with the wall clock (the shell writes down when the command started and when the prompt came back) and puts each display's recording, from when its window shows to when it closes, in the first free cell of a 2x2 grid beside the terminal; a cell keeps its last picture until the next scenario takes it. Nothing is sped up.
+vhs plays `demo.tape`, which types `kago run --parallel 4 doc/demo/rosier.kago.yaml` in `/tmp/kago-demo` (a short path, so the report path stays short). Every scenario gets its own display under `TMPDIR`; record.sh watches for each new Wayland socket there and records that display with wf-recorder until kago closes it. `compose.py` lines up the terminal with the wall clock (the shell writes down when the command started and when the prompt came back) and puts each display's recording, from when its window shows to when it closes, in the first free cell of a 2x2 grid below the terminal; a cell keeps its last picture until the next scenario takes it. Nothing is sped up.
