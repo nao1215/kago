@@ -129,3 +129,34 @@ func TestCheckArtifacts(t *testing.T) {
 		}
 	}
 }
+
+// TestCheckDirectoriesDecodesNamesAsSpecsDo finds a collision through a
+// scenario name written as a block scalar, which the spec decoder accepts,
+// and through an explicitly selected spec file of another extension.
+func TestCheckDirectoriesDecodesNamesAsSpecsDo(t *testing.T) {
+	write := func(dir, name, source string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	block := "version: '1'\napp: {command: app, size: [8, 8]}\nscenarios:\n  - name: |-\n      smoke\n    steps: [{shot: initial}]\n"
+	plain := "version: '1'\napp: {command: app, size: [8, 8]}\nscenarios: [{name: smoke, steps: [{shot: initial}]}]\n"
+	if _, err := spec.Parse("block.kago.yaml", []byte(block)); err != nil {
+		t.Fatal("the block scalar name is not a valid spec:", err)
+	}
+	dir := t.TempDir()
+	login := write(dir, "login.kago.yaml", plain)
+	write(dir, "settings.kago.yaml", block)
+	if code, _ := diag.Of(checkDirectories([]string{login})); code != diag.Spec {
+		t.Fatal("a block scalar scenario name escaped the collision check")
+	}
+	dir = t.TempDir()
+	write(dir, "login.kago.yaml", plain)
+	custom := write(dir, "custom.yaml", plain)
+	err := checkDirectories([]string{custom})
+	if code, _ := diag.Of(err); code != diag.Spec || !strings.Contains(err.Error(), "custom.yaml") {
+		t.Fatalf("an explicitly selected spec file escaped the collision check: %v", err)
+	}
+}

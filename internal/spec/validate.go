@@ -3,6 +3,7 @@ package spec
 import (
 	"fmt"
 	"os"
+	"reflect"
 	"regexp"
 	"strings"
 	"time"
@@ -346,7 +347,9 @@ type ScenarioName struct {
 }
 
 // ScenarioNames reads the scenario names of a spec file without validating
-// it; a file that cannot be read or is not YAML yields none.
+// it; a file that cannot be read or is not YAML yields none. A name is
+// decoded by the rules a spec's string values follow, so every name the
+// spec decoder accepts is found, block scalars included.
 func ScenarioNames(path string) []ScenarioName {
 	// #nosec G304 -- The path is a spec file beside one the caller selected.
 	data, err := os.ReadFile(path)
@@ -359,8 +362,10 @@ func ScenarioNames(path string) []ScenarioName {
 	}
 	var names []ScenarioName
 	for _, scenario := range sequence(mappingValue(tree.Docs[0].Body, "scenarios")) {
-		if name, ok := mappingValue(scenario, "name").(*ast.StringNode); ok {
-			names = append(names, ScenarioName{name.Value, name.GetToken().Position.Line})
+		node := mappingValue(scenario, "name")
+		var name string
+		if node != nil && decodeScalar(node, reflect.ValueOf(&name).Elem()) == nil {
+			names = append(names, ScenarioName{name, node.GetToken().Position.Line})
 		}
 	}
 	return names

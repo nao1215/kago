@@ -111,8 +111,9 @@ func CheckRun(specs []*spec.Spec) error {
 // directory, for every directory that holds one of paths. The spec files of a
 // directory share the approved images under __screens__/<platform>/<scenario>
 // (see scenarioLayout), so such scenarios would compare with, overwrite and
-// prune each other's images. Every *.kago.yaml and *.kago.yml file of the directory counts,
-// selected for the run or not; a file that is not YAML is left to its own run.
+// prune each other's images. Every *.kago.yaml and *.kago.yml file of the
+// directory counts, selected for the run or not, and so does every selected
+// file of another name; a file that is not YAML is left to its own run.
 func checkDirectories(paths []string) error {
 	var dirs []string
 	for _, path := range paths {
@@ -128,6 +129,11 @@ func checkDirectories(paths []string) error {
 				return err
 			}
 			files = append(files, matches...)
+		}
+		for _, path := range paths {
+			if filepath.Dir(path) == dir && !slices.Contains(files, filepath.Join(dir, filepath.Base(path))) {
+				files = append(files, filepath.Join(dir, filepath.Base(path)))
+			}
 		}
 		slices.Sort(files)
 		defined := map[string]string{}
