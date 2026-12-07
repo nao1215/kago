@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -181,5 +183,26 @@ func TestStopReturnsWhileDetachedDescendantHoldsOutput(t *testing.T) {
 	}
 	if err := child.Wait(); err != nil {
 		t.Fatalf("exit status: %v", err)
+	}
+}
+
+// TestStartFindsTheCommandOnTheChildPath proves a command without a slash is
+// looked up on the PATH of the environment it starts with, as the spec's
+// app.env sets it, before kago's own PATH, and is not found when that PATH
+// lacks it.
+func TestStartFindsTheCommandOnTheChildPath(t *testing.T) {
+	bin := t.TempDir()
+	script := "#!/bin/sh\nprintf fresh\n"
+	// #nosec G306 -- The test command must be executable.
+	if err := os.WriteFile(filepath.Join(bin, "kago-path-probe"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	env := append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	out, err := Run(context.Background(), "", env, "kago-path-probe")
+	if err != nil || string(out) != "fresh" {
+		t.Fatalf("command on the child PATH: %q %v", out, err)
+	}
+	if _, err := Run(context.Background(), "", append(os.Environ(), "PATH="+t.TempDir()), "sh"); !errors.Is(err, exec.ErrNotFound) {
+		t.Fatalf("a command missing from the child PATH started: %v", err)
 	}
 }
