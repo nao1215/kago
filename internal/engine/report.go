@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -55,17 +56,32 @@ func writeFile(path string, write func(io.Writer) error) error {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(dir, ".kago-*")
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	return errors.Join(writeIn(root, filepath.Base(path), write), root.Close())
+}
+
+// writeIn atomically replaces name beneath root with the private file write
+// produces, creating parent directories beneath root.
+func writeIn(root *os.Root, name string, write func(io.Writer) error) error {
+	dir := filepath.Dir(name)
+	if err := root.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	temp := filepath.Join(dir, ".kago-"+rand.Text())
+	f, err := root.OpenFile(temp, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return err
 	}
 	err = errors.Join(write(f), f.Close())
 	if err == nil {
-		err = os.Rename(f.Name(), path)
+		err = root.Rename(temp, name)
 	}
 	if err != nil {
 		// The temporary file remains only when the write or the rename failed.
-		return errors.Join(err, os.Remove(f.Name()))
+		return errors.Join(err, root.Remove(temp))
 	}
 	return nil
 }

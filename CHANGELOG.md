@@ -24,6 +24,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - A capture waits for the repaint kago requests after the window manager removes a window's border, and stopping the session waits for it too; a capture could show the window black before the repaint, or the repaint could fail a later step.
 - A scenario's `app.window_title: ""`, `app.cwd: ""` or `app.command: ""` replaces the suite's value, and `kago fmt` keeps it; the empty value was ignored before, so the suite's title filter or working directory stayed in effect. An empty command is reported as missing.
 - A scenario that overrides only `app.command` under a suite with `shell: true` may use `${NAME}` references the shell expands; loading rejected them as unknown kago variables before. A scenario's `shell: false` now has the inherited command checked, with the error on the command's line.
+- Fixtures, the `app.quit` file, `app.ready` and `wait.file` read and write the scenario workdir through a rooted directory handle, so a symbolic link the application creates there, such as `${workdir}/out` pointing to another directory, no longer leads kago to read or replace files outside the workdir; the scenario fails with "escapes the scenario workdir through a symbolic link". Only relative links that stay inside the workdir are followed.
 
 ## [0.1.1] - 2026-12-08
 

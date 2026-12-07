@@ -206,5 +206,5 @@ func (e *execution) measuredFile(pair measuredPair) (*fileWait, error) {
 	if err != nil {
 		return nil, err
 	}
-	return newFileWait(p, true)
+	return newFileWait(e.work, p, true)
 }

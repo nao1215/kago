@@ -153,7 +153,7 @@ func (e *execution) wait(ctx context.Context, w spec.Wait, t *Trace) error {
 		if err != nil {
 			return err
 		}
-		_, err = waitFile(ctx, p)
+		_, err = waitFile(ctx, e.work, p)
 		return err
 	case spec.ConditionScreen:
 		return e.awaitScreen(ctx, w, nil)

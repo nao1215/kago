@@ -14,9 +14,9 @@ import (
 	"github.com/nao1215/kago/internal/spec"
 )
 
-// waitFile waits until the probe's file holds for its stable_for.
-func waitFile(ctx context.Context, p spec.Probe) (_ time.Time, err error) {
-	w, err := newFileWait(p, false)
+// waitFile waits until the probe's file in work holds for its stable_for.
+func waitFile(ctx context.Context, work *workdir, p spec.Probe) (_ time.Time, err error) {
+	w, err := newFileWait(work, p, false)
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -34,7 +34,7 @@ type fileWait struct {
 	state   fileHold
 }
 
-func newFileWait(p spec.Probe, requireChange bool) (*fileWait, error) {
+func newFileWait(work *workdir, p spec.Probe, requireChange bool) (*fileWait, error) {
 	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
 		return nil, err
@@ -44,7 +44,7 @@ func newFileWait(p spec.Probe, requireChange bool) (*fileWait, error) {
 	}
 	timer := time.NewTimer(p.Hold)
 	timer.Stop()
-	return &fileWait{watcher: watcher, state: fileHold{probe: p, timer: timer, requireChange: requireChange}}, nil
+	return &fileWait{watcher: watcher, state: fileHold{work: work, probe: p, timer: timer, requireChange: requireChange}}, nil
 }
 
 // close stops the hold timer and the watcher.
@@ -114,13 +114,14 @@ type fileHold struct {
 	since                  time.Time
 	requireChange, changed bool
 	observed               string
+	work                   *workdir
 	probe                  spec.Probe
 	timer                  *time.Timer
 	clock                  <-chan time.Time
 }
 
 func (s *fileHold) check() error {
-	data, err := spec.ReadRegular(s.probe.Path, probeLimit)
+	data, err := s.work.read(s.probe.Path, probeLimit)
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
@@ -151,22 +152,22 @@ func (s *fileHold) check() error {
 // written at least stable_for ago. The content is read before the
 // modification time, so a write in between makes the time recent and the
 // answer false.
-func alreadyHeld(p spec.Probe) (bool, error) {
-	data, err := spec.ReadRegular(p.Path, probeLimit)
+func alreadyHeld(work *workdir, p spec.Probe) (bool, error) {
+	data, err := work.read(p.Path, probeLimit)
 	if os.IsNotExist(err) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	info, err := os.Stat(p.Path)
+	written, err := work.modTime(p.Path)
 	if os.IsNotExist(err) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	return p.Holds(string(data)) && time.Since(info.ModTime()) >= p.Hold, nil
+	return p.Holds(string(data)) && time.Since(written) >= p.Hold, nil
 }
 
 // fileEvent reports whether an event names the file or one of its parents.
@@ -218,7 +219,7 @@ func (e *execution) awaitReady(ctx context.Context, t *Trace) error {
 		return fmt.Errorf("shot: %w", err)
 	}
 	for {
-		w, err := newFileWait(p, false)
+		w, err := newFileWait(e.work, p, false)
 		if err != nil {
 			return err
 		}
@@ -262,10 +263,10 @@ func (e *execution) readyForInput(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("input: %w", err)
 	}
-	if ok, err := alreadyHeld(p); err != nil || ok {
+	if ok, err := alreadyHeld(e.work, p); err != nil || ok {
 		return err
 	}
-	if _, err := waitFile(ctx, p); err != nil {
+	if _, err := waitFile(ctx, e.work, p); err != nil {
 		return fmt.Errorf("input: %w", err)
 	}
 	return nil

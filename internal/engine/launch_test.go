@@ -293,3 +293,50 @@ func TestFixtureFromFIFO(t *testing.T) {
 		t.Fatalf("FIFO fixture accepted: %+v", r)
 	}
 }
+
+// TestWorkdirSymlinkEscape lets the application replace a workdir directory
+// with a symbolic link to a directory outside the workdir: the quit file, the
+// app.ready file and a file wait must not reach through it, and the scenario
+// fails with an error that names the escape.
+func TestWorkdirSymlinkEscape(t *testing.T) {
+	outside := t.TempDir()
+	victim := filepath.Join(outside, "victim")
+	if err := os.WriteFile(victim, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(outside, "ready"), []byte("idle"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	link := func(d *stoppingDriver) {
+		d.launchHook = func(a driver.App) {
+			if err := os.Symlink(outside, filepath.Join(a.Dir, "out")); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	run := func(suite *spec.Spec, options Options) Result {
+		d := &stoppingDriver{fakeDriver: newFake()}
+		link(d)
+		return Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
+	}
+	suite, options := makeSpec(t)
+	options.Update = true
+	suite.App.Quit = &spec.Quit{File: "out/victim", Timeout: dur("1s")}
+	if r := run(suite, options); !r.Execution || !strings.Contains(r.Error, "escapes the scenario workdir through a symbolic link") {
+		t.Fatalf("quit file through a link: %+v", r)
+	}
+	// #nosec G304 -- The file lies in this test's temporary directory.
+	if data, err := os.ReadFile(victim); err != nil || string(data) != "keep" {
+		t.Fatalf("file outside the workdir changed: %q %v", data, err)
+	}
+	suite.App.Quit = nil
+	suite.App.Ready = &spec.Ready{File: "out/ready", Equals: "idle", Timeout: dur("1s")}
+	if r := run(suite, options); !r.Execution || !strings.Contains(r.Error, "escapes the scenario workdir through a symbolic link") {
+		t.Fatalf("app.ready through a link: %+v", r)
+	}
+	suite.App.Ready = nil
+	suite.Scenarios[0].Steps = append([]spec.Step{{Wait: &spec.Wait{File: "out/ready", Equals: "idle", Timeout: dur("1s")}}}, suite.Scenarios[0].Steps...)
+	if r := run(suite, options); !r.Execution || !strings.Contains(r.Error, "escapes the scenario workdir through a symbolic link") {
+		t.Fatalf("wait.file through a link: %+v", r)
+	}
+}

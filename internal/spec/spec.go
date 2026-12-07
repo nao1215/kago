@@ -336,13 +336,19 @@ func readable(path string) (err error) {
 // file, such as a FIFO, a socket or a device.
 var ErrNotRegular = errors.New("is not a regular file")
 
+// Opener opens a file as os.OpenFile does; os.Root.OpenFile opens one
+// beneath a root directory.
+type Opener func(name string, flag int, perm fs.FileMode) (*os.File, error)
+
 // OpenRegular opens the regular file at path for reading. The open does not
 // block: a FIFO with no writer, which a blocking open waits on for good, is
 // opened, found not to be a regular file and closed. The error is an
 // *fs.PathError, wrapping ErrNotRegular for such a path.
-func OpenRegular(path string) (*os.File, error) {
-	// #nosec G304 -- Specs name the fixture sources and probe files to read.
-	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+func OpenRegular(path string) (*os.File, error) { return openRegular(os.OpenFile, path) }
+
+// openRegular is OpenRegular with open opening the file.
+func openRegular(open Opener, path string) (*os.File, error) {
+	file, err := open(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -356,10 +362,10 @@ func OpenRegular(path string) (*os.File, error) {
 	return file, nil
 }
 
-// ReadRegular reads the regular file at path as OpenRegular opens it, and
-// fails when it holds more than limit bytes.
-func ReadRegular(path string, limit int64) (data []byte, err error) {
-	file, err := OpenRegular(path)
+// ReadRegular reads the regular file at path as OpenRegular opens it, with
+// open opening it, and fails when it holds more than limit bytes.
+func ReadRegular(open Opener, path string, limit int64) (data []byte, err error) {
+	file, err := openRegular(open, path)
 	if err != nil {
 		return nil, err
 	}
