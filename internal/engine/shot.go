@@ -49,6 +49,7 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *Trace, subject boo
 		if err := savePNG(path, cur); err != nil {
 			return err
 		}
+		e.updated++
 		if e.options.KeepShots {
 			return e.artifact(s.Name+"-actual.png", cur, &t.Actual)
 		}

@@ -97,6 +97,8 @@ type Result struct {
 	Duration time.Duration `json:"duration_ns"`
 	// Forced says how kago had to signal an application that did not exit when asked.
 	Forced string `json:"forced_stop,omitempty"`
+	// SnapshotsUpdated counts the approved images kago snapshot update wrote.
+	SnapshotsUpdated int `json:"snapshots_updated,omitempty"`
 }
 
 // Trace captures input, waiting and visual evidence for one step.

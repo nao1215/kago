@@ -17,12 +17,14 @@ scenarios:
       - run: {command: '${specdir}/../../bin/kago snapshot update --parallel 1 --artifacts-dir approval test.kago.yaml'}
       - assert:
           exit_code: 0
+          stdout: {contains: [".\n\nPASSED  1 scenario: 1 passed, 0 failed, 0 errored, 0 skipped, 1 snapshot updated (", 'approval/report.html']}
           file:
             path: __screens__/linux-x11-320x240/pixels/state.png
             exists: true
       - run: {command: '${specdir}/../../bin/kago run --parallel 1 --artifacts-dir passing test.kago.yaml'}
       - assert:
           exit_code: 0
+          stdout: {contains: [".\n\nPASSED  1 scenario: 1 passed, 0 failed, 0 errored, 0 skipped ("]}
           file:
             path: passing/__screens__/linux-x11-320x240/pixels/state.png
             exists: true
@@ -39,7 +41,16 @@ scenarios:
       - run: {command: '${specdir}/../../bin/kago run --parallel 1 --artifacts-dir failing test.kago.yaml'}
       - assert:
           exit_code: 1
-          stdout: {contains: [FAIL, changed]}
+          stdout:
+            contains:
+              - "F\n\nFAILED: pixels  (test.kago.yaml)\n  step 1 (shot): state: "
+              - changed exceeds
+              - "\nArtifacts:\n  approved: "
+              - failing/pixels/state-approved.png
+              - failing/pixels/state-actual.png
+              - failing/pixels/state-diff.png
+              - "\nFAILED  1 scenario: 0 passed, 1 failed, 0 errored, 0 skipped ("
+              - failing/report.html
           file: {path: failing/report.json, exists: true}
       - assert:
           file: {path: failing/pixels/state-diff.png, exists: true}

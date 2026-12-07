@@ -110,7 +110,11 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	if *metrics != "" {
 		*parallel = 1
 	}
-	results := execute(ctx, jobs, *parallel, factory, engine.Options{Platform: name, Update: update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir})
+	progress := newProgress(out)
+	start := time.Now()
+	results := execute(ctx, jobs, *parallel, factory, engine.Options{Platform: name, Update: update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir}, progress.scenario)
+	elapsed := time.Since(start)
+	progress.done()
 	if err := engine.WriteReport(dir, results); err != nil {
 		return emit(stderr, diag.Output.Errorf("%w", err))
 	}
@@ -119,29 +123,23 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 			return emit(stderr, diag.Output.Errorf("metrics: %w", err))
 		}
 	}
+	writeReport(out, jobs, results, summary{dir: dir, elapsed: elapsed, color: progress.color})
 	code := 0
 	for _, r := range results {
-		status := "PASS"
-		if r.Error != "" {
-			status = "FAIL"
+		switch statusOf(r) {
+		case failed:
 			code = max(code, 1)
-			if r.Execution {
-				code = 4
-			}
-		}
-		line := fmt.Sprintf("%s %s (%s)", status, r.Name, r.Duration.Round(time.Millisecond))
-		if r.Error != "" {
-			line += " " + r.Error
-		}
-		_, _ = fmt.Fprintln(out, line)
-		if r.Forced != "" {
-			_, _ = fmt.Fprintf(out, "  forced stop: %s\n", r.Forced)
+		case errored:
+			code = 4
+		case passed:
 		}
 	}
-	_, _ = fmt.Fprintf(out, "Trace: %s\n", filepath.Join(dir, "report.html"))
 	return code
 }
-func execute(ctx context.Context, jobs []job, parallel int, factory driver.Factory, options engine.Options) []engine.Result {
+
+// execute runs the jobs on parallel workers and calls finished with each
+// result as its scenario ends, in completion order.
+func execute(ctx context.Context, jobs []job, parallel int, factory driver.Factory, options engine.Options, finished func(engine.Result)) []engine.Result {
 	results := make([]engine.Result, len(jobs))
 	queue := make(chan int)
 	var workers sync.WaitGroup
@@ -150,6 +148,7 @@ func execute(ctx context.Context, jobs []job, parallel int, factory driver.Facto
 			for i := range queue {
 				j := jobs[i]
 				results[i] = engine.Run(ctx, j.suite, j.scenario, factory, options)
+				finished(results[i])
 			}
 		})
 	}
