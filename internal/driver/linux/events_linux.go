@@ -333,23 +333,25 @@ func (r *repairs) finish(window xproto.Window, err error) {
 
 // settled waits until no repair is pending and returns and clears the
 // failures recorded since the last call; a failed repair can leave the next
-// frame black.
+// frame black. A repair registered after the one it waited for finished, and
+// before it woke, is waited for too.
 func (r *repairs) settled(ctx context.Context) error {
-	r.mu.Lock()
-	idle := r.idle
-	r.mu.Unlock()
-	if idle != nil {
+	for {
+		r.mu.Lock()
+		idle := r.idle
+		if idle == nil {
+			err := r.err
+			r.err = nil
+			r.mu.Unlock()
+			return err
+		}
+		r.mu.Unlock()
 		select {
 		case <-idle:
 		case <-ctx.Done():
 			return fmt.Errorf("waiting for the repaint after a border change: %w", ctx.Err())
 		}
 	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	err := r.err
-	r.err = nil
-	return err
 }
 
 // repairLoop repaints the registered windows in order until stop closes and

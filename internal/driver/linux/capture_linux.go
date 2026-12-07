@@ -35,13 +35,8 @@ func (s *session) capture(ctx context.Context) (*image.RGBA, error) {
 		if err := s.refreshTarget(ctx); err != nil {
 			return false, err
 		}
-		// A border repair announced before this capture finishes before
-		// its frame is read.
-		if err := s.repairs.settled(ctx); err != nil {
-			return false, err
-		}
 		var err error
-		frame, err = s.captureClients()
+		frame, err = s.readRepaired(ctx, s.captureClients)
 		if err == nil {
 			s.capturedWindow = s.window
 		}
@@ -57,6 +52,17 @@ func (s *session) capture(ctx context.Context) (*image.RGBA, error) {
 	}
 	return frame, nil
 }
+
+// readRepaired returns the frame read returns once every border repair
+// announced before the call finished; a failed repair fails it, because it
+// can leave the frame black.
+func (s *session) readRepaired(ctx context.Context, read func() (*image.RGBA, error)) (*image.RGBA, error) {
+	if err := s.repairs.settled(ctx); err != nil {
+		return nil, err
+	}
+	return read()
+}
+
 func (s *session) captureClients() (*image.RGBA, error) {
 	frame, err := s.captureDrawable(s.window)
 	if err != nil {
