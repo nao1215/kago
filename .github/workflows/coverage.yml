@@ -17,12 +17,15 @@ concurrency:
 
 jobs:
   coverage:
-    name: Coverage (unit)
+    name: Coverage (unit, e2e, e2e-cli, thirdparty, rosier)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # The job runs make coverage, then waits for thirdparty.yml and
+    # rosier.yml of the same commit, whose rosier build is the long pole.
+    timeout-minutes: 45
     # octocov reads and writes the Actions-artifact datastore (report and diff
-    # in .octocov.yml) and comments coverage on pull requests. The default
-    # token is read-only, so the job asks for those scopes.
+    # in .octocov.yml) and comments coverage on pull requests; the wait below
+    # reads the other workflows' runs and artifacts. The default token is
+    # read-only, so the job asks for those scopes.
     permissions:
       contents: read
       actions: write
@@ -32,7 +35,36 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup-kago
+        with:
+          gui: "true"
+          atago: "true"
       - run: make coverage
+      # thirdparty.yml and rosier.yml run kago against real applications as a
+      # cover build and upload its data as coverage-* artifacts. A commit
+      # without such a run (a dispatch on a branch nothing pushed to) is
+      # reported without that part, with a warning.
+      - name: Add the third-party and rosier coverage of this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          for workflow in thirdparty.yml rosier.yml; do
+            id=""
+            for _ in $(seq 18); do
+              id=$(gh run list -R "$GITHUB_REPOSITORY" --workflow "$workflow" --commit "$SHA" \
+                --json databaseId,event --jq '[.[] | select(.event != "schedule")][0].databaseId // empty')
+              [ -n "$id" ] && break
+              sleep 10
+            done
+            if [ -z "$id" ]; then
+              echo "::warning::no $workflow run for $SHA; the number lacks its coverage"
+              continue
+            fi
+            gh run watch "$id" -R "$GITHUB_REPOSITORY" --interval 30 > /dev/null
+            gh run download "$id" -R "$GITHUB_REPOSITORY" -p 'coverage-*' -D ".coverage/data/${workflow%.yml}" \
+              || echo "::warning::$workflow run $id left no coverage data"
+          done
+          make coverage-merge
       - uses: k1LoW/octocov-action@a167dc0dee441b7ffc45e1b862ab55ec0d87f278 # v1.5.2
         with:
           config: .octocov.yml

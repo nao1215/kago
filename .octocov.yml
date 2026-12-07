@@ -1,9 +1,12 @@
 coverage:
   paths:
     - cover.out
-  # cover.out is the unit-test profile of make coverage. The Linux driver is
-  # mostly exercised by make e2e under the headless compositor, which this
-  # number does not include. The README badge is drawn by
+  # cover.out merges the unit tests, make e2e, make e2e-cli and, on CI, the
+  # kago runs of thirdparty.yml and rosier.yml (make coverage; coverage.yml).
+  # Two packages are outside the profile because they are outside the kago
+  # binary (COVER_PKGS in the Makefile): internal/dev/testapp, the application
+  # the GUI tests drive, and cmd/internal/kagodev, the command that runs the
+  # repository-rule tests. The README badge is drawn by
   # nao1215/octocovs-central-repo from the report stored below.
 diff:
   datastores:
