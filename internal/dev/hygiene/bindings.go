@@ -82,10 +82,6 @@ var bindingScopes = map[string]func(t *bindingTemplate, key, value string) locat
 		t.top = t.top.set("settling", pairs{{"timeout", "1h"}, {"stable_for", "1ns"}}.set(key, value).String())
 		return func(s *spec.Spec) reflect.Value { return reflect.ValueOf(&s.Settling).Elem() }
 	},
-	"Threshold": func(t *bindingTemplate, key, value string) locator {
-		t.top = t.top.set("threshold", pairs{}.set(key, value).String())
-		return func(s *spec.Spec) reflect.Value { return reflect.ValueOf(&s.Threshold).Elem() }
-	},
 	"Scenario": func(t *bindingTemplate, key, value string) locator {
 		t.scenario = t.scenario.set(key, value)
 		return func(s *spec.Spec) reflect.Value { return reflect.ValueOf(&s.Scenarios[0]).Elem() }
