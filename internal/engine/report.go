@@ -9,6 +9,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+
+	"github.com/nao1215/kago/internal/spec"
 )
 
 func (e *execution) thumbnail(index int, phase string, img *image.RGBA) (string, error) {
@@ -36,7 +38,7 @@ func WriteReport(dir string, results []Result) error {
 	if err := writeBytes(filepath.Join(dir, "report.json"), data); err != nil {
 		return err
 	}
-	page, err := template.New("trace").Funcs(template.FuncMap{"input": func(s Step) string { data, _ := json.Marshal(s); return string(data) }}).Parse(reportTemplate)
+	page, err := template.New("trace").Funcs(template.FuncMap{"input": func(s spec.Step) string { data, _ := json.Marshal(s); return string(data) }}).Parse(reportTemplate)
 	if err != nil {
 		return err
 	}

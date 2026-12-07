@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/nao1215/kago/internal/spec"
+
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/engine"
@@ -68,8 +70,8 @@ func Run(ctx context.Context, args []string, out, stderr io.Writer) int {
 }
 
 type job struct {
-	spec     *engine.Spec
-	scenario engine.Scenario
+	suite    *spec.Spec
+	scenario spec.Scenario
 }
 
 func run(ctx context.Context, args []string, out, stderr io.Writer) int {
@@ -141,7 +143,7 @@ func execute(ctx context.Context, jobs []job, parallel int, factory driver.Facto
 		workers.Go(func() {
 			for i := range queue {
 				j := jobs[i]
-				results[i] = engine.Run(ctx, j.spec, j.scenario, factory, options)
+				results[i] = engine.Run(ctx, j.suite, j.scenario, factory, options)
 			}
 		})
 	}
@@ -157,21 +159,21 @@ func loadJobs(paths []string) ([]job, error) {
 	if err != nil {
 		return nil, err
 	}
-	specs := make([]*engine.Spec, 0, len(files))
+	specs := make([]*spec.Spec, 0, len(files))
 	for _, path := range files {
-		spec, err := engine.Load(path)
+		suite, err := spec.Load(path)
 		if err != nil {
 			return nil, err
 		}
-		specs = append(specs, spec)
+		specs = append(specs, suite)
 	}
-	if err := engine.CheckRun(specs); err != nil {
+	if err := spec.CheckRun(specs); err != nil {
 		return nil, err
 	}
 	var jobs []job
-	for _, spec := range specs {
-		for _, s := range spec.Scenarios {
-			jobs = append(jobs, job{spec, s})
+	for _, suite := range specs {
+		for _, s := range suite.Scenarios {
+			jobs = append(jobs, job{suite, s})
 		}
 	}
 	return jobs, nil
@@ -297,11 +299,11 @@ func format(args []string, out, stderr io.Writer) int {
 		return emit(stderr, diag.Ensure(err, diag.Selection))
 	}
 	for _, path := range files {
-		spec, err := engine.Load(path)
+		suite, err := spec.Load(path)
 		if err != nil {
 			return emit(stderr, diag.Ensure(err, diag.Selection))
 		}
-		data, err := engine.Format(spec)
+		data, err := spec.Format(suite)
 		if err != nil {
 			return emit(stderr, diag.Output.Errorf("%w", err))
 		}

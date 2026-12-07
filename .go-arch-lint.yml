@@ -13,6 +13,7 @@ components:
   cmd: {in: cmd/kago/**}
   devcmd: {in: cmd/internal/kagodev/**}
   cli: {in: internal/cli/**}
+  spec: {in: internal/spec/**}
   engine: {in: internal/engine/**}
   driver: {in: internal/driver}
   linux: {in: internal/driver/linux/**}
@@ -22,9 +23,10 @@ components:
   integration: {in: internal/dev/integration/**}
 deps:
   cmd: {mayDependOn: [cli]}
-  devcmd: {mayDependOn: [hygiene, process, engine]}
-  cli: {mayDependOn: [engine, driver, linux, diag]}
-  engine: {mayDependOn: [driver, diag]}
+  devcmd: {mayDependOn: [hygiene, process, spec, engine]}
+  cli: {mayDependOn: [spec, engine, driver, linux, diag]}
+  spec: {mayDependOn: [driver, diag]}
+  engine: {mayDependOn: [spec, driver, diag]}
   linux: {mayDependOn: [driver, process, diag]}
-  hygiene: {mayDependOn: [engine, driver, diag, cli]}
+  hygiene: {mayDependOn: [spec, driver, diag, cli]}
   testapp: {mayDependOn: [process]}

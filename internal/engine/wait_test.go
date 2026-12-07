@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/nao1215/kago/internal/spec"
 )
 
 func TestReadyTransitions(t *testing.T) {
@@ -19,7 +21,7 @@ func TestReadyTransitions(t *testing.T) {
 	defer cancel()
 	result := make(chan error, 1)
 	go func() {
-		_, err := waitFile(ctx, probeOf(Ready{File: path, Equals: "idle", StableFor: dur("30ms"), Timeout: dur("500ms")}))
+		_, err := waitFile(ctx, spec.Ready{File: path, Equals: "idle", StableFor: dur("30ms"), Timeout: dur("500ms")}.Probe())
 		result <- err
 	}()
 	if err := os.WriteFile(path, []byte("busy"), 0600); err != nil {
@@ -39,7 +41,7 @@ func TestReadyTransitions(t *testing.T) {
 	if time.Since(start) < 60*time.Millisecond {
 		t.Fatal("ready hold duration not honored")
 	}
-	if _, err := waitFile(ctx, probeOf(Ready{File: path, Equals: "busy", Timeout: dur("40ms"), StableFor: dur("10ms")})); err == nil {
+	if _, err := waitFile(ctx, spec.Ready{File: path, Equals: "busy", Timeout: dur("40ms"), StableFor: dur("10ms")}.Probe()); err == nil {
 		t.Fatal("wrong file content accepted")
 	}
 }
@@ -61,7 +63,7 @@ func TestReadyCreatesParentAndRenamesFile(t *testing.T) {
 		writes <- os.Rename(path+".tmp", path)
 	})
 	defer timer.Stop()
-	if _, err := waitFile(ctx, probeOf(Ready{File: path, Equals: "idle", StableFor: dur("20ms"), Timeout: dur("500ms")})); err != nil {
+	if _, err := waitFile(ctx, spec.Ready{File: path, Equals: "idle", StableFor: dur("20ms"), Timeout: dur("500ms")}.Probe()); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-writes; err != nil {
@@ -219,7 +221,7 @@ func TestReadyTimeoutReportsObservedValue(t *testing.T) {
 	if err := os.WriteFile(path, []byte("busy: thumbnails"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := waitFile(context.Background(), probeOf(Ready{File: path, Equals: "idle", StableFor: dur("1ms"), Timeout: dur("10ms")}))
+	_, err := waitFile(context.Background(), spec.Ready{File: path, Equals: "idle", StableFor: dur("1ms"), Timeout: dur("10ms")}.Probe())
 	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "busy: thumbnails") {
 		t.Fatalf("missing timeout evidence: %v", err)
 	}
@@ -250,7 +252,7 @@ func TestReadyEndpointUsesSuccessfulHoldStart(t *testing.T) {
 		written <- [2]time.Time{started, time.Now()}
 		failures <- nil
 	}()
-	endpoint, err := waitFile(context.Background(), probeOf(Ready{File: path, Equals: "idle", StableFor: dur("200ms"), Timeout: dur("1s")}))
+	endpoint, err := waitFile(context.Background(), spec.Ready{File: path, Equals: "idle", StableFor: dur("200ms"), Timeout: dur("1s")}.Probe())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -288,35 +290,18 @@ func TestStableTreatsResizeAsChange(t *testing.T) {
 	}
 }
 
-// TestReadyHolds pins atago's rules: without equals the file must be
-// non-empty, and equals folds CRLF and ignores one trailing newline per side.
-func TestReadyHolds(t *testing.T) {
-	for _, test := range []struct {
-		equals, content string
-		holds           bool
-	}{
-		{"", "", false}, {"", " ", true}, {"", "127.0.0.1:80", true},
-		{"idle", "idle", true}, {"idle", "idle\n", true}, {"idle", "idle\r\n", true}, {"idle\n", "idle", true},
-		{"idle", "idle\n\n", false}, {"idle", " idle", false}, {"idle", "busy: decode", false}, {"a\nb", "a\r\nb\r\n", true},
-	} {
-		if got := (probe{equals: test.equals}).holds(test.content); got != test.holds {
-			t.Errorf("equals %q content %q: holds=%t", test.equals, test.content, got)
-		}
-	}
-}
-
 func TestReadyWithoutEqualsAcceptsAnyContent(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "address")
 	if err := os.WriteFile(path, []byte("127.0.0.1:8080\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := waitFile(context.Background(), probeOf(Ready{File: path, Timeout: dur("1s")})); err != nil {
+	if _, err := waitFile(context.Background(), spec.Ready{File: path, Timeout: dur("1s")}.Probe()); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := waitFile(context.Background(), probeOf(Ready{File: path, Timeout: dur("30ms")})); err == nil {
+	if _, err := waitFile(context.Background(), spec.Ready{File: path, Timeout: dur("30ms")}.Probe()); err == nil {
 		t.Fatal("empty ready file accepted")
 	}
 }
@@ -339,7 +324,7 @@ func TestFileWaitAfterInputRequiresChange(t *testing.T) {
 			if err := os.WriteFile(path, []byte("idle"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			w, err := newFileWait(Wait{File: path, Equals: "idle", StableFor: dur("40ms"), Timeout: dur("400ms")}.probe(), true)
+			w, err := newFileWait(spec.Wait{File: path, Equals: "idle", StableFor: dur("40ms"), Timeout: dur("400ms")}.Probe(), true)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -366,7 +351,7 @@ func TestFileWaitAfterInputRequiresChange(t *testing.T) {
 	if err := os.WriteFile(path, []byte("idle"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := waitFile(context.Background(), Wait{File: path, Equals: "idle", StableFor: dur("1ms"), Timeout: dur("400ms")}.probe()); err != nil {
+	if _, err := waitFile(context.Background(), spec.Wait{File: path, Equals: "idle", StableFor: dur("1ms"), Timeout: dur("400ms")}.Probe()); err != nil {
 		t.Fatal("standalone wait rejected a holding file", err)
 	}
 }
@@ -375,10 +360,10 @@ func TestFileWaitAfterInputRequiresChange(t *testing.T) {
 // least stable_for old.
 func TestProbeHeld(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "ready")
-	p := probe{scope: "app.ready", file: path, equals: "idle", stableFor: time.Hour}
+	p := spec.Probe{Scope: "app.ready", Path: path, Equals: "idle", Hold: time.Hour}
 	check := func(want bool) {
 		t.Helper()
-		if held, err := p.held(); err != nil || held != want {
+		if held, err := alreadyHeld(p); err != nil || held != want {
 			t.Fatalf("held = %t, %v; want %t", held, err, want)
 		}
 	}

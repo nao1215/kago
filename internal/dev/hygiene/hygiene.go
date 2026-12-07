@@ -16,8 +16,9 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/nao1215/kago/internal/spec"
+
 	"github.com/nao1215/kago/internal/diag"
-	"github.com/nao1215/kago/internal/engine"
 )
 
 // Decision records the reason and repair for one repository rule.
@@ -38,7 +39,7 @@ var Decisions = []Decision{
 	{"K020", "value-rules", "A single field's value rule lives in its kind, so every scope applies it", "Move the range or enum check into the kind table", "TestValueRules/TestValueRulesGuard"},
 	{"K019", "explain-hint", "The explain hint is appended by the diagnostic itself, so it cannot drift from the code", "Remove the hand-written hint; diag appends it", "TestExplainHint/TestExplainHintGuard"},
 	{"K018", "atomic-output", "Engine outputs are replaced atomically and privately in one place", "Write through writeFile or writeBytes", "TestAtomicOutput/TestAtomicOutputGuard"},
-	{"K017", "engine-defaults", "Engine defaults are named once and bound to vocabulary keys, so the schema and the runtime cannot disagree", "Add a constant to the engine defaults block and use it", "TestEngineDefaults/TestEngineDefaultsGuard"},
+	{"K017", "engine-defaults", "Spec defaults are named once and bound to vocabulary keys, so the schema and the runtime cannot disagree", "Add a constant to the spec defaults block and use it", "TestEngineDefaults/TestEngineDefaultsGuard"},
 	{"K016", "binding-equivalence", "A key bound in several scopes accepts and means the same values in each, and a path kind accepts while parsing exactly what its resolver accepts while running", "Split the key or move its value rule into its kind; resolve paths with execution.resolvePath, never by joining the workdir", "TestBindingEquivalence/TestBindingEquivalenceGuard/TestResolveGuard"},
 	{"K015", "thirdparty-matrix", "Required toolkit features need input and checkpoint evidence", "Add a concrete spec probe for every missing matrix cell", "TestThirdpartyMatrix/TestThirdpartyMatrixGuard"},
 	{"K014", "measure-names", "Metric labels are local to a scenario", "Remove the scenario prefix from measure labels", "TestVocabularyMeasureNames/TestVocabularyMeasureNamesGuard"},
@@ -111,6 +112,11 @@ func checkImports(path string, f *ast.File, add func(string, string)) {
 	if !strings.HasPrefix(path, "internal/") && f.Name.Name != "main" {
 		add("K001", "application package outside internal")
 	}
+}
+
+// specOrEngine reports whether path is a non-test source of the spec or engine package.
+func specOrEngine(path string) bool {
+	return (strings.HasPrefix(path, "internal/spec/") || strings.HasPrefix(path, "internal/engine/")) && !strings.HasSuffix(path, "_test.go")
 }
 
 // pollFile holds the Linux driver's only polling loop.
@@ -198,10 +204,10 @@ func Scan(root string) (map[string][]string, error) {
 	if issues := CheckRetiredDocuments(os.DirFS(root)); len(issues) > 0 {
 		all["K026"] = append(all["K026"], issues...)
 	}
-	if issues := CheckErrorGolden(filepath.Join(root, ErrorFixtures), os.DirFS(filepath.Join(root, "internal/engine"))); len(issues) > 0 {
+	if issues := CheckErrorGolden(filepath.Join(root, ErrorFixtures), os.DirFS(filepath.Join(root, "internal/spec"))); len(issues) > 0 {
 		all["K008"] = append(all["K008"], issues...)
 	}
-	if issues := CheckExpansionTable(os.DirFS(filepath.Join(root, "internal/engine")), engine.Vocabulary()); len(issues) > 0 {
+	if issues := CheckExpansionTable(spec.Vocabulary(), os.DirFS(filepath.Join(root, "internal/spec")), os.DirFS(filepath.Join(root, "internal/engine"))); len(issues) > 0 {
 		all["K030"] = issues
 	}
 	confined, err := os.OpenRoot(root)
@@ -308,9 +314,9 @@ func checkDiagnostics(path string, f *ast.File, add func(string, string)) {
 
 var timeUnits = map[string]bool{"Nanosecond": true, "Microsecond": true, "Millisecond": true, "Second": true, "Minute": true, "Hour": true}
 
-// checkDefaults rejects engine duration literals outside constant declarations.
+// checkDefaults rejects engine and spec duration literals outside constant declarations.
 func checkDefaults(path string, f *ast.File, add func(string, string)) {
-	if !strings.HasPrefix(path, "internal/engine/") || strings.HasSuffix(path, "_test.go") {
+	if !specOrEngine(path) {
 		return
 	}
 	alias := ""
@@ -379,7 +385,7 @@ func checkExplainHints(path string, f *ast.File, add func(string, string)) {
 // boundFields names every implementation field a vocabulary key binds.
 var boundFields = func() map[string]bool {
 	fields := map[string]bool{}
-	for _, w := range engine.Vocabulary() {
+	for _, w := range spec.Vocabulary() {
 		for _, field := range w.Bindings {
 			fields[field] = true
 		}
@@ -387,9 +393,9 @@ var boundFields = func() map[string]bool {
 	return fields
 }()
 
-// checkValueRules rejects range and enum checks of a bound field against literals in engine validate functions.
+// checkValueRules rejects range and enum checks of a bound field against literals in validate functions.
 func checkValueRules(path string, f *ast.File, add func(string, string)) {
-	if !strings.HasPrefix(path, "internal/engine/") || strings.HasSuffix(path, "_test.go") {
+	if !specOrEngine(path) {
 		return
 	}
 	for _, decl := range f.Decls {
@@ -529,18 +535,18 @@ func linuxOnly(f *ast.File) bool {
 // conditionFields are the Wait fields that select its condition.
 var conditionFields = map[string]bool{"Delay": true, "StableFor": true, "Screen": true, "File": true}
 
-// conditionUsers are the engine functions that must branch on Wait.condition().
+// conditionUsers are the engine functions that must branch on Wait.Condition().
 var conditionUsers = []string{"wait", "measurementEnd"}
 
-// checkWaitCondition rejects engine branches on the condition fields outside
-// Wait.condition, and requires wait and measurementEnd to call it.
+// checkWaitCondition rejects engine and spec branches on the condition fields
+// outside Wait.Condition, and requires the engine's condition users to call it.
 func checkWaitCondition(path string, f *ast.File, add func(string, string)) {
-	if !strings.HasPrefix(path, "internal/engine/") || strings.HasSuffix(path, "_test.go") {
+	if !specOrEngine(path) {
 		return
 	}
 	for _, decl := range f.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Name.Name == "condition" && fn.Recv != nil {
+		if !ok || fn.Name.Name == "Condition" && fn.Recv != nil {
 			continue
 		}
 		calls := false
@@ -552,7 +558,7 @@ func checkWaitCondition(path string, f *ast.File, add func(string, string)) {
 			case *ast.CaseClause:
 				conds = append(conds, v.List...)
 			case *ast.SelectorExpr:
-				calls = calls || v.Sel.Name == "condition"
+				calls = calls || v.Sel.Name == "Condition"
 			}
 			for _, c := range conds {
 				if field := conditionField(c); field != "" {
@@ -562,7 +568,7 @@ func checkWaitCondition(path string, f *ast.File, add func(string, string)) {
 			return true
 		})
 		if in(conditionUsers, fn.Name.Name) && receiver(fn) == "execution" && !calls {
-			add("K028", fn.Name.Name+" does not branch on Wait.condition()")
+			add("K028", fn.Name.Name+" does not branch on Wait.Condition()")
 		}
 	}
 }
@@ -623,29 +629,31 @@ func checkWorkdirJoins(path string, f *ast.File, add func(string, string)) {
 // loads, before any scenario defines ${workdir}, and why.
 var loadExpansions = map[string]string{"checkSources": "loading reads each fixture source with ${specdir} and ${scenario} expanded, to report a missing source before a run"}
 
-// CheckExpansionTable requires the engine to expand references only through
-// expandField with a literal key, and the keys it expands to be exactly the
-// words whose Expands is set.
-func CheckExpansionTable(engineDir fs.FS, words []engine.Word) []string {
-	paths, err := fs.Glob(engineDir, "*.go")
-	if err != nil {
-		return []string{err.Error()}
-	}
+// CheckExpansionTable requires the spec and engine sources in dirs to expand
+// references only through expandField with a literal key, and the keys
+// expanded to be exactly the words whose Expands is set.
+func CheckExpansionTable(words []spec.Word, dirs ...fs.FS) []string {
 	expanded := map[string]bool{}
 	var issues []string
-	for _, path := range paths {
-		if strings.HasSuffix(path, "_test.go") {
-			continue
-		}
-		data, err := fs.ReadFile(engineDir, path)
+	for _, dir := range dirs {
+		paths, err := fs.Glob(dir, "*.go")
 		if err != nil {
 			return []string{err.Error()}
 		}
-		f, err := parser.ParseFile(token.NewFileSet(), path, data, 0)
-		if err != nil {
-			return []string{err.Error()}
+		for _, path := range paths {
+			if strings.HasSuffix(path, "_test.go") {
+				continue
+			}
+			data, err := fs.ReadFile(dir, path)
+			if err != nil {
+				return []string{err.Error()}
+			}
+			f, err := parser.ParseFile(token.NewFileSet(), path, data, 0)
+			if err != nil {
+				return []string{err.Error()}
+			}
+			issues = append(issues, expansionCalls(path, f, expanded)...)
 		}
-		issues = append(issues, expansionCalls(path, f, expanded)...)
 	}
 	for _, w := range words {
 		if w.Expands && !expanded[w.Key] {
@@ -681,7 +689,7 @@ func expansionCalls(path string, f *ast.File, expanded map[string]bool) []string
 			sel, ok := call.Fun.(*ast.SelectorExpr)
 			switch {
 			case !ok:
-			case sel.Sel.Name == "expand" && fn.Name.Name != "expandField" && loadExpansions[fn.Name.Name] == "":
+			case sel.Sel.Name == "Expand" && fn.Name.Name != "expandField" && loadExpansions[fn.Name.Name] == "":
 				issues = append(issues, path+": "+fn.Name.Name+" expands references outside expandField")
 			case sel.Sel.Name == "expandField":
 				lit, ok := call.Args[0].(*ast.BasicLit)
@@ -709,7 +717,7 @@ func litValue(lit *ast.BasicLit, ok bool) string {
 // with one error, and of errors.golden, the first line each one prints.
 const ErrorFixtures = "internal/dev/hygiene/testdata/errors"
 
-// specSources are the engine files that load and validate specs.
+// specSources are the spec package files that load and validate specs.
 var specSources = []string{"spec.go", "vocabulary.go", "variables.go"}
 
 // verb matches one fmt verb of a format string.
@@ -737,7 +745,7 @@ func CheckErrorGolden(dir string, engineDir fs.FS) []string {
 	var issues []string
 	for _, path := range paths {
 		name := filepath.Base(path)
-		_, err := engine.Load(path)
+		_, err := spec.Load(path)
 		if err == nil {
 			issues = append(issues, name+" loads without an error")
 			continue
@@ -815,7 +823,7 @@ var retiredText = regexp.MustCompile(`(?i)(^|[^a-z0-9_.])(signal|until|app_ready
 var retiredIdentifier = regexp.MustCompile(`(?i)signal|until|appready|removed|retired|legacy|deprecated|renamed|migrat`)
 
 // retiredPackages are the packages whose identifiers and strings users read in messages.
-var retiredPackages = []string{"internal/engine/", "internal/diag/"}
+var retiredPackages = []string{"internal/spec/", "internal/engine/", "internal/diag/"}
 
 // checkRetiredCode rejects retired words in the identifiers declared and the
 // string literals written in the engine and diag packages.
@@ -893,7 +901,7 @@ var keyReference = regexp.MustCompile(`[a-z_]+(\[\])?(\.[a-z_]+(\[\])?)+`)
 
 // CheckKeyReferences requires every dotted key path in texts that starts with
 // an object key to continue with keys bound in that object's scope.
-func CheckKeyReferences(words []engine.Word, kinds []engine.Kind, texts []string) []string {
+func CheckKeyReferences(words []spec.Word, kinds []spec.Kind, texts []string) []string {
 	objects := map[string]string{}
 	for _, k := range kinds {
 		if objectKind(k) {
@@ -936,24 +944,28 @@ func CheckKeyReferences(words []engine.Word, kinds []engine.Kind, texts []string
 }
 
 // scanKeyReferences checks the diagnostics, the vocabulary meanings and the
-// string literals of the engine.
+// string literals of the spec and engine packages.
 func scanKeyReferences(root string) []string {
 	var texts []string
 	for _, e := range diag.All() {
 		texts = append(texts, e.Summary, e.Detail, e.Fix)
 	}
-	for _, w := range engine.Vocabulary() {
+	for _, w := range spec.Vocabulary() {
 		texts = append(texts, w.Meaning)
 	}
-	paths, err := filepath.Glob(filepath.Join(root, "internal/engine/*.go"))
-	if err != nil {
-		return []string{err.Error()}
+	var paths []string
+	for _, pkg := range []string{"internal/spec", "internal/engine"} {
+		matches, err := filepath.Glob(filepath.Join(root, pkg, "*.go"))
+		if err != nil {
+			return []string{err.Error()}
+		}
+		paths = append(paths, matches...)
 	}
 	for _, path := range paths {
 		if strings.HasSuffix(path, "_test.go") {
 			continue
 		}
-		// #nosec G304 -- The glob enumerates the repository's engine sources.
+		// #nosec G304 -- The glob enumerates the repository's spec and engine sources.
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return []string{err.Error()}
@@ -971,5 +983,5 @@ func scanKeyReferences(root string) []string {
 			return true
 		})
 	}
-	return CheckKeyReferences(engine.Vocabulary(), engine.Kinds(), texts)
+	return CheckKeyReferences(spec.Vocabulary(), spec.Kinds(), texts)
 }

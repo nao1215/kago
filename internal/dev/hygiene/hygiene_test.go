@@ -9,7 +9,8 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/nao1215/kago/internal/engine"
+	"github.com/nao1215/kago/internal/spec"
+
 	"github.com/nao1215/kago/internal/process"
 )
 
@@ -75,10 +76,10 @@ func TestDocsGuard(t *testing.T) {
 func TestEngineDefaults(t *testing.T) { rule(t, "K017") }
 func TestEngineDefaultsGuard(t *testing.T) {
 	guard(t, "K017", "internal/engine/engine.go", "package engine\nimport clock \"time\"\nfunc f() clock.Duration { return 30 * clock.Second }")
-	if len(CheckDefaults(engine.Vocabulary(), map[string]map[string]any{"Stability": {"timeout": 1}})) == 0 {
+	if len(CheckDefaults(spec.Vocabulary(), map[string]map[string]any{"Stability": {"timeout": 1}})) == 0 {
 		t.Fatal("default of an unbound scope accepted")
 	}
-	if len(CheckDefaults(engine.Vocabulary(), map[string]map[string]any{"Wait": {"after": 1}})) == 0 {
+	if len(CheckDefaults(spec.Vocabulary(), map[string]map[string]any{"Wait": {"after": 1}})) == 0 {
 		t.Fatal("default of an unbound key accepted")
 	}
 }
@@ -127,7 +128,7 @@ func TestArchitectureContract(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	files := map[string]string{"internal/engine/engine.go": "package engine\n", "internal/driver/linux/linux.go": "package linux\n", "internal/process/process.go": "package process\n", "internal/dev/testapp/main.go": "package main\n", "internal/dev/integration/integration.go": "package integration\n", "internal/dev/hygiene/hygiene.go": "package hygiene\n"}
+	files := map[string]string{"internal/spec/spec.go": "package spec\n", "internal/engine/engine.go": "package engine\n", "internal/driver/linux/linux.go": "package linux\n", "internal/process/process.go": "package process\n", "internal/dev/testapp/main.go": "package main\n", "internal/dev/integration/integration.go": "package integration\n", "internal/dev/hygiene/hygiene.go": "package hygiene\n"}
 	write := func(path, data string) {
 		target := filepath.Join(tmp, path)
 		if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
@@ -150,7 +151,7 @@ func TestArchitectureContract(t *testing.T) {
 	if out, err := run(); err != nil {
 		t.Fatalf("valid fixture rejected: %v\n%s", err, out)
 	}
-	for path, dep := range map[string]string{"internal/engine/engine.go": "driver/linux", "internal/dev/testapp/main.go": "engine", "internal/dev/integration/integration.go": "process", "internal/dev/hygiene/hygiene.go": "driver/linux"} {
+	for path, dep := range map[string]string{"internal/spec/spec.go": "engine", "internal/engine/engine.go": "driver/linux", "internal/dev/testapp/main.go": "engine", "internal/dev/integration/integration.go": "process", "internal/dev/hygiene/hygiene.go": "driver/linux"} {
 		write(path, "package "+filepath.Base(filepath.Dir(path))+"\nimport _ \"github.com/nao1215/kago/internal/"+dep+"\"\n")
 		out, err := run()
 		if err == nil || !strings.Contains(strings.ToLower(string(out)), "depend") {
@@ -215,21 +216,22 @@ func TestSizeLimitsGuard(t *testing.T) {
 
 func TestWaitCondition(t *testing.T) { rule(t, "K028") }
 func TestWaitConditionGuard(t *testing.T) {
-	guard(t, "K028", "internal/engine/measurement.go", "package engine\nfunc (e *execution) measurementEnd(w Wait) bool { if w.Screen != \"\" { return true }; return w.condition() == conditionFile }")
-	guard(t, "K028", "internal/engine/engine.go", "package engine\nfunc (e *execution) wait(w Wait) error { return nil }")
+	guard(t, "K028", "internal/engine/measurement.go", "package engine\nfunc (e *execution) measurementEnd(w spec.Wait) bool { if w.Screen != \"\" { return true }; return w.Condition() == spec.ConditionFile }")
+	guard(t, "K028", "internal/engine/engine.go", "package engine\nfunc (e *execution) wait(w spec.Wait) error { return nil }")
 	guard(t, "K028", "internal/engine/engine.go", "package engine\nfunc pick(w Wait) int { switch { case !w.Delay.IsZero(): return 1 }; return 0 }")
+	guard(t, "K028", "internal/spec/spec.go", "package spec\nfunc validate(w Wait) bool { if w.File != \"\" { return true }; return false }")
 }
 
 func TestExpansionTable(t *testing.T) { rule(t, "K030") }
 func TestExpansionTableGuard(t *testing.T) {
-	words := []engine.Word{{Key: "type", Expands: true}, {Key: "name"}}
+	words := []spec.Word{{Key: "type", Expands: true}, {Key: "name"}}
 	for name, source := range map[string]string{
 		"unexpanded":  "package engine\nfunc (e *execution) run() {}",
 		"unmarked":    "package engine\nfunc (e *execution) run(s Step) { e.expandField(\"type\", *s.Type); e.expandField(\"name\", s.Name) }",
-		"direct":      "package engine\nfunc (e *execution) run(s Step) { e.expandField(\"type\", *s.Type); e.vars.expand(s.Name) }",
+		"direct":      "package engine\nfunc (e *execution) run(s Step) { e.expandField(\"type\", *s.Type); e.vars.Expand(s.Name) }",
 		"non-literal": "package engine\nfunc (e *execution) run(s Step, k string) { e.expandField(\"type\", *s.Type); e.expandField(k, s.Name) }",
 	} {
-		if len(CheckExpansionTable(fstest.MapFS{"engine.go": {Data: []byte(source)}}, words)) == 0 {
+		if len(CheckExpansionTable(words, fstest.MapFS{"engine.go": {Data: []byte(source)}})) == 0 {
 			t.Error("accepted", name)
 		}
 	}
@@ -251,11 +253,11 @@ func TestRetiredVocabularyGuard(t *testing.T) {
 func TestKeyReferences(t *testing.T) { rule(t, "K027") }
 func TestKeyReferencesGuard(t *testing.T) {
 	for _, text := range []string{"wait.app_ready requires app.ready", "raise settling.quiet", "fixtures[].file is missing", "app.ready.value"} {
-		if len(CheckKeyReferences(engine.Vocabulary(), engine.Kinds(), []string{text})) == 0 {
+		if len(CheckKeyReferences(spec.Vocabulary(), spec.Kinds(), []string{text})) == 0 {
 			t.Error("stale key reference accepted:", text)
 		}
 	}
-	if issues := CheckKeyReferences(engine.Vocabulary(), engine.Kinds(), []string{"app.ready.file, fixtures[].from, rss_growth.measure, shot.allow_blank, report.html, %s.stable_for"}); len(issues) > 0 {
+	if issues := CheckKeyReferences(spec.Vocabulary(), spec.Kinds(), []string{"app.ready.file, fixtures[].from, rss_growth.measure, shot.allow_blank, report.html, %s.stable_for"}); len(issues) > 0 {
 		t.Fatal(issues)
 	}
 }

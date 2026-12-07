@@ -11,34 +11,35 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/nao1215/kago/internal/spec"
+
 	"pgregory.net/rapid"
 
 	"github.com/nao1215/kago/internal/cli"
 	"github.com/nao1215/kago/internal/driver"
-	"github.com/nao1215/kago/internal/engine"
 )
 
 func TestVocabularyNames(t *testing.T) {
-	if issues := CheckVocabulary(engine.Vocabulary(), engine.Kinds())["K009"]; len(issues) > 0 {
+	if issues := CheckVocabulary(spec.Vocabulary(), spec.Kinds())["K009"]; len(issues) > 0 {
 		t.Fatal(issues)
 	}
 }
 func TestVocabularyNamesGuard(t *testing.T) {
 	for _, key := range []string{"TIME_OUT", "deadline"} {
-		words := engine.Vocabulary()
+		words := spec.Vocabulary()
 		w := words[0]
 		w.Key = key
 		words = append(words, w)
-		if len(CheckVocabulary(words, engine.Kinds())["K009"]) == 0 {
+		if len(CheckVocabulary(words, spec.Kinds())["K009"]) == 0 {
 			t.Fatal("accepted", key)
 		}
 	}
 }
 func TestVocabularyMeaning(t *testing.T) {
-	if issues := CheckVocabulary(engine.Vocabulary(), engine.Kinds())["K010"]; len(issues) > 0 {
+	if issues := CheckVocabulary(spec.Vocabulary(), spec.Kinds())["K010"]; len(issues) > 0 {
 		t.Fatal(issues)
 	}
-	schema, err := engine.JSONSchema()
+	schema, err := spec.JSONSchema()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,14 +48,14 @@ func TestVocabularyMeaning(t *testing.T) {
 	}
 }
 func TestVocabularyMeaningGuard(t *testing.T) {
-	badKind := engine.Vocabulary()
+	badKind := spec.Vocabulary()
 	badKind[0].Kind = "integer"
-	if len(CheckVocabulary(badKind, engine.Kinds())["K010"]) == 0 {
+	if len(CheckVocabulary(badKind, spec.Kinds())["K010"]) == 0 {
 		t.Fatal("loader/schema drift accepted")
 	}
-	words := engine.Vocabulary()
+	words := spec.Vocabulary()
 	words[0].Bindings["App"] = "Size"
-	if len(CheckVocabulary(words, engine.Kinds())["K010"]) == 0 {
+	if len(CheckVocabulary(words, spec.Kinds())["K010"]) == 0 {
 		t.Fatal("conflicting types accepted")
 	}
 	for _, shape := range []string{`{"const": true}`, `{"enum": ["on"]}`} {
@@ -63,8 +64,8 @@ func TestVocabularyMeaningGuard(t *testing.T) {
 			t.Fatal("single-value kind accepted", shape)
 		}
 	}
-	unused := append(engine.Kinds(), engine.Kind{Name: "unused", Type: reflect.TypeFor[string]()})
-	if len(CheckVocabulary(engine.Vocabulary(), unused)["K010"]) == 0 {
+	unused := append(spec.Kinds(), spec.Kind{Name: "unused", Type: reflect.TypeFor[string]()})
+	if len(CheckVocabulary(spec.Vocabulary(), unused)["K010"]) == 0 {
 		t.Fatal("unused kind accepted")
 	}
 }
@@ -81,18 +82,18 @@ func TestVocabularyCoverage(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := engine.Parse(path, data); err != nil {
+			if _, err := spec.Parse(path, data); err != nil {
 				t.Fatal(err)
 			}
 			sources = append(sources, data)
 		}
-		if missing := CheckCoverage(engine.Vocabulary(), sources); len(missing) > 0 {
+		if missing := CheckCoverage(spec.Vocabulary(), sources); len(missing) > 0 {
 			t.Fatal(dir, missing)
 		}
 	}
 }
 func TestVocabularyCoverageGuard(t *testing.T) {
-	if len(CheckCoverage(engine.Vocabulary(), [][]byte{[]byte("version: '1'\n")})) == 0 {
+	if len(CheckCoverage(spec.Vocabulary(), [][]byte{[]byte("version: '1'\n")})) == 0 {
 		t.Fatal("missing keys accepted")
 	}
 }
@@ -102,7 +103,7 @@ func TestVocabularyGolden(t *testing.T) {
 	}
 }
 func TestVocabularyGoldenGuard(t *testing.T) {
-	if CheckGolden(engine.VocabularyReference(), []byte("changed")) == nil {
+	if CheckGolden(spec.VocabularyReference(), []byte("changed")) == nil {
 		t.Fatal("drift accepted")
 	}
 }
@@ -133,7 +134,7 @@ func TestDiagnosticsGuard(t *testing.T) {
 
 func TestErrorGolden(t *testing.T) {
 	root := repository(t)
-	if issues := CheckErrorGolden(filepath.Join(root, ErrorFixtures), os.DirFS(filepath.Join(root, "internal/engine"))); len(issues) > 0 {
+	if issues := CheckErrorGolden(filepath.Join(root, ErrorFixtures), os.DirFS(filepath.Join(root, "internal/spec"))); len(issues) > 0 {
 		t.Fatal(strings.Join(issues, "\n"))
 	}
 }
@@ -192,72 +193,72 @@ scenarios:
 
 func TestFormatProperties(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
-		spec, err := engine.Parse("property.kago.yaml", []byte(formatFixture))
+		suite, err := spec.Parse("property.kago.yaml", []byte(formatFixture))
 		if err != nil {
 			t.Fatal(err)
 		}
-		spec.App.Fixtures = []engine.Fixture{{Path: "notes.txt", Content: rapid.String().Draw(t, "file text")}}
-		spec.App.Env = map[string]string{"VALUE": rapid.String().Draw(t, "environment text")}
-		s := &spec.Scenarios[0]
+		suite.App.Fixtures = []spec.Fixture{{Path: "notes.txt", Content: rapid.String().Draw(t, "file text")}}
+		suite.App.Env = map[string]string{"VALUE": rapid.String().Draw(t, "environment text")}
+		s := &suite.Scenarios[0]
 		for range rapid.IntRange(1, 12).Draw(t, "steps") {
 			point := []int{rapid.IntRange(0, 319).Draw(t, "x"), rapid.IntRange(0, 239).Draw(t, "y")}
 			switch rapid.IntRange(0, 7).Draw(t, "kind") {
 			case 0:
-				s.Steps = append(s.Steps, engine.Step{Click: point, Times: 2, Button: "right"})
+				s.Steps = append(s.Steps, spec.Step{Click: point, Times: 2, Button: "right"})
 			case 1:
 				text := rapid.String().Draw(t, "text")
-				s.Steps = append(s.Steps, engine.Step{Type: &text})
+				s.Steps = append(s.Steps, spec.Step{Type: &text})
 			case 2:
-				s.Steps = append(s.Steps, engine.Step{Wait: &engine.Wait{StableFor: duration(t, "10ms"), Timeout: duration(t, "1s"), Masks: [][]int{{point[0], point[1], 1, 1}}}})
+				s.Steps = append(s.Steps, spec.Step{Wait: &spec.Wait{StableFor: duration(t, "10ms"), Timeout: duration(t, "1s"), Masks: [][]int{{point[0], point[1], 1, 1}}}})
 			case 3:
 				value := rapid.Bool().Draw(t, "after")
-				s.Steps = append(s.Steps, engine.Step{Move: point, AfterInput: &value})
+				s.Steps = append(s.Steps, spec.Step{Move: point, AfterInput: &value})
 			case 4:
 				key := rapid.SampledFrom([]string{"x", "ctrl-b", "shift-right"}).Draw(t, "key")
-				s.Steps = append(s.Steps, engine.Step{Key: &key})
+				s.Steps = append(s.Steps, spec.Step{Key: &key})
 			case 5:
-				s.Steps = append(s.Steps, engine.Step{Drag: []int{0, 0, point[0], point[1]}})
+				s.Steps = append(s.Steps, spec.Step{Drag: []int{0, 0, point[0], point[1]}})
 			case 6:
-				s.Steps = append(s.Steps, engine.Step{Wheel: []int{point[0], point[1], rapid.IntRange(-5, 5).Filter(func(n int) bool { return n != 0 }).Draw(t, "notches")}, Mods: []driver.Modifier{driver.Ctrl}})
+				s.Steps = append(s.Steps, spec.Step{Wheel: []int{point[0], point[1], rapid.IntRange(-5, 5).Filter(func(n int) bool { return n != 0 }).Draw(t, "notches")}, Mods: []driver.Modifier{driver.Ctrl}})
 			case 7:
 				channel := rapid.IntRange(0, 255).Draw(t, "channel")
 				percent := float64(rapid.IntRange(0, 100).Draw(t, "percent"))
-				s.Steps = append(s.Steps, engine.Step{Shot: &engine.Shot{Name: fmt.Sprintf("shot-%d", len(s.Steps)), Threshold: engine.Threshold{Channel: &channel, Percent: &percent}}})
+				s.Steps = append(s.Steps, spec.Step{Shot: &spec.Shot{Name: fmt.Sprintf("shot-%d", len(s.Steps)), Threshold: spec.Threshold{Channel: &channel, Percent: &percent}}})
 			}
 		}
-		if err := CheckFormat(spec, engine.Format); err != nil {
+		if err := CheckFormat(suite, spec.Format); err != nil {
 			t.Fatal(err)
 		}
 	})
 }
 
 func TestFormatPropertiesGuard(t *testing.T) {
-	spec, err := engine.Parse("guard.kago.yaml", []byte(formatFixture))
+	suite, err := spec.Parse("guard.kago.yaml", []byte(formatFixture))
 	if err != nil {
 		t.Fatal(err)
 	}
-	broken := func(s *engine.Spec) ([]byte, error) {
+	broken := func(s *spec.Spec) ([]byte, error) {
 		copySpec := *s
 		copySpec.App.Command = "changed"
-		return engine.Format(&copySpec)
+		return spec.Format(&copySpec)
 	}
-	if err := CheckFormat(spec, broken); err == nil || !strings.Contains(err.Error(), "changed spec") {
+	if err := CheckFormat(suite, broken); err == nil || !strings.Contains(err.Error(), "changed spec") {
 		t.Fatalf("lossy formatter accepted: %v", err)
 	}
 	calls := 0
-	unstable := func(s *engine.Spec) ([]byte, error) {
-		data, err := engine.Format(s)
+	unstable := func(s *spec.Spec) ([]byte, error) {
+		data, err := spec.Format(s)
 		calls++
 		return append(data, []byte(strings.Repeat("\n", calls))...), err
 	}
-	if err := CheckFormat(spec, unstable); err == nil || !strings.Contains(err.Error(), "fixed point") {
+	if err := CheckFormat(suite, unstable); err == nil || !strings.Contains(err.Error(), "fixed point") {
 		t.Fatalf("unstable formatter accepted: %v", err)
 	}
 }
 
 func TestVocabularyMeasureNames(t *testing.T) {
 	source := strings.Replace(formatFixture, "shot: initial", "key: x\n        measure: redraw", 1)
-	if _, err := engine.Parse("valid.kago.yaml", []byte(source)); err != nil {
+	if _, err := spec.Parse("valid.kago.yaml", []byte(source)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -266,7 +267,7 @@ func TestVocabularyMeasureNamesGuard(t *testing.T) {
 	for _, name := range []string{"test", "test.redraw", "test-redraw"} {
 		source := strings.Replace(formatFixture, "shot: initial", "key: x\n        measure: "+name, 1)
 		source = strings.Replace(source, "name: test", "name: Test", 1)
-		_, err := engine.Parse("prefix.kago.yaml", []byte(source))
+		_, err := spec.Parse("prefix.kago.yaml", []byte(source))
 		if err == nil || !strings.Contains(err.Error(), "must not start with its scenario name") {
 			t.Fatal("scenario prefix accepted", name, err)
 		}
@@ -274,52 +275,52 @@ func TestVocabularyMeasureNamesGuard(t *testing.T) {
 }
 
 func TestResolveGuard(t *testing.T) {
-	kinds := engine.Kinds()
+	kinds := spec.Kinds()
 	for i, k := range kinds {
 		if k.Name == "workdir_file" {
 			kinds[i].Resolve = func(string, string) (string, error) { return "", fmt.Errorf("seeded refusal") }
 		}
 	}
-	if len(CheckResolve(engine.Vocabulary(), kinds, engine.Parse)) == 0 {
+	if len(CheckResolve(spec.Vocabulary(), kinds, spec.Parse)) == 0 {
 		t.Fatal("parse/run path drift accepted")
 	}
 	guard(t, "K016", "internal/engine/engine.go", "package engine\nimport \"path/filepath\"\nfunc (e *execution) quit() string { return filepath.Join(e.work, \"quit\") }")
 }
 
 func TestBindingEquivalence(t *testing.T) {
-	if issues := CheckBindingEquivalence(engine.Vocabulary(), engine.Kinds(), engine.Parse); len(issues) > 0 {
+	if issues := CheckBindingEquivalence(spec.Vocabulary(), spec.Kinds(), spec.Parse); len(issues) > 0 {
 		t.Fatal(strings.Join(issues, "\n"))
 	}
-	if issues := CheckResolve(engine.Vocabulary(), engine.Kinds(), engine.Parse); len(issues) > 0 {
+	if issues := CheckResolve(spec.Vocabulary(), spec.Kinds(), spec.Parse); len(issues) > 0 {
 		t.Fatal(strings.Join(issues, "\n"))
 	}
 }
 
 func TestBindingEquivalenceGuard(t *testing.T) {
 	// A parser that rejects one timeout only inside settling stands for a value rule written outside the kind table.
-	scoped := func(path string, data []byte) (*engine.Spec, error) {
+	scoped := func(path string, data []byte) (*spec.Spec, error) {
 		if bytes.Contains(data, []byte("settling: {timeout: 1s")) || bytes.Contains(data, []byte("stable_for: 1ns, timeout: 1s}")) {
 			return nil, fmt.Errorf("seeded settling-only rule")
 		}
-		return engine.Parse(path, data)
+		return spec.Parse(path, data)
 	}
-	issues := CheckBindingEquivalence(engine.Vocabulary(), engine.Kinds(), scoped)
+	issues := CheckBindingEquivalence(spec.Vocabulary(), spec.Kinds(), scoped)
 	if len(issues) == 0 || !strings.Contains(strings.Join(issues, "\n"), "timeout: value 1s") {
 		t.Fatal("scope-specific value rule accepted", issues)
 	}
-	words := engine.Vocabulary()
+	words := spec.Vocabulary()
 	for i := range words {
 		if words[i].Key == "timeout" {
 			words[i].Kind = "missing"
 		}
 	}
-	if len(CheckBindingEquivalence(words, engine.Kinds(), engine.Parse)) == 0 {
+	if len(CheckBindingEquivalence(words, spec.Kinds(), spec.Parse)) == 0 {
 		t.Fatal("reused key without boundary samples accepted")
 	}
 }
 
-func duration(t *rapid.T, text string) engine.Duration {
-	d, err := engine.ParseDuration(text)
+func duration(t *rapid.T, text string) spec.Duration {
+	d, err := spec.ParseDuration(text)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,20 +329,20 @@ func duration(t *rapid.T, text string) engine.Duration {
 
 func TestCheckedKinds(t *testing.T) { rule(t, "K029") }
 func TestCheckedKindsGuard(t *testing.T) {
-	kinds := append(engine.Kinds(), engine.Kind{Name: "names", Type: reflect.TypeFor[[]string](), JSON: "array"})
+	kinds := append(spec.Kinds(), spec.Kind{Name: "names", Type: reflect.TypeFor[[]string](), JSON: "array"})
 	if len(CheckCheckedKinds(kinds, uncheckedKinds)) == 0 {
 		t.Fatal("unchecked kind accepted")
 	}
-	if len(CheckCheckedKinds(engine.Kinds(), map[string]string{"string": "x", "strings": "x", "boolean": "x", "duration": " "})) == 0 {
+	if len(CheckCheckedKinds(spec.Kinds(), map[string]string{"string": "x", "strings": "x", "boolean": "x", "duration": " "})) == 0 {
 		t.Fatal("unchecked kind without a reason accepted")
 	}
 }
 
 func TestReportKeys(t *testing.T) {
-	if issues := CheckReportKeys(engine.Vocabulary(), scopeTypes(engine.Kinds())); len(issues) > 0 {
+	if issues := CheckReportKeys(spec.Vocabulary(), scopeTypes(spec.Kinds())); len(issues) > 0 {
 		t.Fatal(issues)
 	}
-	if issues := CheckNames(engine.Vocabulary(), engine.Kinds()); len(issues) > 0 {
+	if issues := CheckNames(spec.Vocabulary(), spec.Kinds()); len(issues) > 0 {
 		t.Fatal(issues)
 	}
 }
@@ -357,20 +358,20 @@ func TestReportKeysGuard(t *testing.T) {
 		// Other marks the type as serialized.
 		Other int `json:"other"`
 	}
-	words := []engine.Word{{Key: "times", Bindings: map[string]string{"Step": "Times"}}}
+	words := []spec.Word{{Key: "times", Bindings: map[string]string{"Step": "Times"}}}
 	for _, typ := range []reflect.Type{reflect.TypeFor[renamed](), reflect.TypeFor[untagged]()} {
 		if len(CheckReportKeys(words, map[string]reflect.Type{"Step": typ})) == 0 {
 			t.Fatal("report key drift accepted", typ)
 		}
 	}
 	type item struct{}
-	kinds := []engine.Kind{{Name: "Stability", Type: reflect.TypeFor[item](), JSON: "object"}, {Name: "Item[]", Type: reflect.TypeFor[[]item](), JSON: "array"}, {Name: "duration", Type: reflect.TypeFor[string]()}}
-	for _, w := range []engine.Word{
+	kinds := []spec.Kind{{Name: "Stability", Type: reflect.TypeFor[item](), JSON: "object"}, {Name: "Item[]", Type: reflect.TypeFor[[]item](), JSON: "array"}, {Name: "duration", Type: reflect.TypeFor[string]()}}
+	for _, w := range []spec.Word{
 		{Key: "settling", Kind: "duration", Bindings: map[string]string{"Spec": "Stable"}},
 		{Key: "settling", Kind: "Stability", Bindings: map[string]string{"Spec": "Settling"}},
 		{Key: "fixtures", Kind: "Item[]", Bindings: map[string]string{"App": "Fixtures"}},
 	} {
-		if len(CheckNames([]engine.Word{w}, kinds)) == 0 {
+		if len(CheckNames([]spec.Word{w}, kinds)) == 0 {
 			t.Fatal("name drift accepted", w)
 		}
 	}

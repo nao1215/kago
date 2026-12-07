@@ -1066,7 +1066,7 @@ func TestHeadlessApplicationExit(t *testing.T) {
 	if app == "" {
 		t.Fatal("KAGO_TESTAPP must identify the built test application")
 	}
-	for name, spec := range map[string]string{
+	for name, suite := range map[string]string{
 		"launch":   "app: {command: %q, size: [320, 240], timeout: 60s, env: {KAGO_EXIT: '3'}}\nscenarios: [{name: exit, steps: [{shot: never}]}]\n",
 		"scenario": "app: {command: %q, size: [320, 240], timeout: 60s}\nscenarios: [{name: exit, steps: [{key: q}, {key: x}, {shot: never}]}]\n",
 	} {
@@ -1075,7 +1075,7 @@ func TestHeadlessApplicationExit(t *testing.T) {
 			retainFailure(t, dir)
 			path := filepath.Join(dir, "exit.kago.yaml")
 			// #nosec G703 -- The fixture is written inside the test-owned directory.
-			if err := os.WriteFile(path, []byte(fmt.Sprintf("version: '1'\n"+spec, app)), 0600); err != nil {
+			if err := os.WriteFile(path, []byte(fmt.Sprintf("version: '1'\n"+suite, app)), 0600); err != nil {
 				t.Fatal(err)
 			}
 			started := time.Now()

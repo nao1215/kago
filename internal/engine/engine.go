@@ -1,3 +1,4 @@
+// Package engine executes parsed scenarios through a driver.
 package engine
 
 import (
@@ -10,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/nao1215/kago/internal/spec"
 
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
@@ -71,7 +74,7 @@ type Trace struct {
 	// AfterState records optional driver state following the action.
 	AfterState map[string]any `json:"after_state,omitempty"`
 	// Step is the authored action.
-	Step Step `json:"step"`
+	Step spec.Step `json:"step"`
 	// Reason identifies the wait contract.
 	Reason string `json:"wait_reason,omitempty"`
 	// Duration measures execution in nanoseconds.
@@ -97,15 +100,15 @@ func (a assertion) Error() string { return a.message }
 
 type execution struct {
 	samples   map[string]int
-	spec      *Spec
-	scenario  Scenario
-	app       App
-	settling  settleRule
-	ready     *probe
+	suite     *spec.Spec
+	scenario  spec.Scenario
+	app       spec.App
+	settling  spec.Settle
+	ready     *spec.Probe
 	options   Options
 	device    driver.Driver
 	work      string
-	vars      variables
+	vars      spec.Variables
 	baselines string
 	screens   string
 	artifacts string
@@ -113,12 +116,12 @@ type execution struct {
 }
 
 // Run executes one isolated scenario and always closes its driver.
-func Run(ctx context.Context, spec *Spec, scenario Scenario, factory driver.Factory, options Options) (result Result) {
+func Run(ctx context.Context, suite *spec.Spec, scenario spec.Scenario, factory driver.Factory, options Options) (result Result) {
 	start := time.Now()
-	result = Result{Name: scenario.Name, Spec: spec.Path}
+	result = Result{Name: scenario.Name, Spec: suite.Path}
 	defer func() { result.Duration = time.Since(start) }()
-	plan := spec.resolve(scenario)
-	e := execution{spec: spec, scenario: scenario, app: plan.app, settling: plan.settling, ready: plan.probe, options: options, seen: map[string]bool{}}
+	plan := suite.Resolve(scenario)
+	e := execution{suite: suite, scenario: scenario, app: plan.App, settling: plan.Settling, ready: plan.Probe, options: options, seen: map[string]bool{}}
 	defer func() {
 		if e.work != "" {
 			if err := os.RemoveAll(e.work); err != nil {
@@ -130,7 +133,7 @@ func Run(ctx context.Context, spec *Spec, scenario Scenario, factory driver.Fact
 		setFailure(&result, err)
 		return result
 	}
-	ctx = driver.WithOperationTimeout(ctx, plan.timeout)
+	ctx = driver.WithOperationTimeout(ctx, plan.Timeout)
 	device, err := factory(ctx, e.app.Size[0], e.app.Size[1])
 	if err != nil {
 		setFailure(&result, err)
@@ -178,14 +181,14 @@ func Run(ctx context.Context, spec *Spec, scenario Scenario, factory driver.Fact
 	return result
 }
 
-func (e *execution) steps(ctx context.Context, steps []Step, result *Result) error {
-	steps = expandedSteps(steps)
+func (e *execution) steps(ctx context.Context, steps []spec.Step, result *Result) error {
+	steps = spec.ExpandRepeats(steps)
 	for i := 0; i < len(steps); i++ {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		var completion *Trace
-		if steps[i].Measure != "" && followingWait(steps, i) != nil {
+		if steps[i].Measure != "" && spec.FollowingWait(steps, i) != nil {
 			completion = &Trace{Step: steps[i+1]}
 		}
 		trace, err := e.step(ctx, len(result.Steps), steps[i], completion)
@@ -211,9 +214,9 @@ func (e *execution) prepare() error {
 		return err
 	}
 	e.work = work
-	e.vars = newVariables(work, e.spec.Path, e.scenario.Name)
+	e.vars = spec.NewVariables(work, e.suite.Path, e.scenario.Name)
 	screens := filepath.Join("__screens__", fmt.Sprintf("%s-%dx%d", e.options.Platform, e.app.Size[0], e.app.Size[1]), e.scenario.Name)
-	e.baselines = filepath.Join(filepath.Dir(e.spec.Path), screens)
+	e.baselines = filepath.Join(filepath.Dir(e.suite.Path), screens)
 	e.screens = filepath.Join(e.options.Artifacts, screens)
 	e.artifacts = filepath.Join(e.options.Artifacts, e.scenario.Name)
 	for _, f := range e.app.Fixtures {
@@ -226,7 +229,7 @@ func (e *execution) prepare() error {
 
 // fixture writes one fixture into the workdir as atago's fixture step does:
 // the path is confined to the workdir and from is read beside the spec.
-func (e *execution) fixture(f Fixture) error {
+func (e *execution) fixture(f spec.Fixture) error {
 	path, err := e.resolvePath("fixtures[].path", "workdir_file", e.expandField("path", f.Path))
 	if err != nil {
 		return err
@@ -254,13 +257,13 @@ func (e *execution) launch(ctx context.Context) error {
 	for k, v := range e.app.Env {
 		env[k] = e.expandField("env", v)
 	}
-	if err := e.vars.guard("app.command", e.app.Command, e.app.shell()); err != nil {
+	if err := e.vars.Guard("app.command", e.app.Command, e.app.RunsInShell()); err != nil {
 		return err
 	}
-	if err := e.vars.guard("app.cwd", e.app.Cwd, false); err != nil {
+	if err := e.vars.Guard("app.cwd", e.app.Cwd, false); err != nil {
 		return err
 	}
-	command, args, err := commandLine(e.expandField("command", e.app.Command), e.app.shell())
+	command, args, err := spec.CommandLine(e.expandField("command", e.app.Command), e.app.RunsInShell())
 	if err != nil {
 		return err
 	}
@@ -311,7 +314,7 @@ func (e *execution) stop(ctx context.Context) (string, error) {
 		if err := writeBytes(path, nil); err != nil {
 			return "", err
 		}
-		grace, request = quit.Timeout.Or(defaultQuitTimeout), "kago created "+path
+		grace, request = quit.Deadline(), "kago created "+path
 	}
 	exit, err := stopper.Stop(ctx, grace)
 	if err != nil || exit.Signal == "" {
@@ -338,7 +341,7 @@ func (e *execution) stop(ctx context.Context) (string, error) {
 // before its widgets. A window that stays blank is left to the shot blank guard
 // and allow_blank.
 func (e *execution) awaitPaint(ctx context.Context) error {
-	wait, cancel := context.WithTimeout(ctx, e.settling.timeout)
+	wait, cancel := context.WithTimeout(ctx, e.settling.Timeout)
 	defer cancel()
 	for {
 		frame, err := e.device.Capture(wait)
@@ -363,36 +366,15 @@ func (e *execution) awaitPaint(ctx context.Context) error {
 }
 
 // firstShot returns the first checkpoint the steps reach, looking inside repeats.
-func firstShot(steps []Step) *Shot {
-	for _, step := range expandedSteps(steps) {
+func firstShot(steps []spec.Step) *spec.Shot {
+	for _, step := range spec.ExpandRepeats(steps) {
 		if step.Shot != nil {
 			return step.Shot
 		}
 	}
 	return nil
 }
-func (s Step) input() driver.Input {
-	in := driver.Input{Modifiers: s.Mods, Button: s.Button, Count: s.Times}
-	if s.Key != nil {
-		in.Kind = driver.Key
-		in.Text = *s.Key
-	}
-	if s.Type != nil {
-		in.Kind = driver.Type
-		in.Text = *s.Type
-	}
-	for _, v := range []struct {
-		kind driver.InputKind
-		p    []int
-	}{{driver.Click, s.Click}, {driver.Move, s.Move}, {driver.Drag, s.Drag}, {driver.Wheel, s.Wheel}} {
-		if v.p != nil {
-			in.Kind = v.kind
-			in.Points = v.p
-		}
-	}
-	return in
-}
-func (e *execution) stable(ctx context.Context, s settleRule) error {
+func (e *execution) stable(ctx context.Context, s spec.Settle) error {
 	var last *image.RGBA
 	err := WaitStable(ctx, e.device.Changes(), func(ctx context.Context) (*image.RGBA, error) {
 		frame, err := e.device.Capture(ctx)
@@ -400,7 +382,7 @@ func (e *execution) stable(ctx context.Context, s settleRule) error {
 			last = frame
 		}
 		return frame, err
-	}, s.masks, s.stableFor, s.timeout)
+	}, s.Masks, s.Quiet, s.Timeout)
 	if err != nil && last != nil {
 		var path string
 		if writeErr := e.artifact("unstable-actual.png", last, &path); writeErr != nil {
@@ -410,7 +392,7 @@ func (e *execution) stable(ctx context.Context, s settleRule) error {
 	}
 	return err
 }
-func (e *execution) step(ctx context.Context, index int, s Step, completion *Trace) (trace Trace, err error) {
+func (e *execution) step(ctx context.Context, index int, s spec.Step, completion *Trace) (trace Trace, err error) {
 	start := time.Now()
 	trace.Step = s
 	defer func() {
@@ -498,8 +480,8 @@ func (e *execution) traceFrame(ctx context.Context, index int, phase string, t *
 	return nil
 }
 
-func (e *execution) action(ctx context.Context, s Step, t *Trace, completion *Trace) error {
-	if s.input().Kind != "" {
+func (e *execution) action(ctx context.Context, s spec.Step, t *Trace, completion *Trace) error {
+	if s.Input().Kind != "" {
 		if err := e.readyForInput(ctx); err != nil {
 			return err
 		}
@@ -507,14 +489,14 @@ func (e *execution) action(ctx context.Context, s Step, t *Trace, completion *Tr
 	if s.Measure != "" {
 		return e.measuredInput(ctx, s, t, completion)
 	}
-	if s.input().Kind != "" {
+	if s.Input().Kind != "" {
 		if _, err := e.deliver(ctx, s, t); err != nil {
 			return err
 		}
-		if e.settling.after(s) {
+		if e.settling.After(s) {
 			t.Reason = "stable after input"
 			waitStart := time.Now()
-			err := e.settleAfterInput(ctx, e.settling.of(s))
+			err := e.settleAfterInput(ctx, e.settling.Of(s))
 			t.WaitDuration = time.Since(waitStart)
 			return err
 		}
@@ -554,7 +536,7 @@ func (e *execution) awaitReady(ctx context.Context, t *Trace) error {
 		return err
 	}
 	t.Reason = "app.ready"
-	ctx, cancel := context.WithTimeout(ctx, p.timeout)
+	ctx, cancel := context.WithTimeout(ctx, p.Timeout)
 	defer cancel()
 	for {
 		w, err := newFileWait(p, false)
@@ -591,7 +573,7 @@ func (e *execution) readyForInput(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if held, err := p.held(); err != nil || held {
+	if ok, err := alreadyHeld(p); err != nil || ok {
 		return err
 	}
 	if _, err := waitFile(ctx, p); err != nil {
@@ -611,14 +593,14 @@ const activationRounds = 3
 // active client changed meanwhile, such as a dialog opening or closing, it
 // fences and settles again, because toolkits repaint the active and inactive
 // state only after reading the focus change.
-func (e *execution) settleAfterInput(ctx context.Context, rule settleRule) error {
+func (e *execution) settleAfterInput(ctx context.Context, rule spec.Settle) error {
 	fence, ok := e.device.(driver.InputFence)
 	if !ok {
 		return e.stable(ctx, rule)
 	}
 	for round := 1; ; round++ {
 		active := fence.ActiveClient()
-		read, cancel := context.WithTimeout(ctx, rule.timeout)
+		read, cancel := context.WithTimeout(ctx, rule.Timeout)
 		err := fence.AwaitInputRead(read)
 		cancel()
 		if err != nil {
@@ -634,10 +616,10 @@ func (e *execution) settleAfterInput(ctx context.Context, rule settleRule) error
 }
 
 // deliver sends the step's input and returns when delivery started.
-func (e *execution) deliver(ctx context.Context, s Step, t *Trace) (time.Time, error) {
-	in := s.input()
+func (e *execution) deliver(ctx context.Context, s spec.Step, t *Trace) (time.Time, error) {
+	in := s.Input()
 	if in.Kind == driver.Type {
-		if err := e.vars.guard("type", in.Text, false); err != nil {
+		if err := e.vars.Guard("type", in.Text, false); err != nil {
 			return time.Now(), err
 		}
 		in.Text = e.expandField("type", in.Text)
@@ -650,15 +632,15 @@ func (e *execution) deliver(ctx context.Context, s Step, t *Trace) (time.Time, e
 
 // awaitScreen waits until the capture matches the approved image wait.screen
 // names. With before, the image must not match before the input.
-func (e *execution) awaitScreen(ctx context.Context, u Wait, before *image.RGBA) error {
+func (e *execution) awaitScreen(ctx context.Context, u spec.Wait, before *image.RGBA) error {
 	e.seen[u.Screen] = true
 	old, err := loadPNG(filepath.Join(e.baselines, u.Screen+".png"))
 	if err != nil {
 		return assertion{err.Error()}
 	}
-	ctx, cancel := context.WithTimeout(ctx, u.Timeout.Or(defaultSettleTimeout))
+	ctx, cancel := context.WithTimeout(ctx, u.ScreenDeadline())
 	defer cancel()
-	channel, percent := thresholds(e.spec.Threshold, Threshold{})
+	channel, percent := spec.Thresholds(e.suite.Threshold, spec.Threshold{})
 	if before != nil {
 		comparison, err := Compare(old, before, u.Masks, channel, percent)
 		if err != nil {
@@ -694,7 +676,7 @@ func (e *execution) awaitScreen(ctx context.Context, u Wait, before *image.RGBA)
 // admissible rejects a capture that must not be compared or approved: a subject
 // checkpoint must have the app.size dimensions, because its baseline lives under
 // the app.size directory, and no checkpoint may be blank unless allowed.
-func (e *execution) admissible(s Shot, cur *image.RGBA, t *Trace, subject bool) error {
+func (e *execution) admissible(s spec.Shot, cur *image.RGBA, t *Trace, subject bool) error {
 	if subject && (cur.Rect.Dx() != e.app.Size[0] || cur.Rect.Dy() != e.app.Size[1]) {
 		if err := e.artifact(s.Name+"-actual.png", cur, &t.Actual); err != nil {
 			return err
@@ -711,7 +693,7 @@ func (e *execution) admissible(s Shot, cur *image.RGBA, t *Trace, subject bool) 
 }
 
 // shot checks a checkpoint against its baseline or approves it.
-func (e *execution) shot(ctx context.Context, s Shot, t *Trace, subject bool) error {
+func (e *execution) shot(ctx context.Context, s spec.Shot, t *Trace, subject bool) error {
 	cur, err := e.device.Capture(ctx)
 	if err != nil {
 		return err
@@ -743,7 +725,7 @@ func (e *execution) shot(ctx context.Context, s Shot, t *Trace, subject bool) er
 		}
 		return diag.BlankCapture.Errorf("approved shot %s is uniform or entirely transparent; review and replace the baseline", s.Name)
 	}
-	channel, percent := thresholds(e.spec.Threshold, s.Threshold)
+	channel, percent := spec.Thresholds(e.suite.Threshold, s.Threshold)
 	var comparison Comparison
 	var compareErr error
 	if loadErr == nil {
@@ -806,12 +788,12 @@ func (e *execution) extraBaselines() error {
 // is the engine's only expansion, so Word.Expands says exactly which values expand.
 func (e *execution) expandField(key, value string) string {
 	_ = key // K030 matches the literal keys of every call against Word.Expands.
-	return e.vars.expand(value)
+	return e.vars.Expand(value)
 }
 
 // resolvePath resolves an expanded path field with its kind's resolver.
 func (e *execution) resolvePath(field, kind, path string) (string, error) {
-	resolved, err := resolvers[kind](e.vars[pathBases[kind]], path)
+	resolved, err := e.vars.Path(kind, path)
 	if err != nil {
 		return "", fmt.Errorf("%s %w", field, err)
 	}
@@ -819,33 +801,47 @@ func (e *execution) resolvePath(field, kind, path string) (string, error) {
 }
 
 // resolveProbe expands the probe's file and text and resolves the file in the scenario workdir.
-func (e *execution) resolveProbe(p probe) (probe, error) {
-	file, err := e.resolvePath(p.scope+".file", "workdir_file", e.expandField("file", p.file))
+func (e *execution) resolveProbe(p spec.Probe) (spec.Probe, error) {
+	file, err := e.resolvePath(p.Scope+".file", "workdir_file", e.expandField("file", p.Path))
 	if err != nil {
 		return p, err
 	}
-	p.file = file
-	p.equals = e.expandField("equals", p.equals)
+	p.Path = file
+	p.Equals = e.expandField("equals", p.Equals)
 	return p, nil
 }
 
-func (e *execution) wait(ctx context.Context, w Wait, t *Trace) error {
-	c := w.condition()
-	t.Reason = c.reason()
+func (e *execution) wait(ctx context.Context, w spec.Wait, t *Trace) error {
+	c := w.Condition()
+	t.Reason = reason(c)
 	switch c {
-	case conditionStable:
-		return e.stable(ctx, waitSettling(w))
-	case conditionFile:
-		p, err := e.resolveProbe(w.probe())
+	case spec.ConditionStable:
+		return e.stable(ctx, w.Settle())
+	case spec.ConditionFile:
+		p, err := e.resolveProbe(w.Probe())
 		if err != nil {
 			return err
 		}
 		_, err = waitFile(ctx, p)
 		return err
-	case conditionScreen:
+	case spec.ConditionScreen:
 		return e.awaitScreen(ctx, w, nil)
 	default:
-		return waitDuration(ctx, w.Delay.value)
+		return waitDuration(ctx, w.Delay.Or(0))
+	}
+}
+
+// reason labels the condition in the trace.
+func reason(c spec.Condition) string {
+	switch c {
+	case spec.ConditionFile:
+		return "file"
+	case spec.ConditionScreen:
+		return "approved image"
+	case spec.ConditionDelay:
+		return "explicit wait"
+	default:
+		return "stable"
 	}
 }
 

@@ -1,4 +1,4 @@
-package engine
+package spec
 
 import (
 	"reflect"
@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/nao1215/kago/internal/diag"
+	"github.com/nao1215/kago/internal/driver"
 	"pgregory.net/rapid"
 )
 
@@ -188,9 +189,9 @@ func TestScenarioOverridesKeyByKey(t *testing.T) {
 			if err != nil {
 				t.Fatal(w.Key, err)
 			}
-			r, e := got.resolve(got.Scenarios[0]), expected.resolve(expected.Scenarios[0])
-			if !reflect.DeepEqual(r.app, e.app) || !reflect.DeepEqual(r.settling, e.settling) {
-				t.Errorf("%s.%s: scenario override changed other keys\n got %+v %+v\nwant %+v %+v", key, w.Key, r.app, r.settling, e.app, e.settling)
+			r, e := got.Resolve(got.Scenarios[0]), expected.Resolve(expected.Scenarios[0])
+			if !reflect.DeepEqual(r.App, e.App) || !reflect.DeepEqual(r.Settling, e.Settling) {
+				t.Errorf("%s.%s: scenario override changed other keys\n got %+v %+v\nwant %+v %+v", key, w.Key, r.App, r.Settling, e.App, e.Settling)
 			}
 		}
 	}
@@ -220,5 +221,119 @@ func TestCheckRunUnsetEnvironment(t *testing.T) {
 	}
 	if code, _ := diag.Of(CheckRun([]*Spec{spec})); code != diag.UnsetEnvironment {
 		t.Fatal("type step with an unset variable accepted")
+	}
+}
+
+func TestMeasurementVocabulary(t *testing.T) {
+	for _, step := range []string{
+		"repeat: {count: 0, steps: [{key: x}]}",
+		"repeat: {count: 1001, steps: [{key: x}]}",
+		"repeat: {count: 2, steps: []}",
+		"repeat: {count: 2, steps: [{key: x}]}, window: active",
+		"repeat: {count: 2, steps: [{key: x}]}, measure: bad",
+		"shot: initial, measure: bad",
+		"key: x, measure: ''",
+		"key: x, measure: Upper",
+		"key: x, measure: op, after_input: false",
+		"key: x, measure: rss_end",
+		"repeat: {count: 2, steps: [{key: x, measure: op}, {key: r, measure: op.rss}]}",
+	} {
+		source := strings.Replace(minimalSpec, "shot: initial", "{"+step+"}", 1)
+		if _, err := Parse("bad.kago.yaml", []byte(source)); err == nil {
+			t.Fatal("accepted", step)
+		}
+	}
+	rapid.Check(t, func(t *rapid.T) {
+		n := rapid.IntRange(2, 12).Draw(t, "count")
+		suite, err := Parse("property.kago.yaml", []byte(minimalSpec))
+		if err != nil {
+			t.Fatal(err)
+		}
+		key := "x"
+		suite.Scenarios[0].Name = "Mixed.Case-1"
+		suite.Scenarios[0].Steps = []Step{{Repeat: &Repeat{Count: n, Steps: []Step{{Key: &key, Measure: "op"}}}}}
+		suite.Scenarios[0].Assert = &Assert{RSSGrowth: &RSSGrowth{Measure: "op", AtMost: 1.5}}
+		data, err := Format(suite)
+		if err != nil {
+			t.Fatal(err)
+		}
+		again, err := Parse(suite.Path, data)
+		if err != nil || !reflect.DeepEqual(suite, again) {
+			t.Fatal(err, string(data))
+		}
+		names, err := metricNames(again.Scenarios[0])
+		if err != nil || names[1] != "mixed.case-1.op" {
+			t.Fatal(names, err)
+		}
+	})
+}
+
+func TestRepeatAndExpectationValidation(t *testing.T) {
+	for _, body := range []string{
+		"repeat: {count: 1000, steps: [{repeat: {count: 1000, steps: [{key: x}]}}]}",
+		"repeat: {count: 2, steps: [{key: x, measure: op}, {key: r, measure: op}]}",
+		"click: [1, 1], times: 0",
+		"click: [1, 1], times: 3",
+	} {
+		source := strings.Replace(minimalSpec, "shot: initial", "{"+body+"}", 1)
+		if _, err := Parse("bounds.kago.yaml", []byte(source)); err == nil {
+			t.Fatal(body)
+		}
+	}
+	suite, err := Parse("case.kago.yaml", []byte(minimalSpec))
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := "x"
+	disabled := false
+	suite.Scenarios[0].Steps = []Step{{Repeat: &Repeat{Count: 2, Steps: []Step{{Key: &key, Measure: "op"}}}}}
+	suite.Scenarios[0].Assert = &Assert{RSSGrowth: &RSSGrowth{Measure: "missing", AtMost: 1.5}}
+	if err := suite.validate(); err == nil {
+		t.Fatal("unrepeated measurement accepted")
+	}
+	for _, ratio := range []string{"0", ".inf"} {
+		source := strings.Replace(minimalSpec, "  - name: test\n", "  - name: test\n    assert: {rss_growth: {measure: op, at_most: "+ratio+"}}\n", 1)
+		source = strings.Replace(source, "shot: initial", "repeat: {count: 2, steps: [{key: x, measure: op}]}", 1)
+		if _, err := Parse("growth.kago.yaml", []byte(source)); err == nil {
+			t.Fatal(ratio, err)
+		}
+	}
+	suite.Scenarios[0].Assert = nil
+	suite.Scenarios[0].Settling = &Settling{AfterInput: &disabled}
+	if err := suite.validate(); err == nil {
+		t.Fatal("disabled scenario settling accepted")
+	}
+	suite.Scenarios[0].Steps[0].Repeat.Steps[0].AfterInput = new(true)
+	if err := suite.validate(); err != nil {
+		t.Fatal("step override rejected", err)
+	}
+}
+
+func TestMeasurementWindowSelection(t *testing.T) {
+	key := "x"
+	for _, windows := range [][2]driver.Window{{"", "subject"}, {"active", "active"}, {"active", ""}, {"", "active"}} {
+		steps := []Step{{Key: &key, Window: windows[0], Measure: "input"}, {Wait: &Wait{StableFor: dur("1ms")}, Window: windows[1]}}
+		err := validateMeasurementWaits(steps, Settling{}.Settle())
+		wantError := (windows[0] == "active") != (windows[1] == "active")
+		if (err != nil) != wantError {
+			t.Fatalf("windows %v: %v", windows, err)
+		}
+	}
+}
+
+// TestReadyHolds pins atago's rules: without equals the file must be
+// non-empty, and equals folds CRLF and ignores one trailing newline per side.
+func TestReadyHolds(t *testing.T) {
+	for _, test := range []struct {
+		equals, content string
+		holds           bool
+	}{
+		{"", "", false}, {"", " ", true}, {"", "127.0.0.1:80", true},
+		{"idle", "idle", true}, {"idle", "idle\n", true}, {"idle", "idle\r\n", true}, {"idle\n", "idle", true},
+		{"idle", "idle\n\n", false}, {"idle", " idle", false}, {"idle", "busy: decode", false}, {"a\nb", "a\r\nb\r\n", true},
+	} {
+		if got := (Probe{Equals: test.equals}).Holds(test.content); got != test.holds {
+			t.Errorf("equals %q content %q: holds=%t", test.equals, test.content, got)
+		}
 	}
 }

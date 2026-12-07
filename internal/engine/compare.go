@@ -2,7 +2,6 @@ package engine
 
 import (
 	"crypto/sha256"
-	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -12,6 +11,7 @@ import (
 	"os"
 
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/spec"
 )
 
 // Comparison records the changed share of unmasked pixels.
@@ -20,19 +20,6 @@ type Comparison struct {
 	Percent float64
 	// Match indicates that the percentage is within tolerance.
 	Match bool
-}
-
-func thresholds(base, override Threshold) (int, float64) {
-	channel, percent := defaultChannel, defaultPercent
-	for _, t := range []Threshold{base, override} {
-		if t.Channel != nil {
-			channel = *t.Channel
-		}
-		if t.Percent != nil {
-			percent = *t.Percent
-		}
-	}
-	return channel, percent
 }
 
 func packed(img *image.RGBA) []byte {
@@ -58,7 +45,7 @@ func Compare(old, cur *image.RGBA, masks [][]int, channel int, maxPercent float6
 	if old.Rect.Empty() {
 		return Comparison{}, fmt.Errorf("empty frame")
 	}
-	if err := errors.Join(checkChannel(channel), checkPercent(maxPercent), validateMasks(masks)); err != nil {
+	if err := spec.CheckComparison(channel, maxPercent, masks); err != nil {
 		return Comparison{}, err
 	}
 	if len(masks) == 0 && sha256.Sum256(packed(old)) == sha256.Sum256(packed(cur)) {

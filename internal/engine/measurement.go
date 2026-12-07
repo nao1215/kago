@@ -6,13 +6,11 @@ import (
 	"fmt"
 	"image"
 	"os"
-	"regexp"
 	"slices"
-	"strings"
 	"time"
-)
 
-var metricPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]*$`)
+	"github.com/nao1215/kago/internal/spec"
+)
 
 // Measurement is one successful input's latency and process-tree RSS sample.
 type Measurement struct {
@@ -36,36 +34,7 @@ type Metric struct {
 	Value float64 `json:"value"`
 }
 
-// metricNames returns the complete namespace and rejects normalization collisions.
-func metricNames(scenario Scenario) ([]string, error) {
-	names := []string{metricName(scenario.Name, "rss_end")}
-	err := walkSteps(scenario.Steps, func(step *Step, _ int) error {
-		if step.Measure == "" {
-			return nil
-		}
-		if strings.HasPrefix(step.Measure, strings.ToLower(scenario.Name)) {
-			return at(step, fmt.Errorf("measure %q must not start with its scenario name %q", step.Measure, scenario.Name))
-		}
-		names = append(names, metricName(scenario.Name, step.Measure), metricName(scenario.Name, step.Measure)+".rss")
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	seen := map[string]bool{}
-	for _, name := range names {
-		if !metricPattern.MatchString(name) || seen[name] {
-			return nil, fmt.Errorf("invalid or duplicate metric name %q", name)
-		}
-		seen[name] = true
-	}
-	return names, nil
-}
-
-// metricName qualifies a scenario-local label with its scenario.
-func metricName(scenario, label string) string { return strings.ToLower(scenario) + "." + label }
-
-func (e *execution) measuredInput(ctx context.Context, s Step, trace *Trace, completion *Trace) error {
+func (e *execution) measuredInput(ctx context.Context, s spec.Step, trace *Trace, completion *Trace) error {
 	before, err := e.device.Capture(ctx)
 	if err != nil {
 		return err
@@ -82,7 +51,7 @@ func (e *execution) measuredInput(ctx context.Context, s Step, trace *Trace, com
 		return err
 	}
 	waitStart := time.Now()
-	last, err := e.measurementEnd(ctx, e.settling.of(s), before, start, completion, file)
+	last, err := e.measurementEnd(ctx, e.settling.Of(s), before, start, completion, file)
 	trace.WaitDuration = time.Since(waitStart)
 	trace.Reason = "measured stable after input"
 	if completion != nil {
@@ -94,7 +63,7 @@ func (e *execution) measuredInput(ctx context.Context, s Step, trace *Trace, com
 		err = fmt.Errorf("no visible change after input")
 	}
 	if err != nil {
-		return executionError(fmt.Errorf("measure %q: %w", metricName(e.scenario.Name, s.Measure), err))
+		return executionError(fmt.Errorf("measure %q: %w", spec.MetricName(e.scenario.Name, s.Measure), err))
 	}
 	rss, err := e.device.Memory(ctx)
 	if err != nil {
@@ -104,7 +73,7 @@ func (e *execution) measuredInput(ctx context.Context, s Step, trace *Trace, com
 		e.samples = map[string]int{}
 	}
 	e.samples[s.Measure]++
-	trace.Measurement = &Measurement{Sample: e.samples[s.Measure], Name: metricName(e.scenario.Name, s.Measure), Duration: last.Sub(start), RSS: rss}
+	trace.Measurement = &Measurement{Sample: e.samples[s.Measure], Name: spec.MetricName(e.scenario.Name, s.Measure), Duration: last.Sub(start), RSS: rss}
 	return nil
 }
 
@@ -131,7 +100,7 @@ func measurements(results []Result) []Metric {
 			}
 		}
 		if result.RSSEnd != nil {
-			name := metricName(result.Name, "rss_end")
+			name := spec.MetricName(result.Name, "rss_end")
 			values[name] = []float64{float64(*result.RSSEnd)}
 			kinds[name] = "bytes"
 		}
@@ -166,12 +135,12 @@ func WriteMetrics(path string, results []Result) error {
 	return writeBytes(path, append(data, '\n'))
 }
 
-func checkGrowth(scenario Scenario, traces []Trace) error {
+func checkGrowth(scenario spec.Scenario, traces []Trace) error {
 	if scenario.Assert == nil || scenario.Assert.RSSGrowth == nil {
 		return nil
 	}
 	g := scenario.Assert.RSSGrowth
-	name := metricName(scenario.Name, g.Measure)
+	name := spec.MetricName(scenario.Name, g.Measure)
 	var samples []uint64
 	for _, trace := range traces {
 		if m := trace.Measurement; m != nil && m.Name == name {
@@ -204,31 +173,31 @@ func removeEmptyMetrics(path string) error {
 	return os.Remove(path)
 }
 
-func (e *execution) measurementEnd(ctx context.Context, stability settleRule, before *image.RGBA, start time.Time, completion *Trace, file *fileWait) (time.Time, error) {
+func (e *execution) measurementEnd(ctx context.Context, stability spec.Settle, before *image.RGBA, start time.Time, completion *Trace, file *fileWait) (time.Time, error) {
 	if completion != nil {
 		w := *completion.Step.Wait
-		c := w.condition()
-		completion.Reason = c.reason()
+		c := w.Condition()
+		completion.Reason = reason(c)
 		switch c {
-		case conditionFile:
+		case spec.ConditionFile:
 			return file.wait(ctx)
-		case conditionScreen:
+		case spec.ConditionScreen:
 			err := e.awaitScreen(ctx, w, before)
 			return time.Now(), err
 		default:
-			stability = waitSettling(w)
+			stability = w.Settle()
 		}
 	}
-	return settle(ctx, e.device.Changes(), e.device.Capture, stability.masks, stability.stableFor, stability.timeout, before, start)
+	return settle(ctx, e.device.Changes(), e.device.Capture, stability.Masks, stability.Quiet, stability.Timeout, before, start)
 }
 
 // measuredFile starts watching the file of a following file wait before the
 // measured input is delivered, so no write after the input is missed.
 func (e *execution) measuredFile(completion *Trace) (*fileWait, error) {
-	if completion == nil || completion.Step.Wait.condition() != conditionFile {
+	if completion == nil || completion.Step.Wait.Condition() != spec.ConditionFile {
 		return nil, nil
 	}
-	p, err := e.resolveProbe(completion.Step.Wait.probe())
+	p, err := e.resolveProbe(completion.Step.Wait.Probe())
 	if err != nil {
 		return nil, err
 	}

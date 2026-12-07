@@ -9,11 +9,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nao1215/kago/internal/spec"
+
 	"github.com/fsnotify/fsnotify"
 )
 
 // waitFile waits until the probe's file holds for its stable_for.
-func waitFile(ctx context.Context, p probe) (time.Time, error) {
+func waitFile(ctx context.Context, p spec.Probe) (time.Time, error) {
 	w, err := newFileWait(p, false)
 	if err != nil {
 		return time.Time{}, err
@@ -30,16 +32,16 @@ type fileWait struct {
 	state   fileHold
 }
 
-func newFileWait(p probe, requireChange bool) (*fileWait, error) {
+func newFileWait(p spec.Probe, requireChange bool) (*fileWait, error) {
 	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
 		return nil, err
 	}
-	if err := watchParent(watcher, p.file); err != nil {
+	if err := watchParent(watcher, p.Path); err != nil {
 		_ = watcher.Close()
-		return nil, fmt.Errorf("%s.file directory: %w", p.scope, err)
+		return nil, fmt.Errorf("%s.file directory: %w", p.Scope, err)
 	}
-	timer := time.NewTimer(p.stableFor)
+	timer := time.NewTimer(p.Hold)
 	timer.Stop()
 	return &fileWait{watcher: watcher, state: fileHold{probe: p, timer: timer, requireChange: requireChange}}, nil
 }
@@ -51,7 +53,7 @@ func (r *fileWait) close() {
 
 func (r *fileWait) wait(ctx context.Context) (time.Time, error) {
 	p := r.state.probe
-	ctx, cancel := context.WithTimeout(ctx, p.timeout)
+	ctx, cancel := context.WithTimeout(ctx, p.Timeout)
 	defer cancel()
 	if err := r.state.check(); err != nil {
 		return time.Time{}, err
@@ -60,17 +62,17 @@ func (r *fileWait) wait(ctx context.Context) (time.Time, error) {
 		select {
 		case <-ctx.Done():
 			if r.state.requireChange && !r.state.changed {
-				return time.Time{}, fmt.Errorf("%s.file %s: the file did not change after the input: %w", p.scope, p.file, ctx.Err())
+				return time.Time{}, fmt.Errorf("%s.file %s: the file did not change after the input: %w", p.Scope, p.Path, ctx.Err())
 			}
-			return time.Time{}, fmt.Errorf("%s.file %s: %w (last observed value: %q)", p.scope, p.file, ctx.Err(), r.state.observed)
+			return time.Time{}, fmt.Errorf("%s.file %s: %w (last observed value: %q)", p.Scope, p.Path, ctx.Err(), r.state.observed)
 		case err, ok := <-r.watcher.Errors:
 			if !ok {
-				return time.Time{}, fmt.Errorf("%s.file watcher closed", p.scope)
+				return time.Time{}, fmt.Errorf("%s.file watcher closed", p.Scope)
 			}
 			return time.Time{}, err
 		case event, ok := <-r.watcher.Events:
 			if !ok {
-				return time.Time{}, fmt.Errorf("%s.file watcher closed", p.scope)
+				return time.Time{}, fmt.Errorf("%s.file watcher closed", p.Scope)
 			}
 			if err := r.observe(event); err != nil {
 				return time.Time{}, err
@@ -81,7 +83,7 @@ func (r *fileWait) wait(ctx context.Context) (time.Time, error) {
 			}
 			if r.state.clock != nil {
 				if r.state.requireChange && !r.state.changed {
-					return time.Time{}, fmt.Errorf("%s.file %s: the file already held the value before the input and did not change", p.scope, p.file)
+					return time.Time{}, fmt.Errorf("%s.file %s: the file already held the value before the input and did not change", p.Scope, p.Path)
 				}
 				return r.state.since, nil
 			}
@@ -90,10 +92,10 @@ func (r *fileWait) wait(ctx context.Context) (time.Time, error) {
 }
 
 func (r *fileWait) observe(event fsnotify.Event) error {
-	if !fileEvent(event.Name, r.state.probe.file) {
+	if !fileEvent(event.Name, r.state.probe.Path) {
 		return nil
 	}
-	if err := watchParent(r.watcher, r.state.probe.file); err != nil {
+	if err := watchParent(r.watcher, r.state.probe.Path); err != nil {
 		return err
 	}
 	// Any intervening write invalidates continuity even if the final text agrees.
@@ -120,13 +122,13 @@ type fileHold struct {
 	since                  time.Time
 	requireChange, changed bool
 	observed               string
-	probe                  probe
+	probe                  spec.Probe
 	timer                  *time.Timer
 	clock                  <-chan time.Time
 }
 
 func (s *fileHold) check() error {
-	data, err := os.ReadFile(s.probe.file)
+	data, err := os.ReadFile(s.probe.Path)
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
@@ -134,10 +136,10 @@ func (s *fileHold) check() error {
 	if err == nil {
 		s.observed = string(data[:min(len(data), 256)])
 	}
-	if err == nil && s.probe.holds(string(data)) {
+	if err == nil && s.probe.Holds(string(data)) {
 		if s.clock == nil {
 			s.since = time.Now()
-			s.timer.Reset(s.probe.stableFor)
+			s.timer.Reset(s.probe.Hold)
 			s.clock = s.timer.C
 		}
 	} else {
@@ -148,36 +150,26 @@ func (s *fileHold) check() error {
 	return nil
 }
 
-// held reports whether the probe's file satisfies the probe and was last
+// alreadyHeld reports whether the probe's file satisfies the probe and was last
 // written at least stable_for ago. The content is read before the
 // modification time, so a write in between makes the time recent and the
 // answer false.
-func (p probe) held() (bool, error) {
-	data, err := os.ReadFile(p.file)
+func alreadyHeld(p spec.Probe) (bool, error) {
+	data, err := os.ReadFile(p.Path)
 	if os.IsNotExist(err) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	info, err := os.Stat(p.file)
+	info, err := os.Stat(p.Path)
 	if os.IsNotExist(err) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	return p.holds(string(data)) && time.Since(info.ModTime()) >= p.stableFor, nil
-}
-
-// holds reports whether content satisfies the probe: equal to equals with
-// CRLF read as LF and one trailing newline ignored, or non-empty when equals is empty.
-func (p probe) holds(content string) bool {
-	if p.equals == "" {
-		return content != ""
-	}
-	fold := func(s string) string { return strings.TrimSuffix(strings.ReplaceAll(s, "\r\n", "\n"), "\n") }
-	return fold(content) == fold(p.equals)
+	return p.Holds(string(data)) && time.Since(info.ModTime()) >= p.Hold, nil
 }
 
 // fileEvent reports whether an event names the file or one of its parents.
