@@ -13,44 +13,39 @@ app:
     LANG: en_US.UTF-8
     LC_ALL: en_US.UTF-8
     LANGUAGE: en
-    HOME: '{{work}}'
-    XDG_DATA_HOME: '{{work}}/share'
-    XDG_CONFIG_HOME: '{{work}}/config'
-    XDG_CACHE_HOME: '{{work}}/cache'
-    ROSIER_DB: '{{work}}/data/rosier.db'
-    ROSIER_BUSY_FILE: '{{work}}/busy'
+    HOME: '${workdir}'
+    XDG_DATA_HOME: '${workdir}/share'
+    XDG_CONFIG_HOME: '${workdir}/config'
+    XDG_CACHE_HOME: '${workdir}/cache'
+    ROSIER_DB: '${workdir}/data/rosier.db'
+    ROSIER_BUSY_FILE: '${workdir}/busy'
     ROSIER_SERIAL_THUMBS: '1'
     ROSIER_NO_BACKDROP: '1'
-  files:
-    data/session: 'player 1
-
+  fixtures:
+  - path: data/session
+    content: |
+      player 1
       split 1
-
       focused 0
-
       pane-folder /tmp/kago-rosier/library
-
       file /tmp/kago-rosier/library/clip.webm
-
       shuffle 0
-
       interval 5
-
       volume 100
-
       speed 1
-
-      '
-    cache/.keep: ''
-    share/.keep: ''
-    config/.keep: ''
-  signal:
-    file: '{{work}}/busy'
-    value: idle
+  - path: cache/.keep
+  - path: share/.keep
+  - path: config/.keep
+  - path: data/rosier.db
+    from: /tmp/kago-rosier/rosier.db
+  ready:
+    file: busy
+    equals: idle
     stable_for: 500ms
     timeout: 60s
-  copy_files:
-    data/rosier.db: /tmp/kago-rosier/rosier.db
+  quit:
+    file: busy.quit
+    timeout: 10s
 settling:
   stable_for: 350ms
   timeout: 60s
@@ -72,7 +67,7 @@ scenarios:
     - 900
     - 12
   - wait:
-      ready: true
+      app_ready: true
   - wait:
       stable_for: 2000ms
       timeout: 60s

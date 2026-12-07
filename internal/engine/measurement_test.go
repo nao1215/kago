@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"math"
@@ -315,11 +316,17 @@ func (d *changingDriver) Input(ctx context.Context, in driver.Input) error {
 		return err
 	}
 	d.active = true
-	if err := os.WriteFile(d.signal, []byte("busy"), 0600); err != nil {
+	signal := filepath.Join(d.launched.Dir, d.signal)
+	if err := os.WriteFile(signal, []byte("busy"), 0600); err != nil {
 		return err
 	}
 	time.AfterFunc(25*time.Millisecond, func() {
-		d.writes <- os.WriteFile(d.signal, []byte("idle"), 0600)
+		// A scenario that failed early has removed its workdir already.
+		if err := os.WriteFile(signal, []byte("idle"), 0600); !errors.Is(err, os.ErrNotExist) {
+			d.writes <- err
+			return
+		}
+		d.writes <- nil
 	})
 	return nil
 }
@@ -339,16 +346,14 @@ func TestMeasuredFollowingWait(t *testing.T) {
 	for _, kind := range []string{"ready", "stable", "screen", "default", "for", "timeout"} {
 		t.Run(kind, func(t *testing.T) {
 			spec, options := makeSpec(t)
-			file := filepath.Join(t.TempDir(), "ready")
-			spec.App.Ready = &Signal{File: file, Value: "idle", StableFor: dur("10ms"), Timeout: dur("1s")}
-			if err := os.WriteFile(file, []byte("idle"), 0600); err != nil {
-				t.Fatal(err)
-			}
+			file := "ready"
+			spec.App.Ready = &Ready{File: file, Equals: "idle", StableFor: dur("10ms"), Timeout: dur("1s")}
+			spec.App.Fixtures = []Fixture{{Path: file, Content: "idle"}}
 			spec.Stable = Stability{StableFor: dur("10ms"), Timeout: dur("60ms")}
 			key := "a"
 			steps := []Step{{Key: &key, Measure: "animation"}}
 			waits := map[string]*Wait{
-				"ready": {Ready: true}, "timeout": {Ready: true, Timeout: dur("5ms")},
+				"ready": {AppReady: true}, "timeout": {AppReady: true, Timeout: dur("5ms")},
 				"stable": {StableFor: dur("10ms"), Timeout: dur("60ms"), Masks: [][]int{{0, 0, 8, 8}}},
 				"screen": {Screen: "target", Masks: [][]int{{0, 0, 8, 8}}},
 				"for":    {Delay: dur("1ms")},
@@ -500,13 +505,10 @@ func TestNoVisibleChangeRejectsSample(t *testing.T) {
 
 func TestMeasuredReadyRejectsUnchangedSignal(t *testing.T) {
 	spec, options := makeSpec(t)
-	file := filepath.Join(t.TempDir(), "ready")
-	if err := os.WriteFile(file, []byte("idle"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	spec.App.Ready = &Signal{File: file, Value: "idle", StableFor: dur("10ms"), Timeout: dur("1s")}
+	spec.App.Fixtures = []Fixture{{Path: "ready", Content: "idle"}}
+	spec.App.Ready = &Ready{File: "ready", Equals: "idle", StableFor: dur("10ms"), Timeout: dur("1s")}
 	key := "x"
-	spec.Scenarios[0].Steps = []Step{{Key: &key, Measure: "unchanged"}, {Wait: &Wait{Ready: true}}}
+	spec.Scenarios[0].Steps = []Step{{Key: &key, Measure: "unchanged"}, {Wait: &Wait{AppReady: true}}}
 	result := runFake(t, spec, options, newFake())
 	if !strings.Contains(result.Error, `KGO4002: measure "test.unchanged": no signal change after input`) || result.Steps[0].Measurement != nil {
 		t.Fatal("stale ready signal exported as a duration", result)

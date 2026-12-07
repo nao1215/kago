@@ -13,28 +13,30 @@ app:
     LANG: en_US.UTF-8
     LC_ALL: en_US.UTF-8
     LANGUAGE: en
-    HOME: '{{work}}'
-    XDG_DATA_HOME: '{{work}}/share'
-    XDG_CONFIG_HOME: '{{work}}/config'
-    XDG_CACHE_HOME: '{{work}}/cache'
-    ROSIER_DB: '{{work}}/data/rosier.db'
-    ROSIER_BUSY_FILE: '{{work}}/busy'
+    HOME: '${workdir}'
+    XDG_DATA_HOME: '${workdir}/share'
+    XDG_CONFIG_HOME: '${workdir}/config'
+    XDG_CACHE_HOME: '${workdir}/cache'
+    ROSIER_DB: '${workdir}/data/rosier.db'
+    ROSIER_BUSY_FILE: '${workdir}/busy'
     ROSIER_SERIAL_THUMBS: '1'
     ROSIER_NO_BACKDROP: '1'
-  files:
-    data/session: '
-
-      '
-    cache/.keep: ''
-    share/.keep: ''
-    config/.keep: ''
-  signal:
-    file: '{{work}}/busy'
-    value: idle
+  fixtures:
+  - path: data/session
+    content: "\n"
+  - path: cache/.keep
+  - path: share/.keep
+  - path: config/.keep
+  - path: data/rosier.db
+    from: /tmp/kago-rosier/rosier.db
+  ready:
+    file: busy
+    equals: idle
     stable_for: 500ms
     timeout: 60s
-  copy_files:
-    data/rosier.db: /tmp/kago-rosier/rosier.db
+  quit:
+    file: busy.quit
+    timeout: 10s
 settling:
   stable_for: 350ms
   timeout: 60s
@@ -51,13 +53,13 @@ scenarios:
     - 900
     - 12
   - wait:
-      ready: true
+      app_ready: true
   - shot: grid
   - key: right
   - key: right
   - key: down
   - wait:
-      ready: true
+      app_ready: true
   - shot: selection-moved
   - wheel:
     - 640
@@ -70,7 +72,7 @@ scenarios:
       stable_for: 1500ms
       timeout: 60s
   - wait:
-      ready: true
+      app_ready: true
   - shot: tiles-larger
   - wheel:
     - 640
@@ -83,7 +85,7 @@ scenarios:
       stable_for: 1500ms
       timeout: 60s
   - wait:
-      ready: true
+      app_ready: true
   - shot: tiles-smaller
   - wheel:
     - 640
@@ -92,7 +94,7 @@ scenarios:
     mods:
     - ctrl
   - wait:
-      ready: true
+      app_ready: true
   - key: ctrl-b
   - shot: sidebar-hidden
   - key: ctrl-b
@@ -100,62 +102,62 @@ scenarios:
     - 188
     - 70
   - wait:
-      ready: true
+      app_ready: true
   - shot: photos-only
   - click:
     - 218
     - 70
   - wait:
-      ready: true
+      app_ready: true
   - shot: videos-only
   - click:
     - 158
     - 70
   - wait:
-      ready: true
+      app_ready: true
   - click:
     - 1076
     - 772
   - wait:
-      ready: true
+      app_ready: true
   - shot: sorted-by-size
   - click:
     - 945
     - 772
   - wait:
-      ready: true
+      app_ready: true
   - shot: sorted-by-taken
   - click:
     - 885
     - 772
   - wait:
-      ready: true
+      app_ready: true
   - key: f
   - click:
     - 80
     - 140
   - wait:
-      ready: true
+      app_ready: true
   - shot: favorites
   - click:
     - 80
     - 105
   - wait:
-      ready: true
+      app_ready: true
   - key: ctrl-4
   - key: right
   - key: ctrl-5
   - wait:
-      ready: true
+      app_ready: true
   - shot: stars
   - click:
     - 80
     - 175
   - wait:
-      ready: true
+      app_ready: true
   - shot: rated
   - click:
     - 80
     - 105
   - wait:
-      ready: true
+      app_ready: true

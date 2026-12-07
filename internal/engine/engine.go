@@ -26,6 +26,9 @@ type Options struct {
 	DebugSteps bool
 	// KeepShots retains passing full-resolution captures.
 	KeepShots bool
+	// Screens writes every admissible capture to Artifacts/__screens__ in the
+	// layout of approved images, so the directory can be copied over them.
+	Screens bool
 	// Artifacts is the trace output directory.
 	Artifacts string
 }
@@ -46,6 +49,8 @@ type Result struct {
 	Execution bool `json:"execution_error,omitempty"`
 	// Duration measures the complete scenario in nanoseconds.
 	Duration time.Duration `json:"duration_ns"`
+	// Forced says how kago had to signal an application that did not exit when asked.
+	Forced string `json:"forced_stop,omitempty"`
 }
 
 // Trace captures input, waiting and visual evidence for one step.
@@ -101,7 +106,9 @@ type execution struct {
 	options   Options
 	device    driver.Driver
 	work      string
+	vars      variables
 	baselines string
+	screens   string
 	artifacts string
 	seen      map[string]bool
 }
@@ -140,6 +147,13 @@ func Run(ctx context.Context, spec *Spec, scenario Scenario, factory driver.Fact
 		setFailure(&result, err)
 		return result
 	}
+	defer func() {
+		note, err := e.stop(ctx)
+		result.Forced = note
+		if err != nil && result.Error == "" {
+			setFailure(&result, err)
+		}
+	}()
 	defer func() {
 		rss, err := device.Memory(ctx)
 		if err != nil {
@@ -192,52 +206,69 @@ func (e *execution) steps(ctx context.Context, steps []Step, result *Result) err
 	return nil
 }
 
-func (e *execution) expand(s string) string { return strings.ReplaceAll(s, "{{work}}", e.work) }
 func (e *execution) prepare() error {
 	work, err := os.MkdirTemp("", "kago-scenario-")
 	if err != nil {
 		return err
 	}
 	e.work = work
-	e.baselines = filepath.Join(filepath.Dir(e.spec.Path), "__screens__", fmt.Sprintf("%s-%dx%d", e.options.Platform, e.app.Size[0], e.app.Size[1]), e.scenario.Name)
+	e.vars = newVariables(work, e.spec.Path, e.scenario.Name)
+	screens := filepath.Join("__screens__", fmt.Sprintf("%s-%dx%d", e.options.Platform, e.app.Size[0], e.app.Size[1]), e.scenario.Name)
+	e.baselines = filepath.Join(filepath.Dir(e.spec.Path), screens)
+	e.screens = filepath.Join(e.options.Artifacts, screens)
 	e.artifacts = filepath.Join(e.options.Artifacts, e.scenario.Name)
-	for path, content := range e.app.Files {
-		if err := e.setupFile(path, []byte(e.expand(content))); err != nil {
+	for _, f := range e.app.Fixtures {
+		if err := e.fixture(f); err != nil {
 			return err
 		}
 	}
-	for path, source := range e.app.CopyFiles {
-		source = e.expand(source)
-		if !filepath.IsAbs(source) {
-			source = filepath.Join(filepath.Dir(e.spec.Path), source)
-		}
-		// #nosec G304 -- The caller supplies a local spec, baseline or artifact path to this file operation.
-		data, err := os.ReadFile(source)
-		if err != nil {
-			return err
-		}
-		if err := e.setupFile(path, data); err != nil {
-			return err
-		}
-	}
-
 	return nil
 }
+
+// fixture writes one fixture into the workdir as atago's fixture step does:
+// the path is confined to the workdir and from is read beside the spec.
+func (e *execution) fixture(f Fixture) error {
+	path, err := workdirPath("fixture path", e.work, e.vars.expand(f.Path))
+	if err != nil {
+		return err
+	}
+	data := []byte(e.vars.expand(f.Content))
+	if f.From != "" {
+		from := e.vars.expand(f.From)
+		// #nosec G304 -- The spec names the fixture source to copy.
+		data, err = os.ReadFile(specPath(e.vars[builtinSpecdir], from))
+		if err != nil {
+			return fmt.Errorf("fixture %q: copy from %q: %w", f.Path, f.From, err)
+		}
+	}
+	return writeBytes(path, data)
+}
+
 func (e *execution) launch(ctx context.Context) error {
 	env := map[string]string{}
 	for k, v := range e.app.Env {
-		env[k] = e.expand(v)
+		env[k] = e.vars.expand(v)
 	}
-	args := make([]string, len(e.app.Args))
-	for i, v := range e.app.Args {
-		args[i] = e.expand(v)
+	if err := e.vars.guard("app.command", e.app.Command, e.app.Shell); err != nil {
+		return err
 	}
-	app := driver.App{WindowTitle: e.app.WindowTitle, Command: e.expand(e.app.Command), Args: args, Env: env, Dir: e.workdir()}
+	if err := e.vars.guard("app.cwd", e.app.Cwd, false); err != nil {
+		return err
+	}
+	command, args, err := commandLine(e.vars.expand(e.app.Command), e.app.Shell)
+	if err != nil {
+		return err
+	}
+	app := driver.App{WindowTitle: e.app.WindowTitle, Command: command, Args: args, Env: env, Dir: directory(e.work, e.vars.expand(e.app.Cwd))}
 	if err := e.device.Launch(ctx, app); err != nil {
 		return err
 	}
 	if e.ready != nil {
-		if _, err := waitReady(ctx, e.readiness()); err != nil {
+		ready, err := e.readiness()
+		if err != nil {
+			return err
+		}
+		if _, err := waitReady(ctx, ready); err != nil {
 			return err
 		}
 	}
@@ -248,6 +279,41 @@ func (e *execution) launch(ctx context.Context) error {
 		}
 	}
 	return e.stable(ctx, e.settling)
+}
+
+// stop ends the application before the driver closes. With app.quit it
+// creates the quit file and waits for the exit; a timeout fails the scenario.
+// Without it the driver asks the application to close its windows. Either
+// way an application that does not exit is signaled, and the note says so.
+func (e *execution) stop(ctx context.Context) (string, error) {
+	stopper, ok := e.device.(driver.Stopper)
+	if !ok {
+		return "", nil
+	}
+	grace, request := defaultCloseGrace, "WM_DELETE_WINDOW"
+	quit := e.app.Quit
+	if quit != nil {
+		path, err := workdirPath("quit.file", e.work, e.vars.expand(quit.File))
+		if err != nil {
+			return "", err
+		}
+		if err := writeBytes(path, nil); err != nil {
+			return "", err
+		}
+		grace, request = quit.Timeout.Or(defaultQuitTimeout), "kago created "+path
+	}
+	exit, err := stopper.Stop(ctx, quit != nil, grace)
+	if err != nil || exit.Signal == "" {
+		return "", err
+	}
+	note := fmt.Sprintf("the application did not exit within %s after %s; kago sent %s", grace, request, exit.Signal)
+	if exit.Unrequested {
+		note = fmt.Sprintf("no application window accepts %s; kago sent %s", request, exit.Signal)
+	}
+	if quit != nil {
+		return note, fmt.Errorf("quit: %s", note)
+	}
+	return note, nil
 }
 
 // awaitPaint waits, up to the settling timeout, until the selected window shows
@@ -483,7 +549,12 @@ func (e *execution) settleAfterInput(ctx context.Context) error {
 // deliver sends the step's input and returns when delivery started.
 func (e *execution) deliver(ctx context.Context, s Step, t *Trace) (time.Time, error) {
 	in := s.input()
-	in.Text = e.expand(in.Text)
+	if in.Kind == driver.Type {
+		if err := e.vars.guard("type", in.Text, false); err != nil {
+			return time.Now(), err
+		}
+		in.Text = e.vars.expand(in.Text)
+	}
 	start := time.Now()
 	err := e.device.Input(ctx, in)
 	t.InputDuration = time.Since(start)
@@ -560,6 +631,11 @@ func (e *execution) shot(ctx context.Context, s Shot, t *Trace, subject bool) er
 		return err
 	}
 	e.seen[s.Name] = true
+	if e.options.Screens {
+		if err := savePNG(filepath.Join(e.screens, s.Name+".png"), cur); err != nil {
+			return err
+		}
+	}
 	path := filepath.Join(e.baselines, s.Name+".png")
 	if e.options.Update {
 		if err := savePNG(path, cur); err != nil {
@@ -639,34 +715,17 @@ func (e *execution) extraBaselines() error {
 	return nil
 }
 
-func (e *execution) setupFile(path string, content []byte) error {
-	path = strings.TrimPrefix(path, "{{work}}/")
-	if !filepath.IsLocal(path) {
-		return fmt.Errorf("setup path escapes work")
-	}
-	return writeBytes(filepath.Join(e.work, path), content)
-}
-
-func (e *execution) workdir() string {
-	cwd := e.expand(e.app.Cwd)
-	if cwd == "" {
-		return e.work
-	}
-	if !filepath.IsAbs(cwd) {
-		return filepath.Join(filepath.Dir(e.spec.Path), cwd)
-	}
-	return cwd
-}
-
-// readiness returns the application signal with work variables expanded and its file located.
-func (e *execution) readiness() readiness {
+// readiness returns the readiness probe with variables expanded and its file
+// resolved in the scenario workdir.
+func (e *execution) readiness() (readiness, error) {
 	r := *e.ready
-	r.file = e.expand(r.file)
-	if !filepath.IsAbs(r.file) {
-		r.file = filepath.Join(e.workdir(), r.file)
+	file, err := workdirPath("ready.file", e.work, e.vars.expand(r.file))
+	if err != nil {
+		return r, err
 	}
-	r.value = e.expand(r.value)
-	return r
+	r.file = file
+	r.equals = e.vars.expand(r.equals)
+	return r, nil
 }
 
 func (e *execution) wait(ctx context.Context, w Wait, t *Trace) error {
@@ -674,11 +733,14 @@ func (e *execution) wait(ctx context.Context, w Wait, t *Trace) error {
 	case !w.StableFor.IsZero():
 		t.Reason = "stable"
 		return e.stable(ctx, waitSettling(w))
-	case w.Ready:
-		t.Reason = "ready"
-		signal := e.readiness()
-		signal.timeout = w.Timeout.Or(signal.timeout)
-		_, err := waitReady(ctx, signal)
+	case w.AppReady:
+		t.Reason = "app ready"
+		ready, err := e.readiness()
+		if err != nil {
+			return err
+		}
+		ready.timeout = w.Timeout.Or(ready.timeout)
+		_, err = waitReady(ctx, ready)
 		return err
 	case w.Screen != "":
 		t.Reason = "approved image"

@@ -18,7 +18,7 @@ class RunnerContracts(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary)/('long-artifacts-'*12)
             output.mkdir()
-            document = {'app': {'command': 'app', 'cwd': '{{work}}/home'}, 'scenarios': []}
+            document = {'app': {'command': 'app', 'cwd': '${workdir}/home'}, 'scenarios': []}
             directories = []
             def fake(argv, log, timeout, environment):
                 directory = Path(environment['TMPDIR'])
@@ -30,14 +30,14 @@ class RunnerContracts(unittest.TestCase):
                 return {'exit': 1, 'timeout': False, 'seconds': 0}
             with patch.object(runner, 'execute', side_effect=fake):
                 runner.run_app('case', document, output, 'verify', 1)
-            self.assertEqual('{{work}}/home', document['app']['cwd'])
+            self.assertEqual('${workdir}/home', document['app']['cwd'])
             self.assertEqual(6, len(directories))
             self.assertTrue(all(not directory.exists() for directory in directories))
 
     def test_six_invocations_and_failure_does_not_stop_checks(self):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary)
-            document = {'app': {'command': 'app', 'cwd': '.', 'copy_files': {'page': 'fixtures/page.html'}}, 'scenarios': []}
+            document = {'app': {'command': 'app', 'cwd': '${specdir}', 'fixtures': [{'path': 'page', 'from': 'fixtures/page.html'}]}, 'scenarios': []}
             calls = []
             def fake(argv, log, timeout, environment):
                 calls.append(argv)
@@ -49,7 +49,8 @@ class RunnerContracts(unittest.TestCase):
             self.assertEqual([True]+[False]*5, ['--update-snapshots' in call for call in calls])
             self.assertEqual(1, records[2]['exit'])
             self.assertTrue(path.is_file())
-            self.assertTrue(Path(document['app']['copy_files']['page']).is_absolute())
+            self.assertTrue(Path(document['app']['fixtures'][0]['from']).is_absolute())
+            self.assertEqual(str(runner.SPECS), document['app']['cwd'])
 
     def test_failed_approval_is_not_published_and_missing_app_continues(self):
         with tempfile.TemporaryDirectory() as temporary:

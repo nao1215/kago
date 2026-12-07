@@ -29,7 +29,10 @@ Commands:
   explain CODE                Describe a diagnostic and its fix
   version                     Print version
   help                        Show help
-Run options: --parallel N --update-snapshots --keep-shots --debug-steps --artifacts-dir DIR
+Run options: --parallel N --update-snapshots --keep-shots --debug-steps
+             --artifacts-dir DIR (default .kago; when given, every captured shot is also
+               written to DIR/__screens__/<platform>-<width>x<height>/<scenario>/<shot>.png,
+               the layout of approved images)
              --metrics-out FILE (himorime-metrics/1; forces serial execution)
 Exit codes: 0 passed, 1 assertion failure, 2 spec error, 3 configuration error,
             4 execution error, 5 internal error.
@@ -103,7 +106,9 @@ func run(ctx context.Context, args []string, out, stderr io.Writer) int {
 	if *metrics != "" {
 		*parallel = 1
 	}
-	results := execute(ctx, jobs, *parallel, factory, engine.Options{Platform: name, Update: *update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir})
+	screens := false
+	flags.Visit(func(f *flag.Flag) { screens = screens || f.Name == "artifacts-dir" })
+	results := execute(ctx, jobs, *parallel, factory, engine.Options{Platform: name, Update: *update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir, Screens: screens})
 	if err := engine.WriteReport(dir, results); err != nil {
 		return emit(stderr, diag.Output.Errorf("%w", err))
 	}
@@ -123,6 +128,9 @@ func run(ctx context.Context, args []string, out, stderr io.Writer) int {
 			}
 		}
 		_, _ = fmt.Fprintf(out, "%s %s (%s) %s\n", status, r.Name, r.Duration, r.Error)
+		if r.Forced != "" {
+			_, _ = fmt.Fprintf(out, "  forced stop: %s\n", r.Forced)
+		}
 	}
 	_, _ = fmt.Fprintf(out, "Trace: %s\n", filepath.Join(dir, "report.html"))
 	return code

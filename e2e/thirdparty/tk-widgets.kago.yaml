@@ -12,20 +12,17 @@ version: '1'
 suite:
   name: tk-widgets-third-party-contracts
 app:
-  command: wish
-  args:
-  - fixtures/tk-demo.tcl
-  - entry1
-  cwd: .
+  command: wish fixtures/tk-demo.tcl entry1
+  cwd: ${specdir}
   size:
   - 1024
   - 768
   env:
-    HOME: '{{work}}/home'
-    XDG_CONFIG_HOME: '{{work}}/config'
-    XDG_DATA_HOME: '{{work}}/data'
-    XDG_CACHE_HOME: '{{work}}/cache'
-    XDG_STATE_HOME: '{{work}}/state'
+    HOME: '${workdir}/home'
+    XDG_CONFIG_HOME: '${workdir}/config'
+    XDG_DATA_HOME: '${workdir}/data'
+    XDG_CACHE_HOME: '${workdir}/cache'
+    XDG_STATE_HOME: '${workdir}/state'
     LANG: C.UTF-8
     LC_ALL: C.UTF-8
     TZ: UTC
@@ -38,31 +35,25 @@ app:
     GSETTINGS_BACKEND: memory
     SDL_VIDEODRIVER: x11
     WINIT_UNIX_BACKEND: x11
-    DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
-  files:
-    home/.keep: ''
-    config/.keep: ''
-    data/.keep: ''
-    cache/.keep: ''
-    state/.keep: ''
-    config/gtk-3.0/settings.ini: '[Settings]
-
+    DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+  fixtures:
+  - path: home/.keep
+  - path: config/.keep
+  - path: data/.keep
+  - path: cache/.keep
+  - path: state/.keep
+  - path: config/gtk-3.0/settings.ini
+    content: |
+      [Settings]
       gtk-theme-name=Adwaita
-
       gtk-application-prefer-dark-theme=false
-
       gtk-cursor-blink=false
-
-      '
-    config/gtk-4.0/settings.ini: '[Settings]
-
+  - path: config/gtk-4.0/settings.ini
+    content: |
+      [Settings]
       gtk-theme-name=Adwaita
-
       gtk-application-prefer-dark-theme=false
-
       gtk-cursor-blink=false
-
-      '
   timeout: 60s
 settling:
   stable_for: 400ms
@@ -108,20 +99,17 @@ scenarios:
     - -4
   - shot: wheel-scrolled
   app:
-    command: wish
-    args:
-    - fixtures/tk-demo.tcl
-    - text
-    cwd: .
+    command: wish fixtures/tk-demo.tcl text
+    cwd: ${specdir}
     size:
     - 1024
     - 768
     env:
-      HOME: '{{work}}/home'
-      XDG_CONFIG_HOME: '{{work}}/config'
-      XDG_DATA_HOME: '{{work}}/data'
-      XDG_CACHE_HOME: '{{work}}/cache'
-      XDG_STATE_HOME: '{{work}}/state'
+      HOME: '${workdir}/home'
+      XDG_CONFIG_HOME: '${workdir}/config'
+      XDG_DATA_HOME: '${workdir}/data'
+      XDG_CACHE_HOME: '${workdir}/cache'
+      XDG_STATE_HOME: '${workdir}/state'
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
       TZ: UTC
@@ -134,49 +122,39 @@ scenarios:
       GSETTINGS_BACKEND: memory
       SDL_VIDEODRIVER: x11
       WINIT_UNIX_BACKEND: x11
-      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
-    files:
-      home/.keep: ''
-      config/.keep: ''
-      data/.keep: ''
-      cache/.keep: ''
-      state/.keep: ''
-      config/gtk-3.0/settings.ini: '[Settings]
-
+      DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+    fixtures:
+    - path: home/.keep
+    - path: config/.keep
+    - path: data/.keep
+    - path: cache/.keep
+    - path: state/.keep
+    - path: config/gtk-3.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
-      config/gtk-4.0/settings.ini: '[Settings]
-
+    - path: config/gtk-4.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
     timeout: 60s
 - name: tk-widgets-cursor
   app:
-    command: wish
-    args:
-    - fixtures/tk-demo.tcl
-    - entry1
-    - --cursor
-    cwd: .
+    command: wish fixtures/tk-demo.tcl entry1 --cursor
+    cwd: ${specdir}
     size:
     - 1024
     - 768
     env:
-      HOME: '{{work}}/home'
-      XDG_CONFIG_HOME: '{{work}}/config'
-      XDG_DATA_HOME: '{{work}}/data'
-      XDG_CACHE_HOME: '{{work}}/cache'
-      XDG_STATE_HOME: '{{work}}/state'
+      HOME: '${workdir}/home'
+      XDG_CONFIG_HOME: '${workdir}/config'
+      XDG_DATA_HOME: '${workdir}/data'
+      XDG_CACHE_HOME: '${workdir}/cache'
+      XDG_STATE_HOME: '${workdir}/state'
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
       TZ: UTC
@@ -189,31 +167,25 @@ scenarios:
       GSETTINGS_BACKEND: memory
       SDL_VIDEODRIVER: x11
       WINIT_UNIX_BACKEND: x11
-      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
-    files:
-      home/.keep: ''
-      config/.keep: ''
-      data/.keep: ''
-      cache/.keep: ''
-      state/.keep: ''
-      config/gtk-3.0/settings.ini: '[Settings]
-
+      DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+    fixtures:
+    - path: home/.keep
+    - path: config/.keep
+    - path: data/.keep
+    - path: cache/.keep
+    - path: state/.keep
+    - path: config/gtk-3.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=true
-
-        '
-      config/gtk-4.0/settings.ini: '[Settings]
-
+    - path: config/gtk-4.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=true
-
-        '
     timeout: 60s
   settling:
     stable_for: 800ms
@@ -236,24 +208,17 @@ scenarios:
         - 28
 - name: tk-widgets-child-process
   app:
-    command: /usr/bin/python3
-    args:
-    - fixtures/launch.py
-    - --child
-    - --
-    - wish
-    - fixtures/tk-demo.tcl
-    - entry1
-    cwd: .
+    command: /usr/bin/python3 fixtures/launch.py --child -- wish fixtures/tk-demo.tcl entry1
+    cwd: ${specdir}
     size:
     - 1024
     - 768
     env:
-      HOME: '{{work}}/home'
-      XDG_CONFIG_HOME: '{{work}}/config'
-      XDG_DATA_HOME: '{{work}}/data'
-      XDG_CACHE_HOME: '{{work}}/cache'
-      XDG_STATE_HOME: '{{work}}/state'
+      HOME: '${workdir}/home'
+      XDG_CONFIG_HOME: '${workdir}/config'
+      XDG_DATA_HOME: '${workdir}/data'
+      XDG_CACHE_HOME: '${workdir}/cache'
+      XDG_STATE_HOME: '${workdir}/state'
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
       TZ: UTC
@@ -266,56 +231,41 @@ scenarios:
       GSETTINGS_BACKEND: memory
       SDL_VIDEODRIVER: x11
       WINIT_UNIX_BACKEND: x11
-      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
-    files:
-      home/.keep: ''
-      config/.keep: ''
-      data/.keep: ''
-      cache/.keep: ''
-      state/.keep: ''
-      config/gtk-3.0/settings.ini: '[Settings]
-
+      DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+    fixtures:
+    - path: home/.keep
+    - path: config/.keep
+    - path: data/.keep
+    - path: cache/.keep
+    - path: state/.keep
+    - path: config/gtk-3.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
-      config/gtk-4.0/settings.ini: '[Settings]
-
+    - path: config/gtk-4.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
     timeout: 60s
   steps:
   - shot: feature-child-process
 - name: tk-widgets-splash
   app:
-    command: /usr/bin/python3
-    args:
-    - fixtures/launch.py
-    - --child
-    - --splash
-    - Tk
-    - --
-    - wish
-    - fixtures/tk-demo.tcl
-    - entry1
-    cwd: .
+    command: /usr/bin/python3 fixtures/launch.py --child --splash Tk -- wish fixtures/tk-demo.tcl entry1
+    cwd: ${specdir}
     size:
     - 1024
     - 768
     env:
-      HOME: '{{work}}/home'
-      XDG_CONFIG_HOME: '{{work}}/config'
-      XDG_DATA_HOME: '{{work}}/data'
-      XDG_CACHE_HOME: '{{work}}/cache'
-      XDG_STATE_HOME: '{{work}}/state'
+      HOME: '${workdir}/home'
+      XDG_CONFIG_HOME: '${workdir}/config'
+      XDG_DATA_HOME: '${workdir}/data'
+      XDG_CACHE_HOME: '${workdir}/cache'
+      XDG_STATE_HOME: '${workdir}/state'
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
       TZ: UTC
@@ -328,31 +278,25 @@ scenarios:
       GSETTINGS_BACKEND: memory
       SDL_VIDEODRIVER: x11
       WINIT_UNIX_BACKEND: x11
-      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
-    files:
-      home/.keep: ''
-      config/.keep: ''
-      data/.keep: ''
-      cache/.keep: ''
-      state/.keep: ''
-      config/gtk-3.0/settings.ini: '[Settings]
-
+      DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+    fixtures:
+    - path: home/.keep
+    - path: config/.keep
+    - path: data/.keep
+    - path: cache/.keep
+    - path: state/.keep
+    - path: config/gtk-3.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
-      config/gtk-4.0/settings.ini: '[Settings]
-
+    - path: config/gtk-4.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
     timeout: 60s
   steps:
   - shot: feature-splash
@@ -362,20 +306,17 @@ scenarios:
   - shot: after-splash
 - name: tk-widgets-menu
   app:
-    command: wish
-    args:
-    - fixtures/tk-demo.tcl
-    - menu
-    cwd: .
+    command: wish fixtures/tk-demo.tcl menu
+    cwd: ${specdir}
     size:
     - 1024
     - 768
     env:
-      HOME: '{{work}}/home'
-      XDG_CONFIG_HOME: '{{work}}/config'
-      XDG_DATA_HOME: '{{work}}/data'
-      XDG_CACHE_HOME: '{{work}}/cache'
-      XDG_STATE_HOME: '{{work}}/state'
+      HOME: '${workdir}/home'
+      XDG_CONFIG_HOME: '${workdir}/config'
+      XDG_DATA_HOME: '${workdir}/data'
+      XDG_CACHE_HOME: '${workdir}/cache'
+      XDG_STATE_HOME: '${workdir}/state'
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
       TZ: UTC
@@ -388,31 +329,25 @@ scenarios:
       GSETTINGS_BACKEND: memory
       SDL_VIDEODRIVER: x11
       WINIT_UNIX_BACKEND: x11
-      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
-    files:
-      home/.keep: ''
-      config/.keep: ''
-      data/.keep: ''
-      cache/.keep: ''
-      state/.keep: ''
-      config/gtk-3.0/settings.ini: '[Settings]
-
+      DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+    fixtures:
+    - path: home/.keep
+    - path: config/.keep
+    - path: data/.keep
+    - path: cache/.keep
+    - path: state/.keep
+    - path: config/gtk-3.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
-      config/gtk-4.0/settings.ini: '[Settings]
-
+    - path: config/gtk-4.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
     timeout: 60s
   steps:
   - key: alt-f
@@ -421,20 +356,17 @@ scenarios:
   - shot: menu-closed
 - name: tk-widgets-dialog
   app:
-    command: wish
-    args:
-    - fixtures/tk-demo.tcl
-    - msgbox
-    cwd: .
+    command: wish fixtures/tk-demo.tcl msgbox
+    cwd: ${specdir}
     size:
     - 1024
     - 768
     env:
-      HOME: '{{work}}/home'
-      XDG_CONFIG_HOME: '{{work}}/config'
-      XDG_DATA_HOME: '{{work}}/data'
-      XDG_CACHE_HOME: '{{work}}/cache'
-      XDG_STATE_HOME: '{{work}}/state'
+      HOME: '${workdir}/home'
+      XDG_CONFIG_HOME: '${workdir}/config'
+      XDG_DATA_HOME: '${workdir}/data'
+      XDG_CACHE_HOME: '${workdir}/cache'
+      XDG_STATE_HOME: '${workdir}/state'
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
       TZ: UTC
@@ -447,31 +379,25 @@ scenarios:
       GSETTINGS_BACKEND: memory
       SDL_VIDEODRIVER: x11
       WINIT_UNIX_BACKEND: x11
-      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
-    files:
-      home/.keep: ''
-      config/.keep: ''
-      data/.keep: ''
-      cache/.keep: ''
-      state/.keep: ''
-      config/gtk-3.0/settings.ini: '[Settings]
-
+      DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+    fixtures:
+    - path: home/.keep
+    - path: config/.keep
+    - path: data/.keep
+    - path: cache/.keep
+    - path: state/.keep
+    - path: config/gtk-3.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
-      config/gtk-4.0/settings.ini: '[Settings]
-
+    - path: config/gtk-4.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
     timeout: 60s
   steps:
   - click:
@@ -486,20 +412,17 @@ scenarios:
   - shot: feature-dialog-closed
 - name: tk-widgets-second-window
   app:
-    command: wish
-    args:
-    - fixtures/tk-demo.tcl
-    - text
-    cwd: .
+    command: wish fixtures/tk-demo.tcl text
+    cwd: ${specdir}
     size:
     - 1024
     - 768
     env:
-      HOME: '{{work}}/home'
-      XDG_CONFIG_HOME: '{{work}}/config'
-      XDG_DATA_HOME: '{{work}}/data'
-      XDG_CACHE_HOME: '{{work}}/cache'
-      XDG_STATE_HOME: '{{work}}/state'
+      HOME: '${workdir}/home'
+      XDG_CONFIG_HOME: '${workdir}/config'
+      XDG_DATA_HOME: '${workdir}/data'
+      XDG_CACHE_HOME: '${workdir}/cache'
+      XDG_STATE_HOME: '${workdir}/state'
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
       TZ: UTC
@@ -512,31 +435,25 @@ scenarios:
       GSETTINGS_BACKEND: memory
       SDL_VIDEODRIVER: x11
       WINIT_UNIX_BACKEND: x11
-      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
-    files:
-      home/.keep: ''
-      config/.keep: ''
-      data/.keep: ''
-      cache/.keep: ''
-      state/.keep: ''
-      config/gtk-3.0/settings.ini: '[Settings]
-
+      DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+    fixtures:
+    - path: home/.keep
+    - path: config/.keep
+    - path: data/.keep
+    - path: cache/.keep
+    - path: state/.keep
+    - path: config/gtk-3.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
-      config/gtk-4.0/settings.ini: '[Settings]
-
+    - path: config/gtk-4.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
     timeout: 60s
   steps:
   - click:
@@ -550,20 +467,17 @@ scenarios:
     window: active
 - name: tk-widgets-animation
   app:
-    command: wish
-    args:
-    - fixtures/tk-demo.tcl
-    - ttkprogress
-    cwd: .
+    command: wish fixtures/tk-demo.tcl ttkprogress
+    cwd: ${specdir}
     size:
     - 1024
     - 768
     env:
-      HOME: '{{work}}/home'
-      XDG_CONFIG_HOME: '{{work}}/config'
-      XDG_DATA_HOME: '{{work}}/data'
-      XDG_CACHE_HOME: '{{work}}/cache'
-      XDG_STATE_HOME: '{{work}}/state'
+      HOME: '${workdir}/home'
+      XDG_CONFIG_HOME: '${workdir}/config'
+      XDG_DATA_HOME: '${workdir}/data'
+      XDG_CACHE_HOME: '${workdir}/cache'
+      XDG_STATE_HOME: '${workdir}/state'
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
       TZ: UTC
@@ -576,31 +490,25 @@ scenarios:
       GSETTINGS_BACKEND: memory
       SDL_VIDEODRIVER: x11
       WINIT_UNIX_BACKEND: x11
-      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
-    files:
-      home/.keep: ''
-      config/.keep: ''
-      data/.keep: ''
-      cache/.keep: ''
-      state/.keep: ''
-      config/gtk-3.0/settings.ini: '[Settings]
-
+      DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+    fixtures:
+    - path: home/.keep
+    - path: config/.keep
+    - path: data/.keep
+    - path: cache/.keep
+    - path: state/.keep
+    - path: config/gtk-3.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
-      config/gtk-4.0/settings.ini: '[Settings]
-
+    - path: config/gtk-4.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
     timeout: 60s
   steps:
   - click:
@@ -613,20 +521,17 @@ scenarios:
   - shot: feature-animation
 - name: tk-widgets-delayed-redraw
   app:
-    command: wish
-    args:
-    - fixtures/tk-demo.tcl
-    - ttknote
-    cwd: .
+    command: wish fixtures/tk-demo.tcl ttknote
+    cwd: ${specdir}
     size:
     - 1024
     - 768
     env:
-      HOME: '{{work}}/home'
-      XDG_CONFIG_HOME: '{{work}}/config'
-      XDG_DATA_HOME: '{{work}}/data'
-      XDG_CACHE_HOME: '{{work}}/cache'
-      XDG_STATE_HOME: '{{work}}/state'
+      HOME: '${workdir}/home'
+      XDG_CONFIG_HOME: '${workdir}/config'
+      XDG_DATA_HOME: '${workdir}/data'
+      XDG_CACHE_HOME: '${workdir}/cache'
+      XDG_STATE_HOME: '${workdir}/state'
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
       TZ: UTC
@@ -639,31 +544,25 @@ scenarios:
       GSETTINGS_BACKEND: memory
       SDL_VIDEODRIVER: x11
       WINIT_UNIX_BACKEND: x11
-      DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
-    files:
-      home/.keep: ''
-      config/.keep: ''
-      data/.keep: ''
-      cache/.keep: ''
-      state/.keep: ''
-      config/gtk-3.0/settings.ini: '[Settings]
-
+      DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+    fixtures:
+    - path: home/.keep
+    - path: config/.keep
+    - path: data/.keep
+    - path: cache/.keep
+    - path: state/.keep
+    - path: config/gtk-3.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
-      config/gtk-4.0/settings.ini: '[Settings]
-
+    - path: config/gtk-4.0/settings.ini
+      content: |
+        [Settings]
         gtk-theme-name=Adwaita
-
         gtk-application-prefer-dark-theme=false
-
         gtk-cursor-blink=false
-
-        '
     timeout: 60s
   steps:
   - key: alt-n

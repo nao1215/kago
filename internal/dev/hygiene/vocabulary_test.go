@@ -155,7 +155,7 @@ func TestFormatProperties(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		spec.App.Files = map[string]string{"notes.txt": rapid.String().Draw(t, "file text")}
+		spec.App.Fixtures = []engine.Fixture{{Path: "notes.txt", Content: rapid.String().Draw(t, "file text")}}
 		spec.App.Env = map[string]string{"VALUE": rapid.String().Draw(t, "environment text")}
 		s := &spec.Scenarios[0]
 		for range rapid.IntRange(1, 12).Draw(t, "steps") {

@@ -9,19 +9,17 @@ version: '1'
 suite:
   name: gnome-calculator-third-party-contracts
 app:
-  command: gnome-calculator
-  args:
-  - --mode=basic
-  cwd: .
+  command: gnome-calculator --mode=basic
+  cwd: ${specdir}
   size:
   - 1024
   - 768
   env:
-    HOME: '{{work}}/home'
-    XDG_CONFIG_HOME: '{{work}}/config'
-    XDG_DATA_HOME: '{{work}}/data'
-    XDG_CACHE_HOME: '{{work}}/cache'
-    XDG_STATE_HOME: '{{work}}/state'
+    HOME: '${workdir}/home'
+    XDG_CONFIG_HOME: '${workdir}/config'
+    XDG_DATA_HOME: '${workdir}/data'
+    XDG_CACHE_HOME: '${workdir}/cache'
+    XDG_STATE_HOME: '${workdir}/state'
     LANG: C.UTF-8
     LC_ALL: C.UTF-8
     TZ: UTC
@@ -34,31 +32,25 @@ app:
     GSETTINGS_BACKEND: memory
     SDL_VIDEODRIVER: x11
     WINIT_UNIX_BACKEND: x11
-    DBUS_SESSION_BUS_ADDRESS: unix:path={{work}}/no-session-bus
-  files:
-    home/.keep: ''
-    config/.keep: ''
-    data/.keep: ''
-    cache/.keep: ''
-    state/.keep: ''
-    config/gtk-3.0/settings.ini: '[Settings]
-
+    DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+  fixtures:
+  - path: home/.keep
+  - path: config/.keep
+  - path: data/.keep
+  - path: cache/.keep
+  - path: state/.keep
+  - path: config/gtk-3.0/settings.ini
+    content: |
+      [Settings]
       gtk-theme-name=Adwaita
-
       gtk-application-prefer-dark-theme=false
-
       gtk-cursor-blink=false
-
-      '
-    config/gtk-4.0/settings.ini: '[Settings]
-
+  - path: config/gtk-4.0/settings.ini
+    content: |
+      [Settings]
       gtk-theme-name=Adwaita
-
       gtk-application-prefer-dark-theme=false
-
       gtk-cursor-blink=false
-
-      '
   timeout: 60s
 settling:
   stable_for: 400ms

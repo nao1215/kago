@@ -3,10 +3,12 @@ package hygiene
 import (
 	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
 	"unicode"
 
 	"github.com/goccy/go-yaml"
+	"github.com/mattn/go-shellwords"
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/engine"
 )
@@ -91,7 +93,7 @@ func checkThirdpartySpec(path string, source []byte, spec *engine.Spec) []string
 	}
 	for _, app := range apps {
 		for _, key := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"} {
-			if !strings.HasPrefix(app.Env[key], "{{work}}/") {
+			if !strings.HasPrefix(app.Env[key], "${workdir}/") {
 				issues = append(issues, path+": unisolated "+key)
 			}
 		}
@@ -216,10 +218,9 @@ func checkpointCoverage(name string, step engine.Step, app engine.App, action, w
 		if name == "child-process" {
 			flag = "--child"
 		}
-		for _, arg := range app.Args {
-			if arg == flag {
-				found[name] = true
-			}
+		args, err := shellwords.Parse(app.Command)
+		if err == nil && len(args) > 0 && slices.Contains(args[1:], flag) {
+			found[name] = true
 		}
 	}
 	return dialog

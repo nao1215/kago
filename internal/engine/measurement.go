@@ -224,10 +224,13 @@ func (e *execution) measurementEnd(ctx context.Context, before *image.RGBA, star
 }
 
 func (e *execution) measuredReady(completion *Trace) (*readyWait, error) {
-	if completion == nil || !completion.Step.Wait.Ready {
+	if completion == nil || !completion.Step.Wait.AppReady {
 		return nil, nil
 	}
-	signal := e.readiness()
-	signal.timeout = completion.Step.Wait.Timeout.Or(signal.timeout)
-	return newReadyWait(signal, true)
+	ready, err := e.readiness()
+	if err != nil {
+		return nil, err
+	}
+	ready.timeout = completion.Step.Wait.Timeout.Or(ready.timeout)
+	return newReadyWait(ready, true)
 }

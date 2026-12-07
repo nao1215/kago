@@ -126,7 +126,7 @@ func (s *signalHold) check() error {
 	if err == nil {
 		s.observed = string(data[:min(len(data), 256)])
 	}
-	if err == nil && strings.TrimSpace(string(data)) == s.signal.value {
+	if err == nil && s.signal.holds(string(data)) {
 		if s.clock == nil {
 			s.since = time.Now()
 			s.timer.Reset(s.signal.stableFor)
@@ -138,6 +138,16 @@ func (s *signalHold) check() error {
 		s.clock = nil
 	}
 	return nil
+}
+
+// holds reports whether content makes the probe ready: equal to equals with
+// atago's equals normalization, or non-empty when equals is empty.
+func (r readiness) holds(content string) bool {
+	if r.equals == "" {
+		return content != ""
+	}
+	fold := func(s string) string { return strings.TrimSuffix(strings.ReplaceAll(s, "\r\n", "\n"), "\n") }
+	return fold(content) == fold(r.equals)
 }
 
 func signalEvent(event, path string) bool {
