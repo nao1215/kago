@@ -27,6 +27,15 @@ type busyApp struct {
 	idle  bool
 	// busyInputs counts inputs that arrived while the file said busy.
 	busyInputs int
+	// writeErr records a failed idle write of the work timer.
+	writeErr error
+}
+
+// idleWriteError returns the error of the idle write made after the work.
+func (b *busyApp) idleWriteError() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.writeErr
 }
 
 func (b *busyApp) Launch(ctx context.Context, a driver.App) error {
@@ -50,7 +59,11 @@ func (b *busyApp) Input(_ context.Context, in driver.Input) error {
 		b.mu.Unlock()
 		b.changes <- struct{}{}
 		if b.idle {
-			_ = os.WriteFile(b.ready, []byte("idle"), 0600)
+			if err := os.WriteFile(b.ready, []byte("idle"), 0600); err != nil {
+				b.mu.Lock()
+				b.writeErr = err
+				b.mu.Unlock()
+			}
 		}
 	})
 	return nil
@@ -99,6 +112,9 @@ func TestShotWaitsForAppReady(t *testing.T) {
 			suite, options := readySpec(t, test.keys...)
 			device := &busyApp{fakeDriver: newFake(), work: 150 * time.Millisecond, idle: test.idle}
 			result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+			if err := device.idleWriteError(); err != nil {
+				t.Fatal(err)
+			}
 			if test.error != "" {
 				if !strings.Contains(result.Error, test.error) {
 					t.Fatalf("error %q, want %q", result.Error, test.error)
@@ -144,6 +160,9 @@ func TestInputWaitsForAppReady(t *testing.T) {
 			suite.App.Ready.StableFor = dur(test.hold)
 			device := &busyApp{fakeDriver: newFake(), work: 150 * time.Millisecond, idle: test.idle}
 			result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+			if err := device.idleWriteError(); err != nil {
+				t.Fatal(err)
+			}
 			if device.busyInputs != 0 {
 				t.Fatalf("%d inputs arrived while app.ready said busy", device.busyInputs)
 			}
@@ -312,7 +331,11 @@ func TestFileWaitAfterInputRequiresChange(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer w.close()
+			t.Cleanup(func() {
+				if err := w.close(); err != nil {
+					t.Error(err)
+				}
+			})
 			start := time.Now()
 			for _, value := range test.writes {
 				if err := os.WriteFile(path, []byte(value), 0600); err != nil {

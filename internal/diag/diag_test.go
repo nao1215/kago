@@ -14,8 +14,12 @@ func TestRegistry(t *testing.T) {
 		cause := errors.New("cause")
 		err := e.Code.Errorf("context: %w", cause)
 		code, ok := Of(err)
-		if !ok || code != e.Code || !errors.Is(err, cause) || Ensure(err, Output) != err {
+		if !ok || code != e.Code || !errors.Is(err, cause) {
 			t.Fatal(err)
+		}
+		// Ensure keeps an existing diagnostic instead of wrapping it.
+		if kept := Ensure(err, Output); !errors.Is(kept, err) || kept.Error() != err.Error() {
+			t.Fatal(kept)
 		}
 	}
 	for _, name := range []string{"KGO0000", "KGO1999", "KGO9999", "KGO20010", "2001"} {
@@ -41,7 +45,10 @@ func TestRegistrationGuard(t *testing.T) {
 		func() { register(2999, "s", "", "f") },
 		func() { register(2999, "s", "d", "") },
 		func() { register(2001, "s", "d", "f") },
-		func() { _ = (Code{}).Errorf("invalid") },
+		func() {
+			err := (Code{}).Errorf("invalid")
+			t.Errorf("unregistered code returned %v", err)
+		},
 	} {
 		func() {
 			defer func() {

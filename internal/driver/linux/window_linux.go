@@ -4,6 +4,7 @@ package linux
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -134,7 +135,8 @@ func (s *session) windowState(window xproto.Window) (exists, mapped bool, err er
 		return false, false, nil
 	}
 	attrs, err := xproto.GetWindowAttributes(s.conn, window).Reply()
-	if _, gone := err.(xproto.WindowError); gone {
+	var gone xproto.WindowError
+	if errors.As(err, &gone) {
 		return false, false, nil
 	}
 	if err != nil {
@@ -156,7 +158,7 @@ func (s *session) refreshTarget(ctx context.Context) error {
 			return false, err
 		}
 		if !mapped && s.applicationGone() {
-			return false, fmt.Errorf("application exited without a mapped client window: %v", s.app.Wait())
+			return false, fmt.Errorf("application exited without a mapped client window: %w", s.app.Wait())
 		}
 		if !mapped {
 			return false, nil

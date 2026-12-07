@@ -135,8 +135,7 @@ func socketDirectory(parents []string) (string, error) {
 		// #nosec G302 G703 -- This MkdirTemp-owned private directory requires owner traversal permission.
 		if err := os.Chmod(dir, 0700); err != nil {
 			// #nosec G703 -- MkdirTemp returned this newly created, owned directory.
-			_ = os.Remove(dir)
-			failures = append(failures, err)
+			failures = append(failures, err, os.Remove(dir))
 			continue
 		}
 		return dir, nil

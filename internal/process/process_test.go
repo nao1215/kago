@@ -2,6 +2,7 @@ package process
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"strings"
@@ -20,8 +21,11 @@ func TestChildExitAndCancellation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	child.Stop()
-	child.Stop()
+	for range 2 {
+		if _, _, err := child.Stop(); err != nil {
+			t.Fatal(err)
+		}
+	}
 	select {
 	case <-child.Done():
 	case <-ctx.Done():
@@ -77,8 +81,33 @@ func TestStopReportsSignals(t *testing.T) {
 			<-log.Changed
 		}
 		for range 2 {
-			if terminated, killed := child.Stop(); terminated != test.terminated || killed != test.killed {
-				t.Fatalf("%s: terminated=%t killed=%t", test.script, terminated, killed)
+			if terminated, killed, err := child.Stop(); terminated != test.terminated || killed != test.killed || err != nil {
+				t.Fatalf("%s: terminated=%t killed=%t err=%v", test.script, terminated, killed, err)
+			}
+		}
+	}
+}
+
+// TestStopReportsFailedSignals proves Stop returns a signal the owner's stop
+// function failed to send, and that a child already gone is no failure.
+func TestStopReportsFailedSignals(t *testing.T) {
+	refused := errors.New("operation not permitted")
+	for _, test := range []struct {
+		name string
+		err  error
+		want error
+	}{
+		{"refused", refused, refused},
+		{"already gone", os.ErrProcessDone, nil},
+	} {
+		child, err := Start(context.Background(), "sh", []string{"-c", "exit 0"}, os.Environ(), "", io.Discard, Options{Stop: func(int, bool) error { return test.err }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		<-child.Done()
+		for range 2 {
+			if _, _, err := child.Stop(); !errors.Is(err, test.want) || (test.want == nil) != (err == nil) {
+				t.Fatalf("%s: Stop error %v, want %v", test.name, err, test.want)
 			}
 		}
 	}

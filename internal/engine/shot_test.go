@@ -197,7 +197,11 @@ func TestScreensLayout(t *testing.T) {
 		t.Fatal("passing capture not written:", err)
 	}
 	// #nosec G304 -- Both images lie in the test-owned temporary directory.
-	if want, _ := os.ReadFile(approved); string(written) != string(want) {
+	want, err := os.ReadFile(approved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(written) != string(want) {
 		t.Fatal("written capture differs from the approved image of the same frame")
 	}
 }

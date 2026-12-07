@@ -3,6 +3,7 @@
 package linux
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -42,11 +43,11 @@ func TestUnicodeKeyAllocation(t *testing.T) {
 		}
 		mapping.Keysyms[int(code-8)*2] = 0x010065e5
 	}
-	if _, err := unusedKey(mapping, 8); err == nil {
-		t.Fatal("live keycode reused")
+	if _, err := unusedKey(mapping, 8); !errors.Is(err, errNoUnusedKey) {
+		t.Fatal("live keycode reused:", err)
 	}
-	if _, err := unusedKey(&xproto.GetKeyboardMappingReply{}, 8); err == nil {
-		t.Fatal("empty map accepted")
+	if _, err := unusedKey(&xproto.GetKeyboardMappingReply{}, 8); err == nil || errors.Is(err, errNoUnusedKey) {
+		t.Fatal("empty map accepted as a full one:", err)
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"image"
 	"image/color"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -218,8 +219,13 @@ type stoppingDriver struct {
 func (d *stoppingDriver) Stop(_ context.Context, quit time.Duration) (driver.Exit, error) {
 	d.asked, d.grace = quit != 0, quit
 	if d.asked {
-		if _, err := os.Stat(d.quit); err != nil {
+		// A missing quit file means the application ignored the request.
+		_, err := os.Stat(d.quit)
+		if errors.Is(err, fs.ErrNotExist) {
 			return driver.Exit{Signal: "SIGTERM"}, nil
+		}
+		if err != nil {
+			return driver.Exit{}, err
 		}
 	}
 	return d.exit, nil

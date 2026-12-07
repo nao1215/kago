@@ -204,7 +204,10 @@ func (e *execution) step(ctx context.Context, index int, pair measuredPair) (tra
 	}
 	err = e.action(ctx, pair, &trace)
 	if captureErr := e.traceFrame(ctx, index, "after", &trace); captureErr != nil {
-		return trace, fmt.Errorf("trace capture: %w (step error: %v)", captureErr, err)
+		if err != nil {
+			return trace, fmt.Errorf("trace capture: %w (step error: %w)", captureErr, err)
+		}
+		return trace, fmt.Errorf("trace capture: %w", captureErr)
 	}
 	if selector, ok := e.device.(driver.WindowSelector); ok && err == nil && s.Window == driver.Active {
 		// Selection is step-local: later memory samples and traces use the subject again.
