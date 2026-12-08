@@ -21,6 +21,27 @@ import (
 	"github.com/nao1215/kago/internal/process"
 )
 
+// display is the --display the tests run kago with, from
+// KAGO_E2E_DISPLAY; empty runs the default, X11. make e2e-wayland runs
+// the tests that hold for both drivers with it set to wayland.
+var display = os.Getenv("KAGO_E2E_DISPLAY")
+
+// screens is the directory of the 320x240 approved images under display.
+var screens = map[string]string{"": "linux-x11-320x240", "wayland": "linux-wayland-320x240"}[display]
+
+// closeRequest is the close request the driver of display sends.
+var closeRequest = map[string]string{"": "WM_DELETE_WINDOW", "wayland": "xdg_toplevel.close"}[display]
+
+// x11Only skips a case under the Wayland driver for the reason given:
+// an X11 behaviour the Wayland test client has no counterpart for, or a
+// limit of the Wayland driver.
+func x11Only(t *testing.T, reason string) {
+	t.Helper()
+	if display != "" {
+		t.Skip(reason)
+	}
+}
+
 // invoke runs the spec with kago run and returns the exit code.
 func invoke(t *testing.T, path, artifacts string, extra ...string) int {
 	t.Helper()
@@ -38,7 +59,12 @@ func kago(t *testing.T, command []string, path, artifacts string, extra ...strin
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	var output bytes.Buffer
-	args := append(append(command, "--debug-steps", "--parallel", "2", "--artifacts-dir", artifacts), extra...)
+	args := append(command, "--debug-steps", "--parallel", "2", "--artifacts-dir", artifacts)
+	if display != "" {
+		// One compositor at a time: a sway session is heavier than labwc.
+		args = append(args, "--display", display, "--parallel", "1")
+	}
+	args = append(args, extra...)
 	args = append(args, path)
 	code := cli.Run(ctx, args, &output, &output)
 	t.Log(output.String())
@@ -57,8 +83,8 @@ func TestHeadlessContracts(t *testing.T) {
 	}
 	artifacts := filepath.Join(dir, "trace")
 	if code := approve(t, path, artifacts); code != 0 {
-		if _, err := os.Stat(filepath.Join(dir, "__screens__", "linux-x11-320x240", "input", "key.png")); err == nil {
-			t.Run("input-pixels", func(t *testing.T) { verifyPixels(t, filepath.Join(dir, "__screens__", "linux-x11-320x240", "input")) })
+		if _, err := os.Stat(filepath.Join(dir, "__screens__", screens, "input", "key.png")); err == nil {
+			t.Run("input-pixels", func(t *testing.T) { verifyPixels(t, filepath.Join(dir, "__screens__", screens, "input")) })
 		}
 		t.Fatalf("approval exit %d", code)
 	}
@@ -67,9 +93,9 @@ func TestHeadlessContracts(t *testing.T) {
 			t.Fatalf("repeat exit %d", code)
 		}
 	}
-	verifyPixels(t, filepath.Join(dir, "__screens__", "linux-x11-320x240", "input"))
+	verifyPixels(t, filepath.Join(dir, "__screens__", screens, "input"))
 	verifyTrace(t, artifacts)
-	verifyPopup(t, filepath.Join(dir, "__screens__", "linux-x11-320x240", "popup", "open.png"))
+	verifyPopup(t, filepath.Join(dir, "__screens__", screens, "popup", "open.png"))
 	t.Run("changed-masked-region", func(t *testing.T) {
 		// #nosec G304 G703 -- This fixture path is inside the test-owned temporary directory.
 		data, err := os.ReadFile(path)
@@ -117,7 +143,7 @@ func TestHeadlessContracts(t *testing.T) {
 		}
 	})
 	t.Run("extra-baseline", func(t *testing.T) {
-		extra := filepath.Join(dir, "__screens__", "linux-x11-320x240", "parallel", "extra.png")
+		extra := filepath.Join(dir, "__screens__", screens, "parallel", "extra.png")
 		if err := os.WriteFile(extra, []byte("unused"), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -178,7 +204,7 @@ func TestHeadlessAnimationAfterInput(t *testing.T) {
 	}
 	// The app draws states eight and nine during animation, then state seven.
 	// No ready signal or extra wait can conceal an early automatic settle.
-	verifyPixel(t, filepath.Join(dir, "__screens__", "linux-x11-320x240", "animation", "finished.png"), color.RGBA{R: 0x34, G: 0x49, B: 0x5e, A: 255})
+	verifyPixel(t, filepath.Join(dir, "__screens__", screens, "animation", "finished.png"), color.RGBA{R: 0x34, G: 0x49, B: 0x5e, A: 255})
 }
 
 func verifyTrace(t *testing.T, dir string) {
@@ -382,7 +408,7 @@ func TestHeadlessShapedPopup(t *testing.T) {
 		t.Fatalf("shaped popup exit %d", code)
 	}
 	// #nosec G304 -- The baseline is generated inside this test's directory.
-	data, err := os.ReadFile(filepath.Join(dir, "__screens__", "linux-x11-320x240", "shaped", "open.png"))
+	data, err := os.ReadFile(filepath.Join(dir, "__screens__", screens, "shaped", "open.png"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -407,6 +433,9 @@ func TestHeadlessWindowLifecycle(t *testing.T) {
 	}
 	for _, mode := range []string{"KAGO_NO_PID", "KAGO_LAUNCH_CHILD", "KAGO_SPLASH", "KAGO_CHILD_FOCUS"} {
 		t.Run(mode, func(t *testing.T) {
+			if mode == "KAGO_NO_PID" || mode == "KAGO_CHILD_FOCUS" {
+				x11Only(t, "X11 window properties and child windows")
+			}
 			dir := t.TempDir()
 			retainFailure(t, dir)
 			path := filepath.Join(dir, "lifecycle.kago.yaml")
@@ -420,7 +449,7 @@ func TestHeadlessWindowLifecycle(t *testing.T) {
 					t.Fatalf("lifecycle exit %d", code)
 				}
 			}
-			base := filepath.Join(dir, "__screens__", "linux-x11-320x240", "lifecycle")
+			base := filepath.Join(dir, "__screens__", screens, "lifecycle")
 			if mode == "KAGO_SPLASH" {
 				verifyPixel(t, filepath.Join(base, "startup.png"), color.RGBA{R: 0x34, G: 0x49, B: 0x5e, A: 255})
 			}
@@ -620,6 +649,10 @@ func TestHeadlessBusyApplicationReadsInputLate(t *testing.T) {
 		{"GDK queue", "KAGO_GDK_QUEUE: '1'", "y"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			if test.key == "y" {
+				// AwaitInputRead sees the client read the key, not handle it.
+				x11Only(t, "the Wayland driver cannot tell a key read from a key handled")
+			}
 			dir := t.TempDir()
 			retainFailure(t, dir)
 			path := filepath.Join(dir, "busy.kago.yaml")
@@ -631,7 +664,7 @@ func TestHeadlessBusyApplicationReadsInputLate(t *testing.T) {
 			if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
 				t.Fatalf("busy application exit %d", code)
 			}
-			verifyPixel(t, filepath.Join(dir, "__screens__", "linux-x11-320x240", "busy", "typed.png"), color.RGBA{R: 0xd3, G: 0x54, A: 255})
+			verifyPixel(t, filepath.Join(dir, "__screens__", screens, "busy", "typed.png"), color.RGBA{R: 0xd3, G: 0x54, A: 255})
 		})
 	}
 }
@@ -696,12 +729,15 @@ func TestHeadlessStop(t *testing.T) {
 		code        int
 	}{
 		"delete":      {app: "env: {}"},
-		"ignored":     {app: "env: {KAGO_DELETE: ignore}", forced: "did not exit within 1s after WM_DELETE_WINDOW; kago sent SIGTERM"},
+		"ignored":     {app: "env: {KAGO_DELETE: ignore}", forced: "did not exit within 1s after " + closeRequest + "; kago sent SIGTERM"},
 		"unsupported": {app: "env: {KAGO_DELETE: none}", forced: "no application window accepts WM_DELETE_WINDOW; kago sent SIGTERM"},
 		"quit":        {app: "env: {KAGO_DELETE: none, KAGO_QUIT: '${workdir}/busy.quit'}, quit: {file: busy.quit, timeout: 5s}"},
 		"quit-missed": {app: "env: {KAGO_DELETE: none}, quit: {file: busy.quit, timeout: 500ms}", forced: "did not exit within 500ms after kago created", code: 4},
 	} {
 		t.Run(name, func(t *testing.T) {
+			if name == "unsupported" {
+				x11Only(t, "every xdg_toplevel accepts xdg_toplevel.close")
+			}
 			dir := t.TempDir()
 			retainFailure(t, dir)
 			path := filepath.Join(dir, "stop.kago.yaml")

@@ -1,0 +1,510 @@
+//go:build e2e && linux
+
+package integration
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"image"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/wayland"
+	"github.com/nao1215/kago/internal/engine"
+)
+
+// waylandSession starts the Wayland driver at 320x240 and launches the
+// test client with env; it closes when the test ends.
+func waylandSession(t *testing.T, ctx context.Context, env map[string]string) driver.Driver {
+	t.Helper()
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	session, err := wayland.New(ctx, 320, 240)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := session.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := session.Launch(ctx, driver.App{Command: app, Env: env}); err != nil {
+		t.Fatal(err)
+	}
+	return session
+}
+
+// input sends each action and waits until the client read it.
+func input(t *testing.T, ctx context.Context, session driver.Driver, actions ...driver.Input) {
+	t.Helper()
+	for _, in := range actions {
+		if err := session.Input(ctx, in); err != nil {
+			t.Fatalf("%+v: %v", in, err)
+		}
+		if err := session.AwaitInputRead(ctx); err != nil {
+			t.Fatalf("%+v: %v", in, err)
+		}
+	}
+}
+
+// awaitLog waits until the client's log at path holds a line for which
+// done holds, and returns the lines. The client writes after it read the
+// input, so the log can lag AwaitInputRead.
+func awaitLog(t *testing.T, ctx context.Context, path string, done func(line string) bool) []string {
+	t.Helper()
+	for {
+		// #nosec G304 -- The log is written inside the test-owned directory.
+		data, err := os.ReadFile(path)
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+		for _, line := range lines {
+			if done(line) {
+				return lines
+			}
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("the client log never held the awaited line: %q", data)
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+
+// gridColor is the colour the test client paints at (x, y) with KAGO_GRID.
+func gridColor(x, y int) [3]byte {
+	// #nosec G115 -- Each channel keeps the low byte on purpose, as the client does.
+	return [3]byte{byte(x), byte(y), byte((x>>8)&0xf | (y>>8)&0xf<<4)}
+}
+
+// gridMismatch returns the first pixel of frame that differs from the grid
+// at the same window coordinate, or "" when every pixel matches.
+func gridMismatch(frame *image.RGBA) string {
+	for y := range frame.Rect.Dy() {
+		for x := range frame.Rect.Dx() {
+			got := frame.RGBAAt(x, y)
+			if want := gridColor(x, y); [3]byte{got.R, got.G, got.B} != want {
+				return fmt.Sprintf("(%d, %d) is %v, want %v", x, y, got, want)
+			}
+		}
+	}
+	return ""
+}
+
+// TestWaylandCapturePixels checks that a capture holds the client's pixels
+// one for one: channel order, row order, the compositor's stride and the
+// window's origin. After the client grows past the output, the capture is
+// the part on the output, still from the window's origin.
+func TestWaylandCapturePixels(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	session := waylandSession(t, ctx, map[string]string{"KAGO_GRID": "1"})
+	capture := func(size image.Point) {
+		t.Helper()
+		for {
+			frame, err := session.Capture(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			mismatch := gridMismatch(frame)
+			if frame.Rect.Size() == size && mismatch == "" {
+				return
+			}
+			select {
+			case <-ctx.Done():
+				t.Fatalf("capture %v never matched the grid of %v: %s", frame.Rect.Size(), size, mismatch)
+			case <-session.Changes():
+			}
+		}
+	}
+	capture(image.Pt(320, 240))
+	// F9 makes the client draw itself at 400x300 over a 320x240 output.
+	input(t, ctx, session, driver.Input{Kind: driver.Key, Text: "f9"})
+	capture(image.Pt(320, 240))
+}
+
+// keyLog holds the key presses of KAGO_INPUT_LOG as keysym and modifier
+// mask, and whether the last modifier state had every modifier released.
+func keyLog(t *testing.T, lines []string) (presses [][2]uint64, released bool) {
+	t.Helper()
+	for _, line := range lines {
+		var sym, mods uint64
+		var err error
+		switch fields := strings.Fields(line); {
+		case len(fields) == 4 && fields[0] == "key" && fields[2] == "pressed":
+			if sym, err = strconv.ParseUint(fields[1], 0, 32); err == nil {
+				mods, err = strconv.ParseUint(strings.TrimPrefix(fields[3], "mods="), 10, 32)
+			}
+			// Modifier keys report the mask before they changed it.
+			if sym < 0xffe1 || sym > 0xffee {
+				presses = append(presses, [2]uint64{sym, mods})
+			}
+		case len(fields) == 2 && fields[0] == "modifiers":
+			released = fields[1] == "0"
+		}
+		if err != nil {
+			t.Fatal(line, err)
+		}
+	}
+	return presses, released
+}
+
+// TestWaylandKeys checks every character of the US layout, shifted ones
+// with shift held, more characters outside it than kago has spare keys,
+// and a chord: the client sees each keysym with the right modifiers, and
+// no modifier stays held.
+func TestWaylandKeys(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	dir := t.TempDir()
+	log, typed := filepath.Join(dir, "input"), filepath.Join(dir, "typed")
+	session := waylandSession(t, ctx, map[string]string{"KAGO_INPUT_LOG": log, "KAGO_TYPED": typed, "KAGO_RECORD_ONLY": "1"})
+	var us strings.Builder
+	for r := rune(' '); r <= '~'; r++ {
+		us.WriteRune(r)
+	}
+	// Fifteen characters outside the layout, three more than the spare keys.
+	text := us.String() + "あいうえおかきくけこさしすせそ" + "あ"
+	input(t, ctx, session, driver.Input{Kind: driver.Type, Text: text}, driver.Input{Kind: driver.Key, Text: "ctrl-shift-n"})
+	awaitLog(t, ctx, log, func(line string) bool { return line == "key 0x4e released mods=5" })
+	lines := awaitLog(t, ctx, log, func(line string) bool { return line == "key 0xffe3 released mods=4" })
+	// #nosec G304 -- The receipt is written inside the test-owned directory.
+	if data, err := os.ReadFile(typed); err != nil || !strings.HasPrefix(string(data), text) {
+		t.Fatalf("typed %q (%v), want %q", data, err, text)
+	}
+	presses, released := keyLog(t, lines)
+	want := make([][2]uint64, 0, len(text)+1)
+	for _, r := range text {
+		// #nosec G115 -- A rune of a string is a code point, never negative.
+		sym, mods := uint64(r), uint64(0)
+		if r >= 0x100 {
+			sym |= 0x01000000
+		}
+		if strings.ContainsRune(`~!@#$%^&*()_+{}|:"<>?ABCDEFGHIJKLMNOPQRSTUVWXYZ`, r) {
+			mods = 1
+		}
+		want = append(want, [2]uint64{sym, mods})
+	}
+	want = append(want, [2]uint64{'N', 5})
+	if fmt.Sprint(presses) != fmt.Sprint(want) {
+		t.Fatalf("key presses\n got %v\nwant %v", presses, want)
+	}
+	if !released {
+		t.Fatal("a modifier stayed held after the chord")
+	}
+}
+
+// pointerLog holds the button and scroll lines of KAGO_INPUT_LOG and the
+// motions between them.
+type pointerLog struct {
+	buttons, scrolls []string
+	motions          [][]string
+}
+
+func readPointerLog(lines []string) pointerLog {
+	var p pointerLog
+	var motion []string
+	for _, line := range lines {
+		switch fields := strings.Fields(line); fields[0] {
+		case "button":
+			p.buttons = append(p.buttons, line)
+			p.motions = append(p.motions, motion)
+			motion = nil
+		case "motion":
+			motion = append(motion, strings.Join(fields[1:], " "))
+		case "axis", "discrete":
+			p.scrolls = append(p.scrolls, line)
+		}
+	}
+	return p
+}
+
+// eventTime returns the time= field of a button line.
+func eventTime(t *testing.T, line string) int {
+	t.Helper()
+	_, value, _ := strings.Cut(line, "time=")
+	n, err := strconv.Atoi(value)
+	if err != nil {
+		t.Fatal(line, err)
+	}
+	return n
+}
+
+// TestWaylandPointer checks where and how each pointer action reaches the
+// client: positions in window coordinates, the left, right and middle
+// buttons, the event-time gap of a double click, the motions of a drag
+// and the direction and steps of the wheel.
+func TestWaylandPointer(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	log := filepath.Join(t.TempDir(), "input")
+	session := waylandSession(t, ctx, map[string]string{"KAGO_INPUT_LOG": log})
+	input(t, ctx, session,
+		driver.Input{Kind: driver.Click, Points: []int{50, 60}},
+		driver.Input{Kind: driver.Click, Points: []int{51, 61}, Button: driver.Right},
+		driver.Input{Kind: driver.Click, Points: []int{52, 62}, Button: driver.Middle},
+		driver.Input{Kind: driver.Click, Points: []int{70, 80}, Count: 2},
+		driver.Input{Kind: driver.Drag, Points: []int{20, 30, 120, 130}},
+		driver.Input{Kind: driver.Wheel, Points: []int{80, 80, -2}},
+		driver.Input{Kind: driver.Wheel, Points: []int{80, 80, 3}},
+	)
+	lines := awaitLog(t, ctx, log, func(line string) bool { return strings.HasPrefix(line, "discrete 0 3") })
+	p := readPointerLog(lines)
+	want := []string{"272 press 50 60", "272 release 50 60", "273 press 51 61", "273 release 51 61", "274 press 52 62", "274 release 52 62", "272 press 70 80", "272 release 70 80", "272 press 70 80", "272 release 70 80", "272 press 20 30", "272 release 120 130"}
+	if len(p.buttons) != len(want) {
+		t.Fatalf("button events %q, want %q", p.buttons, want)
+	}
+	for i, line := range p.buttons {
+		if !strings.HasPrefix(line, "button "+want[i]+" mods=0 ") {
+			t.Fatalf("button event %d is %q, want %q", i, line, want[i])
+		}
+	}
+	if gap := eventTime(t, p.buttons[8]) - eventTime(t, p.buttons[6]); gap < 30 || gap > 60 {
+		t.Fatalf("the presses of the double click are %d ms apart in event time, want 30 to 60", gap)
+	}
+	if drag := p.motions[11]; len(drag) < 5 || drag[len(drag)-1] != "120 130" {
+		t.Fatalf("drag motions %q, want five or more ending at 120 130", drag)
+	}
+	scrolls := strings.Join(p.scrolls, ";")
+	if scrolls != "discrete 0 -2;axis 0 -30 mods=0;discrete 0 3;axis 0 45 mods=0" {
+		t.Fatalf("scroll events %q, want up two notches then down three", p.scrolls)
+	}
+}
+
+// TestWaylandModifiedPointerToAnUnfocusedWindow checks that a scroll and a
+// click with a modifier reach a window without the keyboard focus with the
+// modifier held, as they do under X11: the helper's dialog of another
+// process holds the focus when kago presses ctrl over the subject beside it.
+func TestWaylandModifiedPointerToAnUnfocusedWindow(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	log := filepath.Join(t.TempDir(), "input")
+	session := waylandSession(t, ctx, map[string]string{"KAGO_INPUT_LOG": log})
+	input(t, ctx, session, driver.Input{Kind: driver.Key, Text: "f11"})
+	if err := session.SelectWindow(ctx, driver.Active); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.SelectWindow(ctx, driver.Subject); err != nil {
+		t.Fatal(err)
+	}
+	input(t, ctx, session, driver.Input{Kind: driver.Wheel, Points: []int{300, 220, 1}, Modifiers: []driver.Modifier{"ctrl"}})
+	input(t, ctx, session, driver.Input{Kind: driver.Click, Points: []int{300, 220}, Modifiers: []driver.Modifier{"ctrl"}})
+	lines := awaitLog(t, ctx, log, func(line string) bool { return strings.HasPrefix(line, "button 272 release") })
+	p := readPointerLog(lines)
+	if len(p.scrolls) != 2 || p.scrolls[1] != "axis 0 15 mods=4" {
+		t.Fatalf("scroll events %q, want a notch down with ctrl (mask 4)", p.scrolls)
+	}
+	if len(p.buttons) != 2 || !strings.HasPrefix(p.buttons[0], "button 272 press 300 220 mods=4 ") {
+		t.Fatalf("button events %q, want a press at 300 220 with ctrl (mask 4)", p.buttons)
+	}
+}
+
+// TestWaylandMemory checks that Memory follows the client's resident
+// memory: the l key allocates and touches 64 MiB.
+func TestWaylandMemory(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	session := waylandSession(t, ctx, nil)
+	before, err := session.Memory(ctx)
+	if err != nil || before == 0 {
+		t.Fatalf("memory before: %d, %v", before, err)
+	}
+	input(t, ctx, session, driver.Input{Kind: driver.Key, Text: "l"})
+	for {
+		after, err := session.Memory(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if after >= before+60<<20 {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("resident memory went from %d to %d after allocating 64 MiB", before, after)
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+// TestWaylandStopReportsTheCloseStatus checks that Stop sends
+// xdg_toplevel.close and reports the status the client exits with.
+func TestWaylandStopReportsTheCloseStatus(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	session := waylandSession(t, ctx, map[string]string{"KAGO_CLOSE_STATUS": "3"})
+	exit, err := session.Stop(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exit.Request != "xdg_toplevel.close" || exit.Code != 3 || exit.Signal != "" || exit.Unrequested {
+		t.Fatalf("exit %+v, want status 3 after xdg_toplevel.close", exit)
+	}
+}
+
+// waylandReport runs source with kago snapshot update under the Wayland
+// driver and returns the steps of its only scenario.
+func waylandReport(t *testing.T, name, source string) (string, []engine.Trace) {
+	t.Helper()
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, name+".kago.yaml")
+	// #nosec G703 -- The spec is written inside the test-owned temporary directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := approve(t, path, filepath.Join(dir, "trace"), "--display", "wayland", "--parallel", "1"); code != 0 {
+		t.Fatalf("%s exit %d", name, code)
+	}
+	// #nosec G304 -- The report is generated inside this test's directory.
+	data, err := os.ReadFile(filepath.Join(dir, "trace", "report.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var results []engine.Result
+	if err := json.Unmarshal(data, &results); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(dir, "__screens__", "linux-wayland-320x240", name), results[0].Steps
+}
+
+// TestWaylandSubjectRules fixes which window each step addresses. A second
+// window, focused or not, never replaces the subject, and window: active
+// addresses it for one step. sway destroys a hidden window's container and
+// gives the window a new container id when it shows again: the subject
+// follows it there. A subject retitled away from window_title stays the
+// subject.
+func TestWaylandSubjectRules(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	source := fmt.Sprintf(`version: '1'
+app: {command: %q, size: [320, 240], window_title: '^kago main$'}
+settling: {stable_for: 300ms, timeout: 15s}
+scenarios:
+  - name: subject
+    steps:
+      - shot: startup
+      - key: f7
+      - shot: main-with-second
+      - shot: secondary
+        window: active
+      - key: x
+        window: active
+      - shot: secondary-input
+        window: active
+      - shot: returned
+      - key: x
+      - shot: main-input
+      - key: f8
+      - shot: remapped
+      - key: t
+      - shot: retitled
+`, app)
+	base, steps := waylandReport(t, "subject", source)
+	main, second, typed := [3]byte{0x18, 0x30, 0x46}, [3]byte{0x27, 0xae, 0x60}, [3]byte{0xd3, 0x54, 0x00}
+	for name, want := range map[string]struct {
+		size  image.Point
+		pixel [3]byte
+	}{
+		"main-with-second": {image.Pt(320, 240), main},
+		"secondary":        {image.Pt(160, 120), second},
+		"secondary-input":  {image.Pt(160, 120), [3]byte{0x29, 0x80, 0xb9}},
+		"returned":         {image.Pt(320, 240), main},
+		"main-input":       {image.Pt(320, 240), typed},
+		"retitled":         {image.Pt(320, 240), typed},
+		"remapped":         {image.Pt(320, 240), typed},
+	} {
+		// #nosec G304 -- The image was approved inside the test's directory.
+		f, err := os.Open(filepath.Join(base, name+".png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		frame, err := engine.DecodePNG(f)
+		if closeErr := f.Close(); err == nil {
+			err = closeErr
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The bottom-right pixel lies outside the second window, which sway
+		// centres, so a subject shot that captured it fails here.
+		got := frame.RGBAAt(want.size.X-1, want.size.Y-1)
+		if frame.Rect.Size() != want.size || [3]byte{got.R, got.G, got.B} != want.pixel {
+			t.Fatalf("%s is %v with corner %v, want %v with %v", name, frame.Rect.Size(), got, want.size, want.pixel)
+		}
+	}
+	subject := steps[0].AfterState["subject_window"]
+	for i, step := range steps {
+		state := step.AfterState
+		remapped := i >= 9 // from the f8 step on
+		if (state["subject_window"] != subject) != remapped {
+			t.Fatalf("step %d (%+v) has subject %v, first %v", i+1, step.Step, state["subject_window"], subject)
+		}
+		if (state["window"] != state["subject_window"]) != (step.Step.Window == "active") {
+			t.Fatalf("step %d (%+v) addresses %v with subject %v", i+1, step.Step, state["window"], state["subject_window"])
+		}
+	}
+	t.Logf("sway gave the shown subject container %v after %v", steps[len(steps)-1].AfterState["subject_window"], subject)
+}
+
+// TestWaylandAwaitInputReadIgnoresAnIdleConnection checks that a second
+// connection of the client that never reads, like a helper thread's, does
+// not hold AwaitInputRead: the key goes to the window's connection, which
+// reads it.
+func TestWaylandAwaitInputReadIgnoresAnIdleConnection(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	session := waylandSession(t, ctx, map[string]string{"KAGO_IDLE_CONNECTION": "1"})
+	if err := session.Input(ctx, driver.Input{Kind: driver.Key, Text: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	read, stop := context.WithTimeout(ctx, 3*time.Second)
+	defer stop()
+	if err := session.AwaitInputRead(read); err != nil {
+		t.Fatalf("AwaitInputRead with an idle connection: %v", err)
+	}
+}
+
+// TestWaylandDamageAnywhereIsAChange checks that a repaint far from the
+// output pixel the damage watcher copies still counts as a change: the m
+// key toggles a marker in the window's bottom-right corner.
+func TestWaylandDamageAnywhereIsAChange(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	session := waylandSession(t, ctx, nil)
+	inspector, ok := session.(driver.Inspector)
+	if !ok {
+		t.Fatal("the Wayland driver reports no state")
+	}
+	count := func() uint64 {
+		t.Helper()
+		state, err := inspector.Inspect(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, ok := state["damage_events"].(uint64)
+		if !ok {
+			t.Fatalf("damage_events is %#v", state["damage_events"])
+		}
+		return n
+	}
+	before := count()
+	input(t, ctx, session, driver.Input{Kind: driver.Key, Text: "m"})
+	for count() == before {
+		select {
+		case <-ctx.Done():
+			t.Fatal("the marker's repaint was not counted as damage")
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}

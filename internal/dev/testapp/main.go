@@ -1,4 +1,6 @@
-// Command testapp draws deterministic X11 states for engine integration tests.
+// Command testapp draws deterministic states for engine integration tests:
+// as an X11 client, or as a Wayland client when it has a Wayland display and
+// no X11 display.
 package main
 
 import (
@@ -77,6 +79,9 @@ func run() error {
 			return err
 		}
 		os.Exit(status)
+	}
+	if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") != "" {
+		return runWayland()
 	}
 	c, err := xgb.NewConn()
 	if err != nil {

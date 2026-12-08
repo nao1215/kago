@@ -16,7 +16,30 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/wlwire"
 )
+
+// compositorPair returns a Wayland client connection and the accepted
+// socket of a listener that plays the compositor.
+func compositorPair(t *testing.T) (*wlwire.Conn, *net.UnixConn) {
+	t.Helper()
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(t.TempDir(), "wayland-0"), Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	closing(t, listener.Close)
+	c, err := wlwire.Dial("", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	closing(t, c.Close)
+	peer, err := listener.AcceptUnix()
+	if err != nil {
+		t.Fatal(err)
+	}
+	closing(t, peer.Close)
+	return c, peer
+}
 
 // silentSway accepts IPC connections, reports each request it reads on
 // got and never answers.
@@ -89,27 +112,27 @@ func TestBoundedCancelWakesAnIPCRead(t *testing.T) {
 // Canceling an operation's context wakes a Wayland roundtrip the
 // compositor does not answer.
 func TestBoundedCancelWakesAWaylandRead(t *testing.T) {
-	c, peer := socketPair(t)
-	s := &session{wl: newClient(c), timeout: 10 * time.Second}
+	c, peer := compositorPair(t)
+	s := &session{wl: wlwire.NewClient(c), timeout: 10 * time.Second}
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
 		if _, err := peer.Read(make([]byte, 64)); err == nil {
 			cancel()
 		}
 	}()
-	returnsWithin(t, func() error { return s.bounded(ctx, s.wl.roundtrip) })
+	returnsWithin(t, func() error { return s.bounded(ctx, s.wl.Roundtrip) })
 }
 
 // A compositor that stops reading does not hold a Wayland write past the
 // operation's deadline. A full socket first takes part of a request, which
-// fails as a short write; the next operation's write then waits for room.
+// breaks the connection; the next operation then fails at once.
 func TestBoundedDeadlineEndsABlockedWaylandWrite(t *testing.T) {
-	c, _ := socketPair(t)
-	s := &session{wl: newClient(c), timeout: 200 * time.Millisecond}
+	c, _ := compositorPair(t)
+	s := &session{wl: wlwire.NewClient(c), timeout: 200 * time.Millisecond}
 	long := strings.Repeat("x", 60000)
 	fill := func(context.Context) error {
 		for {
-			if err := s.wl.c.send(displayID, displaySync, (&args{}).string(long)); err != nil {
+			if err := s.wl.C.Send(wlwire.DisplayID, wlwire.DisplaySync, (&wlwire.Args{}).String(long)); err != nil {
 				return err
 			}
 		}
@@ -118,6 +141,9 @@ func TestBoundedDeadlineEndsABlockedWaylandWrite(t *testing.T) {
 		t.Fatal("filling the socket succeeded")
 	}
 	returnsWithin(t, func() error { return s.bounded(context.Background(), fill) })
+	if err := s.bounded(context.Background(), fill); !errors.Is(err, wlwire.ErrBroken) {
+		t.Fatalf("an operation after the partial write failed with %v, want wlwire.ErrBroken", err)
+	}
 }
 
 // A sway that accepts the subscription's connection and never answers

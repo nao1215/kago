@@ -47,7 +47,7 @@ build-cover:
 	$(MAKE) build BUILD_FLAGS='$(COVER_FLAGS)'
 e2e: build
 	$(GO) build -o bin/kago-testapp ./internal/dev/testapp
-	KAGO_E2E_ARTIFACTS=$(E2E_ARTIFACTS) KAGO_BIN=$(CURDIR)/bin/kago KAGO_TESTAPP=$(CURDIR)/bin/kago-testapp $(GO) test -tags=e2e -count=1 -timeout=5m $(E2E_TEST_FLAGS) ./internal/dev/integration $(E2E_TEST_ARGS)
+	KAGO_E2E_ARTIFACTS=$(E2E_ARTIFACTS) KAGO_BIN=$(CURDIR)/bin/kago KAGO_TESTAPP=$(CURDIR)/bin/kago-testapp $(GO) test -tags=e2e -count=1 -timeout=5m -skip '^TestWayland' $(E2E_TEST_FLAGS) ./internal/dev/integration $(E2E_TEST_ARGS)
 lint: arch deadcode complexity
 	KAGO_LINT_TOOLS=1 $(GO) tool kagodev lint
 	$(GO) tool kagodev scan-shots
@@ -81,12 +81,17 @@ atago-vocabulary:
 e2e-cli-core: build
 	$(ATAGO) run --parallel 4 --artifacts-dir $(CLI_ARTIFACTS)/cli e2e/atago/cli.atago.yaml
 
-# The native Wayland driver under headless sway; needs sway and foot.
+# The native Wayland driver under headless sway; needs sway and foot. The
+# integration tests run the Wayland tests and the X11 ones that hold for both
+# drivers against the test application's Wayland client.
 WAYLAND_ARTIFACTS ?= $(CURDIR)/plan/verify/wayland-artifacts
 # "snapshot update" approves instead of comparing.
 WAYLAND_RUN ?= run
+WAYLAND_E2E = ^(TestWayland.*|TestHeadless(Contracts|AnimationAfterInput|ApplicationExit|BusyApplicationReadsInputLate|Stop|DoubleClickGap|Measurements|ActiveWhileSubjectHidden|InputThatHidesTheSubject|FenceReachesTheFocusedHelper|WindowLifecycle))$$
 e2e-wayland: build
+	$(GO) build -o bin/kago-testapp ./internal/dev/testapp
 	bin/kago $(WAYLAND_RUN) --display wayland --debug-steps --artifacts-dir $(WAYLAND_ARTIFACTS) e2e/wayland/foot.kago.yaml
+	KAGO_E2E_DISPLAY=wayland KAGO_E2E_ARTIFACTS=$(WAYLAND_ARTIFACTS)/integration KAGO_BIN=$(CURDIR)/bin/kago KAGO_TESTAPP=$(CURDIR)/bin/kago-testapp $(GO) test -tags=e2e -count=1 -timeout=8m -run '$(WAYLAND_E2E)' $(E2E_TEST_FLAGS) ./internal/dev/integration $(E2E_TEST_ARGS)
 
 e2e-cli: e2e-cli-core
 	$(GO) build -o bin/kago-testapp ./internal/dev/testapp

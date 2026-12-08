@@ -26,6 +26,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K035", "identical-shots", "Two shots of a scenario with input between them whose approved images hold the same pixels do not check that input, as the foot spec's click and wheel once did not; scan-shots warns about each such pair", "Make the input change what the second shot shows, or drop the shot that repeats the first", "TestInputBetweenShots/TestIdenticalShotsGuard"},
 	{"K034", "driver-parity", "The Linux drivers stop an application and report its end the same way, so the close grace, the signals and the exit status are handled once, in linuxhost", "Pass the driver's close request to linuxhost.Stop and return its driver.Exit; sum memory with linuxhost.Memory or linuxhost.Resident", "TestDriverParity/TestDriverParityGuard"},
 	{"K033", "platform-terms", "The spec, engine and diagnostics hold for every driver, so their messages, meanings and repairs do not name one driver's display stack", "Let the driver report the detail, as driver.Exit names the close request and a driver's error names its missing programs, and word the shared text without it", "TestPlatformTerms/TestPlatformTermsGuard"},
 	{"K032", "driver-methods", "Every method of the driver contract is called by the engine, so a new driver implements nothing unused", "Call the method from the engine, or remove it from the interface and keep it private to the driver that needs it", "TestDriverMethods/TestDriverMethodsGuard"},

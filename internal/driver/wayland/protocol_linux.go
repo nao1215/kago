@@ -7,11 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"os"
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
-	"golang.org/x/sys/unix"
+	"github.com/nao1215/kago/internal/wlwire"
 )
 
 // Linux input event codes the virtual pointer sends.
@@ -37,7 +36,7 @@ const (
 
 // devices holds the protocol objects of one session.
 type devices struct {
-	w          *client
+	w          *wlwire.Client
 	output     uint32
 	shm        uint32
 	screencopy uint32
@@ -54,10 +53,15 @@ type devices struct {
 	// moved is false before the first.
 	at    image.Point
 	moved bool
+	// keep makes copyFrame keep its buffer in kept for the next frame of
+	// the same shape, instead of creating and destroying one each frame.
+	keep      bool
+	kept      *wlwire.ShmBuffer
+	keptShape [4]uint32
 }
 
 // openCapture binds the globals a screencopy needs.
-func openCapture(w *client) (*devices, error) {
+func openCapture(w *wlwire.Client) (*devices, error) {
 	d := &devices{w: w, start: time.Now()}
 	binds := []struct {
 		iface   string
@@ -69,7 +73,7 @@ func openCapture(w *client) (*devices, error) {
 		{"zwlr_screencopy_manager_v1", 3, &d.screencopy},
 	}
 	for _, b := range binds {
-		id, err := w.bind(b.iface, b.version)
+		id, err := w.Bind(b.iface, b.version)
 		if err != nil {
 			return nil, err
 		}
@@ -80,35 +84,35 @@ func openCapture(w *client) (*devices, error) {
 
 // openDevices binds the globals kago needs and creates the virtual pointer
 // and keyboard on the compositor's seat.
-func openDevices(ctx context.Context, w *client) (*devices, error) {
+func openDevices(ctx context.Context, w *wlwire.Client) (*devices, error) {
 	d, err := openCapture(w)
 	if err != nil {
 		return nil, err
 	}
-	seat, err := w.bind("wl_seat", 1)
+	seat, err := w.Bind("wl_seat", 1)
 	if err != nil {
 		return nil, err
 	}
-	pointers, err := w.bind("zwlr_virtual_pointer_manager_v1", 1)
+	pointers, err := w.Bind("zwlr_virtual_pointer_manager_v1", 1)
 	if err != nil {
 		return nil, err
 	}
-	keyboards, err := w.bind("zwp_virtual_keyboard_manager_v1", 1)
+	keyboards, err := w.Bind("zwp_virtual_keyboard_manager_v1", 1)
 	if err != nil {
 		return nil, err
 	}
-	d.pointer = w.c.newID()
-	if err := w.c.send(pointers, pointerManagerCreate, (&args{}).uint(seat).uint(d.pointer)); err != nil {
+	d.pointer = w.C.NewID()
+	if err := w.C.Send(pointers, pointerManagerCreate, (&wlwire.Args{}).Uint(seat).Uint(d.pointer)); err != nil {
 		return nil, err
 	}
-	d.keyboard = w.c.newID()
-	if err := w.c.send(keyboards, keyboardManagerCreate, (&args{}).uint(seat).uint(d.keyboard)); err != nil {
+	d.keyboard = w.C.NewID()
+	if err := w.C.Send(keyboards, keyboardManagerCreate, (&wlwire.Args{}).Uint(seat).Uint(d.keyboard)); err != nil {
 		return nil, err
 	}
 	if err := d.uploadKeymap(); err != nil {
 		return nil, err
 	}
-	return d, w.roundtrip(ctx)
+	return d, w.Roundtrip(ctx)
 }
 
 // now is the event timestamp in milliseconds.
@@ -123,13 +127,13 @@ func (d *devices) advance(gap time.Duration) { d.skew += gap }
 // uploadKeymap sends the current keymap to the virtual keyboard.
 func (d *devices) uploadKeymap() error {
 	text := d.keys.text()
-	file, err := memFile("kago-keymap", []byte(text+"\x00"))
+	file, err := wlwire.MemFile("kago-keymap", []byte(text+"\x00"))
 	if err != nil {
 		return err
 	}
 	// #nosec G115 -- The keymap is a few hundred bytes.
 	size := uint32(len(text) + 1)
-	err = d.w.c.send(d.keyboard, vkKeymap, (&args{}).uint(keymapFormatXKB).fd(int(file.Fd())).uint(size))
+	err = d.w.C.Send(d.keyboard, vkKeymap, (&wlwire.Args{}).Uint(keymapFormatXKB).FD(int(file.Fd())).Uint(size))
 	return errors.Join(err, file.Close())
 }
 
@@ -161,7 +165,7 @@ func (d *devices) key(ctx context.Context, name string, state uint32, fence func
 // is a modifier: the compositor takes a virtual keyboard's modifiers from
 // that request, not from its key events.
 func (d *devices) sendKey(code, state uint32) error {
-	if err := d.w.c.send(d.keyboard, vkKey, (&args{}).uint(d.now()).uint(code).uint(state)); err != nil {
+	if err := d.w.C.Send(d.keyboard, vkKey, (&wlwire.Args{}).Uint(d.now()).Uint(code).Uint(state)); err != nil {
 		return err
 	}
 	mask, ok := modifierMasks[code]
@@ -173,7 +177,7 @@ func (d *devices) sendKey(code, state uint32) error {
 	} else {
 		d.modifiers &^= mask
 	}
-	return d.w.c.send(d.keyboard, vkModifiers, (&args{}).uint(d.modifiers).uint(0).uint(0).uint(0))
+	return d.w.C.Send(d.keyboard, vkModifiers, (&wlwire.Args{}).Uint(d.modifiers).Uint(0).Uint(0).Uint(0))
 }
 
 // moveTo puts the pointer at layout point (x, y) of a layout of the given extent.
@@ -182,8 +186,8 @@ func (d *devices) moveTo(x, y, width, height int) error {
 		return fmt.Errorf("point %d,%d lies outside the %dx%d output", x, y, width, height)
 	}
 	// #nosec G115 -- The point was checked to lie in 0..width and 0..height, and driver.CheckSize bounds both.
-	a := (&args{}).uint(d.now()).uint(uint32(x)).uint(uint32(y)).uint(uint32(width)).uint(uint32(height))
-	if err := d.w.c.send(d.pointer, pointerMotionAbsolute, a); err != nil {
+	a := (&wlwire.Args{}).Uint(d.now()).Uint(uint32(x)).Uint(uint32(y)).Uint(uint32(width)).Uint(uint32(height))
+	if err := d.w.C.Send(d.pointer, pointerMotionAbsolute, a); err != nil {
 		return err
 	}
 	d.at, d.moved = image.Pt(x, y), true
@@ -191,7 +195,7 @@ func (d *devices) moveTo(x, y, width, height int) error {
 }
 
 func (d *devices) button(code, state uint32) error {
-	if err := d.w.c.send(d.pointer, pointerButton, (&args{}).uint(d.now()).uint(code).uint(state)); err != nil {
+	if err := d.w.C.Send(d.pointer, pointerButton, (&wlwire.Args{}).Uint(d.now()).Uint(code).Uint(state)); err != nil {
 		return err
 	}
 	return d.frame()
@@ -199,19 +203,19 @@ func (d *devices) button(code, state uint32) error {
 
 // wheel scrolls notches on the vertical axis; positive is down.
 func (d *devices) wheel(notches int) error {
-	if err := d.w.c.send(d.pointer, pointerAxisSource, (&args{}).uint(axisSourceWheel)); err != nil {
+	if err := d.w.C.Send(d.pointer, pointerAxisSource, (&wlwire.Args{}).Uint(axisSourceWheel)); err != nil {
 		return err
 	}
 	// #nosec G115 -- A spec scrolls a handful of notches; fixedFrom clamps the distance.
 	discrete := int32(notches)
-	a := (&args{}).uint(d.now()).uint(axisVertical).int(fixedFrom(float64(notches * wheelStep))).int(discrete)
-	if err := d.w.c.send(d.pointer, pointerAxisDiscrete, a); err != nil {
+	a := (&wlwire.Args{}).Uint(d.now()).Uint(axisVertical).Int(wlwire.FixedFrom(float64(notches * wheelStep))).Int(discrete)
+	if err := d.w.C.Send(d.pointer, pointerAxisDiscrete, a); err != nil {
 		return err
 	}
 	return d.frame()
 }
 
-func (d *devices) frame() error { return d.w.c.send(d.pointer, pointerFrame, nil) }
+func (d *devices) frame() error { return d.w.C.Send(d.pointer, pointerFrame, nil) }
 
 // frameShape collects the events of one screencopy frame.
 type frameShape struct {
@@ -219,33 +223,33 @@ type frameShape struct {
 	offered, done, ready, failed         bool
 }
 
-func (f *frameShape) on(msg message) error {
-	rd := reader{b: msg.body}
-	switch msg.opcode {
+func (f *frameShape) on(msg wlwire.Message) error {
+	rd := wlwire.Reader{B: msg.Body}
+	switch msg.Opcode {
 	case frameEventBuffer:
-		format, width, height, stride := rd.uint(), rd.uint(), rd.uint(), rd.uint()
-		if rd.err == nil && (format == shmFormatXRGB8888 || format == shmFormatARGB8888) && !f.offered {
+		format, width, height, stride := rd.Uint(), rd.Uint(), rd.Uint(), rd.Uint()
+		if rd.Err == nil && (format == wlwire.ShmFormatXRGB8888 || format == wlwire.ShmFormatARGB8888) && !f.offered {
 			f.format, f.width, f.height, f.stride, f.offered = format, width, height, stride, true
 		}
 	case frameEventBufferDone:
 		f.done = true
 	case frameEventFlags:
-		f.flags = rd.uint()
+		f.flags = rd.Uint()
 	case frameEventReady:
 		f.ready = true
 	case frameEventFailed:
 		f.failed = true
 	}
-	return rd.err
+	return rd.Err
 }
 
 // capture copies the layout region r of the output into an RGBA image.
 func (d *devices) capture(ctx context.Context, r rect) (*image.RGBA, error) {
 	var img *image.RGBA
-	request := func(frame uint32) *args {
+	request := func(frame uint32) *wlwire.Args {
 		// #nosec G115 -- r lies within the output, which driver.CheckSize bounds.
 		x, y, w, h := int32(r.X), int32(r.Y), int32(r.Width), int32(r.Height)
-		return (&args{}).uint(frame).int(0).uint(d.output).int(x).int(y).int(w).int(h)
+		return (&wlwire.Args{}).Uint(frame).Int(0).Uint(d.output).Int(x).Int(y).Int(w).Int(h)
 	}
 	err := d.copyFrame(ctx, screencopyCaptureRegion, request, frameCopy, func(f *frameShape, pixels []byte) {
 		img = toRGBA(pixels, int(f.width), int(f.height), int(f.stride), f.flags&frameFlagYInvert != 0)
@@ -256,87 +260,75 @@ func (d *devices) capture(ctx context.Context, r rect) (*image.RGBA, error) {
 // copyFrame asks the compositor for a frame with the capture request,
 // copies it into shared memory with the copy request and hands the pixels
 // to done. A copy_with_damage request returns only once the output changed.
-func (d *devices) copyFrame(ctx context.Context, capture uint16, request func(uint32) *args, copyOp uint16, done func(*frameShape, []byte)) (err error) {
-	frame := d.w.c.newID()
+func (d *devices) copyFrame(ctx context.Context, capture uint16, request func(uint32) *wlwire.Args, copyOp uint16, done func(*frameShape, []byte)) (err error) {
+	frame := d.w.C.NewID()
 	var f frameShape
-	d.w.handlers[frame] = f.on
+	d.w.Handle(frame, f.on)
 	defer func() {
-		delete(d.w.handlers, frame)
-		err = errors.Join(err, d.w.c.send(frame, frameDestroy, nil))
+		d.w.Forget(frame)
+		err = errors.Join(err, d.w.C.Send(frame, frameDestroy, nil))
 	}()
-	if err := d.w.c.send(d.screencopy, capture, request(frame)); err != nil {
+	if err := d.w.C.Send(d.screencopy, capture, request(frame)); err != nil {
 		return err
 	}
 	for !f.done && !f.failed {
-		if err := d.w.dispatch(ctx); err != nil {
+		if err := d.w.Dispatch(ctx); err != nil {
 			return err
 		}
 	}
 	if f.failed || !f.offered {
 		return errors.New("the compositor offered no shared-memory buffer for the capture")
 	}
-	pixels, buffer, release, err := d.shmBuffer(f.width, f.height, f.stride, f.format)
+	buffer, err := d.frameBuffer(&f)
 	if err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, release()) }()
-	if err := d.w.c.send(frame, copyOp, (&args{}).uint(buffer)); err != nil {
+	if !d.keep {
+		defer func() { err = errors.Join(err, buffer.Destroy()) }()
+	}
+	if err := d.w.C.Send(frame, copyOp, (&wlwire.Args{}).Uint(buffer.ID)); err != nil {
 		return err
 	}
 	for !f.ready && !f.failed {
-		if err := d.w.dispatch(ctx); err != nil {
+		if err := d.w.Dispatch(ctx); err != nil {
 			return err
 		}
 	}
 	if f.failed {
 		return errors.New("the compositor failed to copy the frame")
 	}
-	done(&f, pixels)
+	done(&f, buffer.Pixels)
 	return nil
 }
 
-// shmBuffer creates a shared-memory buffer and returns its mapped bytes,
-// its object id and a function that frees it.
-func (d *devices) shmBuffer(width, height, stride, format uint32) ([]byte, uint32, func() error, error) {
-	if width == 0 || height == 0 || stride < 4*width || stride > maxStride || height > driver.MaxSide {
-		return nil, 0, nil, fmt.Errorf("the compositor offered a %dx%d buffer with stride %d", width, height, stride)
+// frameBuffer returns a buffer of the frame's shape: the kept one when it
+// has that shape, a new one otherwise, which replaces it when d keeps.
+func (d *devices) frameBuffer(f *frameShape) (*wlwire.ShmBuffer, error) {
+	shape := [4]uint32{f.width, f.height, f.stride, f.format}
+	if d.kept != nil && d.keptShape == shape {
+		return d.kept, nil
 	}
-	// #nosec G115 -- The checks above bound stride and height, and width by stride, so each fits int32.
-	w, h, rowBytes := int32(width), int32(height), int32(stride)
-	size := rowBytes * h
-	file, err := memFile("kago-capture", nil)
-	if err != nil {
-		return nil, 0, nil, err
+	buffer, err := d.shmBuffer(f.width, f.height, f.stride, f.format)
+	if err != nil || !d.keep {
+		return buffer, err
 	}
-	pixels, err := mapShared(file, int(size))
-	if err != nil {
-		return nil, 0, nil, err
+	if d.kept != nil {
+		if err := d.kept.Destroy(); err != nil {
+			return nil, errors.Join(err, buffer.Destroy())
+		}
 	}
-	pool, buffer := d.w.c.newID(), d.w.c.newID()
-	release := func() error {
-		return errors.Join(d.w.c.send(buffer, bufferDestroy, nil), d.w.c.send(pool, poolDestroy, nil), unix.Munmap(pixels))
-	}
-	err = errors.Join(
-		d.w.c.send(d.shm, shmCreatePool, (&args{}).uint(pool).fd(int(file.Fd())).int(size)),
-		d.w.c.send(pool, poolCreateBuffer, (&args{}).uint(buffer).int(0).int(w).int(h).int(rowBytes).uint(format)),
-		file.Close(),
-	)
-	if err != nil {
-		return nil, 0, nil, errors.Join(err, release())
-	}
-	return pixels, buffer, release, nil
+	d.kept, d.keptShape = buffer, shape
+	return buffer, nil
 }
 
-// mapShared sizes file and maps it shared and writable; file stays open.
-func mapShared(file *os.File, size int) ([]byte, error) {
-	if err := file.Truncate(int64(size)); err != nil {
-		return nil, errors.Join(err, file.Close())
+// shmBuffer creates a shared-memory buffer of the shape the compositor
+// offered, after checking that the shape fits the output limits.
+func (d *devices) shmBuffer(width, height, stride, format uint32) (*wlwire.ShmBuffer, error) {
+	if width == 0 || height == 0 || stride < 4*width || stride > maxStride || height > driver.MaxSide {
+		return nil, fmt.Errorf("the compositor offered a %dx%d buffer with stride %d", width, height, stride)
 	}
-	pixels, err := unix.Mmap(int(file.Fd()), 0, size, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
-	if err != nil {
-		return nil, errors.Join(fmt.Errorf("map capture buffer: %w", err), file.Close())
-	}
-	return pixels, nil
+	// #nosec G115 -- The checks above bound stride and height, and width by stride, so each fits int32.
+	return wlwire.NewShmBuffer(d.w.C, d.shm, int32(width), int32(height), int32(stride), format)
 }
 
 // toRGBA converts little-endian XRGB8888 or ARGB8888 rows into an owned
@@ -355,19 +347,4 @@ func toRGBA(pixels []byte, width, height, stride int, flipped bool) *image.RGBA 
 		}
 	}
 	return img
-}
-
-// memFile returns an anonymous memory file holding data.
-func memFile(name string, data []byte) (*os.File, error) {
-	fd, err := unix.MemfdCreate(name, unix.MFD_CLOEXEC)
-	if err != nil {
-		return nil, fmt.Errorf("create shared memory: %w", err)
-	}
-	file := os.NewFile(uintptr(fd), name)
-	if len(data) > 0 {
-		if _, err := file.Write(data); err != nil {
-			return nil, errors.Join(err, file.Close())
-		}
-	}
-	return file, nil
 }

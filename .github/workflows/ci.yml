@@ -138,8 +138,10 @@ jobs:
         with:
           gui: "true"
           packages: sway foot
-      # The native Wayland driver against foot: compares with the images
-      # approved on the runner and keeps every captured image as evidence.
+      # The native Wayland driver against foot, compared with the images
+      # approved on the runner, and the integration tests against the test
+      # application's Wayland client. Every captured image and the failed
+      # tests' directories are kept as evidence.
       - run: make e2e-wayland WAYLAND_ARTIFACTS="$RUNNER_TEMP/wayland-artifacts"
       - name: Keep the evidence
         if: always()

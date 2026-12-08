@@ -53,7 +53,7 @@ scenarios:
 	if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
 		t.Fatalf("subject contract exit %d", code)
 	}
-	base := filepath.Join(dir, "__screens__", "linux-x11-320x240", "subject")
+	base := filepath.Join(dir, "__screens__", screens, "subject")
 	verifyPixel(t, filepath.Join(base, "secondary.png"), color.RGBA{R: 0x27, G: 0xae, B: 0x60, A: 255})
 	verifyPixel(t, filepath.Join(base, "secondary-input.png"), color.RGBA{R: 0x29, G: 0x80, B: 0xb9, A: 255})
 	// Subject shots have the app.size dimensions; the selected secondary keeps its own 160x120.
@@ -126,7 +126,7 @@ func TestHeadlessSubjectWrapped(t *testing.T) {
 	if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
 		t.Fatalf("wrapped subject exit %d", code)
 	}
-	verifyPixel(t, filepath.Join(dir, "__screens__", "linux-x11-320x240", "wrapped", "typed.png"), color.RGBA{R: 0xd3, G: 0x54, A: 255})
+	verifyPixel(t, filepath.Join(dir, "__screens__", screens, "wrapped", "typed.png"), color.RGBA{R: 0xd3, G: 0x54, A: 255})
 	// #nosec G304 -- The report was generated in the test-owned directory.
 	data, err := os.ReadFile(filepath.Join(dir, "trace", "report.json"))
 	if err != nil {
@@ -159,6 +159,9 @@ func TestHeadlessActiveWhileSubjectHidden(t *testing.T) {
 // replaces the subject with a wizard does not wait for the hidden subject to
 // record its trace, so the next step selects the wizard.
 func TestHeadlessInputThatHidesTheSubject(t *testing.T) {
+	// sway destroys a hidden window's container, so a window that appears
+	// while the subject is hidden replaces it.
+	x11Only(t, "the Wayland driver cannot tell a hidden subject from a closed one")
 	app := os.Getenv("KAGO_TESTAPP")
 	if app == "" {
 		t.Fatal("KAGO_TESTAPP must identify the built test application")
@@ -174,6 +177,7 @@ func TestHeadlessInputThatHidesTheSubject(t *testing.T) {
 // transient for the subject, that handles the key slowly while the subject
 // answers at once.
 func TestHeadlessFenceReachesTheFocusedHelper(t *testing.T) {
+	x11Only(t, "keys to the subject reach a transient of it only under X11")
 	app := os.Getenv("KAGO_TESTAPP")
 	if app == "" {
 		t.Fatal("KAGO_TESTAPP must identify the built test application")
@@ -228,7 +232,7 @@ func TestHeadlessPointerOnlyAndTitleSelection(t *testing.T) {
 			if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
 				t.Fatalf("%s exit %d", mode, code)
 			}
-			base := filepath.Join(dir, "__screens__", "linux-x11-320x240", "pointer")
+			base := filepath.Join(dir, "__screens__", screens, "pointer")
 			verifyPixel(t, filepath.Join(base, "clicked.png"), color.RGBA{R: 0x29, G: 0x80, B: 0xb9, A: 255})
 			// #nosec G304 -- The application writes this test's receipt file.
 			data, err := os.ReadFile(receipt)
@@ -280,7 +284,7 @@ scenarios:
 	if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
 		t.Fatalf("transient dialog exit %d", code)
 	}
-	base := filepath.Join(dir, "__screens__", "linux-x11-320x240", "transient")
+	base := filepath.Join(dir, "__screens__", screens, "transient")
 	verifyPixel(t, filepath.Join(base, "dialog.png"), color.RGBA{R: 0x27, G: 0xae, B: 0x60, A: 255})
 	verifyPixel(t, filepath.Join(base, "dialog-typed.png"), color.RGBA{R: 0x29, G: 0x80, B: 0xb9, A: 255})
 	// #nosec G304 -- The baselines are generated inside this test's directory.
@@ -321,7 +325,7 @@ func TestHeadlessFullSizeSecondWindow(t *testing.T) {
 		t.Fatalf("full-size second window exit %d", code)
 	}
 	// #nosec G304 -- The image was approved inside the test-owned directory.
-	file, err := os.Open(filepath.Join(dir, "__screens__", "linux-x11-320x240", "full", "second.png"))
+	file, err := os.Open(filepath.Join(dir, "__screens__", screens, "full", "second.png"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -393,7 +397,7 @@ func TestHeadlessUnshownClientMappedAgain(t *testing.T) {
 		t.Fatalf("unshown second window exit %d", code)
 	}
 	green := color.RGBA{R: 0x27, G: 0xae, B: 0x60, A: 255}
-	base := filepath.Join(dir, "__screens__", "linux-x11-320x240", "unshown")
+	base := filepath.Join(dir, "__screens__", screens, "unshown")
 	verifyPixel(t, filepath.Join(base, "main.png"), green)
 	verifyPixel(t, filepath.Join(base, "second.png"), green)
 }
@@ -454,7 +458,7 @@ func TestHeadlessActiveShotAwaitsPaint(t *testing.T) {
 		t.Fatalf("late-painted second window exit %d", code)
 	}
 	// #nosec G304 -- The image was approved inside the test-owned directory.
-	f, err := os.Open(filepath.Join(dir, "__screens__", "linux-x11-320x240", "late", "second.png"))
+	f, err := os.Open(filepath.Join(dir, "__screens__", screens, "late", "second.png"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -494,7 +498,7 @@ func TestHeadlessSettlesAfterActivationChange(t *testing.T) {
 		t.Fatalf("backdrop exit %d", code)
 	}
 	// #nosec G304 -- The baseline was approved inside the test-owned directory.
-	data, err := os.ReadFile(filepath.Join(dir, "__screens__", "linux-x11-320x240", "backdrop", "inactive.png"))
+	data, err := os.ReadFile(filepath.Join(dir, "__screens__", screens, "backdrop", "inactive.png"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -524,6 +528,6 @@ func approvePixels(t *testing.T, name, source string, want map[string]color.RGBA
 		t.Fatalf("%s exit %d", name, code)
 	}
 	for image, pixel := range want {
-		verifyPixel(t, filepath.Join(dir, "__screens__", "linux-x11-320x240", name, image+".png"), pixel)
+		verifyPixel(t, filepath.Join(dir, "__screens__", screens, name, image+".png"), pixel)
 	}
 }

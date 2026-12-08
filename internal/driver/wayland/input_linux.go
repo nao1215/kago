@@ -31,7 +31,14 @@ func (s *session) input(ctx context.Context, in driver.Input) (err error) {
 	if err != nil {
 		return err
 	}
-	if in.Kind == driver.Key || in.Kind == driver.Type {
+	if s.queuedBefore, err = s.inputQueues(ctx); err != nil {
+		return err
+	}
+	// sway sends a modifier state only to the window with the keyboard
+	// focus, and a click focuses its window only after kago pressed the
+	// modifiers, a scroll never. A pointer action with modifiers focuses its
+	// window first, so the window sees them as under X11.
+	if in.Kind == driver.Key || in.Kind == driver.Type || len(in.Modifiers) > 0 {
 		if err := s.ipc.command(ctx, fmt.Sprintf("[con_id=%d] focus", s.windows.addressed())); err != nil {
 			return err
 		}
@@ -172,7 +179,9 @@ func (s *session) hold(button uint32, during func() error) error {
 }
 
 // AwaitInputRead returns once sway has handled every input kago sent and
-// the application has read every byte sway queued for it.
+// the application has read every byte sway queued for it since the input
+// began. A connection still holding only the bytes it held before, which
+// received none of the input, does not hold the wait.
 func (s *session) AwaitInputRead(ctx context.Context) error {
 	return s.bounded(ctx, s.awaitRead)
 }
@@ -183,7 +192,7 @@ func (s *session) awaitRead(ctx context.Context) error {
 	// after the event loop iteration that flushed the resulting events
 	// to every client.
 	for range 2 {
-		if err := s.wl.roundtrip(ctx); err != nil {
+		if err := s.wl.Roundtrip(ctx); err != nil {
 			return err
 		}
 	}
@@ -191,17 +200,23 @@ func (s *session) awaitRead(ctx context.Context) error {
 		return nil
 	}
 	return linuxhost.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
-		members, err := linuxhost.GroupMembers(ctx, "/proc", s.app.PID())
-		if err != nil {
-			return false, err
-		}
-		sockets, err := unixSockets()
-		if err != nil {
-			return false, err
-		}
-		compositor := socketInodes([]int{s.compositor.PID()})
-		return !unreadInput(sockets, socketInodes(members), compositor), nil
+		queues, err := s.inputQueues(ctx)
+		return err == nil && !unreadInput(queues, s.queuedBefore), err
 	}, func(err error) error { return fmt.Errorf("the application did not read its input: %w", err) })
+}
+
+// inputQueues returns the bytes queued for the application on each of its
+// connections to sway.
+func (s *session) inputQueues(ctx context.Context) (map[uint32]uint32, error) {
+	members, err := linuxhost.GroupMembers(ctx, "/proc", s.app.PID())
+	if err != nil {
+		return nil, err
+	}
+	sockets, err := unixSockets()
+	if err != nil {
+		return nil, err
+	}
+	return inputQueues(sockets, socketInodes(members), socketInodes([]int{s.compositor.PID()})), nil
 }
 
 // Capture returns the selected window's client area as the output shows

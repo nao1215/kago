@@ -1,6 +1,6 @@
 //go:build linux
 
-package wayland
+package wlwire
 
 import (
 	"bytes"
@@ -40,7 +40,7 @@ func background(t testing.TB, f func() error) {
 }
 
 // socketPair returns a client conn and the raw peer socket that plays the compositor.
-func socketPair(t *testing.T) (*conn, *net.UnixConn) {
+func socketPair(t *testing.T) (*Conn, *net.UnixConn) {
 	t.Helper()
 	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
 	if err != nil {
@@ -63,21 +63,21 @@ func socketPair(t *testing.T) (*conn, *net.UnixConn) {
 	}
 	client, peer := wrap(fds[0]), wrap(fds[1])
 	closing(t, peer.Close)
-	c := newConn(client)
-	closing(t, c.close)
+	c := NewConn(client)
+	closing(t, c.Close)
 	return c, peer
 }
 
 func frame(sender uint32, opcode uint16, body []byte) []byte {
-	out := order.AppendUint32(nil, sender)
+	out := Order.AppendUint32(nil, sender)
 	// #nosec G115 -- Test frames are a few bytes long.
-	out = order.AppendUint32(out, uint32(headerSize+len(body))<<16|uint32(opcode))
+	out = Order.AppendUint32(out, uint32(HeaderSize+len(body))<<16|uint32(opcode))
 	return append(out, body...)
 }
 
 func TestConnSendEncodesHeaderAndPaddedArguments(t *testing.T) {
 	c, peer := socketPair(t)
-	if err := c.send(7, 3, (&args{}).uint(5).int(-2).string("abc")); err != nil {
+	if err := c.Send(7, 3, (&Args{}).Uint(5).Int(-2).String("abc")); err != nil {
 		t.Fatal(err)
 	}
 	got := make([]byte, 64)
@@ -85,9 +85,9 @@ func TestConnSendEncodesHeaderAndPaddedArguments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := order.AppendUint32(nil, 5)
-	body = order.AppendUint32(body, 0xfffffffe)
-	body = append(order.AppendUint32(body, 4), 'a', 'b', 'c', 0)
+	body := Order.AppendUint32(nil, 5)
+	body = Order.AppendUint32(body, 0xfffffffe)
+	body = append(Order.AppendUint32(body, 4), 'a', 'b', 'c', 0)
 	want := frame(7, 3, body)
 	if len(want) != 24 {
 		t.Fatalf("expected frame is %d bytes", len(want))
@@ -105,7 +105,7 @@ func TestConnSendPassesDescriptors(t *testing.T) {
 	}
 	closing(t, r.Close)
 	closing(t, w.Close)
-	if err := c.send(2, 0, (&args{}).uint(1).fd(int(w.Fd()))); err != nil {
+	if err := c.Send(2, 0, (&Args{}).Uint(1).FD(int(w.Fd()))); err != nil {
 		t.Fatal(err)
 	}
 	buf, oob := make([]byte, 64), make([]byte, unix.CmsgSpace(4))
@@ -130,16 +130,40 @@ func TestConnSendPassesDescriptors(t *testing.T) {
 
 func TestConnSendRejectsOversizedRequest(t *testing.T) {
 	c, _ := socketPair(t)
-	err := c.send(2, 0, (&args{}).string(strings.Repeat("x", maxMessage)))
+	err := c.Send(2, 0, (&Args{}).String(strings.Repeat("x", MaxMessage)))
 	if err == nil || !strings.Contains(err.Error(), "exceeds") {
 		t.Fatalf("got %v, want a size error", err)
+	}
+}
+
+// A request the socket takes only in part breaks the connection: every
+// later request fails at once, also after the compositor drained the
+// socket, so none is read from the middle of the broken one.
+func TestConnSendBreaksAfterAPartialWrite(t *testing.T) {
+	c, peer := socketPair(t)
+	long := strings.Repeat("x", 60000)
+	var err error
+	for err == nil {
+		err = c.Send(2, 0, (&Args{}).String(long))
+	}
+	if !errors.Is(err, ErrBroken) || !strings.Contains(err.Error(), "of 60016 bytes") {
+		t.Fatalf("filling the socket failed with %v, want a partial write", err)
+	}
+	background(t, func() error {
+		_, err := io.Copy(io.Discard, peer)
+		return err
+	})
+	// Cleanups run last in first: closing the client ends the drain.
+	closing(t, c.Close)
+	if err := c.Send(2, 0, (&Args{}).Uint(1)); !errors.Is(err, ErrBroken) {
+		t.Fatalf("a request after the partial write returned %v, want ErrBroken", err)
 	}
 }
 
 // Events split across reads and several events in one read decode the same.
 func TestConnReadReassemblesSplitAndJoinedEvents(t *testing.T) {
 	c, peer := socketPair(t)
-	first := frame(3, 1, (&args{}).uint(10).string("hello").b)
+	first := frame(3, 1, (&Args{}).Uint(10).String("hello").Bytes())
 	second := frame(4, 0, nil)
 	stream := append(append([]byte(nil), first...), second...)
 	background(t, func() error {
@@ -149,16 +173,16 @@ func TestConnReadReassemblesSplitAndJoinedEvents(t *testing.T) {
 		_, err := peer.Write(stream[5:])
 		return err
 	})
-	msg, err := c.read()
+	msg, err := c.Read()
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := reader{b: msg.body}
-	if msg.sender != 3 || msg.opcode != 1 || r.uint() != 10 || r.string() != "hello" || r.err != nil {
-		t.Fatalf("first event decoded as %+v (%v)", msg, r.err)
+	r := Reader{B: msg.Body}
+	if msg.Sender != 3 || msg.Opcode != 1 || r.Uint() != 10 || r.String() != "hello" || r.Err != nil {
+		t.Fatalf("first event decoded as %+v (%v)", msg, r.Err)
 	}
-	msg, err = c.read()
-	if err != nil || msg.sender != 4 || len(msg.body) != 0 {
+	msg, err = c.Read()
+	if err != nil || msg.Sender != 4 || len(msg.Body) != 0 {
 		t.Fatalf("second event decoded as %+v, %v", msg, err)
 	}
 }
@@ -168,20 +192,20 @@ func TestConnReadReportsClosedCompositor(t *testing.T) {
 	if err := peer.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.read(); err == nil {
+	if _, err := c.Read(); err == nil {
 		t.Fatal("read succeeded after the compositor closed the connection")
 	}
 }
 
 func TestConnReadRejectsSizeBelowHeader(t *testing.T) {
 	c, peer := socketPair(t)
-	bad := order.AppendUint32(nil, 3)
-	bad = order.AppendUint32(bad, 4<<16)
+	bad := Order.AppendUint32(nil, 3)
+	bad = Order.AppendUint32(bad, 4<<16)
 	background(t, func() error {
 		_, err := peer.Write(bad)
 		return err
 	})
-	if _, err := c.read(); err == nil || !strings.Contains(err.Error(), "shorter than its header") {
+	if _, err := c.Read(); err == nil || !strings.Contains(err.Error(), "shorter than its header") {
 		t.Fatalf("got %v, want a header size error", err)
 	}
 }
@@ -200,7 +224,7 @@ func TestConnReadClosesReceivedDescriptors(t *testing.T) {
 	if err := w.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.read(); err != nil {
+	if _, err := c.Read(); err != nil {
 		t.Fatal(err)
 	}
 	// With every write end closed, the read end reports end of file.
@@ -212,14 +236,14 @@ func TestConnReadClosesReceivedDescriptors(t *testing.T) {
 func TestReaderRejectsTruncatedArguments(t *testing.T) {
 	for name, body := range map[string][]byte{
 		"short uint":            {1, 2},
-		"string past message":   order.AppendUint32(nil, 9),
-		"unterminated string":   append(order.AppendUint32(nil, 3), 'a', 'b', 'c', 0),
-		"array length overflow": order.AppendUint32(nil, 0xffffffff),
+		"string past message":   Order.AppendUint32(nil, 9),
+		"unterminated string":   append(Order.AppendUint32(nil, 3), 'a', 'b', 'c', 0),
+		"array length overflow": Order.AppendUint32(nil, 0xffffffff),
 	} {
 		t.Run(name, func(t *testing.T) {
-			r := reader{b: body}
-			_ = r.string()
-			if r.err == nil {
+			r := Reader{B: body}
+			_ = r.String()
+			if r.Err == nil {
 				t.Fatal("decoding succeeded")
 			}
 		})
@@ -227,9 +251,9 @@ func TestReaderRejectsTruncatedArguments(t *testing.T) {
 }
 
 func TestReaderNullStringIsEmpty(t *testing.T) {
-	r := reader{b: order.AppendUint32(nil, 0)}
-	if got := r.string(); got != "" || r.err != nil {
-		t.Fatalf("got %q, %v", got, r.err)
+	r := Reader{B: Order.AppendUint32(nil, 0)}
+	if got := r.String(); got != "" || r.Err != nil {
+		t.Fatalf("got %q, %v", got, r.Err)
 	}
 }
 
@@ -239,14 +263,14 @@ func TestArgsRoundTrip(t *testing.T) {
 		u := rapid.Uint32().Draw(t, "u")
 		i := rapid.Int32().Draw(t, "i")
 		s := rapid.StringMatching(`[^\x00]{0,40}`).Draw(t, "s")
-		a := (&args{}).uint(u).int(i).string(s)
+		a := (&Args{}).Uint(u).Int(i).String(s)
 		if len(a.b)%4 != 0 {
 			t.Fatalf("arguments are %d bytes, not 32-bit aligned", len(a.b))
 		}
-		r := reader{b: a.b}
+		r := Reader{B: a.b}
 		// #nosec G115 -- The wire stores a signed argument as its two's complement.
-		if r.uint() != u || int32(r.uint()) != i || r.string() != s || r.err != nil || len(r.b) != 0 {
-			t.Fatalf("round trip lost a value (%v)", r.err)
+		if r.Uint() != u || int32(r.Uint()) != i || r.String() != s || r.Err != nil || len(r.B) != 0 {
+			t.Fatalf("round trip lost a value (%v)", r.Err)
 		}
 	})
 }
@@ -256,26 +280,26 @@ func TestFixedFromClampsAndRounds(t *testing.T) {
 		in   float64
 		want int32
 	}{{1, 256}, {-1.5, -384}, {0.001, 0}, {1e12, 1<<31 - 1}, {-1e12, -1 << 31}} {
-		if got := fixedFrom(tc.in); got != tc.want {
-			t.Errorf("fixedFrom(%v) = %d, want %d", tc.in, got, tc.want)
+		if got := FixedFrom(tc.in); got != tc.want {
+			t.Errorf("FixedFrom(%v) = %d, want %d", tc.in, got, tc.want)
 		}
 	}
 }
 
 // Decoding arbitrary bytes never panics and never reads past the message.
 func FuzzConnDecode(f *testing.F) {
-	f.Add(frame(1, 0, (&args{}).uint(1).string("wl_seat").uint(7).b))
+	f.Add(frame(1, 0, (&Args{}).Uint(1).String("wl_seat").Uint(7).Bytes()))
 	f.Add([]byte{1, 0, 0, 0, 0, 0, 4, 0})
 	f.Fuzz(func(t *testing.T, data []byte) {
-		c := &conn{in: data}
+		c := &Conn{in: data}
 		for range 64 {
 			msg, ok, err := c.decode()
 			if err != nil || !ok {
 				return
 			}
-			r := reader{b: msg.body}
-			for r.err == nil && len(r.b) > 0 {
-				_ = r.string()
+			r := Reader{B: msg.Body}
+			for r.Err == nil && len(r.B) > 0 {
+				_ = r.String()
 			}
 		}
 	})

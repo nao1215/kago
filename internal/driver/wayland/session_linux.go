@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,6 +17,7 @@ import (
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/linuxhost"
 	"github.com/nao1215/kago/internal/process"
+	"github.com/nao1215/kago/internal/wlwire"
 )
 
 // Platform names the baseline namespace of approved images this driver captures.
@@ -60,18 +60,21 @@ type session struct {
 	app        *process.Child
 	ipc        *ipc
 	events     *ipc
-	wl         *client
+	wl         *wlwire.Client
 	dev        *devices
 	damage     *watcher
 	changes    chan struct{}
 	// loops counts the running loops of watch.
 	loops sync.WaitGroup
 	// endMu guards ended, the reason the first loop of watch ended.
-	endMu     sync.Mutex
-	ended     error
-	windows   windows
-	closeOnce sync.Once
-	closeErr  error
+	endMu   sync.Mutex
+	ended   error
+	windows windows
+	// queuedBefore holds the bytes queued on the application's connections
+	// when the last input began, by socket inode.
+	queuedBefore map[uint32]uint32
+	closeOnce    sync.Once
+	closeErr     error
 }
 
 // New starts a private headless sway session with one output of the given size.
@@ -117,7 +120,7 @@ func (s *session) bounded(ctx context.Context, op func(context.Context) error) e
 	wl, sway := s.wl, s.ipc
 	if wl != nil {
 		// A write keeps the deadline of the last read; set this operation's.
-		if err := armDeadline(ctx, wl.c.socket); err != nil {
+		if err := wlwire.ArmDeadline(ctx, wl.C.Socket()); err != nil {
 			return err
 		}
 	}
@@ -126,7 +129,7 @@ func (s *session) bounded(ctx context.Context, op func(context.Context) error) e
 	stop := context.AfterFunc(ctx, func() {
 		defer close(woken)
 		if wl != nil {
-			interrupted = linuxhost.IgnoreClosed(wl.c.socket.SetDeadline(time.Now()))
+			interrupted = linuxhost.IgnoreClosed(wl.C.Socket().SetDeadline(time.Now()))
 		}
 		if sway != nil {
 			interrupted = errors.Join(interrupted, sway.interrupt())
@@ -140,17 +143,6 @@ func (s *session) bounded(ctx context.Context, op func(context.Context) error) e
 	// not be woken is part of why.
 	<-woken
 	return errors.Join(err, interrupted)
-}
-
-// armDeadline gives socket the deadline of ctx, none without one. It fails
-// when ctx already ended, so a deadline the ending context set is never
-// replaced by a later one.
-func armDeadline(ctx context.Context, socket net.Conn) error {
-	deadline, _ := ctx.Deadline()
-	if err := socket.SetDeadline(deadline); err != nil {
-		return err
-	}
-	return ctx.Err()
 }
 
 // start runs sway, whose lifetime is ctx, and connects to it within timeout.
@@ -180,7 +172,7 @@ func (s *session) start(ctx, timeout context.Context) error {
 	if s.events, listen, err = subscribe(timeout, ipcPath, s.changes); err != nil {
 		return err
 	}
-	if s.wl, err = connect(timeout, s.runtime, display); err != nil {
+	if s.wl, err = wlwire.Connect(timeout, s.runtime, display); err != nil {
 		return err
 	}
 	if s.dev, err = openDevices(timeout, s.wl); err != nil {
@@ -297,7 +289,7 @@ func (s *session) Close() error {
 			}
 		}
 		if s.wl != nil {
-			failures = append(failures, linuxhost.IgnoreClosed(s.wl.close()))
+			failures = append(failures, linuxhost.IgnoreClosed(s.wl.Close()))
 		}
 		// The closed connections end the loops of watch.
 		s.loops.Wait()

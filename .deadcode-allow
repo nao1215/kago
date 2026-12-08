@@ -9,3 +9,5 @@ internal/spec.Kinds | kagodev generate and the hygiene rules read the kind table
 internal/spec.jsonClass | Kinds maps each kind to its JSON type with it
 internal/spec.Defaults | the hygiene rule K017 checks that every default is bound to a key through it
 internal/spec.Parse | the hygiene rules parse repository specs and in-memory fixtures with it; kago itself reads files through Load
+internal/wlwire.Reader.Int | the Wayland test application in internal/dev/testapp decodes signed sizes and scroll steps with it
+internal/wlwire.Reader.Fixed | the Wayland test application in internal/dev/testapp decodes pointer positions and scroll distances with it
