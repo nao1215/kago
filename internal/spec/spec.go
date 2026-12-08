@@ -70,8 +70,8 @@ type App struct {
 	Fixtures []Fixture
 }
 
-// Idle is a probe on a file: idle once the file exists and is non-empty, or
-// holds Equals when written, for StableFor without interruption.
+// Idle is a probe on a file: idle once the file is a non-empty regular file,
+// or holds Equals when written, for StableFor without interruption.
 type Idle struct {
 	// File is relative to the scenario workdir.
 	File string
@@ -244,7 +244,7 @@ type Wait struct {
 	StableFor Duration `json:"stable_for,omitzero"`
 	// Screen selects an approved checkpoint to wait for.
 	Screen string `json:"screen,omitempty"`
-	// File waits until a workdir file exists and is non-empty, or equals Equals when written.
+	// File waits until a workdir file is a non-empty regular file, or equals Equals when written.
 	File string `json:"file,omitempty"`
 	// Equals is the text File must hold; nil when omitted, and a written
 	// empty value requires an empty file.

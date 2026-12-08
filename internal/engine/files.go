@@ -141,15 +141,38 @@ func openRegular(root *os.Root, path string) (*os.File, error) {
 
 // readRegular reads the file openRegular opens and fails when it holds more
 // than limit bytes.
-func readRegular(root *os.Root, path string, limit int64) (data []byte, err error) {
-	file, err := openRegular(root, path)
+func readRegular(path string, limit int64) ([]byte, error) {
+	file, err := openRegular(nil, path)
 	if err != nil {
 		return nil, err
 	}
+	return readLimited(file, path, limit)
+}
+
+// readLimited reads file whole, fails when it holds more than limit bytes,
+// and closes it.
+func readLimited(file *os.File, path string, limit int64) (data []byte, err error) {
 	defer func() { err = errors.Join(err, file.Close()) }()
 	data, err = io.ReadAll(io.LimitReader(file, limit+1))
 	if err == nil && int64(len(data)) > limit {
 		err = fmt.Errorf("%s: larger than %d bytes", path, limit)
 	}
 	return data, err
+}
+
+// kind names the type of a file that is not a regular file, for messages.
+func kind(mode fs.FileMode) string {
+	switch {
+	case mode&fs.ModeSymlink != 0:
+		return "symbolic link"
+	case mode.IsDir():
+		return "directory"
+	case mode&fs.ModeNamedPipe != 0:
+		return "named pipe"
+	case mode&fs.ModeSocket != 0:
+		return "socket"
+	case mode&fs.ModeDevice != 0:
+		return "device"
+	}
+	return "irregular file"
 }

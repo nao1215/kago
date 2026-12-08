@@ -99,7 +99,8 @@ func (w Wait) Settle(settling Settle) Settle {
 func (w Wait) Hold() time.Duration { return w.StableFor.Or(0) }
 
 // Probe is a file condition with every default applied: app.idle or a file
-// wait. An omitted equals accepts any non-empty content.
+// wait. Only a regular file holds; an omitted equals accepts any non-empty
+// content.
 type Probe struct {
 	// Scope names the key that declared the probe, app.idle or wait, for messages.
 	Scope string

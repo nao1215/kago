@@ -47,7 +47,7 @@ func (e *execution) fixture(f spec.Fixture) error {
 		if err != nil {
 			return err
 		}
-		data, err = readRegular(nil, from, unbounded)
+		data, err = readRegular(from, unbounded)
 		if err != nil {
 			return fmt.Errorf("fixture %q: copy from %q: %w", f.Path, f.From, err)
 		}
@@ -229,23 +229,53 @@ func (w *workdir) remove() error {
 	return errors.Join(w.root.Close(), os.RemoveAll(w.dir))
 }
 
-// read reads the regular file at path as readRegular does.
-func (w *workdir) read(path string, limit int64) ([]byte, error) {
+// readProbe reads the regular file at path for a file probe without
+// following a symbolic link there. When no regular file is there it returns
+// why instead and no error: the path is missing, holds another kind of entry
+// (a symbolic link, a directory, a FIFO), which is neither followed nor
+// opened, or was replaced between the check and the open. The probe then
+// does not hold and its wait goes on.
+func (w *workdir) readProbe(path string, limit int64) (data []byte, absent string, err error) {
 	name, err := w.name(path)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	data, err := readRegular(w.root, name, limit)
-	return data, escaped(path, err)
+	info, err := w.root.Lstat(name)
+	if os.IsNotExist(err) {
+		return nil, "missing", nil
+	}
+	if err != nil {
+		return nil, "", escaped(path, err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, kind(info.Mode()) + ", not a regular file", nil
+	}
+	file, err := openRegular(w.root, name)
+	if os.IsNotExist(err) || errors.Is(err, errNotRegular) {
+		return nil, "replaced while read", nil
+	}
+	if err != nil {
+		return nil, "", escaped(path, err)
+	}
+	opened, err := file.Stat()
+	if err == nil && !os.SameFile(info, opened) {
+		return nil, "replaced while read", file.Close()
+	}
+	if err != nil {
+		return nil, "", errors.Join(err, file.Close())
+	}
+	data, err = readLimited(file, path, limit)
+	return data, "", err
 }
 
-// modTime returns the modification time of the file at path.
+// modTime returns the modification time of the entry at path, not following
+// a symbolic link there.
 func (w *workdir) modTime(path string) (time.Time, error) {
 	name, err := w.name(path)
 	if err != nil {
 		return time.Time{}, err
 	}
-	info, err := w.root.Stat(name)
+	info, err := w.root.Lstat(name)
 	if err != nil {
 		return time.Time{}, escaped(path, err)
 	}
@@ -262,34 +292,6 @@ func (w *workdir) write(path string, data []byte) error {
 		_, err := out.Write(data)
 		return err
 	}))
-}
-
-// maxLinks bounds the symbolic links target follows, as the kernel's limit does.
-const maxLinks = 40
-
-// target returns the file path leads to through the relative symbolic links
-// of its last element that stay in the work directory, read through root;
-// path itself when it is no such link.
-func (w *workdir) target(path string) string {
-	current := path
-	for range maxLinks {
-		name, err := w.name(current)
-		if err != nil {
-			return path
-		}
-		link, err := w.root.Readlink(name)
-		if err != nil {
-			break
-		}
-		if filepath.IsAbs(link) {
-			return path
-		}
-		current = filepath.Join(filepath.Dir(current), link)
-	}
-	if _, err := w.name(current); err != nil {
-		return path
-	}
-	return current
 }
 
 // name returns path relative to the work directory.
