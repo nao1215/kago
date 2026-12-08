@@ -168,13 +168,14 @@ func TestWindowsPointer(t *testing.T) {
 		driver.Input{Kind: driver.Drag, Points: []int{20, 80, 200, 160}},
 	)
 	lines := awaitLog(t, ctx, log, func(line string) bool { return strings.HasPrefix(line, "button left release 200 160") })
-	for _, want := range []string{"button left press 10 20 mods=none", "button right press 30 40 mods=none", "button middle press 50 60 mods=none", "button left press 70 80 mods=shift", "wheel 120 90 100 mods=ctrl", "wheel -120 90 100 mods=none", "button left press 20 80 mods=none", "motion 200 160"} {
+	for _, want := range []string{"button left press 10 20 mods=none", "button right press 30 40 mods=none", "button middle press 50 60 mods=none", "button left press 70 80 mods=shift", "wheel -120 90 100 mods=none", "button left press 20 80 mods=none", "motion 200 160"} {
 		if !slices.ContainsFunc(lines, func(line string) bool { return strings.HasPrefix(line, want) }) {
 			t.Errorf("the client never logged %q: %q", want, lines)
 		}
 	}
-	if n := countPrefix(lines, "wheel 120 90 100"); n != 2 {
-		t.Errorf("%d notches up, want 2", n)
+	// Windows may join queued notches into one message, so the deltas add up.
+	if up := wheelDelta(lines, "mods=ctrl"); up != 240 {
+		t.Errorf("scrolled %d up with ctrl, want two notches of 120", up)
 	}
 	var times []int
 	for _, line := range lines {
@@ -200,14 +201,18 @@ func TestWindowsPointer(t *testing.T) {
 	}
 }
 
-func countPrefix(lines []string, prefix string) int {
-	n := 0
+// wheelDelta adds the wheel deltas of the log lines that end with suffix.
+func wheelDelta(lines []string, suffix string) int {
+	total := 0
 	for _, line := range lines {
-		if strings.HasPrefix(line, prefix) {
-			n++
+		var delta, x, y int
+		if strings.HasSuffix(line, suffix) {
+			if _, err := fmt.Sscanf(line, "wheel %d %d %d", &delta, &x, &y); err == nil {
+				total += delta
+			}
 		}
 	}
-	return n
+	return total
 }
 
 // TestWindowsMemory checks that Memory sums the working sets of the job's

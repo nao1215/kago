@@ -275,6 +275,12 @@ func windowProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 		return 0
 	case wmKeyDown, wmSysKeyDown, wmKeyUp, wmSysKeyUp:
 		a.fail(a.keyEvent(h, wparam, msg == wmKeyDown || msg == wmSysKeyDown))
+		// F10 without alt is a system key whose default opens the menu
+		// loop, which would then take the next key; the client handles it.
+		// Bit 29 of lparam is set while alt is down, as for alt-f4.
+		if (msg == wmSysKeyDown || msg == wmSysKeyUp) && lparam&(1<<29) == 0 {
+			return 0
+		}
 	case wmChar:
 		// #nosec G115 -- WM_CHAR carries one UTF-16 unit.
 		a.fail(a.char(h, uint16(wparam)))

@@ -381,17 +381,14 @@ func retainFailure(t *testing.T, dir string) {
 
 func verifyPopup(t *testing.T, path string) {
 	t.Helper()
+	// The file is read and closed at once: Windows cannot replace an open
+	// file, and a later approval in the test replaces this one.
 	// #nosec G304 -- This baseline belongs to the test-owned directory.
-	f, err := os.Open(path)
+	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		if err := f.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	frame, err := engine.DecodePNG(f)
+	frame, err := engine.DecodePNG(bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}

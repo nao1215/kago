@@ -348,14 +348,16 @@ func (s *session) ActiveClient() uint64 {
 // therefore runs on the input thread attached to the thread of the current
 // foreground window, which shares its input state and so may change it, and
 // after the first refusal kago taps alt, which Windows also takes as leave
-// to change the foreground.
+// to change the foreground. Alt goes to the window in front, so kago taps
+// it only while that window is another program's: in an application window
+// it can open the menu.
 func (s *session) foreground(ctx context.Context, h win.HWND) error {
 	attempts := 0
 	return poll(ctx, func() (bool, error) {
 		if win.GetForegroundWindow() == h {
 			return true, nil
 		}
-		if err := s.raise(h, attempts > 0); err != nil {
+		if err := s.raise(h, attempts > 0 && s.ActiveClient() == 0); err != nil {
 			return false, err
 		}
 		attempts++
