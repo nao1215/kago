@@ -136,7 +136,9 @@ func TestHeadlessMeasuredAnimation(t *testing.T) {
 			if name == "file" && steps[4].WaitDuration+steps[3].InputDuration-m.Duration < 450*time.Millisecond {
 				t.Fatal("file hold was added to measured latency or not confirmed")
 			}
-			if name == "stable_for" && steps[4].WaitDuration-m.Duration < 350*time.Millisecond {
+			// The latency starts when the input is sent and the completion wait
+			// once it was delivered, so both bounds add the delivery time.
+			if name == "stable_for" && steps[4].WaitDuration+steps[3].InputDuration-m.Duration < 350*time.Millisecond {
 				t.Fatal("quiet period was added to measured latency or not confirmed")
 			}
 			if steps[3].WaitDuration != 0 || steps[4].WaitDuration == 0 {
