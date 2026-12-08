@@ -253,13 +253,17 @@ func TestWindowsBlockInput(t *testing.T) {
 	dir := t.TempDir()
 	retainFailure(t, dir)
 	path := filepath.Join(dir, "blocked.kago.yaml")
-	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240]}\nsettling: {stable_for: 300ms, timeout: 15s}\nscenarios: [{name: blocked, steps: [{key: x}, {shot: typed}, {click: [100, 100]}, {shot: clicked}]}]\n", app)
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], env: {KAGO_INPUT_LOG: %q}}\nsettling: {stable_for: 300ms, timeout: 15s}\nscenarios: [{name: blocked, steps: [{key: x}, {shot: typed}, {click: [100, 100]}, {shot: clicked}]}]\n", app, filepath.Join(dir, "input"))
 	// #nosec G703 -- The spec is written inside the test-owned temporary directory.
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if code := approve(t, path, filepath.Join(dir, "trace"), "--block-input"); code != 0 {
 		t.Fatalf("blocked run exit %d", code)
+	}
+	// #nosec G304 -- The log is inside the test-owned directory.
+	if log, err := os.ReadFile(filepath.Join(dir, "input")); err == nil {
+		t.Log("the client's input log:\n" + string(log))
 	}
 	verifyPixel(t, filepath.Join(dir, "__screens__", screens, "blocked", "typed.png"), color.RGBA{R: 0xd3, G: 0x54, A: 255})
 	verifyPixel(t, filepath.Join(dir, "__screens__", screens, "blocked", "clicked.png"), color.RGBA{R: 0x29, G: 0x80, B: 0xb9, A: 255})

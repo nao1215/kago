@@ -257,7 +257,8 @@ func button(flags, time uint32) input {
 const clickGap = 30
 
 // clickEvents presses and releases b count times, the last press at now
-// and each earlier one clickGap before the next.
+// and each earlier one clickGap before the next. A single click leaves the
+// time to Windows.
 func clickEvents(b driver.Button, count int, now uint32) []input {
 	down := uint32(mouseLeftDown)
 	switch b {
@@ -267,6 +268,9 @@ func clickEvents(b driver.Button, count int, now uint32) []input {
 		down = mouseMiddleDown
 	}
 	count = max(count, 1)
+	if count == 1 {
+		now = 0
+	}
 	events := make([]input, 0, 2*count)
 	for i := range count {
 		// #nosec G115 -- count is one or two clicks.
