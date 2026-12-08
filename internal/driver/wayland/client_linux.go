@@ -51,18 +51,15 @@ const (
 	pointerManagerCreate  = 0
 	pointerMotionAbsolute = 1
 	pointerButton         = 2
-	pointerAxis           = 3
 	pointerFrame          = 4
 	pointerAxisSource     = 5
 	pointerAxisDiscrete   = 7
-	pointerDestroy        = 8
 
 	// zwp_virtual_keyboard_manager_v1, zwp_virtual_keyboard_v1
 	keyboardManagerCreate = 0
 	vkKeymap              = 0
 	vkKey                 = 1
 	vkModifiers           = 2
-	vkDestroy             = 3
 )
 
 // global is one object the compositor advertises.
