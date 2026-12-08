@@ -8,8 +8,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -60,18 +58,24 @@ func Start(ctx context.Context, name string, args, env []string, dir string, out
 	cmd := exec.Command(path, args...) // #nosec G204 -- Specs explicitly select the application to execute.
 	cmd.Args[0] = name
 	cmd.Env, cmd.Dir, cmd.Stdout, cmd.Stderr = env, dir, writer, writer
-	var stop func(int, bool) error
-	var alive func(int) bool
+	var owner Options
 	if len(options) > 0 {
-		cmd.SysProcAttr = options[0].Attributes
-		stop, alive = options[0].Stop, options[0].Alive
+		owner = options[0]
 	}
+	cmd.SysProcAttr = owner.Attributes
 	err = cmd.Start()
 	// The child holds its own copy of the write end.
 	err = errors.Join(err, writer.Close())
 	if err != nil {
 		return nil, errors.Join(err, reader.Close())
 	}
+	if owner.Started != nil {
+		if err := owner.Started(cmd.Process.Pid); err != nil {
+			// The child never ran unowned: kill it and reap it before returning.
+			return nil, errors.Join(err, cmd.Process.Kill(), ignoreExit(cmd.Wait()), reader.Close())
+		}
+	}
+	stop, alive := owner.Stop, owner.Alive
 	c := &Child{cmd: cmd, done: make(chan struct{}), stop: stop, alive: alive, output: reader, copied: make(chan struct{})}
 	go func() {
 		_, err := io.Copy(output, reader)
@@ -91,41 +95,6 @@ func Start(ctx context.Context, name string, args, env []string, dir string, out
 		}
 	}()
 	return c, nil
-}
-
-// lookPath resolves a command name without a slash on the PATH of env, the
-// environment the command starts with, as the shell the child would run
-// does, instead of on kago's own PATH: a spec that puts a fresh build first
-// on app.env's PATH must start that build. A relative PATH entry is taken
-// relative to dir. Without PATH in env, or for a name with a slash, the name
-// is returned as it is.
-func lookPath(name string, env []string, dir string) (string, error) {
-	if strings.Contains(name, "/") {
-		return name, nil
-	}
-	list, ok := "", false
-	for _, entry := range env {
-		if value, found := strings.CutPrefix(entry, "PATH="); found {
-			list, ok = value, true
-		}
-	}
-	if !ok {
-		return name, nil
-	}
-	for _, entry := range filepath.SplitList(list) {
-		if entry == "" {
-			entry = "."
-		}
-		path := filepath.Join(entry, name)
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(dir, path)
-		}
-		// #nosec G703 -- The spec's own PATH names the directories to search.
-		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0111 != 0 {
-			return path, nil
-		}
-	}
-	return "", &exec.Error{Name: name, Err: exec.ErrNotFound}
 }
 
 // PID identifies the owned process.
@@ -333,6 +302,20 @@ type Options struct {
 	// Alive reports whether any process of the owned tree is left; nil
 	// means the tree is the child alone.
 	Alive func(pid int) bool
+	// Started runs once the child started, before Start returns, such as to
+	// put a child started suspended into the driver's job and resume it.
+	// When it fails, Start kills and reaps the child and returns the error.
+	Started func(pid int) error
+}
+
+// ignoreExit drops the exit status of a child kago killed itself, keeping
+// any other failure to reap it.
+func ignoreExit(err error) error {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return nil
+	}
+	return err
 }
 
 // Wait returns the exit error after the child has been reaped and its output
