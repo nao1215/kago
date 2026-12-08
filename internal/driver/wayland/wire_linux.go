@@ -194,11 +194,15 @@ func (c *conn) fill() error {
 	n, oobn, _, _, err := c.socket.ReadMsgUnix(buf, oob)
 	// kago binds no object whose events carry descriptors; close any that
 	// arrive so they do not leak.
+	var closeErr error
 	for _, fd := range receivedFDs(oob[:oobn]) {
-		_ = unix.Close(fd)
+		closeErr = errors.Join(closeErr, unix.Close(fd))
 	}
 	if err != nil {
-		return fmt.Errorf("wayland read: %w", err)
+		return errors.Join(fmt.Errorf("wayland read: %w", err), closeErr)
+	}
+	if closeErr != nil {
+		return closeErr
 	}
 	if n == 0 {
 		return errors.New("wayland read: the compositor closed the connection")

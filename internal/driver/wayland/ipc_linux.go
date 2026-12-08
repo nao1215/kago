@@ -51,7 +51,9 @@ func (c *ipc) close() error { return c.socket.Close() }
 func writeIPC(w io.Writer, kind uint32, payload []byte) error {
 	frame := make([]byte, 0, ipcHeaderSize+len(payload))
 	frame = append(frame, ipcMagic...)
-	frame = binary.NativeEndian.AppendUint32(frame, uint32(len(payload)))
+	// #nosec G115 -- kago's requests are sway commands of a few hundred bytes.
+	size := uint32(len(payload))
+	frame = binary.NativeEndian.AppendUint32(frame, size)
 	frame = binary.NativeEndian.AppendUint32(frame, kind)
 	frame = append(frame, payload...)
 	_, err := w.Write(frame)

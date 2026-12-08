@@ -49,6 +49,8 @@ type devices struct {
 	// skew moves event times ahead of the clock, so events can be spaced
 	// in event time without waiting.
 	skew time.Duration
+	// modifiers is the mask of the modifier keys held down.
+	modifiers uint32
 }
 
 // openCapture binds the globals a screencopy needs.
@@ -122,19 +124,29 @@ func (d *devices) uploadKeymap() error {
 	if err != nil {
 		return err
 	}
-	defer file.Close()
-	// #nosec G115 -- The keymap holds at most maxExtra keys beyond a few lines, far below 4 GiB.
-	return d.w.c.send(d.keyboard, vkKeymap, (&args{}).uint(keymapFormatXKB).fd(int(file.Fd())).uint(uint32(len(text)+1)))
+	// #nosec G115 -- The keymap is a few hundred bytes.
+	size := uint32(len(text) + 1)
+	err = d.w.c.send(d.keyboard, vkKeymap, (&args{}).uint(keymapFormatXKB).fd(int(file.Fd())).uint(size))
+	return errors.Join(err, file.Close())
 }
 
-// key sends one key event for a key name or character, growing the keymap
-// first when the character is outside it.
-func (d *devices) key(name string, state uint32) (key, error) {
-	k, grew, err := d.keys.lookup(name)
+// key sends one key event for a key name or character, rebinding a spare
+// key first when the character is outside the US layout. When every spare
+// key is bound, fence waits until the application has read the input sent
+// so far, and the spare keys are released.
+func (d *devices) key(ctx context.Context, name string, state uint32, fence func(context.Context) error) (key, error) {
+	k, changed, err := d.keys.lookup(name)
+	if errors.Is(err, errSparesTaken) {
+		if err := fence(ctx); err != nil {
+			return key{}, err
+		}
+		d.keys.release()
+		k, changed, err = d.keys.lookup(name)
+	}
 	if err != nil {
 		return key{}, err
 	}
-	if grew {
+	if changed {
 		if err := d.uploadKeymap(); err != nil {
 			return key{}, err
 		}
@@ -142,8 +154,23 @@ func (d *devices) key(name string, state uint32) (key, error) {
 	return k, d.sendKey(k.code, state)
 }
 
+// sendKey sends one key event, followed by the modifier state when the key
+// is a modifier: the compositor takes a virtual keyboard's modifiers from
+// that request, not from its key events.
 func (d *devices) sendKey(code, state uint32) error {
-	return d.w.c.send(d.keyboard, vkKey, (&args{}).uint(d.now()).uint(code).uint(state))
+	if err := d.w.c.send(d.keyboard, vkKey, (&args{}).uint(d.now()).uint(code).uint(state)); err != nil {
+		return err
+	}
+	mask, ok := modifierMasks[code]
+	if !ok {
+		return nil
+	}
+	if state == statePressed {
+		d.modifiers |= mask
+	} else {
+		d.modifiers &^= mask
+	}
+	return d.w.c.send(d.keyboard, vkModifiers, (&args{}).uint(d.modifiers).uint(0).uint(0).uint(0))
 }
 
 // moveTo puts the pointer at layout point (x, y) of a layout of the given extent.
@@ -171,7 +198,9 @@ func (d *devices) wheel(axis uint32, notches int) error {
 	if err := d.w.c.send(d.pointer, pointerAxisSource, (&args{}).uint(axisSourceWheel)); err != nil {
 		return err
 	}
-	a := (&args{}).uint(d.now()).uint(axis).int(fixedFrom(float64(notches * wheelStep))).int(int32(notches))
+	// #nosec G115 -- A spec scrolls a handful of notches; fixedFrom clamps the distance.
+	discrete := int32(notches)
+	a := (&args{}).uint(d.now()).uint(axis).int(fixedFrom(float64(notches * wheelStep))).int(discrete)
 	if err := d.w.c.send(d.pointer, pointerAxisDiscrete, a); err != nil {
 		return err
 	}
@@ -210,7 +239,9 @@ func (f *frameShape) on(msg message) error {
 func (d *devices) capture(ctx context.Context, r rect) (*image.RGBA, error) {
 	var img *image.RGBA
 	request := func(frame uint32) *args {
-		return (&args{}).uint(frame).int(0).uint(d.output).int(int32(r.X)).int(int32(r.Y)).int(int32(r.Width)).int(int32(r.Height))
+		// #nosec G115 -- r lies within the output, which driver.CheckSize bounds.
+		x, y, w, h := int32(r.X), int32(r.Y), int32(r.Width), int32(r.Height)
+		return (&args{}).uint(frame).int(0).uint(d.output).int(x).int(y).int(w).int(h)
 	}
 	err := d.copyFrame(ctx, screencopyCaptureRegion, request, frameCopy, func(f *frameShape, pixels []byte) {
 		img = toRGBA(pixels, int(f.width), int(f.height), int(f.stride), f.flags&frameFlagYInvert != 0)
@@ -221,13 +252,13 @@ func (d *devices) capture(ctx context.Context, r rect) (*image.RGBA, error) {
 // copyFrame asks the compositor for a frame with the capture request,
 // copies it into shared memory with the copy request and hands the pixels
 // to done. A copy_with_damage request returns only once the output changed.
-func (d *devices) copyFrame(ctx context.Context, capture uint16, request func(uint32) *args, copyOp uint16, done func(*frameShape, []byte)) error {
+func (d *devices) copyFrame(ctx context.Context, capture uint16, request func(uint32) *args, copyOp uint16, done func(*frameShape, []byte)) (err error) {
 	frame := d.w.c.newID()
 	var f frameShape
 	d.w.handlers[frame] = f.on
 	defer func() {
 		delete(d.w.handlers, frame)
-		_ = d.w.c.send(frame, frameDestroy, nil)
+		err = errors.Join(err, d.w.c.send(frame, frameDestroy, nil))
 	}()
 	if err := d.w.c.send(d.screencopy, capture, request(frame)); err != nil {
 		return err
@@ -244,7 +275,7 @@ func (d *devices) copyFrame(ctx context.Context, capture uint16, request func(ui
 	if err != nil {
 		return err
 	}
-	defer release()
+	defer func() { err = errors.Join(err, release()) }()
 	if err := d.w.c.send(frame, copyOp, (&args{}).uint(buffer)); err != nil {
 		return err
 	}
@@ -262,39 +293,46 @@ func (d *devices) copyFrame(ctx context.Context, capture uint16, request func(ui
 
 // shmBuffer creates a shared-memory buffer and returns its mapped bytes,
 // its object id and a function that frees it.
-func (d *devices) shmBuffer(width, height, stride, format uint32) ([]byte, uint32, func(), error) {
-	size := int(stride) * int(height)
-	if size <= 0 || int(stride) < int(width)*4 || stride > maxStride || height > driver.MaxSide {
+func (d *devices) shmBuffer(width, height, stride, format uint32) ([]byte, uint32, func() error, error) {
+	if width == 0 || height == 0 || stride < 4*width || stride > maxStride || height > driver.MaxSide {
 		return nil, 0, nil, fmt.Errorf("the compositor offered a %dx%d buffer with stride %d", width, height, stride)
 	}
+	// #nosec G115 -- The checks above bound stride and height, and width by stride, so each fits int32.
+	w, h, rowBytes := int32(width), int32(height), int32(stride)
+	size := rowBytes * h
 	file, err := memFile("kago-capture", nil)
 	if err != nil {
 		return nil, 0, nil, err
 	}
-	defer file.Close()
-	if err := file.Truncate(int64(size)); err != nil {
+	pixels, err := mapShared(file, int(size))
+	if err != nil {
 		return nil, 0, nil, err
+	}
+	pool, buffer := d.w.c.newID(), d.w.c.newID()
+	release := func() error {
+		return errors.Join(d.w.c.send(buffer, bufferDestroy, nil), d.w.c.send(pool, poolDestroy, nil), unix.Munmap(pixels))
+	}
+	err = errors.Join(
+		d.w.c.send(d.shm, shmCreatePool, (&args{}).uint(pool).fd(int(file.Fd())).int(size)),
+		d.w.c.send(pool, poolCreateBuffer, (&args{}).uint(buffer).int(0).int(w).int(h).int(rowBytes).uint(format)),
+		file.Close(),
+	)
+	if err != nil {
+		return nil, 0, nil, errors.Join(err, release())
+	}
+	return pixels, buffer, release, nil
+}
+
+// mapShared sizes file and maps it shared and writable; file stays open.
+func mapShared(file *os.File, size int) ([]byte, error) {
+	if err := file.Truncate(int64(size)); err != nil {
+		return nil, errors.Join(err, file.Close())
 	}
 	pixels, err := unix.Mmap(int(file.Fd()), 0, size, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
 	if err != nil {
-		return nil, 0, nil, fmt.Errorf("map capture buffer: %w", err)
+		return nil, errors.Join(fmt.Errorf("map capture buffer: %w", err), file.Close())
 	}
-	pool, buffer := d.w.c.newID(), d.w.c.newID()
-	release := func() {
-		_ = d.w.c.send(buffer, bufferDestroy, nil)
-		_ = d.w.c.send(pool, poolDestroy, nil)
-		_ = unix.Munmap(pixels)
-	}
-	err = errors.Join(
-		d.w.c.send(d.shm, shmCreatePool, (&args{}).uint(pool).fd(int(file.Fd())).int(int32(size))),
-		// #nosec G115 -- The checks above bound stride and height, and width by stride.
-		d.w.c.send(pool, poolCreateBuffer, (&args{}).uint(buffer).int(0).int(int32(width)).int(int32(height)).int(int32(stride)).uint(format)),
-	)
-	if err != nil {
-		release()
-		return nil, 0, nil, err
-	}
-	return pixels, buffer, release, nil
+	return pixels, nil
 }
 
 // toRGBA converts little-endian XRGB8888 or ARGB8888 rows into an owned

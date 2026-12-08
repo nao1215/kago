@@ -15,7 +15,9 @@ import (
 type watcher struct {
 	w      *client
 	events atomic.Uint64
-	done   chan error
+	// done closes when run returns; run always ends with the read error of
+	// the closed connection.
+	done chan struct{}
 }
 
 // watchDamage connects within ctx and signals changes until close.
@@ -31,17 +33,24 @@ func watchDamage(ctx context.Context, runtimeDir, display string, changes chan<-
 	if err != nil {
 		return nil, errors.Join(err, w.close())
 	}
-	dw := &watcher{w: w, done: make(chan error, 1)}
-	go func() { dw.done <- dw.run(d, changes) }()
+	dw := &watcher{w: w, done: make(chan struct{})}
+	go func() {
+		defer close(dw.done)
+		dw.run(d, changes)
+	}()
 	return dw, nil
 }
 
-func (dw *watcher) run(d *devices, changes chan<- struct{}) error {
+// run copies frames until a copy fails, which closing the connection
+// causes. A copy that fails while the session runs stops the change
+// notifications; settling then accepts the last frame after its quiet
+// interval, as with an application that stopped painting.
+func (dw *watcher) run(d *devices, changes chan<- struct{}) {
 	request := func(frame uint32) *args { return (&args{}).uint(frame).int(0).uint(d.output) }
 	for {
 		err := d.copyFrame(context.Background(), screencopyCaptureOutput, request, frameCopyWithDamage, func(*frameShape, []byte) {})
 		if err != nil {
-			return err
+			return
 		}
 		dw.events.Add(1)
 		select {

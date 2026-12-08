@@ -42,17 +42,14 @@ type windows struct {
 }
 
 // applicationViews returns the windows of the application's processes.
-func (s *session) applicationViews(ctx context.Context) (node, []node, error) {
+func (s *session) applicationViews(ctx context.Context) ([]node, error) {
 	root, err := s.ipc.tree(ctx)
-	if err != nil {
-		return node{}, nil, err
-	}
-	if s.app == nil {
-		return root, nil, nil
+	if err != nil || s.app == nil {
+		return nil, err
 	}
 	members, err := linuxhost.GroupMembers(ctx, "/proc", s.app.PID())
 	if err != nil {
-		return root, nil, err
+		return nil, err
 	}
 	var views []node
 	for _, v := range root.views() {
@@ -60,7 +57,7 @@ func (s *session) applicationViews(ctx context.Context) (node, []node, error) {
 			views = append(views, v)
 		}
 	}
-	return root, views, nil
+	return views, nil
 }
 
 // Launch starts the application and waits for its first window, which it
@@ -112,7 +109,7 @@ func envValue(env []string, key string) string {
 func (s *session) refreshSubject(ctx context.Context) error {
 	var subject node
 	err := linuxhost.Poll(ctx, socketPoll, func() (bool, error) {
-		_, views, err := s.applicationViews(ctx)
+		views, err := s.applicationViews(ctx)
 		if err != nil {
 			return false, err
 		}
@@ -209,7 +206,7 @@ func (s *session) SelectWindow(ctx context.Context, target driver.Window) error 
 		var views []node
 		err := linuxhost.Poll(ctx, socketPoll, func() (bool, error) {
 			var err error
-			_, views, err = s.applicationViews(ctx)
+			views, err = s.applicationViews(ctx)
 			if err != nil {
 				return false, err
 			}
@@ -239,7 +236,7 @@ func describe(views []node) string {
 // ActiveClient returns the focused window's container id, 0 for none.
 func (s *session) ActiveClient() uint64 {
 	var id uint64
-	_ = s.bounded(context.Background(), func(ctx context.Context) error {
+	err := s.bounded(context.Background(), func(ctx context.Context) error {
 		root, err := s.ipc.tree(ctx)
 		if err != nil {
 			return err
@@ -252,6 +249,11 @@ func (s *session) ActiveClient() uint64 {
 		}
 		return nil
 	})
+	if err != nil {
+		// The engine compares activations before and after settling; an
+		// unanswered query reads as no active window, as in the X11 driver.
+		return 0
+	}
 	return id
 }
 
@@ -286,7 +288,7 @@ func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, er
 		exit.Request, exit.Grace, grace = closeRequest, closeGrace, closeGrace
 		var sent int
 		err := s.bounded(ctx, func(ctx context.Context) error {
-			_, views, err := s.applicationViews(ctx)
+			views, err := s.applicationViews(ctx)
 			if err != nil {
 				return err
 			}

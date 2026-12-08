@@ -36,12 +36,12 @@ type unixSocket struct {
 }
 
 // unixSockets lists every Unix socket of the network namespace by inode.
-func unixSockets() (map[uint32]unixSocket, error) {
+func unixSockets() (sockets map[uint32]unixSocket, err error) {
 	fd, err := unix.Socket(unix.AF_NETLINK, unix.SOCK_DGRAM|unix.SOCK_CLOEXEC, unix.NETLINK_SOCK_DIAG)
 	if err != nil {
 		return nil, fmt.Errorf("open sock_diag: %w", err)
 	}
-	defer unix.Close(fd)
+	defer func() { err = errors.Join(err, unix.Close(fd)) }()
 	req := make([]byte, unix.NLMSG_HDRLEN+unixDiagReqSize)
 	// #nosec G115 -- The request is a fixed 40 bytes.
 	order.PutUint32(req[0:], uint32(len(req)))
@@ -54,7 +54,7 @@ func unixSockets() (map[uint32]unixSocket, error) {
 	if err := unix.Sendto(fd, req, 0, &unix.SockaddrNetlink{Family: unix.AF_NETLINK}); err != nil {
 		return nil, fmt.Errorf("query sock_diag: %w", err)
 	}
-	sockets := map[uint32]unixSocket{}
+	sockets = map[uint32]unixSocket{}
 	buf := make([]byte, 1<<16)
 	for {
 		n, _, err := unix.Recvfrom(fd, buf, 0)

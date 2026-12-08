@@ -29,8 +29,8 @@ func TestUnixSockets_ReportsPeerAndUnreadBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer unix.Close(fds[0])
-	defer unix.Close(fds[1])
+	closing(t, func() error { return unix.Close(fds[0]) })
+	closing(t, func() error { return unix.Close(fds[1]) })
 	app, compositor := inodeOf(t, fds[0]), inodeOf(t, fds[1])
 	appSet, compositorSet := map[uint32]bool{app: true}, map[uint32]bool{compositor: true}
 
@@ -76,8 +76,8 @@ func TestSocketInodes_FindsOwnSockets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer unix.Close(fds[0])
-	defer unix.Close(fds[1])
+	closing(t, func() error { return unix.Close(fds[0]) })
+	closing(t, func() error { return unix.Close(fds[1]) })
 	inodes := socketInodes([]int{os.Getpid(), 1 << 30})
 	if !inodes[inodeOf(t, fds[0])] || !inodes[inodeOf(t, fds[1])] {
 		t.Fatal("own sockets missing")
@@ -97,6 +97,9 @@ func TestParseAttrs_RejectsOverrun(t *testing.T) {
 func FuzzParseDiag(f *testing.F) {
 	f.Add([]byte{16, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0})
 	f.Fuzz(func(t *testing.T, data []byte) {
-		_, _ = parseDiag(data, map[uint32]unixSocket{})
+		// Malformed input may fail; it must not panic or read out of bounds.
+		if _, err := parseDiag(data, map[uint32]unixSocket{}); err != nil {
+			return
+		}
 	})
 }

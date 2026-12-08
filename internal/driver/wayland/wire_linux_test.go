@@ -4,6 +4,7 @@ package wayland
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"net"
 	"os"
@@ -14,6 +15,30 @@ import (
 	"pgregory.net/rapid"
 )
 
+// closing closes with close when the test ends; closing something the
+// test already closed is not an error.
+func closing(t testing.TB, close func() error) {
+	t.Helper()
+	t.Cleanup(func() {
+		if err := close(); err != nil && !errors.Is(err, net.ErrClosed) && !errors.Is(err, os.ErrClosed) {
+			t.Error(err)
+		}
+	})
+}
+
+// background runs f on its own goroutine and reports its error when the
+// test ends, after f returned.
+func background(t testing.TB, f func() error) {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() { done <- f() }()
+	t.Cleanup(func() {
+		if err := <-done; err != nil && !errors.Is(err, net.ErrClosed) && !errors.Is(err, io.EOF) {
+			t.Error(err)
+		}
+	})
+}
+
 // socketPair returns a client conn and the raw peer socket that plays the compositor.
 func socketPair(t *testing.T) (*conn, *net.UnixConn) {
 	t.Helper()
@@ -23,22 +48,29 @@ func socketPair(t *testing.T) (*conn, *net.UnixConn) {
 	}
 	wrap := func(fd int) *net.UnixConn {
 		file := os.NewFile(uintptr(fd), "pair")
-		defer file.Close()
 		c, err := net.FileConn(file)
+		if closeErr := file.Close(); err == nil {
+			err = closeErr
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
-		return c.(*net.UnixConn)
+		u, ok := c.(*net.UnixConn)
+		if !ok {
+			t.Fatalf("socket pair end is a %T", c)
+		}
+		return u
 	}
 	client, peer := wrap(fds[0]), wrap(fds[1])
-	t.Cleanup(func() { _ = peer.Close() })
+	closing(t, peer.Close)
 	c := newConn(client)
-	t.Cleanup(func() { _ = c.close() })
+	closing(t, c.close)
 	return c, peer
 }
 
 func frame(sender uint32, opcode uint16, body []byte) []byte {
 	out := order.AppendUint32(nil, sender)
+	// #nosec G115 -- Test frames are a few bytes long.
 	out = order.AppendUint32(out, uint32(headerSize+len(body))<<16|uint32(opcode))
 	return append(out, body...)
 }
@@ -71,8 +103,8 @@ func TestConn_SendPassesDescriptors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer r.Close()
-	defer w.Close()
+	closing(t, r.Close)
+	closing(t, w.Close)
 	if err := c.send(2, 0, (&args{}).uint(1).fd(int(w.Fd()))); err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +118,7 @@ func TestConn_SendPassesDescriptors(t *testing.T) {
 		t.Fatalf("got %d descriptors, want 1", len(fds))
 	}
 	sent := os.NewFile(uintptr(fds[0]), "sent")
-	defer sent.Close()
+	closing(t, sent.Close)
 	if _, err := sent.WriteString("x"); err != nil {
 		t.Fatal(err)
 	}
@@ -110,10 +142,13 @@ func TestConn_ReadReassemblesSplitAndJoinedEvents(t *testing.T) {
 	first := frame(3, 1, (&args{}).uint(10).string("hello").b)
 	second := frame(4, 0, nil)
 	stream := append(append([]byte(nil), first...), second...)
-	go func() {
-		_, _ = peer.Write(stream[:5])
-		_, _ = peer.Write(stream[5:])
-	}()
+	background(t, func() error {
+		if _, err := peer.Write(stream[:5]); err != nil {
+			return err
+		}
+		_, err := peer.Write(stream[5:])
+		return err
+	})
 	msg, err := c.read()
 	if err != nil {
 		t.Fatal(err)
@@ -130,7 +165,9 @@ func TestConn_ReadReassemblesSplitAndJoinedEvents(t *testing.T) {
 
 func TestConn_ReadReportsClosedCompositor(t *testing.T) {
 	c, peer := socketPair(t)
-	_ = peer.Close()
+	if err := peer.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := c.read(); err == nil {
 		t.Fatal("read succeeded after the compositor closed the connection")
 	}
@@ -140,7 +177,10 @@ func TestConn_ReadRejectsSizeBelowHeader(t *testing.T) {
 	c, peer := socketPair(t)
 	bad := order.AppendUint32(nil, 3)
 	bad = order.AppendUint32(bad, 4<<16)
-	go func() { _, _ = peer.Write(bad) }()
+	background(t, func() error {
+		_, err := peer.Write(bad)
+		return err
+	})
 	if _, err := c.read(); err == nil || !strings.Contains(err.Error(), "shorter than its header") {
 		t.Fatalf("got %v, want a header size error", err)
 	}
@@ -153,7 +193,7 @@ func TestConn_ReadClosesReceivedDescriptors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer r.Close()
+	closing(t, r.Close)
 	if _, _, err := peer.WriteMsgUnix(frame(5, 0, nil), unix.UnixRights(int(w.Fd())), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -204,6 +244,7 @@ func TestArgs_RoundTrip(t *testing.T) {
 			t.Fatalf("arguments are %d bytes, not 32-bit aligned", len(a.b))
 		}
 		r := reader{b: a.b}
+		// #nosec G115 -- The wire stores a signed argument as its two's complement.
 		if r.uint() != u || int32(r.uint()) != i || r.string() != s || r.err != nil || len(r.b) != 0 {
 			t.Fatalf("round trip lost a value (%v)", r.err)
 		}

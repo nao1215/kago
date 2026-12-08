@@ -5,7 +5,7 @@ CLI_ARTIFACTS ?= plan/verify/cli-artifacts
 E2E_ARTIFACTS ?= $(CURDIR)/plan/verify/e2e-artifacts
 GOLANGCI_LINT ?= golangci-lint
 ATAGO_VERSION ?= latest
-.PHONY: test coverage coverage-merge lint build build-cover e2e e2e-cli e2e-cli-core deadcode complexity arch atago-vocabulary website website-serve
+.PHONY: test coverage coverage-merge lint build build-cover e2e e2e-cli e2e-cli-core e2e-wayland deadcode complexity arch atago-vocabulary website website-serve
 # Extra go build flags for bin/kago; build-cover and make coverage set them.
 BUILD_FLAGS ?=
 # Extra go test flags and test-binary arguments for make e2e.
@@ -30,7 +30,7 @@ coverage:
 	rm -rf $(COVERAGE_DIR)/data
 	mkdir -p $(COVERAGE_DIR)/data/unit $(COVERAGE_DIR)/data/e2e
 	$(GO) test -count=1 $(COVER_FLAGS) ./... -args -test.gocoverdir=$(COVERAGE_DIR)/data/unit
-	GOCOVERDIR=$(COVERAGE_DIR)/data/e2e $(MAKE) e2e e2e-cli BUILD_FLAGS='$(COVER_FLAGS)' E2E_TEST_FLAGS='$(COVER_FLAGS)' E2E_TEST_ARGS='-args -test.gocoverdir=$(COVERAGE_DIR)/data/e2e'
+	GOCOVERDIR=$(COVERAGE_DIR)/data/e2e $(MAKE) e2e e2e-cli e2e-wayland BUILD_FLAGS='$(COVER_FLAGS)' E2E_TEST_FLAGS='$(COVER_FLAGS)' E2E_TEST_ARGS='-args -test.gocoverdir=$(COVERAGE_DIR)/data/e2e'
 	$(MAKE) build
 	$(MAKE) coverage-merge
 # Merge every coverage data directory under $(COVERAGE_DIR)/data into cover.out.
@@ -80,6 +80,11 @@ atago-vocabulary:
 
 e2e-cli-core: build
 	$(ATAGO) run --parallel 4 --artifacts-dir $(CLI_ARTIFACTS)/cli e2e/atago/cli.atago.yaml
+
+# The native Wayland driver under headless sway; needs sway and foot.
+WAYLAND_ARTIFACTS ?= $(CURDIR)/plan/verify/wayland-artifacts
+e2e-wayland: build
+	bin/kago snapshot update --display wayland --debug-steps --artifacts-dir $(WAYLAND_ARTIFACTS) e2e/wayland/foot.kago.yaml
 
 e2e-cli: e2e-cli-core
 	$(GO) build -o bin/kago-testapp ./internal/dev/testapp

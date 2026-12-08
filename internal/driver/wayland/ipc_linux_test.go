@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
+	"fmt"
 	"io"
 	"net"
 	"path/filepath"
@@ -23,27 +25,29 @@ func fakeSway(t *testing.T, reply func(kind uint32, payload string) (uint32, str
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = listener.Close() })
-	go func() {
+	closing(t, listener.Close)
+	background(t, func() (err error) {
 		c, err := listener.Accept()
 		if err != nil {
-			return
+			return err
 		}
-		defer c.Close()
+		defer func() { err = errors.Join(err, ignoreClosed(c.Close())) }()
 		for {
 			kind, payload, err := readIPC(c)
 			if err != nil {
-				return
+				return err
 			}
 			for _, event := range before {
-				_ = writeIPC(c, event, []byte(`{}`))
+				if err := writeIPC(c, event, []byte(`{}`)); err != nil {
+					return err
+				}
 			}
 			gotKind, body := reply(kind, string(payload))
-			if writeIPC(c, gotKind, []byte(body)) != nil {
-				return
+			if err := writeIPC(c, gotKind, []byte(body)); err != nil {
+				return err
 			}
 		}
-	}()
+	})
 	return path
 }
 
@@ -83,7 +87,7 @@ func TestIPC_RequestSkipsInterleavedEvents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.close()
+	closing(t, c.close)
 	if err := c.command(context.Background(), "floating enable", "border none"); err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +103,7 @@ func TestIPC_CommandReportsSwayError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.close()
+	closing(t, c.close)
 	err = c.command(context.Background(), "a", "b")
 	if err == nil || !strings.Contains(err.Error(), "Unknown command") {
 		t.Fatalf("got %v", err)
@@ -115,20 +119,22 @@ func TestIPC_RequestHonoursDeadline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer listener.Close()
-	go func() {
+	closing(t, listener.Close)
+	background(t, func() (err error) {
 		c, err := listener.Accept()
-		if err == nil {
-			defer c.Close()
-			// Read until the client gives up, never answering.
-			_, _ = io.Copy(io.Discard, c)
+		if err != nil {
+			return err
 		}
-	}()
+		defer func() { err = errors.Join(err, ignoreClosed(c.Close())) }()
+		// Read until the client gives up, never answering.
+		_, err = io.Copy(io.Discard, c)
+		return err
+	})
 	c, err := dialIPC(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.close()
+	closing(t, c.close)
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	start := time.Now()
@@ -154,7 +160,7 @@ func TestIPC_TreeListsViewsWithClientRects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.close()
+	closing(t, c.close)
 	root, err := c.tree(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -174,33 +180,38 @@ func TestIPC_SubscribeSignalsWindowEvents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer listener.Close()
-	go func() {
+	closing(t, listener.Close)
+	background(t, func() (err error) {
 		c, err := listener.Accept()
 		if err != nil {
-			return
+			return err
 		}
-		defer c.Close()
+		defer func() { err = errors.Join(err, ignoreClosed(c.Close())) }()
 		if _, payload, err := readIPC(c); err != nil || string(payload) != `["window"]` {
-			return
+			return fmt.Errorf("subscribe request %q: %w", payload, err)
 		}
-		_ = writeIPC(c, ipcSubscribe, []byte(`{"success":true}`))
-		_ = writeIPC(c, ipcEventFlag|7, []byte(`{}`))
-		_ = writeIPC(c, ipcEventWindow, []byte(`{"change":"focus"}`))
-	}()
+		return errors.Join(
+			writeIPC(c, ipcSubscribe, []byte(`{"success":true}`)),
+			writeIPC(c, ipcEventFlag|7, []byte(`{}`)),
+			writeIPC(c, ipcEventWindow, []byte(`{"change":"focus"}`)),
+		)
+	})
 	events := make(chan struct{}, 1)
 	sub, done, err := subscribe(path, events)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer sub.close()
+	closing(t, sub.close)
 	select {
 	case <-events:
 	case <-time.After(5 * time.Second):
 		t.Fatal("no window event signalled")
 	}
 	select {
-	case <-done:
+	case err := <-done:
+		if !errors.Is(err, io.EOF) {
+			t.Fatalf("subscription ended with %v, want end of file", err)
+		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("subscription did not end with the connection")
 	}

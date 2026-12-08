@@ -3,6 +3,7 @@
 package wayland
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -18,16 +19,8 @@ type key struct {
 	shift bool
 }
 
-const (
-	evdevShift = 42
-	// extraBase is the first evdev code kago assigns to characters the US
-	// layout lacks. It lies past every code a keyboard sends, so it cannot
-	// shadow a real key.
-	extraBase = 0x300
-	// maxExtra bounds the characters one session can type outside the
-	// US layout; each takes one key code in the keymap.
-	maxExtra = 512
-)
+// evdevShift is the left shift key.
+const evdevShift = 42
 
 // namedCodes maps every driver.NamedKeys name to its key.
 var namedCodes = map[string]key{
@@ -65,16 +58,33 @@ var usKeys = func() map[rune]key {
 	return keys
 }()
 
+// spareFirst is the evdev code of F13. kago lends F13 to F24, which the US
+// layout leaves unbound on most keyboards and no spec can press, to the
+// characters typed outside the US layout. Their XKB names are FK13 to FK24.
+const spareFirst = 183
+
+// spareKeys is how many keys kago lends at once.
+const spareKeys = 12
+
+// errSparesTaken reports that every spare key holds a character still in
+// use; the caller fences the input sent so far and calls release.
+var errSparesTaken = errors.New("every spare key holds a character")
+
+// Modifier masks of the real modifiers in the US keymap: Shift, Control,
+// Mod1 (Alt) and Mod4 (Super).
+var modifierMasks = map[uint32]uint32{evdevShift: 1 << 0, 29: 1 << 2, 56: 1 << 3, 125: 1 << 6}
+
 // keymap is the keymap kago gives the virtual keyboard: the system's US
-// layout, by reference to the compositor's XKB data, plus one key per
-// character typed outside it. The compositor compiles it and sends clients
-// the compiled result.
+// layout, by reference to the compositor's XKB data, with the spare keys
+// rebound to characters typed outside it. The compositor compiles it and
+// sends clients the compiled result.
 type keymap struct {
-	extra []rune
+	spares [spareKeys]rune
 }
 
 // lookup returns the key for a named key or a single character, and
-// whether the keymap had to grow to hold it.
+// whether the keymap changed to hold it. With every spare key taken it
+// returns errSparesTaken.
 func (m *keymap) lookup(name string) (key, bool, error) {
 	if k, ok := namedCodes[strings.ToLower(name)]; ok {
 		return k, false, nil
@@ -86,41 +96,43 @@ func (m *keymap) lookup(name string) (key, bool, error) {
 	if k, ok := usKeys[runes[0]]; ok {
 		return k, false, nil
 	}
-	if i := slices.Index(m.extra, runes[0]); i >= 0 {
-		return key{code: extraBase + uint32(i)}, false, nil
+	if i := slices.Index(m.spares[:], runes[0]); i >= 0 {
+		return spare(i), false, nil
 	}
-	if len(m.extra) >= maxExtra {
-		return key{}, false, fmt.Errorf("more than %d distinct characters outside the US layout", maxExtra)
+	i := slices.Index(m.spares[:], 0)
+	if i < 0 {
+		return key{}, false, errSparesTaken
 	}
-	m.extra = append(m.extra, runes[0])
-	// #nosec G115 -- extra holds at most maxExtra characters.
-	return key{code: extraBase + uint32(len(m.extra)-1)}, true, nil
+	m.spares[i] = runes[0]
+	return spare(i), true, nil
+}
+
+// release frees every spare key. The caller has fenced the input sent with
+// the current bindings, so no client still decodes an event with them.
+func (m *keymap) release() { m.spares = [spareKeys]rune{} }
+
+func spare(i int) key {
+	// #nosec G115 -- i indexes spares, so it is below spareKeys.
+	return key{code: spareFirst + uint32(i)}
 }
 
 // text renders the keymap in the XKB text format.
 func (m *keymap) text() string {
-	var codes, symbols strings.Builder
-	for i, r := range m.extra {
-		code := extraBase + uint32(i) + 8
-		fmt.Fprintf(&codes, "\t\t<KG%03d> = %d;\n", i, code)
-		fmt.Fprintf(&symbols, "\t\tkey <KG%03d> { [ %s ] };\n", i, keysymName(r))
-	}
-	maximum := 255
-	if len(m.extra) > 0 {
-		maximum = extraBase + len(m.extra) - 1 + 8
+	var symbols strings.Builder
+	for i, r := range m.spares {
+		if r != 0 {
+			fmt.Fprintf(&symbols, "\t\toverride key <FK%d> { [ %s ] };\n", 13+i, keysymName(r))
+		}
 	}
 	return fmt.Sprintf(`xkb_keymap {
-	xkb_keycodes "kago" {
-		include "evdev"
-		maximum = %d;
-%s	};
+	xkb_keycodes "kago" { include "evdev" };
 	xkb_types "kago" { include "complete" };
 	xkb_compat "kago" { include "complete" };
 	xkb_symbols "kago" {
 		include "pc+us+inet(evdev)"
 %s	};
 };
-`, maximum, codes.String(), symbols.String())
+`, symbols.String())
 }
 
 // keysymName names r's keysym: XKB accepts U<hex> for any Unicode

@@ -35,11 +35,6 @@ const (
 	shmFormatXRGB8888 = 1
 	shmFormatARGB8888 = 0
 
-	// wl_seat, wl_keyboard
-	seatGetKeyboard     = 1
-	keyboardEventKeymap = 0
-	keyboardRelease     = 0
-
 	// zwlr_screencopy_manager_v1, zwlr_screencopy_frame_v1
 	screencopyCaptureOutput = 0
 	screencopyCaptureRegion = 1

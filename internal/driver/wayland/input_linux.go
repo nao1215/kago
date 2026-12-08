@@ -39,7 +39,7 @@ func (s *session) input(ctx context.Context, in driver.Input) (err error) {
 	var held []key
 	defer func() { err = errors.Join(err, s.releaseKeys(held)) }()
 	for _, mod := range in.Modifiers {
-		k, err := s.dev.key(string(mod), statePressed)
+		k, err := s.dev.key(ctx, string(mod), statePressed, s.awaitRead)
 		if err != nil {
 			return err
 		}
@@ -51,10 +51,10 @@ func (s *session) input(ctx context.Context, in driver.Input) (err error) {
 		if err != nil {
 			return err
 		}
-		return s.press(keys)
+		return s.press(ctx, keys)
 	case driver.Type:
 		for _, r := range in.Text {
-			if err := s.press([]string{string(r)}); err != nil {
+			if err := s.press(ctx, []string{string(r)}); err != nil {
 				return err
 			}
 		}
@@ -66,28 +66,30 @@ func (s *session) input(ctx context.Context, in driver.Input) (err error) {
 
 // press holds keys down in order, adding shift for a shifted character,
 // and releases them in reverse.
-func (s *session) press(names []string) (err error) {
+func (s *session) press(ctx context.Context, names []string) (err error) {
 	var pressed []key
 	defer func() { err = errors.Join(err, s.releaseKeys(pressed)) }()
 	for _, name := range names {
-		k, _, err := s.dev.keys.lookup(name)
-		if err != nil {
-			return err
-		}
-		if k.shift {
-			shift, err := s.dev.key("shift", statePressed)
+		if shifted(name) {
+			shift, err := s.dev.key(ctx, "shift", statePressed, s.awaitRead)
 			if err != nil {
 				return err
 			}
 			pressed = append(pressed, shift)
 		}
-		k, err = s.dev.key(name, statePressed)
+		k, err := s.dev.key(ctx, name, statePressed, s.awaitRead)
 		if err != nil {
 			return err
 		}
 		pressed = append(pressed, k)
 	}
 	return nil
+}
+
+// shifted reports whether name is a character on the US layout's shifted level.
+func shifted(name string) bool {
+	runes := []rune(name)
+	return len(runes) == 1 && usKeys[runes[0]].shift
 }
 
 func (s *session) releaseKeys(keys []key) error {
@@ -172,31 +174,34 @@ func (s *session) hold(button uint32, during func() error) error {
 // AwaitInputRead returns once sway has handled every input kago sent and
 // the application has read every byte sway queued for it.
 func (s *session) AwaitInputRead(ctx context.Context) error {
-	return s.bounded(ctx, func(ctx context.Context) error {
-		// The first roundtrip proves sway handled the input; the second ends
-		// after the event loop iteration that flushed the resulting events
-		// to every client.
-		for range 2 {
-			if err := s.wl.roundtrip(ctx); err != nil {
-				return err
-			}
+	return s.bounded(ctx, s.awaitRead)
+}
+
+// awaitRead is AwaitInputRead within an operation that holds the session.
+func (s *session) awaitRead(ctx context.Context) error {
+	// The first roundtrip proves sway handled the input; the second ends
+	// after the event loop iteration that flushed the resulting events
+	// to every client.
+	for range 2 {
+		if err := s.wl.roundtrip(ctx); err != nil {
+			return err
 		}
-		if s.app == nil {
-			return nil
+	}
+	if s.app == nil {
+		return nil
+	}
+	return linuxhost.Poll(ctx, socketPoll, func() (bool, error) {
+		members, err := linuxhost.GroupMembers(ctx, "/proc", s.app.PID())
+		if err != nil {
+			return false, err
 		}
-		return linuxhost.Poll(ctx, socketPoll, func() (bool, error) {
-			members, err := linuxhost.GroupMembers(ctx, "/proc", s.app.PID())
-			if err != nil {
-				return false, err
-			}
-			sockets, err := unixSockets()
-			if err != nil {
-				return false, err
-			}
-			compositor := socketInodes([]int{s.compositor.PID()})
-			return !unreadInput(sockets, socketInodes(members), compositor), nil
-		}, func(err error) error { return fmt.Errorf("the application did not read its input: %w", err) })
-	})
+		sockets, err := unixSockets()
+		if err != nil {
+			return false, err
+		}
+		compositor := socketInodes([]int{s.compositor.PID()})
+		return !unreadInput(sockets, socketInodes(members), compositor), nil
+	}, func(err error) error { return fmt.Errorf("the application did not read its input: %w", err) })
 }
 
 // Capture returns the selected window's client area as the output shows
