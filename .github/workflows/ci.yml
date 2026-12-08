@@ -82,6 +82,49 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 .github/scripts/lock_actions.py --check
           gh actions-lock --verify
 
+  # The Windows driver sends real input to the runner's interactive desktop
+  # (session 2, logged on automatically). One desktop takes one scenario at
+  # a time, so this job runs serially. Every captured frame, the approved
+  # images of e2e/driver.kago.yaml and the failed tests' directories are kept
+  # as evidence; the coverage data joins coverage.yml's number.
+  e2e-windows:
+    name: make e2e-windows (interactive desktop)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup-kago
+      - name: Install make
+        run: command -v make || choco install make --no-progress -y
+      - name: make e2e-windows
+        run: |
+          root=$(cygpath -m "$PWD")
+          temp=$(cygpath -m "$RUNNER_TEMP")
+          mkdir -p "$RUNNER_TEMP/coverage-windows"
+          # $(COVER_FLAGS) is a make variable, expanded by make.
+          # shellcheck disable=SC2016
+          make e2e-windows WINDOWS_ROOT="$root" WINDOWS_ARTIFACTS="$temp/windows-artifacts" \
+            BUILD_FLAGS='$(COVER_FLAGS)' E2E_TEST_FLAGS='$(COVER_FLAGS)' \
+            E2E_TEST_ARGS="-args -test.gocoverdir=$temp/coverage-windows"
+      - name: Keep the evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-artifacts
+          path: ${{ runner.temp }}/windows-artifacts
+          retention-days: 7
+      - name: Keep the coverage data
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-windows
+          path: ${{ runner.temp }}/coverage-windows
+          retention-days: 7
+
   cross-build:
     name: cross-build (darwin and windows)
     runs-on: ubuntu-latest
@@ -91,8 +134,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup-kago
-      # kago has only a Linux driver; these builds keep the other systems
-      # compiling so kago run can report KGO3003 there.
+      # darwin has no driver, so kago run reports KGO3003 there; the windows
+      # build is checked here too, before e2e-windows runs it.
       - name: darwin
         env:
           GOOS: darwin
