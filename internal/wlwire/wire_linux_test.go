@@ -136,6 +136,30 @@ func TestConnSendRejectsOversizedRequest(t *testing.T) {
 	}
 }
 
+// A request the socket takes only in part breaks the connection: every
+// later request fails at once, also after the compositor drained the
+// socket, so none is read from the middle of the broken one.
+func TestConnSendBreaksAfterAPartialWrite(t *testing.T) {
+	c, peer := socketPair(t)
+	long := strings.Repeat("x", 60000)
+	var err error
+	for err == nil {
+		err = c.Send(2, 0, (&Args{}).String(long))
+	}
+	if !errors.Is(err, ErrBroken) || !strings.Contains(err.Error(), "of 60016 bytes") {
+		t.Fatalf("filling the socket failed with %v, want a partial write", err)
+	}
+	background(t, func() error {
+		_, err := io.Copy(io.Discard, peer)
+		return err
+	})
+	// Cleanups run last in first: closing the client ends the drain.
+	closing(t, c.Close)
+	if err := c.Send(2, 0, (&Args{}).Uint(1)); !errors.Is(err, ErrBroken) {
+		t.Fatalf("a request after the partial write returned %v, want ErrBroken", err)
+	}
+}
+
 // Events split across reads and several events in one read decode the same.
 func TestConnReadReassemblesSplitAndJoinedEvents(t *testing.T) {
 	c, peer := socketPair(t)

@@ -125,7 +125,7 @@ func TestBoundedCancelWakesAWaylandRead(t *testing.T) {
 
 // A compositor that stops reading does not hold a Wayland write past the
 // operation's deadline. A full socket first takes part of a request, which
-// fails as a short write; the next operation's write then waits for room.
+// breaks the connection; the next operation then fails at once.
 func TestBoundedDeadlineEndsABlockedWaylandWrite(t *testing.T) {
 	c, _ := compositorPair(t)
 	s := &session{wl: wlwire.NewClient(c), timeout: 200 * time.Millisecond}
@@ -141,6 +141,9 @@ func TestBoundedDeadlineEndsABlockedWaylandWrite(t *testing.T) {
 		t.Fatal("filling the socket succeeded")
 	}
 	returnsWithin(t, func() error { return s.bounded(context.Background(), fill) })
+	if err := s.bounded(context.Background(), fill); !errors.Is(err, wlwire.ErrBroken) {
+		t.Fatalf("an operation after the partial write failed with %v, want wlwire.ErrBroken", err)
+	}
 }
 
 // A sway that accepts the subscription's connection and never answers

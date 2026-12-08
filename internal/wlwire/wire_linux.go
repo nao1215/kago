@@ -38,6 +38,11 @@ const (
 // Order is the byte order of the wire: the host's.
 var Order = binary.NativeEndian
 
+// ErrBroken reports a connection whose byte stream lost its framing: a
+// request was written in part, so the compositor would read every later
+// request from the middle of a message.
+var ErrBroken = errors.New("the Wayland connection broke after a partial write")
+
 // Message is one decoded event addressed to a client object.
 type Message struct {
 	// Sender is the object the event is addressed to.
@@ -53,6 +58,8 @@ type Message struct {
 type Conn struct {
 	socket *net.UnixConn
 	sendMu sync.Mutex
+	// broken is set once a send wrote part of a request.
+	broken bool
 	// nextID is the last object id handed out; clients allocate from 2 up.
 	idMu   sync.Mutex
 	nextID uint32
@@ -146,7 +153,10 @@ func (a *Args) pad() {
 }
 
 // Send writes one request. The descriptors in a are sent with it and stay
-// owned by the caller.
+// owned by the caller. A request written in part, as when a deadline ends
+// the write, leaves the stream without framing: the connection is broken
+// from then on and every later Send fails with ErrBroken at once. A request
+// of which nothing was written leaves the connection usable.
 func (c *Conn) Send(object uint32, opcode uint16, a *Args) error {
 	if a == nil {
 		a = &Args{}
@@ -165,12 +175,16 @@ func (c *Conn) Send(object uint32, opcode uint16, a *Args) error {
 	}
 	c.sendMu.Lock()
 	defer c.sendMu.Unlock()
+	if c.broken {
+		return ErrBroken
+	}
 	n, oobn, err := c.socket.WriteMsgUnix(frame, oob, nil)
+	if n > 0 && (n != len(frame) || oobn != len(oob)) {
+		c.broken = true
+		return errors.Join(fmt.Errorf("%w: wrote %d of %d bytes", ErrBroken, n, len(frame)), err)
+	}
 	if err != nil {
 		return fmt.Errorf("wayland write: %w", err)
-	}
-	if n != len(frame) || oobn != len(oob) {
-		return fmt.Errorf("wayland write: short write %d of %d bytes", n, len(frame))
 	}
 	return nil
 }
