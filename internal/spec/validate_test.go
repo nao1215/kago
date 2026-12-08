@@ -11,32 +11,33 @@ import (
 // TestWaitConditions pins which keys select a wait's condition and which
 // qualify it: stable_for qualifies every condition but delay and selects none.
 func TestWaitConditions(t *testing.T) {
-	for wait, want := range map[string]string{
-		"{file: busy}": "",
-		"{file: busy, equals: idle, stable_for: 1s}":                 "",
-		"{file: busy, equals: ''}":                                   "",
-		"{pixels: unchanged}":                                        "",
-		"{pixels: unchanged, stable_for: 1s, masks: [[0, 0, 1, 1]]}": "",
-		"{screen: initial}":                                          "",
-		"{screen: initial, stable_for: 1s, timeout: 2s}":             "",
-		"{delay: 1s}":                                                "",
-		"{stable_for: 1s, masks: [[0, 0, 1, 1]]}":                    "write pixels: unchanged beside it",
-		"{pixels: changed}":                                          "expected unchanged",
-		"{screen: initial, masks: [[0, 0, 1, 1]]}":                   "compares with the masks of shot initial",
-		"{screen: other}":                                            "wait.screen other names no shot of this scenario",
-		"{equals: idle}":                                             "exactly one",
-		"{pixels: unchanged, equals: idle}":                          "wait.equals requires wait.file",
-		"{file: busy, masks: [[0, 0, 1, 1]]}":                        "wait.masks require wait.pixels",
-		"{file: busy, screen: initial}":                              "exactly one",
-		"{pixels: unchanged, screen: initial}":                       "exactly one",
-		"{delay: 1s, stable_for: 1s}":                                "wait.delay takes no timeout or stable_for",
-		"{delay: 1s, timeout: 2s}":                                   "wait.delay takes no timeout or stable_for",
-		"{file: busy, stable_for: 2s, timeout: 1s}":                  "wait.stable_for exceeds wait.timeout",
-		"{pixels: unchanged, stable_for: 2s, timeout: 1s}":           "wait.stable_for exceeds wait.timeout",
-		"{screen: initial, stable_for: 11s}":                         "wait.stable_for exceeds wait.timeout",
-		"{file: busy, stable_for: 6s}":                               "wait.stable_for exceeds wait.timeout",
-		"{timeout: 1s}":                                              "exactly one",
+	for _, test := range [][2]string{
+		{"{file: busy}", ""},
+		{"{file: busy, equals: idle, stable_for: 1s}", ""},
+		{"{file: busy, equals: ''}", ""},
+		{"{pixels: unchanged}", ""},
+		{"{pixels: unchanged, stable_for: 1s, masks: [[0, 0, 1, 1]]}", ""},
+		{"{screen: initial}", ""},
+		{"{screen: initial, stable_for: 1s, timeout: 2s}", ""},
+		{"{delay: 1s}", ""},
+		{"{stable_for: 1s, masks: [[0, 0, 1, 1]]}", "write pixels: unchanged beside it"},
+		{"{pixels: changed}", "expected unchanged"},
+		{"{screen: initial, masks: [[0, 0, 1, 1]]}", "compares with the masks of shot initial"},
+		{"{screen: other}", "wait.screen other names no shot of this scenario"},
+		{"{equals: idle}", "exactly one"},
+		{"{pixels: unchanged, equals: idle}", "wait.equals requires wait.file"},
+		{"{file: busy, masks: [[0, 0, 1, 1]]}", "wait.masks require wait.pixels"},
+		{"{file: busy, screen: initial}", "exactly one"},
+		{"{pixels: unchanged, screen: initial}", "exactly one"},
+		{"{delay: 1s, stable_for: 1s}", "wait.delay takes no timeout or stable_for"},
+		{"{delay: 1s, timeout: 2s}", "wait.delay takes no timeout or stable_for"},
+		{"{file: busy, stable_for: 2s, timeout: 1s}", "wait.stable_for exceeds wait.timeout"},
+		{"{pixels: unchanged, stable_for: 2s, timeout: 1s}", "wait.stable_for exceeds wait.timeout"},
+		{"{screen: initial, stable_for: 11s}", "wait.stable_for exceeds wait.timeout"},
+		{"{file: busy, stable_for: 6s}", "wait.stable_for exceeds wait.timeout"},
+		{"{timeout: 1s}", "exactly one"},
 	} {
+		wait, want := test[0], test[1]
 		source := strings.Replace(minimalSpec, "- shot: initial", "- shot: initial\n      - wait: "+wait, 1)
 		_, err := Parse("wait.kago.yaml", []byte(source))
 		if (err == nil) != (want == "") || err != nil && !strings.Contains(err.Error(), want) {
