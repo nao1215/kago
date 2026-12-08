@@ -24,7 +24,6 @@ import (
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/linuxhost"
 	"github.com/nao1215/kago/internal/process"
-	"golang.org/x/sys/unix"
 )
 
 // Platform names the baseline namespace of approved images this driver captures.
@@ -102,7 +101,7 @@ func New(ctx context.Context, width, height int) (driver.Driver, error) {
 	if err := checkDependencies(process.CheckExecutable, paths); err != nil {
 		return nil, err
 	}
-	dir, err := linuxhost.SocketDirectory([]string{os.TempDir(), os.Getenv("XDG_RUNTIME_DIR"), "/tmp"})
+	dir, err := linuxhost.NewRuntime()
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +122,7 @@ func (s *session) start(ctx context.Context) error {
 	if err := os.WriteFile(filepath.Join(config, "autostart"), nil, 0600); err != nil {
 		return err
 	}
-	s.env = linuxhost.Environment(linuxhost.HostEnvironment(os.Environ()), map[string]string{"XDG_RUNTIME_DIR": s.runtime, "WLR_BACKENDS": "headless", "WLR_RENDERER": "pixman", "WLR_HEADLESS_OUTPUTS": "1", "WAYLAND_DISPLAY": "", "DISPLAY": "", "XKB_DEFAULT_LAYOUT": "us", "XKB_DEFAULT_VARIANT": ""})
+	s.env = linuxhost.CompositorEnvironment(s.runtime, nil)
 	child, err := process.Start(ctx, "labwc", []string{"-d", "-C", config}, s.env, "", s.log, linuxhost.OwnedProcess())
 	if err != nil {
 		return err
@@ -315,57 +314,17 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 // closeRequest is the X11 client message that asks a window to close.
 const closeRequest = "WM_DELETE_WINDOW"
 
-// closeGrace is how long Stop waits after closeRequest before it signals.
-const closeGrace = time.Second
-
 // Stop sends closeRequest to the application's windows unless the engine
-// asked it to quit, waits until every process of its process group exited,
-// and then stops the group. A launcher that exited does not end the wait
-// while the application it started is left in the group, and a signal sent
-// to that application is reported. An application with no window that
-// accepts the request is stopped at once. An application that exited before
-// any signal reports the exit status of the launched process or the signal
-// that ended it, and so does a launched process that ended before the
-// signals Stop sent to the processes it left.
+// asked it to quit, then stops it as linuxhost.Stop does.
 func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, error) {
-	if s.app == nil {
-		return driver.Exit{}, nil
-	}
-	var exit driver.Exit
-	grace := quit
-	if quit == 0 {
-		exit.Request, exit.Grace, grace = closeRequest, closeGrace, closeGrace
-		var sent int
-		err := s.bounded(ctx, func(context.Context) error {
+	return linuxhost.Stop(ctx, s.app, quit, closeRequest, func() (sent int, err error) {
+		err = s.bounded(ctx, func(context.Context) error {
 			var err error
 			sent, err = s.closeWindows()
 			return err
 		})
-		if err != nil {
-			return exit, err
-		}
-		if sent == 0 {
-			grace, exit.Unrequested = 0, true
-		}
-	}
-	wait, cancel := context.WithTimeout(ctx, grace)
-	defer cancel()
-	s.app.AwaitExit(wait)
-	terminated, killed, err := s.app.Stop()
-	switch {
-	case killed:
-		exit.Signal = "SIGTERM, then SIGKILL"
-	case terminated:
-		exit.Signal = "SIGTERM"
-	}
-	// The launched process exited before kago signaled: its own status counts.
-	if code, signal, exited := s.app.OwnStatus(); exited {
-		exit.Code = code
-		if signal != 0 {
-			exit.Crash = unix.SignalName(signal)
-		}
-	}
-	return exit, err
+		return sent, err
+	})
 }
 
 // Changes reports XDamage notifications for the application window.

@@ -97,7 +97,7 @@ func TestLongTemporarySocketDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("TMPDIR", long)
-	dir, err := SocketDirectory([]string{os.TempDir(), "/tmp"})
+	dir, err := socketDirectory([]string{os.TempDir(), "/tmp"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestLongTemporarySocketDirectory(t *testing.T) {
 }
 
 func TestSocketDirectoryFailureIsCoded(t *testing.T) {
-	_, err := SocketDirectory([]string{filepath.Join(t.TempDir(), "absent"), strings.Repeat("x", 200)})
+	_, err := socketDirectory([]string{filepath.Join(t.TempDir(), "absent"), strings.Repeat("x", 200)})
 	code, ok := diag.Of(err)
 	if !ok || code != diag.RuntimeDirectory {
 		t.Fatalf("uncoded runtime directory error: %v", err)

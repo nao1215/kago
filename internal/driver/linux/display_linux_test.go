@@ -140,7 +140,7 @@ func TestAdoptAfterEnd(t *testing.T) {
 	s.end()
 	client, server := net.Pipe()
 	t.Cleanup(func() {
-		if err := ignoreClosed(server.Close()); err != nil {
+		if err := linuxhost.IgnoreClosed(server.Close()); err != nil {
 			t.Error(err)
 		}
 	})

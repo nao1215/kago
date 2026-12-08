@@ -84,7 +84,7 @@ func CompositorEnvironment(runtime string, extra map[string]string) []string {
 // NewRuntime creates the private runtime directory of one display under
 // TMPDIR, XDG_RUNTIME_DIR or /tmp, the first that holds socket paths.
 func NewRuntime() (string, error) {
-	return SocketDirectory([]string{os.TempDir(), os.Getenv("XDG_RUNTIME_DIR"), "/tmp"})
+	return socketDirectory([]string{os.TempDir(), os.Getenv("XDG_RUNTIME_DIR"), "/tmp"})
 }
 
 // IgnoreClosed drops the error of closing a connection already closed.
@@ -98,9 +98,9 @@ func IgnoreClosed(err error) error {
 // SocketPathLimit is the size of sun_path, terminating null included.
 const SocketPathLimit = 108
 
-// SocketDirectory creates a private directory under the first usable parent
+// socketDirectory creates a private directory under the first usable parent
 // short enough to hold compositor sockets.
-func SocketDirectory(parents []string) (string, error) {
+func socketDirectory(parents []string) (string, error) {
 	var failures []error
 	for _, parent := range parents {
 		if parent == "" {

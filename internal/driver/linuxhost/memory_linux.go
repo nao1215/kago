@@ -91,10 +91,10 @@ func GroupMembers(ctx context.Context, root string, pid int) ([]int, error) {
 	return tree(processes, pid), nil
 }
 
-// ResidentTree sums the resident pages of pid, the processes of its process
+// residentTree sums the resident pages of pid, the processes of its process
 // group and their descendants, from one snapshot of the proc filesystem at
 // root, in bytes.
-func ResidentTree(ctx context.Context, root string, pid int, pageSize uint64) (uint64, error) {
+func residentTree(ctx context.Context, root string, pid int, pageSize uint64) (uint64, error) {
 	processes, err := snapshot(ctx, root)
 	if err != nil {
 		return 0, err
@@ -141,7 +141,7 @@ func Memory(ctx context.Context, app *process.Child) (uint64, error) {
 // process: it is RSS, not PSS.
 func Resident(ctx context.Context, pid int) (uint64, error) {
 	// #nosec G115 -- The operating system page size is positive and fits uint64.
-	return ResidentTree(ctx, "/proc", pid, uint64(os.Getpagesize()))
+	return residentTree(ctx, "/proc", pid, uint64(os.Getpagesize()))
 }
 
 func readResident(path string) (residentProcess, error) {

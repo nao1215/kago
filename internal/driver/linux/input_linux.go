@@ -436,7 +436,7 @@ func (s *session) ping(ctx context.Context, window xproto.Window) error {
 	}
 	// A toolkit can drop the ping of a window it destroyed while reading the
 	// events before it, so a vanished window ends the wait.
-	return linuxhost.Poll(ctx, windowPoll, func() (bool, error) {
+	return linuxhost.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		select {
 		case <-answered:
 			return true, nil
