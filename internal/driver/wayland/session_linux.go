@@ -45,8 +45,10 @@ output %[1]s mode --custom %[2]dx%[3]d position 0 0 scale 1
 `
 
 type session struct {
-	mu         sync.Mutex
-	runtime    string
+	mu      sync.Mutex
+	runtime string
+	// display names sway's Wayland socket in runtime.
+	display    string
 	env        []string
 	width      int
 	height     int
@@ -168,6 +170,7 @@ func (s *session) start(ctx, timeout context.Context) error {
 	if err != nil {
 		return err
 	}
+	s.display = display
 	s.env = linuxhost.Environment(s.env, map[string]string{"WAYLAND_DISPLAY": display})
 	if s.ipc, err = dialIPC(ipcPath); err != nil {
 		return err

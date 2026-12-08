@@ -114,7 +114,7 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 	env := linuxhost.Environment(s.env, app.Env)
 	// Display routing cannot be overridden by application environment entries.
 	env = linuxhost.Environment(env, map[string]string{
-		"WAYLAND_DISPLAY": envValue(s.env, "WAYLAND_DISPLAY"), "XDG_RUNTIME_DIR": s.runtime, "DISPLAY": "",
+		"WAYLAND_DISPLAY": s.display, "XDG_RUNTIME_DIR": s.runtime, "DISPLAY": "",
 		"GDK_BACKEND": "wayland", "QT_QPA_PLATFORM": "wayland", "SDL_VIDEODRIVER": "wayland",
 		"ELECTRON_OZONE_PLATFORM_HINT": "wayland", "MOZ_ENABLE_WAYLAND": "1",
 	})
@@ -129,15 +129,6 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 	// The first window gets the keyboard focus once; later operations
 	// move the focus only to deliver keys.
 	return s.ipc.command(timeout, fmt.Sprintf("[con_id=%d] focus", s.windows.subject))
-}
-
-func envValue(env []string, key string) string {
-	for _, entry := range env {
-		if value, ok := strings.CutPrefix(entry, key+"="); ok {
-			return value
-		}
-	}
-	return ""
 }
 
 // locate reads the application's windows once, applies the identity rules
