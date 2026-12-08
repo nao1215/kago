@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
 )
 
@@ -91,8 +92,19 @@ func loadPNG(path string) (_ *image.RGBA, err error) {
 	return DecodePNG(f)
 }
 
+// savePNG writes a screenshot, an approved image or another image artifact;
+// a failure is KGO5001.
 func savePNG(path string, img *image.RGBA) error {
-	return writeFile(path, func(w io.Writer) error { return png.Encode(w, img) })
+	return unsaved(writeFile(path, func(w io.Writer) error { return png.Encode(w, img) }))
+}
+
+// unsaved classifies a failed write of a scenario's generated artifact as
+// KGO5001, which the CLI reports with exit code 5.
+func unsaved(err error) error {
+	if err == nil {
+		return nil
+	}
+	return diag.Output.Errorf("%w", err)
 }
 
 // errNotRegular reports a path that names something other than a regular

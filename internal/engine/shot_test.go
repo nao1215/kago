@@ -308,8 +308,9 @@ func TestScreenWaitTreatsAnotherSizeAsNotMatchedYet(t *testing.T) {
 }
 
 // TestShotReportsUnsavableEvidence proves a checkpoint whose capture or
-// approved image cannot be saved fails as an execution error, so a broken
-// output directory is never read as a visual mismatch or a passed approval.
+// approved image cannot be saved fails as an output error, KGO5001, so a
+// broken output directory is never read as a visual mismatch, a passed
+// approval or an application failure.
 func TestShotReportsUnsavableEvidence(t *testing.T) {
 	blocked := func(t *testing.T, path string) {
 		t.Helper()
@@ -321,7 +322,7 @@ func TestShotReportsUnsavableEvidence(t *testing.T) {
 		suite, options := makeSpec(t)
 		blocked(t, options.Artifacts)
 		r := runFake(t, suite, options, newFake())
-		if !r.Execution || !strings.Contains(r.Error, "not a directory") {
+		if !r.Execution || !r.Output || !strings.HasPrefix(r.Error, "KGO5001: ") || !strings.Contains(r.Error, "not a directory") {
 			t.Fatalf("unsavable capture: %+v", r)
 		}
 	})
@@ -330,7 +331,7 @@ func TestShotReportsUnsavableEvidence(t *testing.T) {
 		options.Update = true
 		blocked(t, filepath.Join(filepath.Dir(suite.Path), "__screens__"))
 		r := runFake(t, suite, options, newFake())
-		if !r.Execution || !strings.Contains(r.Error, "__screens__") || r.SnapshotsUpdated != 0 {
+		if !r.Execution || !r.Output || !strings.HasPrefix(r.Error, "KGO5001: ") || !strings.Contains(r.Error, "__screens__") || r.SnapshotsUpdated != 0 {
 			t.Fatalf("unsavable approval: %+v", r)
 		}
 	})

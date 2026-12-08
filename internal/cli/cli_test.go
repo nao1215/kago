@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/nao1215/kago/internal/engine"
 )
 
 func TestExitCodes(t *testing.T) {
@@ -216,5 +218,24 @@ func TestRunRejectsArtifactsAmongApprovedImages(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(baselines, "other.png")); !os.IsNotExist(err) {
 		t.Fatalf("missing approved image created: %v", err)
+	}
+}
+
+// TestExitCodeOfResults pins the run exit code: 1 for an assertion failure,
+// 4 for an execution error and 5 for a scenario that could not persist its
+// output, whatever the order of the scenarios.
+func TestExitCodeOfResults(t *testing.T) {
+	passing, failing := engine.Result{}, engine.Result{Error: "mismatch"}
+	errored := engine.Result{Error: "KGO4002: launch", Execution: true}
+	unsaved := engine.Result{Error: "KGO5001: read-only", Execution: true, Output: true}
+	for want, results := range map[int][]engine.Result{
+		0: {passing},
+		1: {passing, failing},
+		4: {failing, errored},
+		5: {unsaved, errored, failing},
+	} {
+		if got := exitCode(results); got != want {
+			t.Errorf("%+v: exit %d, want %d", results, got, want)
+		}
 	}
 }

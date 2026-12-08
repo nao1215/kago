@@ -205,13 +205,23 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	} else if err := renderReport(out, format, jobs, results, s); err != nil {
 		return emit(stderr, diag.Output.Errorf("report: %w", err))
 	}
+	return exitCode(results)
+}
+
+// exitCode is the exit code of a run: the largest of 1 for a failed
+// scenario, 4 for an errored one and 5 for one that could not persist its
+// output.
+func exitCode(results []engine.Result) int {
 	code := 0
 	for _, r := range results {
 		switch statusOf(r) {
 		case failed:
 			code = max(code, 1)
 		case errored:
-			code = 4
+			code = max(code, diag.Execution.ExitCode())
+			if r.Output {
+				code = diag.Output.ExitCode()
+			}
 		case passed:
 		}
 	}
