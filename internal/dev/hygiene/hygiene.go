@@ -26,7 +26,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
-	{"K033", "platform-terms", "The spec and engine hold for every driver, so their messages and meanings do not name one driver's display stack", "Let the driver report the detail, as driver.Exit names the close request, and word the engine text without it", "TestPlatformTerms/TestPlatformTermsGuard"},
+	{"K033", "platform-terms", "The spec, engine and diagnostics hold for every driver, so their messages, meanings and repairs do not name one driver's display stack", "Let the driver report the detail, as driver.Exit names the close request and a driver's error names its missing programs, and word the shared text without it", "TestPlatformTerms/TestPlatformTermsGuard"},
 	{"K032", "driver-methods", "Every method of the driver contract is called by the engine, so a new driver implements nothing unused", "Call the method from the engine, or remove it from the interface and keep it private to the driver that needs it", "TestDriverMethods/TestDriverMethodsGuard"},
 	{"K031", "file-size", "A file holds one responsibility; past 500 lines every file in kago held several, and past 800 lines a test file did", "Split the file by responsibility, moving declarations without changing them, and move their tests along", "TestFileSize/TestFileSizeGuard"},
 	{"K027", "key-references", "Diagnostics, meanings and engine messages that name a key as scope.key must name a key that exists, so a rename cannot leave users searching for a key", "Write the current scope and key, or drop the reference", "TestKeyReferences/TestKeyReferencesGuard"},

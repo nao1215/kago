@@ -69,7 +69,17 @@ func TestPlatformTermsGuard(t *testing.T) {
 	guard(t, "K033", "internal/engine/launch.go", "package engine\nconst request = \"WM_DELETE_WINDOW\"")
 	guard(t, "K033", "internal/spec/vocabulary.go", "package spec\nvar meaning = \"the X11 client is closed\"")
 	guard(t, "K033", "internal/engine/wait.go", "package engine\nvar note = \"Xwayland under labwc\"")
-	if got := Check(t.TempDir(), "internal/driver/linux/linux_linux.go", []byte("package linux\nconst closeRequest = \"WM_DELETE_WINDOW\"")); len(got["K033"]) != 0 {
-		t.Fatal("K033 rejected the driver", got["K033"])
+	for _, term := range []string{"sway", "wlroots", "xdg_toplevel.close", "wl_pointer"} {
+		guard(t, "K033", "internal/engine/launch.go", "package engine\nvar note = \"under "+term+"\"")
+	}
+	guard(t, "K033", "internal/diag/diag.go", "package diag\nvar fix = \"sudo apt install labwc xwayland\"")
+	for path, source := range map[string]string{
+		"internal/driver/linux/linux_linux.go":    "package linux\nconst closeRequest = \"WM_DELETE_WINDOW\"",
+		"internal/driver/wayland/window_linux.go": "package wayland\nconst closeRequest = \"xdg_toplevel.close\"",
+		"internal/diag/diag_test.go":              "package diag\nvar want = \"labwc\"",
+	} {
+		if got := Check(t.TempDir(), path, []byte(source)); len(got["K033"]) != 0 {
+			t.Fatal("K033 rejected", path, got["K033"])
+		}
 	}
 }

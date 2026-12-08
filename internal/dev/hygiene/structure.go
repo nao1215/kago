@@ -44,13 +44,16 @@ func checkFileSize(path string, data []byte, add func(string, string)) {
 	}
 }
 
-// platformTerm matches the names of the Linux driver's display stack.
-var platformTerm = regexp.MustCompile(`(?i)\bWM_|\bX11\b|xwayland|labwc`)
+// platformTerm matches the names of the Linux drivers' display stacks:
+// X11 under labwc and Xwayland, and Wayland under sway. The protocol
+// prefixes are lower case, so the XDG base directory variables pass.
+var platformTerm = regexp.MustCompile(`(?i:\bWM_|\bX11\b|xwayland|labwc|sway|wlroots)|\bxdg_|\bwl_`)
 
-// checkPlatformTerms rejects display stack names in the strings of the spec
-// and engine packages, whose messages and meanings hold for every driver.
+// checkPlatformTerms rejects display stack names in the strings of the spec,
+// engine and diagnostics packages, whose messages, meanings and repairs hold
+// for every driver.
 func checkPlatformTerms(path string, f *ast.File, add func(string, string)) {
-	if !specOrEngine(path) {
+	if !specOrEngine(path) && (!strings.HasPrefix(path, "internal/diag/") || strings.HasSuffix(path, "_test.go")) {
 		return
 	}
 	ast.Inspect(f, func(n ast.Node) bool {
