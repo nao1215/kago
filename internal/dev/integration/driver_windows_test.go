@@ -162,7 +162,10 @@ func TestWindowsChordsFromNewProcess(t *testing.T) {
 	dir := t.TempDir()
 	retainFailure(t, dir)
 	path := filepath.Join(dir, "chords.kago.yaml")
-	source := "version: '1'\napp:\n  command: " + app + "\n  size: [320, 240]\n  env: {KAGO_INPUT_LOG: '${workdir}/input', KAGO_RECORD_ONLY: '1'}\nscenarios:\n  - name: chords\n    steps:\n      - key: ctrl-shift-n\n      - key: A\n"
+	// The log lives in the test directory: the scenario workdir is removed
+	// when the run ends.
+	log := filepath.ToSlash(filepath.Join(dir, "input"))
+	source := "version: '1'\napp:\n  command: " + app + "\n  size: [320, 240]\n  env: {KAGO_INPUT_LOG: '" + log + "', KAGO_RECORD_ONLY: '1'}\nscenarios:\n  - name: chords\n    steps:\n      - key: ctrl-shift-n\n      - key: A\n"
 	// #nosec G703 -- The spec is written inside the test-owned temporary directory.
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
@@ -171,7 +174,7 @@ func TestWindowsChordsFromNewProcess(t *testing.T) {
 		t.Fatalf("chords exit %d", code)
 	}
 	// #nosec G304 -- The log is written inside the test-owned directory.
-	data, err := os.ReadFile(filepath.Join(dir, "input"))
+	data, err := os.ReadFile(log)
 	if err != nil {
 		t.Fatal(err)
 	}

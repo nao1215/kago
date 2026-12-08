@@ -356,7 +356,7 @@ var sentinel = virtualKey{code: 0xE8}
 // before it and after handling them, as it handles one message at a time.
 // It then releases sentinel the same way and detaches, once nothing kago
 // sent is left to read. A foreground window that is not the application's
-// returns at once.
+// returns at once, and so does an application that exited.
 func (s *session) fence(ctx context.Context) error {
 	foreground := win.GetForegroundWindow()
 	if foreground == 0 {
@@ -377,7 +377,13 @@ func (s *session) fence(ctx context.Context) error {
 		if err := s.input.attach(thread); err != nil {
 			return err
 		}
-		defer func() { err = errors.Join(err, s.input.detach()) }()
+		defer func() {
+			// A thread that ended took its attachment with it, and
+			// AttachThreadInput rejects the ended thread's id.
+			if detached := s.input.detach(); s.app != nil && s.app.Running() {
+				err = errors.Join(err, detached)
+			}
+		}()
 		for _, down := range []bool{true, false} {
 			event := press(sentinel)
 			if !down {
@@ -387,6 +393,11 @@ func (s *session) fence(ctx context.Context) error {
 				return err
 			}
 			err := poll(ctx, func() (bool, error) {
+				// An application that exited reads nothing more; the
+				// capture or window wait that follows reports the exit.
+				if s.app != nil && !s.app.Running() {
+					return true, nil
+				}
 				return value(procGetKeyState, uintptr(sentinel.code))&0x8000 != 0 == down, nil
 			}, func(err error) error {
 				return fmt.Errorf("the thread of window %#x did not read its input: %w", foreground, err)
