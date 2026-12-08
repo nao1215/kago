@@ -20,18 +20,17 @@ type residentProcess struct {
 	started string
 }
 
-// ResidentTree sums the resident pages of pid, the processes of its process
-// group and their descendants, from one snapshot of the proc filesystem at
-// root, in bytes.
-func ResidentTree(ctx context.Context, root string, pid int, pageSize uint64) (uint64, error) {
+// snapshot reads every process of the proc filesystem at root. A process
+// that exits while it is read is skipped.
+func snapshot(ctx context.Context, root string) (map[int]residentProcess, error) {
 	entries, err := os.ReadDir(root)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	processes := map[int]residentProcess{}
 	for _, entry := range entries {
 		if err := ctx.Err(); err != nil {
-			return 0, err
+			return nil, err
 		}
 		id, err := strconv.Atoi(entry.Name())
 		if err != nil || !entry.IsDir() {
@@ -42,18 +41,22 @@ func ResidentTree(ctx context.Context, root string, pid int, pageSize uint64) (u
 			continue
 		}
 		if err != nil {
-			return 0, err
+			return nil, err
 		}
 		processes[id] = p
 	}
-	original, ok := processes[pid]
+	return processes, nil
+}
 
+// tree returns pid, when present, the processes of its process group and
+// their descendants, each once.
+func tree(processes map[int]residentProcess, pid int) []int {
 	children := map[int][]int{}
 	for id, p := range processes {
 		children[p.parent] = append(children[p.parent], id)
 	}
 	var queue []int
-	if ok {
+	if _, ok := processes[pid]; ok {
 		queue = append(queue, pid)
 	}
 	for id, p := range processes {
@@ -61,11 +64,8 @@ func ResidentTree(ctx context.Context, root string, pid int, pageSize uint64) (u
 			queue = append(queue, id)
 		}
 	}
-	if len(queue) == 0 {
-		return 0, fmt.Errorf("process group %d disappeared before RSS sample", pid)
-	}
 	seen := map[int]bool{}
-	var pages uint64
+	var members []int
 	for len(queue) > 0 {
 		id := queue[0]
 		queue = queue[1:]
@@ -73,12 +73,42 @@ func ResidentTree(ctx context.Context, root string, pid int, pageSize uint64) (u
 			continue
 		}
 		seen[id] = true
+		members = append(members, id)
+		queue = append(queue, children[id]...)
+	}
+	return members
+}
+
+// GroupMembers returns pid, the processes of its process group and their
+// descendants, from one snapshot of the proc filesystem at root.
+func GroupMembers(ctx context.Context, root string, pid int) ([]int, error) {
+	processes, err := snapshot(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	return tree(processes, pid), nil
+}
+
+// ResidentTree sums the resident pages of pid, the processes of its process
+// group and their descendants, from one snapshot of the proc filesystem at
+// root, in bytes.
+func ResidentTree(ctx context.Context, root string, pid int, pageSize uint64) (uint64, error) {
+	processes, err := snapshot(ctx, root)
+	if err != nil {
+		return 0, err
+	}
+	original, ok := processes[pid]
+	members := tree(processes, pid)
+	if len(members) == 0 {
+		return 0, fmt.Errorf("process group %d disappeared before RSS sample", pid)
+	}
+	var pages uint64
+	for _, id := range members {
 		n := processes[id].pages
 		if ^uint64(0)-pages < n {
 			return 0, fmt.Errorf("RSS sum overflow")
 		}
 		pages += n
-		queue = append(queue, children[id]...)
 	}
 	if ok {
 		current, err := readResident(filepath.Join(root, strconv.Itoa(pid), "stat"))

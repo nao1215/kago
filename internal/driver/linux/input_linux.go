@@ -12,6 +12,7 @@ import (
 	"github.com/jezek/xgb/xproto"
 	"github.com/jezek/xgb/xtest"
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/linuxhost"
 )
 
 // Input injects events into the private display.
@@ -435,7 +436,7 @@ func (s *session) ping(ctx context.Context, window xproto.Window) error {
 	}
 	// A toolkit can drop the ping of a window it destroyed while reading the
 	// events before it, so a vanished window ends the wait.
-	return poll(ctx, windowPoll, func() (bool, error) {
+	return linuxhost.Poll(ctx, windowPoll, func() (bool, error) {
 		select {
 		case <-answered:
 			return true, nil
@@ -451,7 +452,7 @@ func (s *session) ping(ctx context.Context, window xproto.Window) error {
 
 func awaitPointer(ctx context.Context, x, y int16, query func() (*xproto.QueryPointerReply, error)) error {
 	var pointer *xproto.QueryPointerReply
-	return poll(ctx, inputPoll, func() (bool, error) {
+	return linuxhost.Poll(ctx, inputPoll, func() (bool, error) {
 		var err error
 		pointer, err = query()
 		return err == nil && pointer.SameScreen && pointer.RootX == x && pointer.RootY == y, err
@@ -462,7 +463,7 @@ func awaitPointer(ctx context.Context, x, y int16, query func() (*xproto.QueryPo
 
 func awaitButton(ctx context.Context, button byte, down bool, query func() (*xproto.QueryPointerReply, error)) error {
 	mask := uint16(1) << (button + 7)
-	return poll(ctx, inputPoll, func() (bool, error) {
+	return linuxhost.Poll(ctx, inputPoll, func() (bool, error) {
 		pointer, err := query()
 		return err == nil && (pointer.Mask&mask != 0) == down, err
 	}, func(err error) error {

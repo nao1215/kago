@@ -20,6 +20,7 @@ import (
 	"github.com/jezek/xgb/xproto"
 	"github.com/jezek/xgb/xtest"
 	"github.com/nao1215/kago/internal/diag"
+	"github.com/nao1215/kago/internal/driver/linuxhost"
 )
 
 var displayPattern = regexp.MustCompile(`xwayland is running on display (:[0-9]+)`)
@@ -63,7 +64,7 @@ func displayNames(log string) (display, wayland string) {
 }
 
 func (s *session) waitWindowManager(ctx context.Context) error {
-	return poll(ctx, inputPoll, func() (bool, error) {
+	return linuxhost.Poll(ctx, inputPoll, func() (bool, error) {
 		property, err := s.property(s.root, "_NET_SUPPORTING_WM_CHECK", xproto.AtomWindow, 1024)
 		if err != nil {
 			return false, err

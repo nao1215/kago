@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -52,7 +53,7 @@ var Decisions = []Decision{
 	{"K011", "vocabulary-coverage", "Every key is exercised by an E2E spec that CI runs, so no key ships untested", "Exercise the key in a spec under e2e/", "TestVocabularyCoverage/TestVocabularyCoverageGuard"},
 	{"K012", "vocabulary-golden", "Vocabulary changes must be reviewable", "Regenerate and review schema/vocabulary.txt", "TestVocabularyGolden/TestVocabularyGoldenGuard"},
 	{"K001", "dependencies", "Application code is parseable and lives under internal; package edges are checked only by go-arch-lint and external bans only by depguard", "Fix the syntax or move the package under internal; change edges in .go-arch-lint.yml and bans in .golangci.yml", "TestDependencies/TestDependenciesGuard/TestArchitectureContract/TestDepguardContract"},
-	{"K002", "sleep", "Engine waits must observe events, so its only timers are the ones a spec asks for (wait.delay, a settling quiet interval, a file's or screen's stable_for), and the Linux driver polls in one place", "Use notifications, or poll in internal/driver/linux/poll_linux.go", "TestSleep/TestSleepGuard"},
+	{"K002", "sleep", "Engine waits must observe events, so its only timers are the ones a spec asks for (wait.delay, a settling quiet interval, a file's or screen's stable_for), and the Linux drivers poll in one place", "Use notifications, or linuxhost.Poll in internal/driver/linuxhost/poll_linux.go", "TestSleep/TestSleepGuard"},
 	{"K004", "cgo", "Only the Darwin adapter needs cgo", "Move cgo into a Darwin driver file", "TestCGO/TestCGOGuard"},
 	{"K005", "comments", "Comments use direct English", "Remove filler, stock phrases, non-English text and emoji", "TestComments/TestCommentsGuard"},
 	{"K006", "test-names", "Tests belong to their implementation; the end-to-end tests in internal/dev/integration name the area of the binary they cover", "Extend the matching implementation test file", "TestNames/TestNamesGuard"},
@@ -123,10 +124,14 @@ func checkImports(path string, f *ast.File, add func(string, string)) {
 	}
 }
 
-// pollFile holds the Linux driver's only polling loop.
-const pollFile = "internal/driver/linux/poll_linux.go"
+// pollFile holds the Linux drivers' only polling loop.
+const pollFile = "internal/driver/linuxhost/poll_linux.go"
 
-// timers start a timer: a hand-written polling loop in the Linux driver, or
+// linuxDrivers are the package directories of the Linux drivers, which poll
+// only through pollFile.
+var linuxDrivers = []string{"internal/driver/linux/", "internal/driver/linuxhost/", "internal/driver/wayland/"}
+
+// timers start a timer: a hand-written polling loop in a Linux driver, or
 // a fixed wait in the engine.
 var timers = map[string]bool{"NewTicker": true, "Tick": true, "NewTimer": true, "After": true, "AfterFunc": true}
 
@@ -136,14 +141,14 @@ var timers = map[string]bool{"NewTicker": true, "Tick": true, "NewTimer": true, 
 // holdScreen times a screen wait's stable_for.
 var engineTimers = map[string]bool{"waitDuration": true, "settle": true, "newFileWait": true, "holdScreen": true}
 
-// checkWaits rejects time.Sleep outside pollFile, timers in the Linux driver
+// checkWaits rejects time.Sleep outside pollFile, timers in the Linux drivers
 // outside pollFile, and timers in the engine outside engineTimers.
 func checkWaits(path string, aliases map[string]string, f *ast.File, add func(string, string)) {
 	if path == pollFile {
 		return
 	}
 	production := !strings.HasSuffix(path, "_test.go")
-	driver := production && strings.HasPrefix(path, "internal/driver/linux/")
+	driver := production && slices.ContainsFunc(linuxDrivers, func(dir string) bool { return strings.HasPrefix(path, dir) })
 	engine := production && strings.HasPrefix(path, "internal/engine/")
 	for _, decl := range f.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
@@ -160,7 +165,7 @@ func checkWaits(path string, aliases map[string]string, f *ast.File, add func(st
 			case s.Sel.Name == "Sleep":
 				add("K002", "time.Sleep outside polling fallback")
 			case driver && timers[s.Sel.Name]:
-				add("K002", "time."+s.Sel.Name+" outside poll; use poll in "+pollFile)
+				add("K002", "time."+s.Sel.Name+" outside poll; use linuxhost.Poll in "+pollFile)
 			case engine && !allowed && timers[s.Sel.Name]:
 				add("K002", "time."+s.Sel.Name+" is a fixed wait; wait on a change notification, a file or an approved image")
 			}
