@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/nao1215/kago/internal/process"
@@ -211,7 +212,8 @@ func TestSizeLimitsGuard(t *testing.T) {
 
 func TestPlatformWiring(t *testing.T) { rule(t, "K025") }
 func TestPlatformWiringGuard(t *testing.T) {
-	for _, imp := range linuxOnlyImports {
+	for _, dir := range linuxDrivers {
+		imp := importPath(dir)
 		for _, header := range []string{"", "//go:build e2e\n\n", "//go:build linux || darwin\n\n"} {
 			guard(t, "K025", "internal/cli/cli.go", header+"package cli\nimport _ \""+imp+"\"\n")
 		}
@@ -220,6 +222,30 @@ func TestPlatformWiringGuard(t *testing.T) {
 				t.Fatal("K025 rejected a Linux-only file", path, got["K025"])
 			}
 		}
+	}
+}
+
+// TestLinuxDriversGuard proves that a new Linux driver directory left out of
+// linuxDrivers, and a listed one that is gone or builds elsewhere, fail
+// K002 and K025 instead of escaping both.
+func TestLinuxDriversGuard(t *testing.T) {
+	files := fstest.MapFS{
+		"internal/driver/driver.go":                  {},
+		"internal/driver/linux/linux_linux.go":       {},
+		"internal/driver/linux/linux_linux_test.go":  {},
+		"internal/driver/wlroots/session_linux.go":   {},
+		"internal/driver/darwin/darwin_darwin.go":    {},
+		"internal/driver/portable/portable.go":       {},
+		"internal/driver/portable/portable_linux.go": {},
+		"internal/driver/empty/README":               {},
+	}
+	issues := CheckLinuxDrivers(files, []string{"internal/driver/linux/", "internal/driver/wlroots/"})
+	if len(issues) != 0 {
+		t.Fatal("the matching list rejected:", issues)
+	}
+	issues = CheckLinuxDrivers(files, []string{"internal/driver/linux/", "internal/driver/portable/"})
+	if len(issues) != 2 || !strings.HasPrefix(issues[0], "internal/driver/wlroots/ ") || !strings.HasPrefix(issues[1], "internal/driver/portable/ ") {
+		t.Fatal("a missing or wrong entry accepted:", issues)
 	}
 }
 

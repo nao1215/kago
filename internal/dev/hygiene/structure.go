@@ -11,9 +11,11 @@ import (
 	"go/token"
 	"go/types"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -110,6 +112,47 @@ func checkDriverParity(path string, f *ast.File, add func(string, string)) {
 		}
 		return true
 	})
+}
+
+// driverDir holds the driver contract and, one directory each, the drivers.
+const driverDir = "internal/driver/"
+
+// CheckLinuxDrivers compares listed, the Linux driver directories K002 and
+// K025 cover, with the directories under driverDir of fsys whose Go files
+// all build only on Linux, and reports each one missing from either side.
+func CheckLinuxDrivers(fsys fs.FS, listed []string) []string {
+	entries, err := fs.ReadDir(fsys, strings.TrimSuffix(driverDir, "/"))
+	if err != nil {
+		return []string{err.Error()}
+	}
+	var found []string
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		dir := driverDir + entry.Name() + "/"
+		files, err := fs.Glob(fsys, dir+"*.go")
+		if err != nil {
+			return []string{err.Error()}
+		}
+		if len(files) > 0 && !slices.ContainsFunc(files, func(file string) bool {
+			return !strings.HasSuffix(file, "_linux.go") && !strings.HasSuffix(file, "_linux_test.go")
+		}) {
+			found = append(found, dir)
+		}
+	}
+	var issues []string
+	for _, dir := range found {
+		if !slices.Contains(listed, dir) {
+			issues = append(issues, dir+" holds only Linux files but is not in linuxDrivers")
+		}
+	}
+	for _, dir := range listed {
+		if !slices.Contains(found, dir) {
+			issues = append(issues, dir+" is in linuxDrivers but is not a directory of Linux files")
+		}
+	}
+	return issues
 }
 
 // driverPackage is the import path of the driver contract.
