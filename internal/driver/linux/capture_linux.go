@@ -32,7 +32,7 @@ func (s *session) Capture(ctx context.Context) (frame *image.RGBA, err error) {
 
 func (s *session) capture(ctx context.Context) (*image.RGBA, error) {
 	var frame *image.RGBA
-	err := linuxhost.Poll(ctx, windowPoll, func() (bool, error) {
+	err := linuxhost.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		if err := s.refreshTarget(ctx); err != nil {
 			return false, err
 		}

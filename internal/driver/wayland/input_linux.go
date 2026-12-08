@@ -133,7 +133,7 @@ func (s *session) pointer(client rect, in driver.Input) error {
 		if len(p) != 3 {
 			return errors.New("wheel needs three values")
 		}
-		return s.dev.wheel(axisVertical, p[2])
+		return s.dev.wheel(p[2])
 	case driver.Click:
 		return s.clicks(in)
 	default:
@@ -190,7 +190,7 @@ func (s *session) awaitRead(ctx context.Context) error {
 	if s.app == nil {
 		return nil
 	}
-	return linuxhost.Poll(ctx, socketPoll, func() (bool, error) {
+	return linuxhost.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		members, err := linuxhost.GroupMembers(ctx, "/proc", s.app.PID())
 		if err != nil {
 			return false, err

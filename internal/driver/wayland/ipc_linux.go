@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/nao1215/kago/internal/driver/linuxhost"
 )
 
 // sway's IPC frames every message as the 6-byte magic "i3-ipc", the payload
@@ -79,7 +81,7 @@ func (c *ipc) drop(socket net.Conn) error {
 		return nil
 	}
 	c.socket = nil
-	return ignoreClosed(socket.Close())
+	return linuxhost.IgnoreClosed(socket.Close())
 }
 
 // interrupt wakes a request waiting on sway: its read or write fails at
@@ -90,7 +92,7 @@ func (c *ipc) interrupt() error {
 	if c.socket == nil {
 		return nil
 	}
-	return ignoreClosed(c.socket.SetDeadline(time.Now()))
+	return linuxhost.IgnoreClosed(c.socket.SetDeadline(time.Now()))
 }
 
 // close closes the connection; later requests fail.

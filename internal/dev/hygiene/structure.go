@@ -11,9 +11,11 @@ import (
 	"go/token"
 	"go/types"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -44,13 +46,16 @@ func checkFileSize(path string, data []byte, add func(string, string)) {
 	}
 }
 
-// platformTerm matches the names of the Linux driver's display stack.
-var platformTerm = regexp.MustCompile(`(?i)\bWM_|\bX11\b|xwayland|labwc`)
+// platformTerm matches the names of the Linux drivers' display stacks:
+// X11 under labwc and Xwayland, and Wayland under sway. The protocol
+// prefixes are lower case, so the XDG base directory variables pass.
+var platformTerm = regexp.MustCompile(`(?i:\bWM_|\bX11\b|xwayland|labwc|sway|wlroots)|\bxdg_|\bwl_`)
 
-// checkPlatformTerms rejects display stack names in the strings of the spec
-// and engine packages, whose messages and meanings hold for every driver.
+// checkPlatformTerms rejects display stack names in the strings of the spec,
+// engine and diagnostics packages, whose messages, meanings and repairs hold
+// for every driver.
 func checkPlatformTerms(path string, f *ast.File, add func(string, string)) {
-	if !specOrEngine(path) {
+	if !specOrEngine(path) && (!strings.HasPrefix(path, "internal/diag/") || strings.HasSuffix(path, "_test.go")) {
 		return
 	}
 	ast.Inspect(f, func(n ast.Node) bool {
@@ -61,6 +66,93 @@ func checkPlatformTerms(path string, f *ast.File, add func(string, string)) {
 		}
 		return true
 	})
+}
+
+// hostDir holds what the Linux drivers share, the one place that ends an
+// application for them.
+const hostDir = "internal/driver/linuxhost/"
+
+// unixPackage names signals; a Linux driver reaches it through linuxhost.Stop.
+const unixPackage = "golang.org/x/sys/unix"
+
+// checkDriverParity rejects, in a Linux driver other than linuxhost, a
+// driver.Exit it builds, a signal it names with unix.SignalName and an exit
+// status it reads with OwnStatus: linuxhost.Stop does all three for both
+// drivers, so they report an application's end alike.
+func checkDriverParity(path string, f *ast.File, add func(string, string)) {
+	if strings.HasSuffix(path, "_test.go") || strings.HasPrefix(path, hostDir) || !linuxDriver(path) {
+		return
+	}
+	aliases := importAliases(f)
+	isExit := func(e ast.Expr) bool {
+		sel, ok := e.(*ast.SelectorExpr)
+		if !ok {
+			return false
+		}
+		x, ok := sel.X.(*ast.Ident)
+		return ok && aliases[x.Name] == driverPackage && sel.Sel.Name == "Exit"
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch v := n.(type) {
+		case *ast.CompositeLit:
+			if isExit(v.Type) {
+				add("K034", "builds driver.Exit; return linuxhost.Stop's")
+			}
+		case *ast.ValueSpec:
+			if isExit(v.Type) {
+				add("K034", "declares a driver.Exit; return linuxhost.Stop's")
+			}
+		case *ast.SelectorExpr:
+			if x, ok := v.X.(*ast.Ident); ok && aliases[x.Name] == unixPackage && v.Sel.Name == "SignalName" {
+				add("K034", "names a signal with unix.SignalName; linuxhost.Stop reports it")
+			}
+			if v.Sel.Name == "OwnStatus" {
+				add("K034", "reads the exit status with OwnStatus; linuxhost.Stop reports it")
+			}
+		}
+		return true
+	})
+}
+
+// driverDir holds the driver contract and, one directory each, the drivers.
+const driverDir = "internal/driver/"
+
+// CheckLinuxDrivers compares listed, the Linux driver directories K002 and
+// K025 cover, with the directories under driverDir of fsys whose Go files
+// all build only on Linux, and reports each one missing from either side.
+func CheckLinuxDrivers(fsys fs.FS, listed []string) []string {
+	entries, err := fs.ReadDir(fsys, strings.TrimSuffix(driverDir, "/"))
+	if err != nil {
+		return []string{err.Error()}
+	}
+	var found []string
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		dir := driverDir + entry.Name() + "/"
+		files, err := fs.Glob(fsys, dir+"*.go")
+		if err != nil {
+			return []string{err.Error()}
+		}
+		if len(files) > 0 && !slices.ContainsFunc(files, func(file string) bool {
+			return !strings.HasSuffix(file, "_linux.go") && !strings.HasSuffix(file, "_linux_test.go")
+		}) {
+			found = append(found, dir)
+		}
+	}
+	var issues []string
+	for _, dir := range found {
+		if !slices.Contains(listed, dir) {
+			issues = append(issues, dir+" holds only Linux files but is not in linuxDrivers")
+		}
+	}
+	for _, dir := range listed {
+		if !slices.Contains(found, dir) {
+			issues = append(issues, dir+" is in linuxDrivers but is not a directory of Linux files")
+		}
+	}
+	return issues
 }
 
 // driverPackage is the import path of the driver contract.

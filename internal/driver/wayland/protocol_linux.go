@@ -24,7 +24,6 @@ const (
 	statePressed  = 1
 
 	axisVertical    = 0
-	axisHorizontal  = 1
 	axisSourceWheel = 0
 	// wheelStep is the scroll distance of one notch, as libinput reports it.
 	wheelStep = 15
@@ -51,6 +50,10 @@ type devices struct {
 	skew time.Duration
 	// modifiers is the mask of the modifier keys held down.
 	modifiers uint32
+	// at is where the last motion put the pointer on the output;
+	// moved is false before the first.
+	at    image.Point
+	moved bool
 }
 
 // openCapture binds the globals a screencopy needs.
@@ -183,6 +186,7 @@ func (d *devices) moveTo(x, y, width, height int) error {
 	if err := d.w.c.send(d.pointer, pointerMotionAbsolute, a); err != nil {
 		return err
 	}
+	d.at, d.moved = image.Pt(x, y), true
 	return d.frame()
 }
 
@@ -193,14 +197,14 @@ func (d *devices) button(code, state uint32) error {
 	return d.frame()
 }
 
-// wheel scrolls notches on one axis; positive is down or right.
-func (d *devices) wheel(axis uint32, notches int) error {
+// wheel scrolls notches on the vertical axis; positive is down.
+func (d *devices) wheel(notches int) error {
 	if err := d.w.c.send(d.pointer, pointerAxisSource, (&args{}).uint(axisSourceWheel)); err != nil {
 		return err
 	}
 	// #nosec G115 -- A spec scrolls a handful of notches; fixedFrom clamps the distance.
 	discrete := int32(notches)
-	a := (&args{}).uint(d.now()).uint(axis).int(fixedFrom(float64(notches * wheelStep))).int(discrete)
+	a := (&args{}).uint(d.now()).uint(axisVertical).int(fixedFrom(float64(notches * wheelStep))).int(discrete)
 	if err := d.w.c.send(d.pointer, pointerAxisDiscrete, a); err != nil {
 		return err
 	}

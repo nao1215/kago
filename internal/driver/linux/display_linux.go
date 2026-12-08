@@ -119,7 +119,7 @@ func connectDisplay(ctx context.Context, display string) (*xgb.Conn, net.Conn, e
 		err = errors.Join(fmt.Errorf("X11 connection setup: %w", ctx.Err()), <-interrupted, err)
 	}
 	if err != nil {
-		return nil, nil, errors.Join(err, ignoreClosed(socket.Close()))
+		return nil, nil, errors.Join(err, linuxhost.IgnoreClosed(socket.Close()))
 	}
 	return conn, socket, nil
 }
@@ -140,14 +140,6 @@ func handshake(socket net.Conn) (*xgb.Conn, error) {
 		return nil, err
 	}
 	return conn, nil
-}
-
-// ignoreClosed drops the error of closing a connection that was already closed.
-func ignoreClosed(err error) error {
-	if errors.Is(err, net.ErrClosed) {
-		return nil
-	}
-	return err
 }
 
 // stallGrace is how long an operation may run past its deadline before the
@@ -206,7 +198,7 @@ func (s *session) end() {
 	s.endMu.Unlock()
 	var failures []error
 	if socket != nil {
-		failures = append(failures, ignoreClosed(socket.Close()))
+		failures = append(failures, linuxhost.IgnoreClosed(socket.Close()))
 	}
 	if s.compositor != nil {
 		_, _, err := s.compositor.Stop()
@@ -241,7 +233,7 @@ func (s *session) adopt(socket net.Conn) error {
 	ended := s.ended
 	s.endMu.Unlock()
 	if ended {
-		return errors.Join(s.endedError(), ignoreClosed(socket.Close()))
+		return errors.Join(s.endedError(), linuxhost.IgnoreClosed(socket.Close()))
 	}
 	return nil
 }

@@ -146,7 +146,7 @@ func (s *session) refreshTarget(ctx context.Context) error {
 	expired := func(err error) error {
 		return fmt.Errorf("waiting for the scenario subject or selected client: %w", err)
 	}
-	return linuxhost.Poll(ctx, windowPoll, func() (bool, error) {
+	return linuxhost.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		if err := ctx.Err(); err != nil {
 			return false, expired(err)
 		}
@@ -157,7 +157,7 @@ func (s *session) refreshTarget(ctx context.Context) error {
 		if err != nil {
 			return false, err
 		}
-		if !mapped && s.applicationGone() {
+		if !mapped && linuxhost.Gone(s.app) {
 			return false, fmt.Errorf("application exited without a mapped client window: %w", s.app.Wait())
 		}
 		if !mapped && !driver.WaitsForWindow(ctx) {
@@ -208,13 +208,6 @@ func (s *session) refreshIdentity() (bool, error) {
 	return mapped, err
 }
 
-// applicationGone reports that the launched process and every process left in
-// its process group have exited. A launcher that exits after starting the real
-// client in its own group is not gone.
-func (s *session) applicationGone() bool {
-	return s.app != nil && !s.app.Running()
-}
-
 // SelectWindow freezes the subject or active application client for one
 // engine step. It waits for an active client, not for the subject.
 func (s *session) SelectWindow(ctx context.Context, target driver.Window) error {
@@ -241,7 +234,7 @@ func (s *session) selectWindow(ctx context.Context, target driver.Window) error 
 	// for it to map. The window manager activates a newly mapped client
 	// asynchronously, so poll until it reports an application client other
 	// than the subject, then wait for that client.
-	err := linuxhost.Poll(ctx, windowPoll, func() (bool, error) {
+	err := linuxhost.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		if _, err := s.refreshIdentity(); err != nil {
 			return false, err
 		}
@@ -250,7 +243,7 @@ func (s *session) selectWindow(ctx context.Context, target driver.Window) error 
 			s.window, s.explicitWindow = active, true
 			return true, err
 		}
-		if err == nil && s.applicationGone() {
+		if err == nil && linuxhost.Gone(s.app) {
 			err = fmt.Errorf("application exited without a mapped client window: %w", s.app.Wait())
 		}
 		return false, err
@@ -279,7 +272,7 @@ const remapAfter = time.Second
 // client the compositor does not list after that is left as it is.
 func (s *session) awaitShown(ctx context.Context) error {
 	start := time.Now()
-	return linuxhost.Poll(ctx, windowPoll, func() (bool, error) {
+	return linuxhost.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		if err := s.currentLifetimes(ctx); err != nil {
 			return false, err
 		}

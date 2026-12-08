@@ -7,6 +7,10 @@ import (
 	"time"
 )
 
+// PollInterval spaces the queries of a Linux driver's polling loop: the
+// window tree, geometry, captures, the runtime directory and sockets.
+const PollInterval = 10 * time.Millisecond
+
 // Poll calls check at once and then every interval until check reports done
 // or fails. When ctx ends first, Poll returns expired(ctx.Err()), or
 // ctx.Err() when expired is nil. It is the Linux drivers' only polling loop,

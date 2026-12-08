@@ -1,13 +1,16 @@
 //go:build linux
 
 // Package linuxhost holds what the Linux drivers share about the host: the
-// process groups they own, the environment they start programs with, the
-// private socket directory and the resident memory of a process tree.
+// process groups they own and how they stop them, the environment they start
+// programs with, the private socket directory, the polling loop and the
+// resident memory of a process tree.
 package linuxhost
 
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -65,12 +68,39 @@ func Environment(base []string, overrides map[string]string) []string {
 	return out
 }
 
+// CompositorEnvironment is the host environment for a private headless
+// wlroots compositor whose runtime directory is runtime: a pixman-rendered
+// headless output, no route to the user's display servers and the US
+// keyboard layout. extra adds or replaces entries for one compositor.
+func CompositorEnvironment(runtime string, extra map[string]string) []string {
+	entries := map[string]string{
+		"XDG_RUNTIME_DIR": runtime, "WLR_BACKENDS": "headless", "WLR_RENDERER": "pixman", "WLR_HEADLESS_OUTPUTS": "1",
+		"WAYLAND_DISPLAY": "", "DISPLAY": "", "XKB_DEFAULT_LAYOUT": "us", "XKB_DEFAULT_VARIANT": "",
+	}
+	maps.Copy(entries, extra)
+	return Environment(HostEnvironment(os.Environ()), entries)
+}
+
+// NewRuntime creates the private runtime directory of one display under
+// TMPDIR, XDG_RUNTIME_DIR or /tmp, the first that holds socket paths.
+func NewRuntime() (string, error) {
+	return socketDirectory([]string{os.TempDir(), os.Getenv("XDG_RUNTIME_DIR"), "/tmp"})
+}
+
+// IgnoreClosed drops the error of closing a connection already closed.
+func IgnoreClosed(err error) error {
+	if errors.Is(err, net.ErrClosed) {
+		return nil
+	}
+	return err
+}
+
 // SocketPathLimit is the size of sun_path, terminating null included.
 const SocketPathLimit = 108
 
-// SocketDirectory creates a private directory under the first usable parent
+// socketDirectory creates a private directory under the first usable parent
 // short enough to hold compositor sockets.
-func SocketDirectory(parents []string) (string, error) {
+func socketDirectory(parents []string) (string, error) {
 	var failures []error
 	for _, parent := range parents {
 		if parent == "" {

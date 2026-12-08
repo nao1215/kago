@@ -31,8 +31,8 @@
     "code": "KGO3003",
     "exit_code": 3,
     "summary": "Unsupported operating system",
-    "detail": "kago drives applications through a private headless labwc and Xwayland display, and only that Linux driver exists so far. On other systems kago run and kago snapshot update stop before loading specs; fmt, explain, help and version work everywhere.",
-    "fix": "Run the scenarios on Linux, for example in a CI runner or container with labwc, Xwayland, wlr-randr and mesa-vulkan-drivers installed."
+    "detail": "kago drives applications through a private headless display that one of its Linux drivers starts, and has no driver for other systems yet. On other systems kago run and kago snapshot update stop before loading specs; fmt, explain, help and version work everywhere.",
+    "fix": "Run the scenarios on Linux, for example in a CI runner or container; kago run names the display programs it misses for the --display it uses."
   },
   {
     "code": "KGO3004",
@@ -66,15 +66,15 @@
     "code": "KGO4004",
     "exit_code": 4,
     "summary": "Missing Linux display dependencies",
-    "detail": "The Linux driver requires labwc, Xwayland, wlr-randr and a Mesa lavapipe Vulkan ICD. Startup checks all of them before launching any process.",
-    "fix": "On Debian/Ubuntu install: sudo apt install labwc xwayland wlr-randr mesa-vulkan-drivers. Ensure the executables are on PATH and the lavapipe ICD is installed under /usr/share/vulkan/icd.d/."
+    "detail": "The Linux driver that --display selects requires its compositor, display programs and rendering support. Startup checks all of them before launching any process, and the error names each one missing and the packages that provide it.",
+    "fix": "Install the packages the error names, for example with the Debian/Ubuntu command it prints, and ensure the executables are on PATH."
   },
   {
     "code": "KGO4005",
     "exit_code": 4,
     "summary": "Application window size refused",
-    "detail": "The actual client dimensions differ from app.size. A WM_NORMAL_HINTS minimum larger than the request fails as soon as the client publishes it, before or after the requested size was first confirmed; without such hints the driver waits up to app.timeout. A subject shot whose window resized itself away from app.size also fails, so no baseline of another size is approved under the app.size directory.",
-    "fix": "Raise app.size to at least the reported minimum and observed client size, then approve baselines for the new size. Without minimum hints, check the application's sizing constraints; increase app.timeout only if resizing is still in progress."
+    "detail": "The actual client dimensions differ from app.size. When the driver reads a minimum size the client publishes and it is larger than the request, the launch fails as soon as the client publishes it, before or after the requested size was first confirmed; without such a minimum the driver waits up to app.timeout. A subject shot whose window resized itself away from app.size also fails, so no baseline of another size is approved under the app.size directory.",
+    "fix": "Raise app.size to at least the reported minimum and observed client size, then approve baselines for the new size. Without a published minimum, check the application's sizing constraints; increase app.timeout only if resizing is still in progress."
   },
   {
     "code": "KGO5001",

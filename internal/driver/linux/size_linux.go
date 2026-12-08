@@ -46,7 +46,7 @@ func (s *session) resize(ctx context.Context, width, height int) error {
 
 func awaitSize(ctx context.Context, width, height int, query func() (*xproto.GetGeometryReply, error)) error {
 	var observed [2]int
-	return linuxhost.Poll(ctx, windowPoll, func() (bool, error) {
+	return linuxhost.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		geometry, err := query()
 		if err != nil {
 			return false, err

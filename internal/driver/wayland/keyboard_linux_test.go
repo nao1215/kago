@@ -11,7 +11,7 @@ import (
 )
 
 // Every key name a chord accepts has a key code.
-func TestKeymap_NamedKeysAllMapped(t *testing.T) {
+func TestKeymapNamedKeysAllMapped(t *testing.T) {
 	var m keymap
 	for _, name := range driver.NamedKeys {
 		if _, grew, err := m.lookup(name); err != nil || grew {
@@ -22,7 +22,7 @@ func TestKeymap_NamedKeysAllMapped(t *testing.T) {
 
 // Printable ASCII is on the US layout, uppercase and symbols on its
 // shifted level, so typing it never grows the keymap.
-func TestKeymap_ASCIIOnUSLayout(t *testing.T) {
+func TestKeymapASCIIOnUSLayout(t *testing.T) {
 	var m keymap
 	for r := rune(' '); r <= '~'; r++ {
 		k, grew, err := m.lookup(string(r))
@@ -44,7 +44,7 @@ func TestKeymap_ASCIIOnUSLayout(t *testing.T) {
 
 // A character outside the layout borrows a spare key once, and the keymap
 // text rebinds that key.
-func TestKeymap_LendsSpareKeys(t *testing.T) {
+func TestKeymapLendsSpareKeys(t *testing.T) {
 	var m keymap
 	first, changed, err := m.lookup("日")
 	if err != nil || !changed || first.code != spareFirst {
@@ -68,7 +68,7 @@ func TestKeymap_LendsSpareKeys(t *testing.T) {
 
 // With every spare key bound, lookup asks for a fence; after release the
 // first spare key is lent again.
-func TestKeymap_SparesTakenThenReleased(t *testing.T) {
+func TestKeymapSparesTakenThenReleased(t *testing.T) {
 	var m keymap
 	for i := range spareKeys {
 		if _, _, err := m.lookup(string(rune(0x4e00 + i))); err != nil {
@@ -88,7 +88,7 @@ func TestKeymap_SparesTakenThenReleased(t *testing.T) {
 	}
 }
 
-func TestKeymap_TextWithoutSpares(t *testing.T) {
+func TestKeymapTextWithoutSpares(t *testing.T) {
 	var m keymap
 	if text := m.text(); strings.Contains(text, "override") {
 		t.Fatalf("keymap without spares rebinds a key:\n%s", text)

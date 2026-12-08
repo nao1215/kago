@@ -26,7 +26,8 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
-	{"K033", "platform-terms", "The spec and engine hold for every driver, so their messages and meanings do not name one driver's display stack", "Let the driver report the detail, as driver.Exit names the close request, and word the engine text without it", "TestPlatformTerms/TestPlatformTermsGuard"},
+	{"K034", "driver-parity", "The Linux drivers stop an application and report its end the same way, so the close grace, the signals and the exit status are handled once, in linuxhost", "Pass the driver's close request to linuxhost.Stop and return its driver.Exit; sum memory with linuxhost.Memory or linuxhost.Resident", "TestDriverParity/TestDriverParityGuard"},
+	{"K033", "platform-terms", "The spec, engine and diagnostics hold for every driver, so their messages, meanings and repairs do not name one driver's display stack", "Let the driver report the detail, as driver.Exit names the close request and a driver's error names its missing programs, and word the shared text without it", "TestPlatformTerms/TestPlatformTermsGuard"},
 	{"K032", "driver-methods", "Every method of the driver contract is called by the engine, so a new driver implements nothing unused", "Call the method from the engine, or remove it from the interface and keep it private to the driver that needs it", "TestDriverMethods/TestDriverMethodsGuard"},
 	{"K031", "file-size", "A file holds one responsibility; past 500 lines every file in kago held several, and past 800 lines a test file did", "Split the file by responsibility, moving declarations without changing them, and move their tests along", "TestFileSize/TestFileSizeGuard"},
 	{"K027", "key-references", "Diagnostics, meanings and engine messages that name a key as scope.key must name a key that exists, so a rename cannot leave users searching for a key", "Write the current scope and key, or drop the reference", "TestKeyReferences/TestKeyReferencesGuard"},
@@ -34,7 +35,7 @@ var Decisions = []Decision{
 	{"K030", "expansion-table", "Word.Expands is the one list of fields whose ${name} references expand, so parsing checks exactly the fields running expands", "Expand through execution.expandField with the key as a literal, and set Expands on that word", "TestExpansionTable/TestExpansionTableGuard"},
 	{"K029", "checked-kinds", "Every value reaching a driver was checked while parsing, so a typo fails at load time and not inside a driver", "Give the kind a check in the kind table, or list it in uncheckedKinds with the reason free text is enough", "TestCheckedKinds/TestCheckedKindsGuard"},
 	{"K028", "wait-condition", "Which condition a wait selects is decided in one place, so execution and measurement cannot disagree", "Branch on Wait.Condition() instead of the Wait fields delay, stable_for, screen and file", "TestWaitCondition/TestWaitConditionGuard"},
-	{"K025", "platform-wiring", "Only Linux builds import the Linux driver, so kago still builds for other systems", "Import internal/driver/linux from a _linux.go file or a file whose build constraint requires linux", "TestPlatformWiring/TestPlatformWiringGuard"},
+	{"K025", "platform-wiring", "Only Linux builds import the Linux driver, so kago still builds for other systems", "Import internal/driver/linux from a _linux.go file or a file whose build constraint requires linux", "TestPlatformWiring/TestPlatformWiringGuard/TestLinuxDriversGuard"},
 	{"K024", "size-limits", "The client and frame size limits are named once in the driver contract", "Use driver.MaxSide, driver.MaxPixels or driver.CheckSize", "TestSizeLimits/TestSizeLimitsGuard"},
 	{"K023", "atago-alignment", "A key kago shares with atago keeps atago's kind and meaning unless an exception says why, a key atago lacks records why a GUI test needs it, meanings do not name atago, and schema/atago-alignment.txt shows both meanings for review", "Rename the key to atago's word, or record the counterpart, exception or kago-only reason in atago.go, then run go tool kagodev generate", "TestAtagoAlignment/TestAtagoAlignmentGuard/TestAtagoKeysGuard/TestAtagoSnapshot"},
 	{"K022", "decision-tests", "Every decision names test functions that exist", "Correct the Tests list of the decision", "TestDecisionTests/TestDecisionTestsGuard"},
@@ -53,10 +54,10 @@ var Decisions = []Decision{
 	{"K011", "vocabulary-coverage", "Every key is exercised by an E2E spec that CI runs, so no key ships untested", "Exercise the key in a spec under e2e/", "TestVocabularyCoverage/TestVocabularyCoverageGuard"},
 	{"K012", "vocabulary-golden", "Vocabulary changes must be reviewable", "Regenerate and review schema/vocabulary.txt", "TestVocabularyGolden/TestVocabularyGoldenGuard"},
 	{"K001", "dependencies", "Application code is parseable and lives under internal; package edges are checked only by go-arch-lint and external bans only by depguard", "Fix the syntax or move the package under internal; change edges in .go-arch-lint.yml and bans in .golangci.yml", "TestDependencies/TestDependenciesGuard/TestArchitectureContract/TestDepguardContract"},
-	{"K002", "sleep", "Engine waits must observe events, so its only timers are the ones a spec asks for (wait.delay, a settling quiet interval, a file's or screen's stable_for), and the Linux drivers poll in one place", "Use notifications, or linuxhost.Poll in internal/driver/linuxhost/poll_linux.go", "TestSleep/TestSleepGuard"},
+	{"K002", "sleep", "Engine waits must observe events, so its only timers are the ones a spec asks for (wait.delay, a settling quiet interval, a file's or screen's stable_for), and the Linux drivers poll in one place", "Use notifications, or linuxhost.Poll in internal/driver/linuxhost/poll_linux.go", "TestSleep/TestSleepGuard/TestLinuxDriversGuard"},
 	{"K004", "cgo", "Only the Darwin adapter needs cgo", "Move cgo into a Darwin driver file", "TestCGO/TestCGOGuard"},
 	{"K005", "comments", "Comments use direct English", "Remove filler, stock phrases, non-English text and emoji", "TestComments/TestCommentsGuard"},
-	{"K006", "test-names", "Tests belong to their implementation; the end-to-end tests in internal/dev/integration name the area of the binary they cover", "Extend the matching implementation test file", "TestNames/TestNamesGuard"},
+	{"K006", "test-names", "Tests belong to their implementation; the end-to-end tests in internal/dev/integration name the area of the binary they cover; test functions are named in CamelCase like the rest of kago", "Extend the matching implementation test file, and name the test without underscores", "TestNames/TestNamesGuard"},
 	{"K007", "docs", "Exported contracts have named comments", "Start the doc comment with the identifier", "TestDocs/TestDocsGuard"},
 }
 
@@ -91,18 +92,35 @@ func Check(root, path string, data []byte) map[string][]string {
 	checkRetiredCode(path, f, add)
 	checkFileSize(path, data, add)
 	checkPlatformTerms(path, f, add)
+	checkDriverParity(path, f, add)
 	if strings.HasSuffix(path, "_test.go") {
 		impl := strings.TrimSuffix(path, "_test.go") + ".go"
 		if _, err := os.Stat(filepath.Join(root, impl)); err != nil && !strings.HasPrefix(path, integrationDir) || badTest.MatchString(path) {
 			add("K006", "test has no matching implementation")
 		}
+		checkTestNames(f, add)
 	} else if !strings.HasPrefix(path, "internal/dev/") {
 		checkDocs(f, add)
 	}
 	return findings
 }
 
-func checkImports(path string, f *ast.File, add func(string, string)) {
+// testFunc matches the functions go test runs by name, other than examples,
+// whose suffix after an underscore names the case they show.
+var testFunc = regexp.MustCompile(`^(Test|Fuzz|Benchmark)`)
+
+// checkTestNames rejects a test function whose name holds an underscore:
+// kago names tests in CamelCase after the behavior, TestKeymapLendsSpareKeys.
+func checkTestNames(f *ast.File, add func(string, string)) {
+	for _, decl := range f.Decls {
+		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && testFunc.MatchString(fn.Name.Name) && strings.Contains(fn.Name.Name, "_") {
+			add("K006", fn.Name.Name+" holds an underscore; name the test in CamelCase")
+		}
+	}
+}
+
+// importAliases maps each name the file refers to an import by to its path.
+func importAliases(f *ast.File) map[string]string {
 	aliases := map[string]string{}
 	for _, imp := range f.Imports {
 		name := stringLit(imp.Path)
@@ -111,9 +129,14 @@ func checkImports(path string, f *ast.File, add func(string, string)) {
 			alias = imp.Name.Name
 		}
 		aliases[alias] = name
-		if name == "C" && (!strings.HasPrefix(path, "internal/driver/darwin/") || !strings.HasSuffix(path, "_darwin.go")) {
-			add("K004", "cgo outside Darwin driver")
-		}
+	}
+	return aliases
+}
+
+func checkImports(path string, f *ast.File, add func(string, string)) {
+	aliases := importAliases(f)
+	if aliases["C"] == "C" && (!strings.HasPrefix(path, "internal/driver/darwin/") || !strings.HasSuffix(path, "_darwin.go")) {
+		add("K004", "cgo outside Darwin driver")
 	}
 	checkWaits(path, aliases, f, add)
 	if aliases["."] == "time" {
@@ -128,8 +151,14 @@ func checkImports(path string, f *ast.File, add func(string, string)) {
 const pollFile = "internal/driver/linuxhost/poll_linux.go"
 
 // linuxDrivers are the package directories of the Linux drivers, which poll
-// only through pollFile.
+// only through pollFile and which only Linux builds import. Scan fails when
+// it differs from the driver directories holding only Linux files.
 var linuxDrivers = []string{"internal/driver/linux/", "internal/driver/linuxhost/", "internal/driver/wayland/"}
+
+// linuxDriver reports whether path lies in a Linux driver's package.
+func linuxDriver(path string) bool {
+	return slices.ContainsFunc(linuxDrivers, func(dir string) bool { return strings.HasPrefix(path, dir) })
+}
 
 // timers start a timer: a hand-written polling loop in a Linux driver, or
 // a fixed wait in the engine.
@@ -148,7 +177,7 @@ func checkWaits(path string, aliases map[string]string, f *ast.File, add func(st
 		return
 	}
 	production := !strings.HasSuffix(path, "_test.go")
-	driver := production && slices.ContainsFunc(linuxDrivers, func(dir string) bool { return strings.HasPrefix(path, dir) })
+	driver := production && linuxDriver(path)
 	engine := production && strings.HasPrefix(path, "internal/engine/")
 	for _, decl := range f.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
@@ -222,6 +251,10 @@ func Scan(root string) (map[string][]string, error) {
 	}
 	if issues := CheckThirdparty(os.DirFS(filepath.Join(root, "e2e/thirdparty"))); len(issues) > 0 {
 		all["K015"] = issues
+	}
+	if issues := CheckLinuxDrivers(os.DirFS(root), linuxDrivers); len(issues) > 0 {
+		all["K002"] = append(all["K002"], issues...)
+		all["K025"] = append(all["K025"], issues...)
 	}
 	if issues := scanKeyReferences(root); len(issues) > 0 {
 		all["K027"] = issues
@@ -376,8 +409,12 @@ func checkSizeLimits(path string, f *ast.File, add func(string, string)) {
 	})
 }
 
-// linuxOnlyImports are the import paths only Linux builds may use.
-var linuxOnlyImports = []string{"github.com/nao1215/kago/internal/driver/linux", "github.com/nao1215/kago/internal/driver/linuxhost", "github.com/nao1215/kago/internal/driver/wayland"}
+// modulePath is the import path of the repository's module.
+const modulePath = "github.com/nao1215/kago"
+
+// importPath is the import path of the package in dir, a directory under the
+// repository root with a trailing slash.
+func importPath(dir string) string { return modulePath + "/" + strings.TrimSuffix(dir, "/") }
 
 // checkPlatformWiring rejects an import of a Linux driver from a file that also builds on other systems.
 func checkPlatformWiring(path string, f *ast.File, add func(string, string)) {
@@ -385,7 +422,7 @@ func checkPlatformWiring(path string, f *ast.File, add func(string, string)) {
 		return
 	}
 	for _, imp := range f.Imports {
-		if !slices.Contains(linuxOnlyImports, stringLit(imp.Path)) {
+		if !slices.ContainsFunc(linuxDrivers, func(dir string) bool { return importPath(dir) == stringLit(imp.Path) }) {
 			continue
 		}
 		if !linuxOnly(f) {

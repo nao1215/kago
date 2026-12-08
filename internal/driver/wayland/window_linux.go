@@ -4,9 +4,7 @@ package wayland
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"net"
 	"regexp"
 	"slices"
 	"strings"
@@ -15,18 +13,10 @@ import (
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/linuxhost"
 	"github.com/nao1215/kago/internal/process"
-	"golang.org/x/sys/unix"
 )
 
-const (
-	// socketPoll spaces queries of the runtime directory, the layout tree
-	// and the application's sockets.
-	socketPoll = 10 * time.Millisecond
-	// closeGrace is how long Stop waits after asking the windows to close.
-	closeGrace = time.Second
-	// closeRequest names the close request in Wayland's terms.
-	closeRequest = "xdg_toplevel.close"
-)
+// closeRequest names the close request in Wayland's terms.
+const closeRequest = "xdg_toplevel.close"
 
 // windows tracks which sway containers the session addresses.
 type windows struct {
@@ -87,23 +77,46 @@ func (w *windows) addressed() int64 {
 	return w.subject
 }
 
-// applicationViews returns the windows of the application's processes.
+// applicationViews returns every window in sway's tree, none before
+// Launch. The private sway shows only the application, so each window is
+// the application's, also one a launcher that left the process group or a
+// D-Bus activated process opened, as every client of the X11 driver's
+// display is. It reads only the tree: the subject's identity rests on
+// container ids, so no window lookup reads /proc.
 func (s *session) applicationViews(ctx context.Context) ([]node, error) {
 	root, err := s.ipc.tree(ctx)
 	if err != nil || s.app == nil {
+		return nil, err
+	}
+	return root.views(), nil
+}
+
+// groupViews returns the windows of the application's process group, the
+// ones Stop asks to close; a process that left the group is signaled by
+// no one, so its windows get no close request either.
+func (s *session) groupViews(ctx context.Context) ([]node, error) {
+	views, err := s.applicationViews(ctx)
+	if err != nil || len(views) == 0 {
 		return nil, err
 	}
 	members, err := linuxhost.GroupMembers(ctx, "/proc", s.app.PID())
 	if err != nil {
 		return nil, err
 	}
-	var views []node
-	for _, v := range root.views() {
-		if slices.Contains(members, v.PID) {
-			views = append(views, v)
-		}
-	}
-	return views, nil
+	return slices.DeleteFunc(views, func(v node) bool { return !slices.Contains(members, v.PID) }), nil
+}
+
+// applicationEnvironment is the session environment with the application's
+// entries over it. Display routing cannot be overridden by them, and the
+// application gets no sway IPC socket: only kago arranges the windows, as
+// under the X11 driver, where the application cannot reach labwc.
+func (s *session) applicationEnvironment(entries map[string]string) []string {
+	env := linuxhost.Environment(s.env, entries)
+	return linuxhost.Environment(env, map[string]string{
+		"WAYLAND_DISPLAY": s.display, "XDG_RUNTIME_DIR": s.runtime, "DISPLAY": "", "SWAYSOCK": "", "I3SOCK": "",
+		"GDK_BACKEND": "wayland", "QT_QPA_PLATFORM": "wayland", "SDL_VIDEODRIVER": "wayland",
+		"ELECTRON_OZONE_PLATFORM_HINT": "wayland", "MOZ_ENABLE_WAYLAND": "1",
+	})
 }
 
 // Launch starts the application and waits for its first window, which it
@@ -121,14 +134,7 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 		}
 		s.windows.title = pattern
 	}
-	env := linuxhost.Environment(s.env, app.Env)
-	// Display routing cannot be overridden by application environment entries.
-	env = linuxhost.Environment(env, map[string]string{
-		"WAYLAND_DISPLAY": envValue(s.env, "WAYLAND_DISPLAY"), "XDG_RUNTIME_DIR": s.runtime, "DISPLAY": "",
-		"GDK_BACKEND": "wayland", "QT_QPA_PLATFORM": "wayland", "SDL_VIDEODRIVER": "wayland",
-		"ELECTRON_OZONE_PLATFORM_HINT": "wayland", "MOZ_ENABLE_WAYLAND": "1",
-	})
-	child, err := process.Start(ctx, app.Command, app.Args, env, app.Dir, s.appLog, linuxhost.OwnedProcess())
+	child, err := process.Start(ctx, app.Command, app.Args, s.applicationEnvironment(app.Env), app.Dir, s.appLog, linuxhost.OwnedProcess())
 	if err != nil {
 		return err
 	}
@@ -139,15 +145,6 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 	// The first window gets the keyboard focus once; later operations
 	// move the focus only to deliver keys.
 	return s.ipc.command(timeout, fmt.Sprintf("[con_id=%d] focus", s.windows.subject))
-}
-
-func envValue(env []string, key string) string {
-	for _, entry := range env {
-		if value, ok := strings.CutPrefix(entry, key+"="); ok {
-			return value
-		}
-	}
-	return ""
 }
 
 // locate reads the application's windows once, applies the identity rules
@@ -167,13 +164,6 @@ func (s *session) locate(ctx context.Context) (node, bool, error) {
 	return node{}, false, nil
 }
 
-// applicationGone reports that the launched process and every process left
-// in its process group exited. A launcher that exits after starting the
-// application in its group is not gone.
-func (s *session) applicationGone() bool {
-	return s.app != nil && !s.app.Running()
-}
-
 // fit moves the window to the origin, sizes it to the output and waits
 // until its client area covers the output. It leaves the focus alone.
 func (s *session) fit(ctx context.Context, id int64) error {
@@ -183,7 +173,7 @@ func (s *session) fit(ctx context.Context, id int64) error {
 	}
 	want := rect{Width: s.width, Height: s.height}
 	var got rect
-	err := linuxhost.Poll(ctx, socketPoll, func() (bool, error) {
+	err := linuxhost.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		v, ok, err := s.view(ctx, id)
 		if err != nil || !ok {
 			return false, err
@@ -228,7 +218,7 @@ func (s *session) SelectWindow(ctx context.Context, target driver.Window) error 
 			return fmt.Errorf("unknown window selection %q", target)
 		}
 		var views []node
-		return linuxhost.Poll(ctx, socketPoll, func() (bool, error) {
+		return linuxhost.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 			var err error
 			if views, err = s.applicationViews(ctx); err != nil {
 				return false, err
@@ -240,7 +230,7 @@ func (s *session) SelectWindow(ctx context.Context, target driver.Window) error 
 					return true, nil
 				}
 			}
-			if s.applicationGone() {
+			if linuxhost.Gone(s.app) {
 				return false, fmt.Errorf("window: %s: application exited without a window other than the subject: %w", driver.Active, s.app.Wait())
 			}
 			return false, nil
@@ -291,13 +281,13 @@ func (s *session) ActiveClient() uint64 {
 // output first.
 func (s *session) target(ctx context.Context) (rect, error) {
 	var v node
-	err := linuxhost.Poll(ctx, socketPoll, func() (bool, error) {
+	err := linuxhost.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		found, ok, err := s.locate(ctx)
 		if err != nil || ok {
 			v = found
 			return ok, err
 		}
-		if s.applicationGone() {
+		if linuxhost.Gone(s.app) {
 			return false, fmt.Errorf("application exited without a window: %w", s.app.Wait())
 		}
 		if !driver.WaitsForWindow(ctx) {
@@ -321,58 +311,25 @@ func (s *session) target(ctx context.Context) (rect, error) {
 // Stop asks the application's windows to close unless the engine asked
 // the application to quit, waits for its process group, then signals it.
 func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, error) {
-	if s.app == nil {
-		return driver.Exit{}, nil
-	}
-	var exit driver.Exit
-	grace := quit
-	if quit == 0 {
-		exit.Request, exit.Grace, grace = closeRequest, closeGrace, closeGrace
-		var sent int
-		err := s.bounded(ctx, func(ctx context.Context) error {
-			views, err := s.applicationViews(ctx)
-			if err != nil {
-				return err
-			}
-			// A window can close between the tree and its request; sway
-			// then reports no matching node, and the others still count.
-			for _, v := range views {
-				if s.ipc.command(ctx, fmt.Sprintf("[con_id=%d] kill", v.ID)) == nil {
-					sent++
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			return exit, err
-		}
-		if sent == 0 {
-			grace, exit.Unrequested = 0, true
-		}
-	}
-	wait, cancel := context.WithTimeout(ctx, grace)
-	defer cancel()
-	s.app.AwaitExit(wait)
-	terminated, killed, err := s.app.Stop()
-	switch {
-	case killed:
-		exit.Signal = "SIGTERM, then SIGKILL"
-	case terminated:
-		exit.Signal = "SIGTERM"
-	}
-	if code, signal, exited := s.app.OwnStatus(); exited {
-		exit.Code = code
-		if signal != 0 {
-			exit.Crash = unix.SignalName(signal)
-		}
-	}
-	return exit, err
+	return linuxhost.Stop(ctx, s.app, quit, closeRequest, func() (int, error) { return s.closeWindows(ctx) })
 }
 
-// ignoreClosed drops the error of closing a connection already closed.
-func ignoreClosed(err error) error {
-	if errors.Is(err, net.ErrClosed) {
+// closeWindows sends the close request to the windows of the application's
+// process group and returns how many accepted it. A window can close
+// between the tree and its request; sway then reports no matching node, and
+// the others still count.
+func (s *session) closeWindows(ctx context.Context) (sent int, err error) {
+	err = s.bounded(ctx, func(ctx context.Context) error {
+		views, err := s.groupViews(ctx)
+		if err != nil {
+			return err
+		}
+		for _, v := range views {
+			if s.ipc.command(ctx, fmt.Sprintf("[con_id=%d] kill", v.ID)) == nil {
+				sent++
+			}
+		}
 		return nil
-	}
-	return err
+	})
+	return sent, err
 }

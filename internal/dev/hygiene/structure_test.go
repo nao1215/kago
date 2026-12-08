@@ -69,7 +69,41 @@ func TestPlatformTermsGuard(t *testing.T) {
 	guard(t, "K033", "internal/engine/launch.go", "package engine\nconst request = \"WM_DELETE_WINDOW\"")
 	guard(t, "K033", "internal/spec/vocabulary.go", "package spec\nvar meaning = \"the X11 client is closed\"")
 	guard(t, "K033", "internal/engine/wait.go", "package engine\nvar note = \"Xwayland under labwc\"")
-	if got := Check(t.TempDir(), "internal/driver/linux/linux_linux.go", []byte("package linux\nconst closeRequest = \"WM_DELETE_WINDOW\"")); len(got["K033"]) != 0 {
-		t.Fatal("K033 rejected the driver", got["K033"])
+	for _, term := range []string{"sway", "wlroots", "xdg_toplevel.close", "wl_pointer"} {
+		guard(t, "K033", "internal/engine/launch.go", "package engine\nvar note = \"under "+term+"\"")
+	}
+	guard(t, "K033", "internal/diag/diag.go", "package diag\nvar fix = \"sudo apt install labwc xwayland\"")
+	for path, source := range map[string]string{
+		"internal/driver/linux/linux_linux.go":    "package linux\nconst closeRequest = \"WM_DELETE_WINDOW\"",
+		"internal/driver/wayland/window_linux.go": "package wayland\nconst closeRequest = \"xdg_toplevel.close\"",
+		"internal/diag/diag_test.go":              "package diag\nvar want = \"labwc\"",
+	} {
+		if got := Check(t.TempDir(), path, []byte(source)); len(got["K033"]) != 0 {
+			t.Fatal("K033 rejected", path, got["K033"])
+		}
+	}
+}
+
+func TestDriverParity(t *testing.T) { rule(t, "K034") }
+func TestDriverParityGuard(t *testing.T) {
+	for _, body := range []string{
+		"func stop() driver.Exit { return driver.Exit{Signal: \"SIGTERM\"} }",
+		"func stop() (exit driver.Exit) { var e driver.Exit; return e }",
+		"func name(s unix.Signal) string { return unix.SignalName(s) }",
+		"func status(app *process.Child) { app.OwnStatus() }",
+	} {
+		for _, path := range []string{"internal/driver/linux/linux_linux.go", "internal/driver/wayland/window_linux.go"} {
+			guard(t, "K034", path, "package d\nimport (\n\"github.com/nao1215/kago/internal/driver\"\n\"github.com/nao1215/kago/internal/process\"\n\"golang.org/x/sys/unix\"\n)\n"+body)
+		}
+	}
+	aliased := "package d\nimport (\ncontract \"github.com/nao1215/kago/internal/driver\"\nsys \"golang.org/x/sys/unix\"\n)\nvar _ = contract.Exit{}\nvar _ = sys.SignalName"
+	if got := Check(t.TempDir(), "internal/driver/wayland/window_linux.go", []byte(aliased)); len(got["K034"]) != 2 {
+		t.Fatal("K034 missed an aliased import", got["K034"])
+	}
+	allowed := "package d\nimport \"github.com/nao1215/kago/internal/driver\"\nfunc stop() driver.Exit { return driver.Exit{} }"
+	for _, path := range []string{"internal/driver/linuxhost/stop_linux.go", "internal/driver/wayland/window_linux_test.go", "internal/engine/launch.go"} {
+		if got := Check(t.TempDir(), path, []byte(allowed)); len(got["K034"]) != 0 {
+			t.Fatal("K034 rejected", path, got["K034"])
+		}
 	}
 }

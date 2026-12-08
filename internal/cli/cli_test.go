@@ -118,7 +118,7 @@ scenarios:
 }
 
 func TestExplainCaptureAndDependencies(t *testing.T) {
-	for code, want := range map[string]string{"KGO4003": "allow_blank", "KGO4004": "mesa-vulkan-drivers", "KGO4005": "app.size"} {
+	for code, want := range map[string]string{"KGO4003": "allow_blank", "KGO4004": "packages the error names", "KGO4005": "app.size"} {
 		var out bytes.Buffer
 		if status := Run(context.Background(), []string{"explain", code}, &out, &out); status != 0 || !strings.Contains(out.String(), want) {
 			t.Fatalf("%s: exit %d: %s", code, status, out.String())

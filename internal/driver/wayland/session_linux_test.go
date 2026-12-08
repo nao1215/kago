@@ -5,13 +5,17 @@ package wayland
 import (
 	"context"
 	"errors"
+	"image"
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/nao1215/kago/internal/driver"
 )
 
 // silentSway accepts IPC connections, reports each request it reads on
@@ -170,5 +174,44 @@ func TestEndedLoopClosesChangesAndFailsOperations(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("Changes did not close after every loop ended")
+	}
+}
+
+// Inspect names the addressed window, its geometry, the focus and the
+// pointer under the X11 driver's keys, and reports a window that left the
+// tree instead of waiting for it.
+func TestInspectReportsTheAddressedWindowAndPointer(t *testing.T) {
+	app := startProcess(t, "sleep", "60")
+	sway := &swayState{}
+	main := window(10, app.PID(), "main", false, 0, 0, 640, 400)
+	dialog := window(11, app.PID(), "dialog", true, 100, 50, 200, 100)
+	sway.set(main, dialog)
+	s := fakeSession(t, sway, app, 2*time.Second)
+	ctx := context.Background()
+	if err := s.SelectWindow(ctx, driver.Active); err != nil {
+		t.Fatal(err)
+	}
+	s.dev = &devices{at: image.Pt(130, 70), moved: true}
+	state, err := s.Inspect(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"subject_window": int64(10), "window": int64(11), "window_exists": true, "window_title": "dialog", "input_focus": int64(11), "client_size": []int{200, 100}, "origin": []int{100, 50}, "pointer_root": []int{130, 70}, "pointer_client": []int{30, 20}}
+	for key, value := range want {
+		if !reflect.DeepEqual(state[key], value) {
+			t.Errorf("%s = %#v, want %#v", key, state[key], value)
+		}
+	}
+	if windows, ok := state["application_windows"].([]map[string]any); !ok || len(windows) != 2 {
+		t.Errorf("application_windows = %#v", state["application_windows"])
+	}
+	sway.set(main)
+	start := time.Now()
+	state, err = s.Inspect(ctx)
+	if err != nil || state["window_exists"] != false || state["input_focus"] != int64(0) || state["pointer_client"] != nil {
+		t.Fatalf("after the dialog closed Inspect returned %v, %v", state, err)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("Inspect waited %v for a window that left", elapsed)
 	}
 }

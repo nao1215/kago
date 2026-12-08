@@ -108,7 +108,7 @@ func stalledDisplay(t *testing.T) net.Conn {
 	}
 	// Runs before the wait for the server: a failed test may not close it.
 	t.Cleanup(func() {
-		if err := ignoreClosed(client.Close()); err != nil {
+		if err := linuxhost.IgnoreClosed(client.Close()); err != nil {
 			t.Error(err)
 		}
 	})
@@ -122,7 +122,7 @@ func serveStalled(listener net.Listener) (err error) {
 	if err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, ignoreClosed(server.Close())) }()
+	defer func() { err = errors.Join(err, linuxhost.IgnoreClosed(server.Close())) }()
 	request := make([]byte, 12)
 	if _, err := io.ReadFull(server, request); err != nil {
 		return err
@@ -235,7 +235,7 @@ func newFakeDisplay(t *testing.T, respond func(fakeRequest) []byte) *fakeDisplay
 	conn.ExtLock.Unlock()
 	d.conn = conn
 	t.Cleanup(func() {
-		if err := ignoreClosed(client.Close()); err != nil {
+		if err := linuxhost.IgnoreClosed(client.Close()); err != nil {
 			t.Error(err)
 		}
 		if err := <-served; err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrClosedPipe) {
@@ -249,7 +249,7 @@ func newFakeDisplay(t *testing.T, respond func(fakeRequest) []byte) *fakeDisplay
 var fakeExtensions = map[string]byte{"XTEST": 130, "DAMAGE": 131, "Composite": 132, "SHAPE": 133}
 
 func (d *fakeDisplay) serve() (err error) {
-	defer func() { err = errors.Join(err, ignoreClosed(d.server.Close())) }()
+	defer func() { err = errors.Join(err, linuxhost.IgnoreClosed(d.server.Close())) }()
 	request := make([]byte, 12)
 	if _, err := io.ReadFull(d.server, request); err != nil {
 		return err

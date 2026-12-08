@@ -24,7 +24,7 @@ func inodeOf(t *testing.T, fd int) uint32 {
 }
 
 // The kernel reports bytes the receiver has not read, and none once it has.
-func TestUnixSockets_ReportsPeerAndUnreadBytes(t *testing.T) {
+func TestUnixSocketsReportsPeerAndUnreadBytes(t *testing.T) {
 	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -71,7 +71,7 @@ func TestUnixSockets_ReportsPeerAndUnreadBytes(t *testing.T) {
 	}
 }
 
-func TestSocketInodes_FindsOwnSockets(t *testing.T) {
+func TestSocketInodesFindsOwnSockets(t *testing.T) {
 	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -84,7 +84,7 @@ func TestSocketInodes_FindsOwnSockets(t *testing.T) {
 	}
 }
 
-func TestParseAttrs_RejectsOverrun(t *testing.T) {
+func TestParseAttrsRejectsOverrun(t *testing.T) {
 	if _, err := parseAttrs([]byte{200, 0, 1, 0}); err == nil {
 		t.Fatal("accepted an attribute longer than its message")
 	}

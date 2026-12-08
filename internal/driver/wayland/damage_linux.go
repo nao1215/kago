@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"sync/atomic"
+
+	"github.com/nao1215/kago/internal/driver/linuxhost"
 )
 
 // watcher signals every repaint of the output. It holds its own Wayland
@@ -61,4 +63,4 @@ func (dw *watcher) count() uint64 {
 }
 
 // close ends the connection, which ends run.
-func (dw *watcher) close() error { return ignoreClosed(dw.w.close()) }
+func (dw *watcher) close() error { return linuxhost.IgnoreClosed(dw.w.close()) }
