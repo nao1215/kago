@@ -44,6 +44,10 @@ Run options: --parallel N --keep-shots --debug-steps
              --metrics-out FILE (himorime-metrics/1; forces serial execution)
              --display x11|wayland (Linux; default x11: XWayland under labwc;
                wayland: native Wayland under sway, approved images in linux-wayland-*)
+             --block-input (Windows, elevated kago only: keep the keyboard and
+               mouse from every application while scenarios run)
+             On Windows kago sends real input to the desktop, so scenarios run
+             one at a time; --parallel above 1 is refused, split specs over CI jobs.
 Exit codes: 0 passed, 1 assertion failure, 2 spec error, 3 configuration error,
             4 execution error, 5 internal error.
 `
@@ -155,6 +159,7 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	artifacts := flags.String("artifacts-dir", ".kago", "trace report directory")
 	report := flags.String("report", string(formatConsole), "report format written to stdout")
 	display := flags.String("display", displayX11, "Linux display server: x11 or wayland")
+	block := flags.Bool("block-input", false, "block the keyboard and mouse while scenarios run (Windows, elevated)")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			out.print(help)
@@ -169,9 +174,17 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	if err != nil {
 		return emit(stderr, err)
 	}
-	name, factory, err := platformDriver(*display)
+	set := map[string]bool{}
+	flags.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	selected, err := platformDriver(platformOptions{display: *display, displaySet: set["display"], blockInput: *block})
 	if err != nil {
 		return emit(stderr, err)
+	}
+	if *metrics != "" || selected.serial && !set["parallel"] {
+		*parallel = 1
+	}
+	if selected.serial && *parallel > 1 {
+		return emit(stderr, diag.Invocation.Errorf("--parallel %d: this driver sends real input to the one interactive desktop, so it runs one scenario at a time; run specs in parallel as separate CI jobs, such as a job matrix", *parallel))
 	}
 	jobs, err := loadJobs(flags.Args())
 	if err != nil {
@@ -184,16 +197,13 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	if err := engine.CheckArtifacts(suites(jobs), dir); err != nil {
 		return emit(stderr, diag.Ensure(err, diag.Invocation))
 	}
-	if *metrics != "" {
-		*parallel = 1
-	}
 	// Only the console report streams markers; a machine report keeps stdout its own.
 	progress := newProgress(&output{w: io.Discard})
 	if format == formatConsole {
 		progress = newProgress(out)
 	}
 	start := time.Now()
-	results := execute(ctx, jobs, *parallel, factory, engine.Options{Platform: name, Update: update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir}, progress.scenario)
+	results := execute(ctx, jobs, *parallel, selected.factory, engine.Options{Platform: selected.name, Update: update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir}, progress.scenario)
 	elapsed := time.Since(start)
 	progress.done()
 	if err := engine.WriteReport(dir, results); err != nil {
@@ -372,18 +382,37 @@ func specTargets(targets []string) ([]string, error) {
 	return files, nil
 }
 
+// platformOptions are the run options that select and configure a driver.
+type platformOptions struct {
+	// display is --display; displaySet reports that the command line gave it.
+	display    string
+	displaySet bool
+	// blockInput is --block-input.
+	blockInput bool
+}
+
+// platform is the driver a run uses.
+type platform struct {
+	// name is the baseline namespace of the driver's approved images.
+	name    string
+	factory driver.Factory
+	// serial reports a driver that drives one shared desktop, one scenario at a time.
+	serial bool
+}
+
 // The --display values: the Linux display server a run drives.
 const (
 	displayX11     = "x11"
 	displayWayland = "wayland"
 )
 
-// unsupported reports an operating system kago has no driver for; nil on Linux.
+// unsupported reports an operating system kago has no driver for; nil on
+// Linux and Windows.
 func unsupported(goos string) error {
-	if goos == "linux" {
+	if goos == "linux" || goos == "windows" {
 		return nil
 	}
-	return diag.Platform.Errorf("kago run supports only Linux so far; %s is not supported yet", goos)
+	return diag.Platform.Errorf("kago run supports Linux and Windows so far; %s is not supported yet", goos)
 }
 
 // emit writes err to w and returns its exit code; an error without a
