@@ -1,6 +1,6 @@
 // Command testapp draws deterministic states for engine integration tests:
-// as an X11 client, or as a Wayland client when it has a Wayland display and
-// no X11 display.
+// as an X11 client, as a Wayland client when it has a Wayland display and
+// no X11 display, or as a Win32 client on Windows.
 package main
 
 import (
@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"strconv"
 	"time"
 
@@ -79,6 +80,9 @@ func run() error {
 			return err
 		}
 		os.Exit(status)
+	}
+	if runtime.GOOS == "windows" {
+		return runWin32()
 	}
 	if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") != "" {
 		return runWayland()
