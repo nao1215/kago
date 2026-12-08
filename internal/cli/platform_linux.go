@@ -6,23 +6,25 @@ import (
 	"runtime"
 
 	"github.com/nao1215/kago/internal/diag"
-	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/linux"
 	"github.com/nao1215/kago/internal/driver/wayland"
 )
 
 // platformDriver returns the baseline namespace and driver of the Linux
-// display server display names.
-func platformDriver(display string) (string, driver.Factory, error) {
+// display server o names.
+func platformDriver(o platformOptions) (platform, error) {
 	if err := unsupported(runtime.GOOS); err != nil {
-		return "", nil, err
+		return platform{}, err
 	}
-	switch display {
+	if o.blockInput {
+		return platform{}, diag.Invocation.Errorf("--block-input applies to the Windows driver; the Linux drivers run the application on a private display that receives no other input")
+	}
+	switch o.display {
 	case displayX11:
-		return linux.Platform, linux.New, nil
+		return platform{name: linux.Platform, factory: linux.New}, nil
 	case displayWayland:
-		return wayland.Platform, wayland.New, nil
+		return platform{name: wayland.Platform, factory: wayland.New}, nil
 	default:
-		return "", nil, diag.Invocation.Errorf("unknown --display %q (want %s or %s)", display, displayX11, displayWayland)
+		return platform{}, diag.Invocation.Errorf("unknown --display %q (want %s or %s)", o.display, displayX11, displayWayland)
 	}
 }

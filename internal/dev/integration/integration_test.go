@@ -1,4 +1,4 @@
-//go:build e2e && linux
+//go:build e2e && (linux || windows)
 
 package integration
 
@@ -10,6 +10,7 @@ import (
 	"image/color"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,23 +22,33 @@ import (
 	"github.com/nao1215/kago/internal/process"
 )
 
-// display is the --display the tests run kago with, from
-// KAGO_E2E_DISPLAY; empty runs the default, X11. make e2e-wayland runs
-// the tests that hold for both drivers with it set to wayland.
-var display = os.Getenv("KAGO_E2E_DISPLAY")
+// display names the driver the tests run: on Linux the --display from
+// KAGO_E2E_DISPLAY, empty for the default, X11 (make e2e-wayland runs the
+// tests that hold for both Linux drivers with it set to wayland), and
+// "windows" on Windows (make e2e-windows runs the tests that hold there).
+var display = func() string {
+	if runtime.GOOS == "windows" {
+		return "windows"
+	}
+	return os.Getenv("KAGO_E2E_DISPLAY")
+}()
 
 // screens is the directory of the 320x240 approved images under display.
-var screens = map[string]string{"": "linux-x11-320x240", "wayland": "linux-wayland-320x240"}[display]
+var screens = map[string]string{"": "linux-x11-320x240", "wayland": "linux-wayland-320x240", "windows": "windows-320x240"}[display]
 
 // closeRequest is the close request the driver of display sends.
-var closeRequest = map[string]string{"": "WM_DELETE_WINDOW", "wayland": "xdg_toplevel.close"}[display]
+var closeRequest = map[string]string{"": "WM_DELETE_WINDOW", "wayland": "xdg_toplevel.close", "windows": "WM_CLOSE"}[display]
 
-// x11Only skips a case under the Wayland driver for the reason given:
-// an X11 behaviour the Wayland test client has no counterpart for, or a
-// limit of the Wayland driver.
-func x11Only(t *testing.T, reason string) {
+// terminated names how the driver of display ends an application that
+// outlived its close request.
+var terminated = map[string]string{"": "SIGTERM", "wayland": "SIGTERM", "windows": "TerminateJobObject"}[display]
+
+// skipOn skips a case under the driver named, "wayland" or "windows", for
+// the reason given: a behaviour its test client has no counterpart for, or
+// a limit of that driver.
+func skipOn(t *testing.T, driver, reason string) {
 	t.Helper()
-	if display != "" {
+	if display == driver {
 		t.Skip(reason)
 	}
 }
@@ -60,9 +71,13 @@ func kago(t *testing.T, command []string, path, artifacts string, extra ...strin
 	defer cancel()
 	var output bytes.Buffer
 	args := append(command, "--debug-steps", "--parallel", "2", "--artifacts-dir", artifacts)
-	if display != "" {
+	switch display {
+	case "wayland":
 		// One compositor at a time: a sway session is heavier than labwc.
 		args = append(args, "--display", display, "--parallel", "1")
+	case "windows":
+		// One desktop: the Windows driver runs one scenario at a time.
+		args = append(args, "--parallel", "1")
 	}
 	args = append(args, extra...)
 	args = append(args, path)
@@ -366,17 +381,14 @@ func retainFailure(t *testing.T, dir string) {
 
 func verifyPopup(t *testing.T, path string) {
 	t.Helper()
+	// The file is read and closed at once: Windows cannot replace an open
+	// file, and a later approval in the test replaces this one.
 	// #nosec G304 -- This baseline belongs to the test-owned directory.
-	f, err := os.Open(path)
+	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		if err := f.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	frame, err := engine.DecodePNG(f)
+	frame, err := engine.DecodePNG(bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -434,7 +446,8 @@ func TestHeadlessWindowLifecycle(t *testing.T) {
 	for _, mode := range []string{"KAGO_NO_PID", "KAGO_LAUNCH_CHILD", "KAGO_SPLASH", "KAGO_CHILD_FOCUS"} {
 		t.Run(mode, func(t *testing.T) {
 			if mode == "KAGO_NO_PID" || mode == "KAGO_CHILD_FOCUS" {
-				x11Only(t, "X11 window properties and child windows")
+				skipOn(t, "wayland", "X11 window properties and child windows")
+				skipOn(t, "windows", "X11 window properties and child windows")
 			}
 			dir := t.TempDir()
 			retainFailure(t, dir)
@@ -651,7 +664,7 @@ func TestHeadlessBusyApplicationReadsInputLate(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			if test.key == "y" {
 				// AwaitInputRead sees the client read the key, not handle it.
-				x11Only(t, "the Wayland driver cannot tell a key read from a key handled")
+				skipOn(t, "wayland", "the Wayland driver cannot tell a key read from a key handled")
 			}
 			dir := t.TempDir()
 			retainFailure(t, dir)
@@ -729,14 +742,15 @@ func TestHeadlessStop(t *testing.T) {
 		code        int
 	}{
 		"delete":      {app: "env: {}"},
-		"ignored":     {app: "env: {KAGO_DELETE: ignore}", forced: "did not exit within 1s after " + closeRequest + "; kago sent SIGTERM"},
-		"unsupported": {app: "env: {KAGO_DELETE: none}", forced: "no application window accepts WM_DELETE_WINDOW; kago sent SIGTERM"},
+		"ignored":     {app: "env: {KAGO_DELETE: ignore}", forced: "did not exit within 1s after " + closeRequest + "; kago sent " + terminated},
+		"unsupported": {app: "env: {KAGO_DELETE: none}", forced: "no application window accepts WM_DELETE_WINDOW; kago sent " + terminated},
 		"quit":        {app: "env: {KAGO_DELETE: none, KAGO_QUIT: '${workdir}/busy.quit'}, quit: {file: busy.quit, timeout: 5s}"},
 		"quit-missed": {app: "env: {KAGO_DELETE: none}, quit: {file: busy.quit, timeout: 500ms}", forced: "did not exit within 500ms after kago created", code: 4},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if name == "unsupported" {
-				x11Only(t, "every xdg_toplevel accepts xdg_toplevel.close")
+				skipOn(t, "wayland", "every xdg_toplevel accepts xdg_toplevel.close")
+				skipOn(t, "windows", "every window accepts WM_CLOSE")
 			}
 			dir := t.TempDir()
 			retainFailure(t, dir)

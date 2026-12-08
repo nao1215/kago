@@ -1,0 +1,176 @@
+//go:build windows
+
+package windows
+
+import (
+	"errors"
+	"fmt"
+	"runtime"
+	"slices"
+	"unsafe"
+
+	win "golang.org/x/sys/windows"
+)
+
+// sender injects input on one locked thread. With blocking it calls
+// BlockInput first, so the keyboard and mouse reach no application while
+// the session runs; Windows lets only the thread that blocked input send it
+// and unblock it, and unblocks it when that thread ends. The sender records
+// the keys and buttons it holds down, so every exit path can release them.
+type sender struct {
+	// thread is the input thread's ID.
+	thread   uint32
+	work     chan func()
+	done     chan struct{}
+	blocking bool
+	// held lists the virtual keys and button masks pressed and not
+	// released; only the sender's thread touches it.
+	held []heldInput
+}
+
+// heldInput is a key or mouse button kago pressed.
+type heldInput struct {
+	mouse bool
+	// code is the virtual key, or the button's down flag.
+	code uint32
+	scan uint16
+	// extended keys need keyExtended on release as on press.
+	extended bool
+}
+
+// startSender starts the input thread and returns once it runs, with input
+// blocked when blocking is set.
+func startSender(blocking bool) (*sender, error) {
+	s := &sender{work: make(chan func()), done: make(chan struct{}), blocking: blocking}
+	ready := make(chan error, 1)
+	go s.run(ready)
+	if err := <-ready; err != nil {
+		<-s.done
+		return nil, err
+	}
+	return s, nil
+}
+
+// run is the input thread. It never unlocks its OS thread, so the thread
+// ends with the goroutine and Windows lifts a block it left.
+func (s *sender) run(ready chan<- error) {
+	runtime.LockOSThread()
+	defer close(s.done)
+	s.thread = win.GetCurrentThreadId()
+	if s.blocking {
+		if err := check(procBlockInput, 1); err != nil {
+			ready <- fmt.Errorf("--block-input: %w", err)
+			return
+		}
+	}
+	ready <- nil
+	for f := range s.work {
+		f()
+	}
+	// What is left held is released whatever the result; nobody waits for it.
+	if s.releaseAll() != nil || s.blocking {
+		value(procBlockInput, 0)
+	}
+}
+
+// do runs f on the input thread and returns its error.
+func (s *sender) do(f func() error) error {
+	result := make(chan error, 1)
+	select {
+	case s.work <- func() { result <- f() }:
+	case <-s.done:
+		return errors.New("the input thread ended")
+	}
+	return <-result
+}
+
+// stop releases every held key and button, lifts a block and ends the thread.
+func (s *sender) stop() {
+	close(s.work)
+	<-s.done
+}
+
+// send injects events in one SendInput call, so no other input interleaves
+// with them, and records what they leave held. Windows inserts fewer events
+// than asked when another process's window blocks them (UIPI) or input is
+// blocked from another thread.
+func (s *sender) send(events []input) error {
+	if len(events) == 0 {
+		return nil
+	}
+	// #nosec G103 -- SendInput reads len(events) INPUT structures of the given size.
+	n, err := call(procSendInput, uintptr(len(events)), uintptr(unsafe.Pointer(&events[0])), unsafe.Sizeof(events[0]))
+	for _, e := range events[:min(int(n), len(events))] {
+		s.track(e)
+	}
+	if int(n) != len(events) {
+		return errors.Join(failure(fmt.Sprintf("SendInput inserted %d of %d events", n, len(events)), err), s.releaseAll())
+	}
+	return nil
+}
+
+// track records a press and forgets its release.
+func (s *sender) track(e input) {
+	var h heldInput
+	var up bool
+	if e.kind == inputKeyboard {
+		k := e.keyboard()
+		if k.flags&keyUnicode != 0 {
+			return
+		}
+		h = heldInput{code: uint32(k.vk), scan: k.scan, extended: k.flags&keyExtended != 0}
+		up = k.flags&keyUp != 0
+	} else {
+		down, isUp := buttonFlags(e.mouse.flags)
+		if down == 0 && isUp == 0 {
+			return
+		}
+		h, up = heldInput{mouse: true, code: max(down, isUp>>1)}, isUp != 0
+	}
+	matches := func(o heldInput) bool { return o.mouse == h.mouse && o.code == h.code }
+	if up {
+		s.held = slices.DeleteFunc(s.held, matches)
+	} else if !slices.ContainsFunc(s.held, matches) {
+		s.held = append(s.held, h)
+	}
+}
+
+// buttonFlags splits mouse flags into a button's down flag and up flag.
+func buttonFlags(flags uint32) (down, up uint32) {
+	for _, pair := range [][2]uint32{{mouseLeftDown, mouseLeftUp}, {mouseRightDown, mouseRightUp}, {mouseMiddleDown, mouseMiddleUp}} {
+		if flags&pair[0] != 0 {
+			down = pair[0]
+		}
+		if flags&pair[1] != 0 {
+			up = pair[1]
+		}
+	}
+	return down, up
+}
+
+// releaseAll releases every held key and button in reverse order of pressing.
+func (s *sender) releaseAll() error {
+	if len(s.held) == 0 {
+		return nil
+	}
+	events := make([]input, 0, len(s.held))
+	for _, h := range slices.Backward(s.held) {
+		if h.mouse {
+			events = append(events, input{kind: inputMouse, mouse: mouseInput{flags: h.code << 1}})
+			continue
+		}
+		flags := uint32(keyUp)
+		if h.extended {
+			flags |= keyExtended
+		}
+		// #nosec G115 -- Virtual keys are below 256.
+		events = append(events, keyEvent(uint16(h.code), h.scan, flags))
+	}
+	s.held = nil
+	// #nosec G103 -- SendInput reads len(events) INPUT structures of the given size.
+	n, err := call(procSendInput, uintptr(len(events)), uintptr(unsafe.Pointer(&events[0])), unsafe.Sizeof(events[0]))
+	if int(n) != len(events) {
+		return failure("SendInput released "+fmt.Sprint(n)+" of "+fmt.Sprint(len(events))+" held keys and buttons", err)
+	}
+	return nil
+}

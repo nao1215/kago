@@ -1,4 +1,4 @@
-//go:build e2e && linux
+//go:build e2e && (linux || windows)
 
 package integration
 
@@ -188,11 +188,17 @@ func TestHeadlessNoVisibleChangeMeasurement(t *testing.T) {
 
 // latencySlack bounds how much later than the application's own redraw kago
 // may report it: delivering the key before the application reads it, and
-// observing the redraw. On CI both took under 2ms in 138 samples, while the
-// runner sometimes stalled the application or the X server for hundreds of
-// milliseconds, which a fixed bound on the measured duration cannot tell
-// from a measurement that includes the quiet period or a hold.
-const latencySlack = 100 * time.Millisecond
+// observing the redraw. On CI both took under 2ms in 138 samples under X11,
+// while the runner sometimes stalled the application or the X server for
+// hundreds of milliseconds, which a fixed bound on the measured duration
+// cannot tell from a measurement that includes the quiet period or a hold.
+// The Windows driver observes a redraw later: it samples the screen every
+// 15 ms, the desktop composes a redraw at the next frame, and the engine
+// stamps a change once its capture returned, and PrintWindow took 60 to
+// 80 ms on the runner, so a change made during a capture is stamped after a
+// second one (measured 60 to 125 ms over the application's span). The
+// bound stays below the 400 ms quiet interval the measurement must not hold.
+var latencySlack = map[string]time.Duration{"": 100 * time.Millisecond, "wayland": 100 * time.Millisecond, "windows": 250 * time.Millisecond}[display]
 
 func validateMetricsFile(t *testing.T, path string) {
 	t.Helper()

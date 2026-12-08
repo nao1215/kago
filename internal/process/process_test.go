@@ -1,3 +1,5 @@
+//go:build !windows
+
 package process
 
 import (
@@ -204,5 +206,34 @@ func TestStartFindsTheCommandOnTheChildPath(t *testing.T) {
 	}
 	if _, err := Run(context.Background(), "", append(os.Environ(), "PATH="+t.TempDir()), "sh"); !errors.Is(err, exec.ErrNotFound) {
 		t.Fatalf("a command missing from the child PATH started: %v", err)
+	}
+}
+
+// TestStartedOwnsTheChildBeforeStartReturns proves Started sees the child's
+// process ID before Start returns, and that a failed Started kills and reaps
+// the child instead of leaving it unowned.
+func TestStartedOwnsTheChildBeforeStartReturns(t *testing.T) {
+	var seen int
+	child, err := Start(context.Background(), "sh", []string{"-c", "exit 0"}, os.Environ(), "", io.Discard, Options{Started: func(pid int) error {
+		seen = pid
+		return nil
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := child.Wait(); err != nil || seen != child.PID() {
+		t.Fatalf("Started saw %d, child %d: %v", seen, child.PID(), err)
+	}
+	refused := errors.New("no job")
+	var pid int
+	_, err = Start(context.Background(), "sh", []string{"-c", "sleep 60"}, os.Environ(), "", io.Discard, Options{Started: func(p int) error {
+		pid = p
+		return refused
+	}})
+	if !errors.Is(err, refused) {
+		t.Fatalf("Start returned %v, want the Started error", err)
+	}
+	if err := syscall.Kill(pid, 0); !errors.Is(err, syscall.ESRCH) {
+		t.Fatalf("the child Started refused still runs: %v", err)
 	}
 }

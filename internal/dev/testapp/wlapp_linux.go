@@ -15,9 +15,6 @@ import (
 	"github.com/nao1215/kago/internal/wlwire"
 )
 
-// colors are the X11 client's state colours, 0xRRGGBB, by state.
-var colors = [...]uint32{0x183046, 0xd35400, 0x2980b9, 0x27ae60, 0x8e44ad, 0xf1c40f, 0x16a085, 0x34495e, 0x111111, 0xeeeeee}
-
 // wlApp is the Wayland test client. It reads the environment variables
 // and files of the X11 client and paints the same colours by state; it
 // has no font, so the state label is not drawn. Everything but reading the
@@ -290,39 +287,15 @@ func (a *wlApp) signal(value string) error {
 	return os.WriteFile(a.ready, []byte(value), 0600)
 }
 
-// paintMain draws the state colour, a label of state+1 white bars where
-// the X11 client writes its state, the popup and the marker, or with
-// KAGO_GRID a colour per pixel that gridColor defines.
+// paintMain draws the main window as paintState does.
 func (a *wlApp) paintMain(pixels []byte, width, height, stride int) {
-	if os.Getenv("KAGO_GRID") == "1" {
-		for y := range height {
-			for x := range width {
-				fill(pixels, width, height, stride, x, y, 1, 1, gridColor(x, y))
-			}
-		}
-		return
-	}
-	state := a.state % uint32(len(colors))
-	fill(pixels, width, height, stride, 0, 0, width, height, colors[state])
-	if os.Getenv("KAGO_BLANK") != "1" {
-		for i := range int(state) + 1 {
-			fill(pixels, width, height, stride, 20+6*i, 20, 4, 10, 0xffffff)
-		}
-	}
-	if a.popup {
-		fill(pixels, width, height, stride, 80, 80, 80, 60, 0x27ae60)
-	}
-	if a.marker {
-		fill(pixels, width, height, stride, width-30, height-30, 30, 30, 0xffffff)
-	}
+	paintState(pixels, width, height, stride, a.state, a.popup, a.marker)
 }
 
-// paintSecondary draws a second window in bg with a white marker in its
-// top-left corner, so its frames are never one colour.
+// paintSecondary draws a second window in bg as paintDialog does.
 func (a *wlApp) paintSecondary(bg uint32) func([]byte, int, int, int) {
 	return func(pixels []byte, width, height, stride int) {
-		fill(pixels, width, height, stride, 0, 0, width, height, bg)
-		fill(pixels, width, height, stride, 10, 10, 40, 10, 0xffffff)
+		paintDialog(pixels, width, height, stride, bg)
 	}
 }
 

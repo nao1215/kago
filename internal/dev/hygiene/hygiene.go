@@ -36,7 +36,7 @@ var Decisions = []Decision{
 	{"K030", "expansion-table", "Word.Expands is the one list of fields whose ${name} references expand, so parsing checks exactly the fields running expands", "Expand through execution.expandField with the key as a literal, and set Expands on that word", "TestExpansionTable/TestExpansionTableGuard"},
 	{"K029", "checked-kinds", "Every value reaching a driver was checked while parsing, so a typo fails at load time and not inside a driver", "Give the kind a check in the kind table, or list it in uncheckedKinds with the reason free text is enough", "TestCheckedKinds/TestCheckedKindsGuard"},
 	{"K028", "wait-condition", "Which condition a wait selects is decided in one place, so execution and measurement cannot disagree", "Branch on Wait.Condition() instead of the Wait fields delay, stable_for, screen and file", "TestWaitCondition/TestWaitConditionGuard"},
-	{"K025", "platform-wiring", "Only Linux builds import the Linux driver, so kago still builds for other systems", "Import internal/driver/linux from a _linux.go file or a file whose build constraint requires linux", "TestPlatformWiring/TestPlatformWiringGuard/TestLinuxDriversGuard"},
+	{"K025", "platform-wiring", "Only a system's own builds import its drivers (Linux: linux, linuxhost, wayland; Windows: windows), so kago still builds for every system", "Import a driver from a file named for its system (_linux.go, _windows.go) or whose build constraint requires that system", "TestPlatformWiring/TestPlatformWiringGuard/TestDriverFamiliesGuard"},
 	{"K024", "size-limits", "The client and frame size limits are named once in the driver contract", "Use driver.MaxSide, driver.MaxPixels or driver.CheckSize", "TestSizeLimits/TestSizeLimitsGuard"},
 	{"K023", "atago-alignment", "A key kago shares with atago keeps atago's kind and meaning unless an exception says why, a key atago lacks records why a GUI test needs it, meanings do not name atago, and schema/atago-alignment.txt shows both meanings for review", "Rename the key to atago's word, or record the counterpart, exception or kago-only reason in atago.go, then run go tool kagodev generate", "TestAtagoAlignment/TestAtagoAlignmentGuard/TestAtagoKeysGuard/TestAtagoSnapshot"},
 	{"K022", "decision-tests", "Every decision names test functions that exist", "Correct the Tests list of the decision", "TestDecisionTests/TestDecisionTestsGuard"},
@@ -55,7 +55,7 @@ var Decisions = []Decision{
 	{"K011", "vocabulary-coverage", "Every key is exercised by an E2E spec that CI runs, so no key ships untested", "Exercise the key in a spec under e2e/", "TestVocabularyCoverage/TestVocabularyCoverageGuard"},
 	{"K012", "vocabulary-golden", "Vocabulary changes must be reviewable", "Regenerate and review schema/vocabulary.txt", "TestVocabularyGolden/TestVocabularyGoldenGuard"},
 	{"K001", "dependencies", "Application code is parseable and lives under internal; package edges are checked only by go-arch-lint and external bans only by depguard", "Fix the syntax or move the package under internal; change edges in .go-arch-lint.yml and bans in .golangci.yml", "TestDependencies/TestDependenciesGuard/TestArchitectureContract/TestDepguardContract"},
-	{"K002", "sleep", "Engine waits must observe events, so its only timers are the ones a spec asks for (wait.delay, a settling quiet interval, a file's or screen's stable_for), and the Linux drivers poll in one place", "Use notifications, or linuxhost.Poll in internal/driver/linuxhost/poll_linux.go", "TestSleep/TestSleepGuard/TestLinuxDriversGuard"},
+	{"K002", "sleep", "Engine waits must observe events, so its only timers are the ones a spec asks for (wait.delay, a settling quiet interval, a file's or screen's stable_for), and the drivers of each system poll in one place", "Use notifications, or the polling loop of the driver's system: linuxhost.Poll in internal/driver/linuxhost/poll_linux.go, poll in internal/driver/windows/poll_windows.go", "TestSleep/TestSleepGuard/TestDriverFamiliesGuard"},
 	{"K004", "cgo", "Only the Darwin adapter needs cgo", "Move cgo into a Darwin driver file", "TestCGO/TestCGOGuard"},
 	{"K005", "comments", "Comments use direct English", "Remove filler, stock phrases, non-English text and emoji", "TestComments/TestCommentsGuard"},
 	{"K006", "test-names", "Tests belong to their implementation; the end-to-end tests in internal/dev/integration name the area of the binary they cover; test functions are named in CamelCase like the rest of kago", "Extend the matching implementation test file, and name the test without underscores", "TestNames/TestNamesGuard"},
@@ -148,21 +148,41 @@ func checkImports(path string, f *ast.File, add func(string, string)) {
 	}
 }
 
-// pollFile holds the Linux drivers' only polling loop.
-const pollFile = "internal/driver/linuxhost/poll_linux.go"
+// driverFamily is the driver package directories of one operating system:
+// their files build only for it, only its builds import them, and they poll
+// only through poll in pollFile.
+type driverFamily struct {
+	goos     string
+	dirs     []string
+	pollFile string
+	poll     string
+}
 
-// linuxDrivers are the package directories of the Linux drivers, which poll
-// only through pollFile and which only Linux builds import. Scan fails when
-// it differs from the driver directories holding only Linux files.
-var linuxDrivers = []string{"internal/driver/linux/", "internal/driver/linuxhost/", "internal/driver/wayland/"}
+// driverFamilies lists the drivers by system. Scan fails when a family's
+// directories differ from the driver directories holding only its files.
+var driverFamilies = []driverFamily{
+	{goos: "linux", dirs: []string{"internal/driver/linux/", "internal/driver/linuxhost/", "internal/driver/wayland/"}, pollFile: "internal/driver/linuxhost/poll_linux.go", poll: "linuxhost.Poll"},
+	{goos: "windows", dirs: []string{"internal/driver/windows/"}, pollFile: "internal/driver/windows/poll_windows.go", poll: "poll"},
+}
+
+// familyOf returns the driver family whose package holds path, nil for none.
+func familyOf(path string) *driverFamily {
+	for i, family := range driverFamilies {
+		if slices.ContainsFunc(family.dirs, func(dir string) bool { return strings.HasPrefix(path, dir) }) {
+			return &driverFamilies[i]
+		}
+	}
+	return nil
+}
 
 // linuxDriver reports whether path lies in a Linux driver's package.
 func linuxDriver(path string) bool {
-	return slices.ContainsFunc(linuxDrivers, func(dir string) bool { return strings.HasPrefix(path, dir) })
+	family := familyOf(path)
+	return family != nil && family.goos == "linux"
 }
 
-// timers start a timer: a hand-written polling loop in a Linux driver, or
-// a fixed wait in the engine.
+// timers start a timer: a hand-written polling loop in a driver, or a fixed
+// wait in the engine.
 var timers = map[string]bool{"NewTicker": true, "Tick": true, "NewTimer": true, "After": true, "AfterFunc": true}
 
 // engineTimers are the engine functions whose timer a spec asks for:
@@ -171,14 +191,16 @@ var timers = map[string]bool{"NewTicker": true, "Tick": true, "NewTimer": true, 
 // holdScreen times a screen wait's stable_for.
 var engineTimers = map[string]bool{"waitDuration": true, "settle": true, "newFileWait": true, "holdScreen": true}
 
-// checkWaits rejects time.Sleep outside pollFile, timers in the Linux drivers
-// outside pollFile, and timers in the engine outside engineTimers.
+// checkWaits rejects time.Sleep outside a driver family's pollFile, timers
+// in a driver outside its family's pollFile, and timers in the engine
+// outside engineTimers.
 func checkWaits(path string, aliases map[string]string, f *ast.File, add func(string, string)) {
-	if path == pollFile {
+	family := familyOf(path)
+	if family != nil && path == family.pollFile {
 		return
 	}
 	production := !strings.HasSuffix(path, "_test.go")
-	driver := production && linuxDriver(path)
+	driver := production && family != nil
 	engine := production && strings.HasPrefix(path, "internal/engine/")
 	for _, decl := range f.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
@@ -195,7 +217,7 @@ func checkWaits(path string, aliases map[string]string, f *ast.File, add func(st
 			case s.Sel.Name == "Sleep":
 				add("K002", "time.Sleep outside polling fallback")
 			case driver && timers[s.Sel.Name]:
-				add("K002", "time."+s.Sel.Name+" outside poll; use linuxhost.Poll in "+pollFile)
+				add("K002", "time."+s.Sel.Name+" outside poll; use "+family.poll+" in "+family.pollFile)
 			case engine && !allowed && timers[s.Sel.Name]:
 				add("K002", "time."+s.Sel.Name+" is a fixed wait; wait on a change notification, a file or an approved image")
 			}
@@ -253,9 +275,11 @@ func Scan(root string) (map[string][]string, error) {
 	if issues := CheckThirdparty(os.DirFS(filepath.Join(root, "e2e/thirdparty"))); len(issues) > 0 {
 		all["K015"] = issues
 	}
-	if issues := CheckLinuxDrivers(os.DirFS(root), linuxDrivers); len(issues) > 0 {
-		all["K002"] = append(all["K002"], issues...)
-		all["K025"] = append(all["K025"], issues...)
+	for _, family := range driverFamilies {
+		if issues := CheckDriverFamily(os.DirFS(root), family.goos, family.dirs); len(issues) > 0 {
+			all["K002"] = append(all["K002"], issues...)
+			all["K025"] = append(all["K025"], issues...)
+		}
 	}
 	if issues := scanKeyReferences(root); len(issues) > 0 {
 		all["K027"] = issues
@@ -417,30 +441,31 @@ const modulePath = "github.com/nao1215/kago"
 // repository root with a trailing slash.
 func importPath(dir string) string { return modulePath + "/" + strings.TrimSuffix(dir, "/") }
 
-// checkPlatformWiring rejects an import of a Linux driver from a file that also builds on other systems.
+// checkPlatformWiring rejects an import of a system's driver from a file
+// that also builds on other systems.
 func checkPlatformWiring(path string, f *ast.File, add func(string, string)) {
-	if strings.HasSuffix(path, "_linux.go") || strings.HasSuffix(path, "_linux_test.go") {
-		return
-	}
 	for _, imp := range f.Imports {
-		if !slices.ContainsFunc(linuxDrivers, func(dir string) bool { return importPath(dir) == stringLit(imp.Path) }) {
-			continue
-		}
-		if !linuxOnly(f) {
-			add("K025", "imports the Linux driver without a linux build constraint")
+		for _, family := range driverFamilies {
+			if !slices.ContainsFunc(family.dirs, func(dir string) bool { return importPath(dir) == stringLit(imp.Path) }) {
+				continue
+			}
+			if strings.HasSuffix(path, "_"+family.goos+".go") || strings.HasSuffix(path, "_"+family.goos+"_test.go") || onlyOn(f, family.goos) {
+				continue
+			}
+			add("K025", "imports a "+family.goos+" driver without a "+family.goos+" build constraint")
 		}
 	}
 }
 
-// linuxOnly reports whether the file's build constraint fails whenever linux is not set.
-func linuxOnly(f *ast.File) bool {
+// onlyOn reports whether the file's build constraint fails whenever goos is not set.
+func onlyOn(f *ast.File, goos string) bool {
 	for _, group := range f.Comments {
 		if group.Pos() > f.Package {
 			break
 		}
 		for _, c := range group.List {
 			if expr, err := constraint.Parse(c.Text); err == nil {
-				return !expr.Eval(func(tag string) bool { return tag != "linux" })
+				return !expr.Eval(func(tag string) bool { return tag != goos })
 			}
 		}
 	}

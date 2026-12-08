@@ -41,6 +41,10 @@ linters:
         - (hash.Hash).Write
         - (*io.PipeReader).CloseWithError
         - (*io.PipeWriter).CloseWithError
+        # Its error is GetLastError, which is never nil and means something
+        # only when the function's own result reports a failure; the Windows
+        # code judges that result (internal/driver/windows call and check).
+        - (*golang.org/x/sys/windows.LazyProc).Call
         - fmt.Fprint(*bytes.Buffer)
         - fmt.Fprintf(*bytes.Buffer)
         - fmt.Fprintln(*bytes.Buffer)

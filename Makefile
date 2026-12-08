@@ -5,7 +5,7 @@ CLI_ARTIFACTS ?= plan/verify/cli-artifacts
 E2E_ARTIFACTS ?= $(CURDIR)/plan/verify/e2e-artifacts
 GOLANGCI_LINT ?= golangci-lint
 ATAGO_VERSION ?= latest
-.PHONY: test coverage coverage-merge lint build build-cover e2e e2e-cli e2e-cli-core e2e-wayland deadcode complexity arch atago-vocabulary website website-serve
+.PHONY: test coverage coverage-merge lint build build-cover e2e e2e-cli e2e-cli-core e2e-wayland e2e-windows deadcode complexity arch atago-vocabulary website website-serve
 # Extra go build flags for bin/kago; build-cover and make coverage set them.
 BUILD_FLAGS ?=
 # Extra go test flags and test-binary arguments for make e2e.
@@ -52,16 +52,22 @@ lint: arch deadcode complexity
 	KAGO_LINT_TOOLS=1 $(GO) tool kagodev lint
 	$(GO) tool kagodev scan-shots
 	$(GOLANGCI_LINT) run ./...
+	GOOS=windows $(GOLANGCI_LINT) run ./...
 	$(GOLANGCI_LINT) fmt --diff
 	$(GO) mod tidy -diff
 	$(GO) -C tools mod tidy -diff
 	@if [ -d .github/workflows ]; then actionlint && zizmor --offline .github/workflows; fi
+# go-arch-lint loads the packages of one system, so the levels are checked
+# for the Linux and the Windows builds; the tool is built for this machine.
 arch:
-	$(GO) tool -modfile=tools/go.mod go-arch-lint check
+	$(GO) build -modfile=tools/go.mod -o bin/go-arch-lint github.com/fe3dback/go-arch-lint
+	bin/go-arch-lint check
+	GOOS=windows bin/go-arch-lint check
 deadcode:
 	$(GO) tool kagodev deadcode
 complexity:
 	$(GOLANGCI_LINT) run -c .golangci-complexity.yml --new-from-merge-base=$(BASE) ./...
+	GOOS=windows $(GOLANGCI_LINT) run -c .golangci-complexity.yml --new-from-merge-base=$(BASE) ./...
 	$(GOLANGCI_LINT) run -c .golangci-complexity.yml ./internal/spec/... ./internal/engine/...
 
 # Build the documentation website into website/public and check that every
@@ -92,6 +98,29 @@ e2e-wayland: build
 	$(GO) build -o bin/kago-testapp ./internal/dev/testapp
 	bin/kago $(WAYLAND_RUN) --display wayland --debug-steps --artifacts-dir $(WAYLAND_ARTIFACTS) e2e/wayland/foot.kago.yaml
 	KAGO_E2E_DISPLAY=wayland KAGO_E2E_ARTIFACTS=$(WAYLAND_ARTIFACTS)/integration KAGO_BIN=$(CURDIR)/bin/kago KAGO_TESTAPP=$(CURDIR)/bin/kago-testapp $(GO) test -tags=e2e -count=1 -timeout=8m -run '$(WAYLAND_E2E)' $(E2E_TEST_FLAGS) ./internal/dev/integration $(E2E_TEST_ARGS)
+
+# The Windows driver on the interactive desktop of a Windows machine, as on
+# the windows-2025 runner; it takes over the keyboard and mouse while it
+# runs, so use a CI runner, a virtual machine or Windows Sandbox. Run it from
+# Git Bash. WINDOWS_ROOT is the repository as a Windows path with forward
+# slashes, which the specs and Go read alike. The driver's package tests and
+# the integration tests that hold on Windows run against the test
+# application's Win32 client; e2e/driver.kago.yaml is approved and compared
+# again with every frame kept, as evidence of what real input did. The tests
+# run verbose, so the log shows which ran and which skipped.
+WINDOWS_ROOT ?= $(shell cygpath -m '$(CURDIR)' 2>/dev/null || echo '$(CURDIR)')
+WINDOWS_ARTIFACTS ?= $(WINDOWS_ROOT)/plan/verify/windows-artifacts
+WINDOWS_E2E = ^(TestWindows.*|TestHeadless(Contracts|AnimationAfterInput|ApplicationExit|Stop|DoubleClickGap|Measurements|MeasuredAnimation|NoVisibleChangeMeasurement|BusyApplicationReadsInputLate|WindowLifecycle|SubjectWindow|ActiveWhileSubjectHidden|InputThatHidesTheSubject))$$
+e2e-windows:
+	$(GO) build $(BUILD_FLAGS) -o bin/kago.exe ./cmd/kago
+	$(GO) build -ldflags=-H=windowsgui -o bin/kago-testapp.exe ./internal/dev/testapp
+	KAGO_TESTAPP=$(WINDOWS_ROOT)/bin/kago-testapp.exe $(GO) test -v -count=1 $(E2E_TEST_FLAGS) ./internal/driver/windows $(E2E_TEST_ARGS)
+	$(GO) test -count=1 -run 'Windows' $(E2E_TEST_FLAGS) ./internal/cli ./internal/process $(E2E_TEST_ARGS)
+	rm -rf '$(WINDOWS_ARTIFACTS)/driver' && mkdir -p '$(WINDOWS_ARTIFACTS)/driver'
+	sed 's|command: kago-testapp|command: $(WINDOWS_ROOT)/bin/kago-testapp.exe|' e2e/driver.kago.yaml > '$(WINDOWS_ARTIFACTS)/driver/driver.kago.yaml'
+	bin/kago.exe snapshot update --debug-steps --keep-shots --artifacts-dir '$(WINDOWS_ARTIFACTS)/driver/approve' '$(WINDOWS_ARTIFACTS)/driver/driver.kago.yaml'
+	bin/kago.exe run --debug-steps --keep-shots --artifacts-dir '$(WINDOWS_ARTIFACTS)/driver/run' '$(WINDOWS_ARTIFACTS)/driver/driver.kago.yaml'
+	KAGO_E2E_ARTIFACTS=$(WINDOWS_ARTIFACTS)/integration KAGO_BIN=$(WINDOWS_ROOT)/bin/kago.exe KAGO_TESTAPP=$(WINDOWS_ROOT)/bin/kago-testapp.exe $(GO) test -v -tags=e2e -count=1 -timeout=12m -run '$(WINDOWS_E2E)' $(E2E_TEST_FLAGS) ./internal/dev/integration $(E2E_TEST_ARGS)
 
 e2e-cli: e2e-cli-core
 	$(GO) build -o bin/kago-testapp ./internal/dev/testapp

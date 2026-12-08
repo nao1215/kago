@@ -17,5 +17,9 @@ Run options: --parallel N --keep-shots --debug-steps
              --metrics-out FILE (himorime-metrics/1; forces serial execution)
              --display x11|wayland (Linux; default x11: XWayland under labwc;
                wayland: native Wayland under sway, approved images in linux-wayland-*)
+             --block-input (Windows, elevated kago only: keep the keyboard and
+               mouse from every application while scenarios run)
+             On Windows kago sends real input to the desktop, so scenarios run
+             one at a time; --parallel above 1 is refused, split specs over CI jobs.
 Exit codes: 0 passed, 1 assertion failure, 2 spec error, 3 configuration error,
             4 execution error, 5 internal error.

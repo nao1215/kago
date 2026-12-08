@@ -1,14 +1,10 @@
-//go:build !linux
+//go:build !linux && !windows
 
 package cli
 
-import (
-	"runtime"
-
-	"github.com/nao1215/kago/internal/driver"
-)
+import "runtime"
 
 // platformDriver reports that this operating system has no driver yet.
-func platformDriver(string) (string, driver.Factory, error) {
-	return "", nil, unsupported(runtime.GOOS)
+func platformDriver(platformOptions) (platform, error) {
+	return platform{}, unsupported(runtime.GOOS)
 }

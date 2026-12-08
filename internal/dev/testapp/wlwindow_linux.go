@@ -180,23 +180,3 @@ func (t *toplevel) destroy() error {
 	t.app.w.Forget(t.xdgToplevel)
 	return errors.Join(c.Send(t.xdgToplevel, toplevelDestroy, nil), c.Send(t.xdgSurface, xdgSurfaceDestroy, nil), c.Send(t.surface, surfaceDestroy, nil))
 }
-
-// fill paints the rectangle of width by height pixels at (x, y), clipped to
-// the buffer, in the 0xRRGGBB colour.
-func fill(pixels []byte, width, height, stride, x, y, w, h int, rgb uint32) {
-	for row := max(y, 0); row < min(y+h, height); row++ {
-		for col := max(x, 0); col < min(x+w, width); col++ {
-			i := row*stride + col*4
-			// #nosec G115 -- Each byte takes one channel of the 0xRRGGBB colour.
-			pixels[i], pixels[i+1], pixels[i+2], pixels[i+3] = byte(rgb), byte(rgb>>8), byte(rgb>>16), 0xff
-		}
-	}
-}
-
-// gridColor is the colour KAGO_GRID paints at (x, y): red counts columns,
-// green counts rows and blue holds the high bits of both, so every pixel of
-// a window up to 4096 pixels a side differs from every other.
-func gridColor(x, y int) uint32 {
-	// #nosec G115 -- Each part is masked to one byte.
-	return uint32(x&0xff)<<16 | uint32(y&0xff)<<8 | uint32((x>>8)&0xf|(y>>8)&0xf<<4)
-}

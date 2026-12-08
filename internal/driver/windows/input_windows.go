@@ -1,0 +1,389 @@
+//go:build windows
+
+package windows
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"image"
+	"unicode/utf16"
+	"unicode/utf8"
+	"unsafe"
+
+	"github.com/nao1215/kago/internal/driver"
+	win "golang.org/x/sys/windows"
+)
+
+// virtualKey is a key's virtual key code and whether Windows needs the
+// extended flag to tell it from the numeric keypad key of the same code.
+type virtualKey struct {
+	code     uint16
+	extended bool
+}
+
+// namedKeys maps the named keys of driver.NamedKeys that are not one
+// character to virtual keys.
+var namedKeys = map[string]virtualKey{
+	"ctrl": {0x11, false}, "alt": {0x12, false}, "shift": {0x10, false}, "super": {0x5B, true},
+	"enter": {0x0D, false}, "tab": {0x09, false}, "esc": {0x1B, false}, "space": {0x20, false}, "backspace": {0x08, false},
+	"delete": {0x2E, true}, "insert": {0x2D, true}, "up": {0x26, true}, "down": {0x28, true}, "left": {0x25, true}, "right": {0x27, true},
+	"home": {0x24, true}, "end": {0x23, true}, "pageup": {0x21, true}, "pagedown": {0x22, true},
+	"f1": {0x70, false}, "f2": {0x71, false}, "f3": {0x72, false}, "f4": {0x73, false}, "f5": {0x74, false}, "f6": {0x75, false},
+	"f7": {0x76, false}, "f8": {0x77, false}, "f9": {0x78, false}, "f10": {0x79, false}, "f11": {0x7A, false}, "f12": {0x7B, false},
+}
+
+// namedCharacters maps the named keys that stand for one character.
+var namedCharacters = map[string]rune{
+	"minus": '-', "hyphen": '-', "plus": '+', "comma": ',', "period": '.', "question": '?',
+	"less": '<', "greater": '>', "bracketleft": '[', "bracketright": ']',
+}
+
+// Shift states VkKeyScanW reports in the high byte.
+const (
+	needsShift = 1
+	needsCtrl  = 2
+	needsAlt   = 4
+)
+
+// keyStroke is one key of a chord: a virtual key with the modifiers the
+// keyboard layout needs for its character, or a character the layout has no
+// key for, sent as a Unicode packet.
+type keyStroke struct {
+	key       virtualKey
+	modifiers []virtualKey
+	unicode   rune
+}
+
+// stroke resolves a key name of driver.ParseChord on the current keyboard layout.
+func stroke(name string) (keyStroke, error) {
+	if key, ok := namedKeys[name]; ok {
+		return keyStroke{key: key}, nil
+	}
+	r, ok := namedCharacters[name]
+	if !ok {
+		if utf8.RuneCountInString(name) != 1 {
+			return keyStroke{}, fmt.Errorf("unknown key %q", name)
+		}
+		r, _ = utf8.DecodeRuneInString(name)
+	}
+	if r > 0xFFFF {
+		return keyStroke{unicode: r}, nil
+	}
+	// #nosec G115 -- r is a BMP character here.
+	scan := value(procVkKeyScanW, uintptr(r))
+	// The low word is -1 for a character the layout has no key for.
+	if scan&0xffff == 0xffff {
+		return keyStroke{unicode: r}, nil
+	}
+	k := keyStroke{key: virtualKey{code: uint16(scan & 0xff)}}
+	for _, m := range []struct {
+		bit uintptr
+		key string
+	}{{needsShift, "shift"}, {needsCtrl, "ctrl"}, {needsAlt, "alt"}} {
+		if scan>>8&m.bit != 0 {
+			k.modifiers = append(k.modifiers, namedKeys[m.key])
+		}
+	}
+	return k, nil
+}
+
+// press and release are the events of a virtual key, with its scan code.
+func press(k virtualKey) input   { return keyInputOf(k, 0) }
+func release(k virtualKey) input { return keyInputOf(k, keyUp) }
+
+func keyInputOf(k virtualKey, flags uint32) input {
+	scan := value(procMapVirtualKeyW, uintptr(k.code), scanFromVirtual)
+	if k.extended {
+		flags |= keyExtended
+	}
+	// #nosec G115 -- Scan codes fit 16 bits.
+	return keyEvent(k.code, uint16(scan), flags)
+}
+
+// unicodeEvents types r as Unicode packets, one per UTF-16 unit.
+func unicodeEvents(r rune) []input {
+	units := utf16.Encode([]rune{r})
+	events := make([]input, 0, 2*len(units))
+	for _, u := range units {
+		events = append(events, keyEvent(0, u, keyUnicode))
+	}
+	for _, u := range units {
+		events = append(events, keyEvent(0, u, keyUnicode|keyUp))
+	}
+	return events
+}
+
+// chordEvents presses the keys of a chord in order and releases them in
+// reverse, adding the modifiers a key's character needs on the layout.
+func chordEvents(text string) ([]input, error) {
+	names, err := driver.ParseChord(text)
+	if err != nil {
+		return nil, err
+	}
+	var down, up []input
+	for _, name := range names {
+		k, err := stroke(name)
+		if err != nil {
+			return nil, err
+		}
+		if k.unicode != 0 {
+			down = append(down, unicodeEvents(k.unicode)...)
+			continue
+		}
+		for _, m := range k.modifiers {
+			down, up = append(down, press(m)), append([]input{release(m)}, up...)
+		}
+		down, up = append(down, press(k.key)), append([]input{release(k.key)}, up...)
+	}
+	return append(down, up...), nil
+}
+
+// typeEvents types text: line breaks and tabs as their keys, every other
+// character as Unicode packets, so the keyboard layout does not matter.
+func typeEvents(text string) []input {
+	var events []input
+	for _, r := range text {
+		switch r {
+		case '\n', '\r':
+			events = append(events, press(namedKeys["enter"]), release(namedKeys["enter"]))
+		case '\t':
+			events = append(events, press(namedKeys["tab"]), release(namedKeys["tab"]))
+		default:
+			events = append(events, unicodeEvents(r)...)
+		}
+	}
+	return events
+}
+
+// Input brings the addressed window to the foreground and sends one action
+// as real input. Keys and buttons it pressed are released before it
+// returns, also when it fails or human input stopped the session.
+func (s *session) Input(ctx context.Context, in driver.Input) error {
+	return s.bounded(ctx, func(ctx context.Context) (err error) {
+		defer func() { err = errors.Join(err, s.input.do(s.input.releaseAll)) }()
+		w, err := s.target(ctx)
+		if err != nil {
+			return err
+		}
+		if err := s.foreground(ctx, w.hwnd); err != nil {
+			return err
+		}
+		var held []input
+		for _, m := range in.Modifiers {
+			k, ok := namedKeys[string(m)]
+			if !ok {
+				return fmt.Errorf("unknown modifier %q", m)
+			}
+			held = append(held, press(k))
+		}
+		if err := s.inject(held); err != nil {
+			return err
+		}
+		switch in.Kind {
+		case driver.Key:
+			events, err := chordEvents(in.Text)
+			if err != nil {
+				return err
+			}
+			return s.inject(events)
+		case driver.Type:
+			return s.inject(typeEvents(in.Text))
+		default:
+			return s.pointer(ctx, w, in)
+		}
+	})
+}
+
+// inject sends events on the input thread, unless human input stopped the session.
+func (s *session) inject(events []input) error {
+	if err := s.monitor.interrupted(); err != nil {
+		return err
+	}
+	return s.input.do(func() error { return s.input.send(events) })
+}
+
+// pointer moves to the first point in the client area of w and clicks,
+// drags or scrolls there.
+func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input) error {
+	p := in.Points
+	if len(p) < 2 {
+		return fmt.Errorf("pointer action needs coordinates")
+	}
+	if s.sel.selected != 0 && !image.Pt(p[0], p[1]).In(image.Rectangle{Max: w.client.Size()}) {
+		return fmt.Errorf("pointer (%d, %d) is outside the selected window's client area %dx%d", p[0], p[1], w.client.Dx(), w.client.Dy())
+	}
+	at := func(x, y int) image.Point { return w.client.Min.Add(image.Pt(x, y)) }
+	if err := s.moveTo(ctx, at(p[0], p[1])); err != nil {
+		return err
+	}
+	switch in.Kind {
+	case driver.Move:
+		return nil
+	case driver.Drag:
+		if len(p) != 4 {
+			return fmt.Errorf("drag needs four coordinates")
+		}
+		if err := s.inject([]input{button(mouseLeftDown, 0)}); err != nil {
+			return err
+		}
+		for i := 1; i <= 5; i++ {
+			if err := s.moveTo(ctx, at(p[0]+(p[2]-p[0])*i/5, p[1]+(p[3]-p[1])*i/5)); err != nil {
+				return err
+			}
+		}
+		return s.inject([]input{button(mouseLeftUp, 0)})
+	case driver.Wheel:
+		if len(p) != 3 {
+			return fmt.Errorf("wheel needs three values")
+		}
+		return s.inject(wheelEvents(p[2]))
+	case driver.Click:
+		return s.inject(clickEvents(in.Button, in.Count, tickCount()))
+	default:
+		return fmt.Errorf("unknown input %q", in.Kind)
+	}
+}
+
+// button is a mouse button event stamped at time; 0 lets Windows stamp it.
+func button(flags, time uint32) input {
+	return input{kind: inputMouse, mouse: mouseInput{flags: flags, time: time}}
+}
+
+// clickGap is the time, in milliseconds, between the presses of a
+// multi-click. The events go in one call with their times set, so the
+// application sees the presses this far apart however busy kago or the
+// system is, and well inside the double-click time (500 ms by default).
+const clickGap = 30
+
+// clickEvents presses and releases b count times, the last press at now
+// and each earlier one clickGap before the next. A single click leaves the
+// time to Windows.
+func clickEvents(b driver.Button, count int, now uint32) []input {
+	down := uint32(mouseLeftDown)
+	switch b {
+	case driver.Right:
+		down = mouseRightDown
+	case driver.Middle:
+		down = mouseMiddleDown
+	}
+	count = max(count, 1)
+	if count == 1 {
+		now = 0
+	}
+	events := make([]input, 0, 2*count)
+	for i := range count {
+		// #nosec G115 -- count is one or two clicks.
+		at := now - uint32(count-1-i)*clickGap
+		events = append(events, button(down, at), button(down<<1, at))
+	}
+	return events
+}
+
+// wheelEvents scrolls notches: negative ones up, away from the user, as in
+// the spec, which Windows reports as a positive delta.
+func wheelEvents(notches int) []input {
+	data := int32(wheelDelta)
+	if notches > 0 {
+		data = -data
+	}
+	events := make([]input, 0, max(notches, -notches))
+	for range max(notches, -notches) {
+		// #nosec G115 -- A negative delta travels as its two's complement.
+		events = append(events, input{kind: inputMouse, mouse: mouseInput{flags: mouseWheel, data: uint32(data)}})
+	}
+	return events
+}
+
+// moveTo moves the pointer to the screen point and waits until Windows
+// reports it there.
+func (s *session) moveTo(ctx context.Context, to image.Point) error {
+	x, y, width, height := metric(metricVirtualX), metric(metricVirtualY), metric(metricVirtualWidth), metric(metricVirtualHeight)
+	if width < 2 || height < 2 {
+		return fmt.Errorf("the virtual screen is %dx%d", width, height)
+	}
+	// Absolute coordinates span the virtual screen as 0 to 65535.
+	normal := func(v, origin, size int) int32 {
+		// #nosec G115 -- The result is within 0 to 65535 for points on the screen.
+		return int32(((v-origin)*65535 + (size-1)/2) / (size - 1))
+	}
+	move := input{kind: inputMouse, mouse: mouseInput{dx: normal(to.X, x, width), dy: normal(to.Y, y, height), flags: mouseMove | mouseAbsolute | mouseVirtual}}
+	if err := s.inject([]input{move}); err != nil {
+		return err
+	}
+	var at point
+	return poll(ctx, func() (bool, error) {
+		if err := s.monitor.interrupted(); err != nil {
+			return false, err
+		}
+		// #nosec G103 -- GetCursorPos writes the POINT it is given.
+		if err := check(procGetCursorPos, uintptr(unsafe.Pointer(&at))); err != nil {
+			return false, err
+		}
+		return int(at.x) == to.X && int(at.y) == to.Y, nil
+	}, func(err error) error {
+		return fmt.Errorf("pointer did not reach (%d, %d), remained at (%d, %d): %w", to.X, to.Y, at.x, at.y, err)
+	})
+}
+
+// AwaitInputRead returns once the thread of the application's foreground
+// window read the input sent before it, as fence describes, or at once when
+// the foreground window is not the application's. A sent message such as
+// WM_NULL would prove nothing: it is handled before queued input.
+func (s *session) AwaitInputRead(ctx context.Context) error {
+	return s.bounded(ctx, s.fence)
+}
+
+// sentinel is an unassigned virtual key: no keyboard layout gives it a
+// character, so an application reads its key messages and types nothing.
+var sentinel = virtualKey{code: 0xE8}
+
+// fence returns once the thread of the foreground window read every input
+// event sent before it. It attaches the input thread to that thread, which
+// makes the two share one key state, presses sentinel and waits until the
+// shared state shows it down: the application thread updates that state
+// when it takes the key message from its queue, after the messages queued
+// before it and after handling them, as it handles one message at a time.
+// It then releases sentinel the same way. A foreground window that is not
+// the application's returns at once.
+func (s *session) fence(ctx context.Context) error {
+	foreground := win.GetForegroundWindow()
+	if foreground == 0 {
+		return nil
+	}
+	var pid uint32
+	thread, err := win.GetWindowThreadProcessId(foreground, &pid)
+	if err != nil {
+		return fmt.Errorf("the foreground window %#x: %w", foreground, err)
+	}
+	ids, err := s.job.processes()
+	if err != nil || !inJob(ids, pid) {
+		return err
+	}
+	return s.input.do(func() (err error) {
+		if err := check(procAttachThreadInput, uintptr(s.input.thread), uintptr(thread), 1); err != nil {
+			return err
+		}
+		defer func() {
+			err = errors.Join(err, check(procAttachThreadInput, uintptr(s.input.thread), uintptr(thread), 0))
+		}()
+		for _, down := range []bool{true, false} {
+			event := press(sentinel)
+			if !down {
+				event = release(sentinel)
+			}
+			if err := s.input.send([]input{event}); err != nil {
+				return err
+			}
+			err := poll(ctx, func() (bool, error) {
+				return value(procGetKeyState, uintptr(sentinel.code))&0x8000 != 0 == down, nil
+			}, func(err error) error {
+				return fmt.Errorf("the thread of window %#x did not read its input: %w", foreground, err)
+			})
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
