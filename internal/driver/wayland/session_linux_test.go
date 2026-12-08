@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -131,5 +132,43 @@ func TestSubscribeHonoursItsTimeout(t *testing.T) {
 	})
 	if !errors.Is(err, os.ErrDeadlineExceeded) {
 		t.Fatalf("subscribe failed with %v, want its timeout", err)
+	}
+}
+
+// When a loop that signals Changes ends, as when sway's IPC connection
+// drops, Changes closes once every loop ended and later operations fail
+// with the reason.
+func TestEndedLoopClosesChangesAndFailsOperations(t *testing.T) {
+	s := &session{timeout: time.Second, changes: make(chan struct{}, 1)}
+	other := make(chan struct{})
+	s.watch(func() error { return errors.New("sway window events: EOF") }, func() error {
+		<-other
+		return errors.New("output damage: closed")
+	})
+	// The loop ends on its own goroutine; retry until bounded sees it.
+	give := time.Now().Add(5 * time.Second)
+	err := s.bounded(context.Background(), func(context.Context) error { return nil })
+	for ; err == nil; err = s.bounded(context.Background(), func(context.Context) error { return nil }) {
+		if time.Now().After(give) {
+			t.Fatal("operations still succeed after the window events ended")
+		}
+		runtime.Gosched()
+	}
+	if !strings.Contains(err.Error(), "sway window events: EOF") {
+		t.Fatalf("the operation failed with %v, want the ended loop's reason", err)
+	}
+	select {
+	case <-s.changes:
+		t.Fatal("Changes closed while a loop still ran")
+	default:
+	}
+	close(other)
+	select {
+	case _, ok := <-s.changes:
+		if ok {
+			t.Fatal("Changes delivered a change instead of closing")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Changes did not close after every loop ended")
 	}
 }

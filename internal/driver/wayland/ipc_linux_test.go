@@ -234,11 +234,13 @@ func TestIPC_SubscribeSignalsWindowEvents(t *testing.T) {
 		)
 	})
 	events := make(chan struct{}, 1)
-	sub, done, err := subscribe(context.Background(), path, events)
+	sub, listen, err := subscribe(context.Background(), path, events)
 	if err != nil {
 		t.Fatal(err)
 	}
 	closing(t, sub.close)
+	done := make(chan error, 1)
+	go func() { done <- listen() }()
 	select {
 	case <-events:
 	case <-time.After(5 * time.Second):

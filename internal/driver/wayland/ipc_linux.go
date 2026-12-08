@@ -276,10 +276,10 @@ func (c *ipc) tree(ctx context.Context) (node, error) {
 	return root, nil
 }
 
-// subscribe asks for window events on its own connection within ctx and
-// signals events until the connection ends; closing the returned ipc stops
-// it.
-func subscribe(ctx context.Context, path string, events chan<- struct{}) (*ipc, <-chan error, error) {
+// subscribe asks for window events on its own connection within ctx. The
+// returned listen signals events until the connection ends and returns why
+// it ended; closing the returned ipc ends it.
+func subscribe(ctx context.Context, path string, events chan<- struct{}) (*ipc, func() error, error) {
 	c, err := dialIPC(path)
 	if err != nil {
 		return nil, nil, err
@@ -302,14 +302,11 @@ func subscribe(ctx context.Context, path string, events chan<- struct{}) (*ipc, 
 	if err != nil {
 		return nil, nil, errors.Join(err, c.close())
 	}
-	done := make(chan error, 1)
-	go func() {
+	listen := func() error {
 		for {
 			kind, _, err := readIPC(socket)
 			if err != nil {
-				done <- err
-				close(done)
-				return
+				return fmt.Errorf("sway window events: %w", err)
 			}
 			if kind == ipcEventWindow {
 				select {
@@ -318,6 +315,6 @@ func subscribe(ctx context.Context, path string, events chan<- struct{}) (*ipc, 
 				}
 			}
 		}
-	}()
-	return c, done, nil
+	}
+	return c, listen, nil
 }
