@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-08
+
 ### Changed
 
 - The spec language changes in four places, and specs written for v0.1 must be migrated; a removed key fails to load with a message naming its replacement.
@@ -97,6 +99,7 @@ Initial release.
 - Runs on Linux only: X11 applications under a headless labwc and Xwayland. kago builds on macOS and Windows, but `kago run` stops there with KGO3003.
 - Release archives for Linux amd64 and arm64 and a .deb package, with a cosign-signed `checksums.txt`, an SPDX SBOM per archive and SLSA build provenance.
 
-[Unreleased]: https://github.com/nao1215/kago/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/nao1215/kago/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/nao1215/kago/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/nao1215/kago/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/nao1215/kago/releases/tag/v0.1.0
