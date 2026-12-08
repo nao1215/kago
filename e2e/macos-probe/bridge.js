@@ -1,0 +1,134 @@
+// A long-lived bridge: reads one JSON request per line on stdin and writes
+// one JSON reply per line on stdout. Probe for the driver's design.
+ObjC.import('Cocoa');
+ObjC.import('CoreGraphics');
+ObjC.import('ApplicationServices');
+
+var stdin = $.NSFileHandle.fileHandleWithStandardInput;
+var stdout = $.NSFileHandle.fileHandleWithStandardOutput;
+
+function reply(value) {
+  var text = JSON.stringify(value) + '\n';
+  stdout.writeData($.NSString.alloc.initWithUTF8String(text).dataUsingEncoding($.NSUTF8StringEncoding));
+}
+
+function windows(pid) {
+  var list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1 | 16, 0)));
+  return list.filter(function (w) { return pid === undefined || w.kCGWindowOwnerPID === pid; });
+}
+
+function attr(el, name) {
+  var ref = Ref();
+  var err = $.AXUIElementCopyAttributeValue(el, $(name), ref);
+  if (err !== 0) { return { err: err }; }
+  return ref[0];
+}
+
+function names(el) {
+  var ref = Ref();
+  var err = $.AXUIElementCopyAttributeNames(el, ref);
+  if (err !== 0) { return 'err ' + err; }
+  return ObjC.deepUnwrap(ObjC.castRefToObject(ref[0]));
+}
+
+function describe(value) {
+  try {
+    var o = ObjC.castRefToObject(value);
+    return o.description.js;
+  } catch (e) {
+    return String(value) + ' (' + e + ')';
+  }
+}
+
+function ax(pid) {
+  var app = $.AXUIElementCreateApplication(pid);
+  var out = { names: names(app) };
+  var wins = attr(app, 'AXWindows');
+  if (wins.err !== undefined) { out.windows = wins; return out; }
+  var arr = ObjC.castRefToObject(wins);
+  out.windows = [];
+  for (var i = 0; i < arr.count; i++) {
+    var w = arr.objectAtIndex(i);
+    var item = { names: names(w) };
+    ['AXTitle', 'AXRole', 'AXSubrole', 'AXPosition', 'AXSize', 'AXMain', 'AXFocused', 'AXMinimized', 'AXFullScreen'].forEach(function (n) {
+      var v = attr(w, n);
+      item[n] = v.err !== undefined ? 'err ' + v.err : describe(v);
+    });
+    var kids = attr(w, 'AXChildren');
+    item.children = [];
+    if (kids.err === undefined) {
+      var ka = ObjC.castRefToObject(kids);
+      for (var j = 0; j < ka.count; j++) {
+        var k = ka.objectAtIndex(j);
+        item.children.push({
+          role: describe(attr(k, 'AXRole')), subrole: describe(attr(k, 'AXSubrole')),
+          position: describe(attr(k, 'AXPosition')), size: describe(attr(k, 'AXSize'))
+        });
+      }
+    }
+    out.windows.push(item);
+  }
+  return out;
+}
+
+function hit(pid, x, y) {
+  var app = $.AXUIElementCreateApplication(pid);
+  var ref = Ref();
+  var err = $.AXUIElementCopyElementAtPosition(app, x, y, ref);
+  if (err !== 0) { return { err: err }; }
+  var el = ref[0];
+  return { role: describe(attr(el, 'AXRole')), subrole: describe(attr(el, 'AXSubrole')), position: describe(attr(el, 'AXPosition')), size: describe(attr(el, 'AXSize')) };
+}
+
+function place(pid, x, y, w, h) {
+  var se = Application('System Events');
+  var p = se.processes.whose({ unixId: pid })()[0];
+  var win = p.windows()[0];
+  win.position = [x, y];
+  win.size = [w, h];
+  return { position: win.position(), size: win.size() };
+}
+
+function click(x, y) {
+  var p = $.CGPointMake(x, y);
+  $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 5, p, 0));
+  $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 1, p, 0));
+  $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 2, p, 0));
+  return 'ok';
+}
+
+function handle(req) {
+  switch (req.op) {
+    case 'windows': return windows(req.pid);
+    case 'ax': return ax(req.pid);
+    case 'hit': return hit(req.pid, req.x, req.y);
+    case 'place': return place(req.pid, req.x, req.y, req.w, req.h);
+    case 'click': return click(req.x, req.y);
+    case 'front': return $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
+    case 'activate':
+      return $.NSRunningApplication.runningApplicationWithProcessIdentifier(req.pid).activateWithOptions(2);
+    default: return 'unknown ' + req.op;
+  }
+}
+
+function run() {
+  var buffer = '';
+  for (;;) {
+    var data = stdin.availableData;
+    if (data.length === 0) { return 'eof'; }
+    buffer += $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js;
+    var nl;
+    while ((nl = buffer.indexOf('\n')) >= 0) {
+      var line = buffer.slice(0, nl);
+      buffer = buffer.slice(nl + 1);
+      if (line === '') { continue; }
+      var start = Date.now();
+      var req = JSON.parse(line);
+      var out;
+      try { out = { ok: handle(req) }; } catch (e) { out = { error: String(e) }; }
+      out.op = req.op;
+      out.ms = Date.now() - start;
+      reply(out);
+    }
+  }
+}

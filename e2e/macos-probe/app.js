@@ -1,5 +1,6 @@
 // A Cocoa window written in JXA that logs the input it reads to stderr and
-// turns red on a click, blue on a key.
+// turns red on a click, blue on a key. With the argument "full" its content
+// covers the whole frame under a transparent title bar, as gpui windows do.
 ObjC.import('Cocoa');
 
 function log(text) {
@@ -17,7 +18,7 @@ ObjC.registerSubclass({
       types: ['void', ['id']],
       implementation: function (e) {
         var p = e.locationInWindow;
-        log('press ' + p.x + ' ' + p.y + ' mods=' + e.modifierFlags);
+        log('press ' + p.x + ' ' + p.y + ' mods=' + e.modifierFlags + ' clicks=' + e.clickCount);
         this.window.backgroundColor = $.NSColor.redColor;
       }
     },
@@ -30,7 +31,7 @@ ObjC.registerSubclass({
     },
     'scrollWheel:': {
       types: ['void', ['id']],
-      implementation: function (e) { log('wheel ' + e.scrollingDeltaY); }
+      implementation: function (e) { log('wheel dy=' + e.deltaY + ' sdy=' + e.scrollingDeltaY + ' precise=' + e.hasPreciseScrollingDeltas); }
     },
     'keyDown:': {
       types: ['void', ['id']],
@@ -42,16 +43,25 @@ ObjC.registerSubclass({
   }
 });
 
-var app = $.NSApplication.sharedApplication;
-app.setActivationPolicy($.NSApplicationActivationPolicyRegular);
-var win = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer(
-  $.NSMakeRect(200, 200, 320, 240), 1 | 2, $.NSBackingStoreBuffered, false);
-win.title = 'kago probe';
-win.backgroundColor = $.NSColor.greenColor;
-var view = $.KagoView.alloc.initWithFrame($.NSMakeRect(0, 0, 320, 240));
-win.contentView = view;
-win.makeKeyAndOrderFront(null);
-win.makeFirstResponder(view);
-app.activateIgnoringOtherApps(true);
-log('ready pid=' + $.NSProcessInfo.processInfo.processIdentifier);
-app.run;
+function run(argv) {
+  var full = argv[0] === 'full';
+  var app = $.NSApplication.sharedApplication;
+  app.setActivationPolicy($.NSApplicationActivationPolicyRegular);
+  var mask = 1 | 2 | 8;
+  if (full) { mask |= 32768; }
+  var win = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer(
+    $.NSMakeRect(full ? 600 : 200, 200, 320, 240), mask, $.NSBackingStoreBuffered, false);
+  win.title = full ? 'kago full' : 'kago probe';
+  if (full) {
+    win.titlebarAppearsTransparent = true;
+    win.titleVisibility = 1;
+  }
+  win.backgroundColor = $.NSColor.greenColor;
+  var view = $.KagoView.alloc.initWithFrame($.NSMakeRect(0, 0, 320, 240));
+  win.contentView = view;
+  win.makeKeyAndOrderFront(null);
+  win.makeFirstResponder(view);
+  app.activateIgnoringOtherApps(true);
+  log('ready pid=' + $.NSProcessInfo.processInfo.processIdentifier + ' full=' + full);
+  app.run;
+}

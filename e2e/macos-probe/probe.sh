@@ -1,34 +1,65 @@
 #!/usr/bin/env bash
-# Probe what a GitHub macOS runner allows: a JXA Cocoa window, CGEventPost
-# into it, screencapture of one window, and the TCC grants behind them.
+# Probe what a GitHub macOS runner allows: JXA Cocoa windows (standard and
+# full-size content), a long-lived JXA bridge on stdin/stdout, Accessibility
+# queries, placing a window, and screencapture of one window.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 out=${RUNNER_TEMP:-/tmp}/probe
 mkdir -p "$out"
-sw_vers
 uname -m
-echo "--- TCC (user)"
-sqlite3 "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "select service, client, auth_value from access" || true
-echo "--- TCC (system)"
-sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "select service, client, auth_value from access" || true
-echo "--- csrutil"
-csrutil status || true
-osascript -l JavaScript "$here/app.js" 2>"$out/app.log" &
-app=$!
-sleep 4
-cat "$out/app.log"
-screencapture -x "$out/screen-before.png" || echo "screencapture full failed: $?"
-result=$(osascript -l JavaScript "$here/driver.js" "$app" 2>&1)
-echo "$result"
-id=$(echo "$result" | sed -n 's/^window \([0-9]*\)$/\1/p')
-sleep 1
-if [ -n "$id" ]; then
-  time screencapture -x -o -l"$id" "$out/window.png" || echo "screencapture -l failed: $?"
-  sips -g pixelWidth -g pixelHeight "$out/window.png" || true
-fi
-screencapture -x "$out/screen-after.png" || true
-echo "--- app log"
-cat "$out/app.log"
-echo "--- second driver run timing"
-time osascript -l JavaScript -e 'ObjC.import("CoreGraphics"); $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 5, $.CGPointMake(10, 10), 0)); "ok"'
-kill "$app"
+osascript -l JavaScript "$here/app.js" std 2>"$out/std.log" &
+std=$!
+sleep 2
+osascript -l JavaScript "$here/app.js" full 2>"$out/full.log" &
+full=$!
+sleep 3
+{
+  echo "{\"op\":\"windows\",\"pid\":$std}"
+  sleep 0.3
+  echo "{\"op\":\"windows\",\"pid\":$full}"
+  sleep 0.3
+  echo "{\"op\":\"ax\",\"pid\":$std}"
+  sleep 0.5
+  echo "{\"op\":\"ax\",\"pid\":$full}"
+  sleep 0.5
+  # The title bar strip, away from the buttons, and the middle of the content.
+  echo "{\"op\":\"hit\",\"pid\":$std,\"x\":360,\"y\":214}"
+  sleep 0.3
+  echo "{\"op\":\"hit\",\"pid\":$full,\"x\":760,\"y\":214}"
+  sleep 0.3
+  echo "{\"op\":\"hit\",\"pid\":$std,\"x\":360,\"y\":330}"
+  sleep 0.3
+  echo "{\"op\":\"hit\",\"pid\":$full,\"x\":760,\"y\":330}"
+  sleep 0.3
+  echo "{\"op\":\"place\",\"pid\":$std,\"x\":40,\"y\":60,\"w\":400,\"h\":328}"
+  sleep 1
+  echo "{\"op\":\"windows\",\"pid\":$std}"
+  sleep 0.3
+  echo "{\"op\":\"activate\",\"pid\":$std}"
+  sleep 0.5
+  echo "{\"op\":\"front\"}"
+  sleep 0.3
+  echo "{\"op\":\"click\",\"x\":200,\"y\":250}"
+  sleep 0.5
+  echo "{\"op\":\"front\"}"
+  sleep 0.3
+} | osascript -l JavaScript "$here/bridge.js" >"$out/bridge.out" 2>"$out/bridge.err"
+echo "--- bridge"
+cat "$out/bridge.out"
+echo "--- bridge stderr"
+cat "$out/bridge.err"
+std_id=$(sed -n 's/.*"kCGWindowNumber":\([0-9]*\).*"kCGWindowOwnerPID":'"$std"'.*/\1/p' "$out/bridge.out" | head -1)
+echo "std window id: $std_id"
+screencapture -x "$out/screen.png" || true
+for pid in $std $full; do
+  id=$(grep -o "\"kCGWindowOwnerPID\":$pid,[^}]*\"kCGWindowNumber\":[0-9]*" "$out/bridge.out" | head -1 | sed 's/.*"kCGWindowNumber"://')
+  echo "pid $pid window $id"
+  if [ -n "$id" ]; then
+    screencapture -x -o -l"$id" "$out/window-$pid.png" && sips -g pixelWidth -g pixelHeight "$out/window-$pid.png"
+  fi
+done
+echo "--- std app log"
+cat "$out/std.log"
+echo "--- full app log"
+cat "$out/full.log"
+kill "$std" "$full"
