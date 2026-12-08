@@ -52,8 +52,8 @@ def check_reference(root, public):
         errors.append("schema/vocabulary.txt has no keys")
     for line in lines:
         fields = line.split(" | ")
-        if len(fields) != 7:
-            errors.append(f"schema/vocabulary.txt: want 7 fields: {line}")
+        if len(fields) != 6:
+            errors.append(f"schema/vocabulary.txt: want 6 fields: {line}")
             continue
         key, scopes = fields[0], fields[1].split(", ")
         for scope in scopes:

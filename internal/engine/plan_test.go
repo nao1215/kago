@@ -20,13 +20,13 @@ func TestCheckRun(t *testing.T) {
 		return suite
 	}
 	one := parse("one.kago.yaml", minimalSpec)
-	measured := parse("measured.kago.yaml", strings.Replace(minimalSpec, "- shot: initial", "- {key: x, measure: op}", 1))
+	measured := parse("measured.kago.yaml", strings.Replace(minimalSpec, "- shot: initial", "- {key: x, record: op}", 1))
 	if err := CheckRun([]*spec.Spec{one}); err != nil {
 		t.Fatal(err)
 	}
 	for want, specs := range map[string][]*spec.Spec{
 		"two.kago.yaml:1: scenario names must be unique across this run: test": {one, parse("two.kago.yaml", minimalSpec)},
-		`other.kago.yaml:1: duplicate metric name "test.`:                      {measured, parse("other.kago.yaml", strings.Replace(strings.Replace(minimalSpec, "name: test", "name: Test", 1), "- shot: initial", "- {key: x, measure: op}", 1))},
+		`other.kago.yaml:1: duplicate metric name "test.`:                      {measured, parse("other.kago.yaml", strings.Replace(strings.Replace(minimalSpec, "name: test", "name: Test", 1), "- shot: initial", "- {key: x, record: op}", 1))},
 	} {
 		err := CheckRun(specs)
 		if code, _ := diag.Of(err); code != diag.Spec || !strings.Contains(err.Error(), want) {

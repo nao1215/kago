@@ -1,0 +1,53 @@
+version: "1"
+threshold:
+  channel: 40
+  percent: 0.05
+scenarios:
+- app:
+    command: app
+    shell: false
+    env:
+      FEATURE: new
+      HOME: ${workdir}/home
+      LANG: C
+      XDG_CACHE_HOME: ${workdir}/home/.cache
+      XDG_CONFIG_HOME: ${workdir}/home/.config
+      XDG_DATA_HOME: ${workdir}/home/.local/share
+      XDG_STATE_HOME: ${workdir}/home/.local/state
+    size:
+    - 320
+    - 240
+    idle:
+      file: busy
+      equals: idle
+      timeout: 5s
+    timeout: 30s
+  settling:
+    timeout: 10s
+    stable_for: 200ms
+    after_input: true
+  name: changed
+  steps:
+  - key: x
+- app:
+    command: app
+    shell: false
+    env:
+      FEATURE: old
+      HOME: ${workdir}/home
+      LANG: C
+      XDG_CACHE_HOME: ${workdir}/home/.cache
+      XDG_CONFIG_HOME: ${workdir}/home/.config
+      XDG_DATA_HOME: ${workdir}/home/.local/share
+      XDG_STATE_HOME: ${workdir}/home/.local/state
+    size:
+    - 320
+    - 240
+    timeout: 30s
+  settling:
+    timeout: 10s
+    stable_for: 200ms
+    after_input: true
+  name: ungated
+  steps:
+  - key: x

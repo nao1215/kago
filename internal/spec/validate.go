@@ -17,6 +17,9 @@ func (s *Spec) validate() error {
 	if err := validateSettling(s.Settling); err != nil {
 		return at(&s.Settling, err)
 	}
+	if err := checkRemovals(s.App); err != nil {
+		return at(&s.App, err)
+	}
 	names := map[string]bool{}
 	for i := range s.Scenarios {
 		scenario := &s.Scenarios[i]
@@ -45,6 +48,15 @@ func (s *Spec) validate() error {
 	return nil
 }
 
+// checkRemovals rejects idle: false and quit: false in the suite's app,
+// which has no suite value to remove.
+func checkRemovals(a App) error {
+	if a.Idle != nil && a.Idle.off || a.Quit != nil && a.Quit.off {
+		return fmt.Errorf("idle: false and quit: false remove the suite's value and belong in a scenario's app")
+	}
+	return nil
+}
+
 func validateApp(a App) error {
 	if a.Cmd() == "" {
 		return fmt.Errorf("app.command is required")
@@ -61,10 +73,10 @@ func validateApp(a App) error {
 	if err := checkCommand(a.Cmd(), a.RunsInShell()); err != nil {
 		return err
 	}
-	if a.Ready != nil {
-		p := a.Ready.Probe()
-		if err := checkHold("app.ready", p.Hold, p.Timeout); err != nil {
-			return at(a.Ready, err)
+	if a.Idle != nil {
+		p := a.Idle.Probe()
+		if err := checkHold("app.idle", p.Hold, p.Timeout); err != nil {
+			return at(a.Idle, err)
 		}
 	}
 	for i := range a.Fixtures {
@@ -89,8 +101,8 @@ func validateStepFields(s Step, app App, settling Settle) error {
 		return fmt.Errorf("window belongs on individual repeated steps")
 	}
 	input := s.Input()
-	if s.Measure != "" && input.Kind == "" {
-		return fmt.Errorf("measure requires input")
+	if s.Record != nil && input.Kind == "" {
+		return fmt.Errorf("record requires input")
 	}
 	if s.AfterInput != nil && input.Kind == "" {
 		return fmt.Errorf("after_input requires input")
@@ -98,11 +110,8 @@ func validateStepFields(s Step, app App, settling Settle) error {
 	if s.overridesQuiet() && input.Kind == "" {
 		return fmt.Errorf("stable_for on a step requires input")
 	}
-	if s.overridesQuiet() && s.AfterInput != nil && !*s.AfterInput {
-		return fmt.Errorf("stable_for on a step sets the quiet interval of its automatic settling, which after_input: false turns off")
-	}
-	if settling.Of(s).Quiet > settling.Timeout {
-		return fmt.Errorf("stable_for on a step exceeds settling.timeout")
+	if err := validateSettlingOverride(s, settling); err != nil {
+		return err
 	}
 	if len(s.Mods) > 0 && !input.Kind.Pointer() {
 		return fmt.Errorf("mods require click, move, drag or wheel; hold modifiers of a key in its chord, as in key: ctrl-a")
@@ -118,7 +127,30 @@ func validateStepFields(s Step, app App, settling Settle) error {
 		return fmt.Errorf("button and times require click")
 	}
 	if s.Wait != nil {
-		return at(s.Wait, validateWait(*s.Wait))
+		return at(s.Wait, validateWait("wait", *s.Wait, settling))
+	}
+	return nil
+}
+
+// validateSettlingOverride checks the step's stable_for and record against
+// the automatic settling after its input: a step's stable_for sets that
+// settling's quiet interval, record: NAME measures through it, and
+// record.until replaces it.
+func validateSettlingOverride(s Step, settling Settle) error {
+	if s.Record != nil && s.Record.Until != nil {
+		if s.overridesQuiet() || s.AfterInput != nil {
+			return fmt.Errorf("record.until replaces the settling after this input; remove the step's stable_for and after_input")
+		}
+		return at(s.Record.Until, validateWait("record.until", Wait(*s.Record.Until), settling))
+	}
+	if s.overridesQuiet() && !settling.After(s) {
+		return fmt.Errorf("stable_for on a step sets the quiet interval of its automatic settling, which after_input: false turns off")
+	}
+	if s.Record != nil && !settling.After(s) {
+		return fmt.Errorf("record: %s measures through the input's automatic settling, which after_input: false turns off; add until", s.Record.Name)
+	}
+	if settling.Of(s).Quiet > settling.Timeout {
+		return fmt.Errorf("stable_for on a step exceeds settling.timeout")
 	}
 	return nil
 }
@@ -137,25 +169,30 @@ func validatePoints(points []int, app App) error {
 	return nil
 }
 
-func validateWait(w Wait) error {
+func validateWait(scope string, w Wait, settling Settle) error {
 	c := w.Condition()
 	if w.Equals != nil && c != ConditionFile {
-		return fmt.Errorf("wait.equals requires wait.file")
+		return fmt.Errorf("%s.equals requires %s.file", scope, scope)
 	}
-	if len(w.Masks) > 0 && c != ConditionStable && c != ConditionScreen {
-		return fmt.Errorf("wait.masks require wait.stable_for alone or wait.screen")
+	if len(w.Masks) > 0 && c != ConditionPixels {
+		if c == ConditionScreen {
+			return fmt.Errorf("%s.screen %s compares with the masks of shot %s; write the masks there", scope, w.Screen, w.Screen)
+		}
+		return fmt.Errorf("%s.masks require %s.pixels", scope, scope)
 	}
 	switch c {
 	case ConditionDelay:
-		if !w.Timeout.IsZero() {
-			return fmt.Errorf("wait.delay takes no wait.timeout; a fixed wait cannot time out")
+		if !w.Timeout.IsZero() || !w.StableFor.IsZero() {
+			return fmt.Errorf("%s.delay takes no timeout or stable_for; a fixed wait cannot time out or hold", scope)
 		}
 	case ConditionFile:
 		p := w.Probe()
-		return checkHold("wait", p.Hold, p.Timeout)
-	case ConditionStable:
-		r := w.Settle()
-		return checkHold("wait", r.Quiet, r.Timeout)
+		return checkHold(scope, p.Hold, p.Timeout)
+	case ConditionScreen:
+		return checkHold(scope, w.Hold(), w.ScreenDeadline())
+	case ConditionPixels:
+		r := w.Settle(settling)
+		return checkHold(scope, r.Quiet, r.Timeout)
 	}
 	return nil
 }
@@ -168,10 +205,12 @@ func checkHold(scope string, stableFor, timeout time.Duration) error {
 	return nil
 }
 
-// validateScenarioSteps checks rules spanning steps: repeat bounds, unique shots, measurement namespaces and completions.
+// validateScenarioSteps checks rules spanning steps: repeat bounds, unique
+// shots, screen waits naming a shot, record namespaces and rss_growth.
 func validateScenarioSteps(s Scenario, app App, settling Settle) error {
-	measures := map[string]int{}
+	records := map[string]int{}
 	shots := map[string]bool{}
+	var screens []*Step
 	err := walkSteps(s.Steps, func(step *Step, times int) error {
 		if err := validateStep(step, app, settling); err != nil {
 			return err
@@ -182,24 +221,60 @@ func validateScenarioSteps(s Scenario, app App, settling Settle) error {
 			}
 			shots[step.Shot.Name] = true
 		}
-		if step.Measure != "" {
-			measures[step.Measure] += times
+		if step.ScreenWait() != nil {
+			screens = append(screens, step)
+		}
+		if step.Record != nil {
+			records[strings.ToLower(step.Record.Name)] += times
 		}
 		return nil
 	})
 	if err != nil {
 		return err
 	}
-	if err := validateMeasurementWaits(s.Steps, settling); err != nil {
-		return err
+	for _, step := range screens {
+		if name := step.ScreenWait().Screen; !shots[name] {
+			return at(step, fmt.Errorf("wait.screen %s names no shot of this scenario; a screen wait compares with the approved image, masks and threshold of the shot of that name", name))
+		}
 	}
 	if _, err := MetricNames(s); err != nil {
 		return err
 	}
-	if s.Assert != nil && (s.Assert.RSSGrowth == nil || measures[s.Assert.RSSGrowth.Measure] < 2) {
-		return at(s.Assert, fmt.Errorf("rss_growth.measure must name a measure that runs at least twice"))
+	return validateGrowth(s.Assert, records)
+}
+
+// validateGrowth requires rss_growth to name, by name only, a record that runs at least twice.
+func validateGrowth(a *Assert, records map[string]int) error {
+	if a == nil {
+		return nil
+	}
+	g := a.RSSGrowth
+	if g.Record.Until != nil {
+		return at(a, fmt.Errorf("rss_growth.record names a record; until belongs on the recorded input"))
+	}
+	if records[strings.ToLower(g.Record.Name)] < 2 {
+		return at(a, fmt.Errorf("rss_growth.record must name a record that runs at least twice"))
 	}
 	return nil
+}
+
+// ScreenWait returns the screen condition the step waits on, in a wait or
+// in its record's until, or nil.
+func (s Step) ScreenWait() *Wait {
+	for _, w := range []*Wait{s.Wait, s.until()} {
+		if w != nil && w.Condition() == ConditionScreen {
+			return w
+		}
+	}
+	return nil
+}
+
+// until is the condition ending the step's record, or nil.
+func (s Step) until() *Wait {
+	if s.Record == nil {
+		return nil
+	}
+	return (*Wait)(s.Record.Until)
 }
 
 // walkSteps visits every authored step once with the number of times it executes,
@@ -233,23 +308,6 @@ func walkSteps(steps []Step, visit func(*Step, int) error) error {
 	return walk(steps, 1, 0)
 }
 
-func validateMeasurementWaits(authored []Step, settling Settle) error {
-	refs := expandedRefs(authored)
-	steps := ExpandRepeats(authored)
-	for i, step := range steps {
-		if step.Measure != "" && FollowingWait(steps, i) != nil && (step.Window == driver.Active) != (steps[i+1].Window == driver.Active) {
-			return at(refs[i], fmt.Errorf("measured input and its completion wait must select the same window"))
-		}
-		if step.Measure != "" && FollowingWait(steps, i) == nil && !settling.After(step) {
-			return at(refs[i], fmt.Errorf("measure requires a following condition wait or automatic settling"))
-		}
-		if step.Measure != "" && FollowingWait(steps, i) != nil && step.overridesQuiet() {
-			return at(refs[i], fmt.Errorf("stable_for on a measured input is unused: the following wait completes it"))
-		}
-	}
-	return nil
-}
-
 // Condition names the one condition a wait selects.
 type Condition string
 
@@ -257,16 +315,15 @@ type Condition string
 const (
 	// ConditionDelay holds for a fixed duration.
 	ConditionDelay Condition = "delay"
-	// ConditionStable waits for unmasked pixels to stay unchanged.
-	ConditionStable Condition = "stable_for"
+	// ConditionPixels waits for unmasked pixels to stay unchanged.
+	ConditionPixels Condition = "pixels"
 	// ConditionScreen waits for an approved image.
 	ConditionScreen Condition = "screen"
 	// ConditionFile waits for a workdir file to hold.
 	ConditionFile Condition = "file"
 )
 
-// Condition returns the condition the wait selects; decoding guarantees
-// exactly one, and stable_for beside file qualifies the file.
+// Condition returns the condition the wait selects; decoding guarantees exactly one.
 func (w Wait) Condition() Condition {
 	switch {
 	case w.File != "":
@@ -276,7 +333,7 @@ func (w Wait) Condition() Condition {
 	case !w.Delay.IsZero():
 		return ConditionDelay
 	default:
-		return ConditionStable
+		return ConditionPixels
 	}
 }
 
@@ -304,17 +361,6 @@ func expandedRefs(steps []Step) []*Step {
 		}
 	}
 	return result
-}
-
-// FollowingWait returns the condition wait completing a measured input at index.
-func FollowingWait(steps []Step, index int) *Wait {
-	if index+1 < len(steps) {
-		w := steps[index+1].Wait
-		if w != nil && w.Condition() != ConditionDelay {
-			return w
-		}
-	}
-	return nil
 }
 
 // overridesQuiet reports whether the step sets its own settling quiet interval.
@@ -397,17 +443,17 @@ var metricPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]*$`)
 func MetricNames(scenario Scenario) ([]string, error) {
 	names := []string{MetricName(scenario.Name, "rss_end")}
 	err := walkSteps(scenario.Steps, func(step *Step, _ int) error {
-		if step.Measure == "" {
+		if step.Record == nil {
 			return nil
 		}
 		// Metric names already start with the scenario name and a dot; a
 		// label that repeats them is rejected, one that only shares leading
 		// characters with the name, such as zoom-in in zoom, is not.
-		prefix := strings.ToLower(scenario.Name)
-		if step.Measure == prefix || strings.HasPrefix(step.Measure, prefix+".") {
-			return at(step, fmt.Errorf("measure %q must not start with its scenario name %q", step.Measure, scenario.Name))
+		prefix, label := strings.ToLower(scenario.Name), strings.ToLower(step.Record.Name)
+		if label == prefix || strings.HasPrefix(label, prefix+".") {
+			return at(step, fmt.Errorf("record %q must not start with its scenario name %q", step.Record.Name, scenario.Name))
 		}
-		names = append(names, MetricName(scenario.Name, step.Measure), MetricName(scenario.Name, step.Measure)+".rss")
+		names = append(names, MetricName(scenario.Name, label), MetricName(scenario.Name, label)+".rss")
 		return nil
 	})
 	if err != nil {
@@ -423,5 +469,7 @@ func MetricNames(scenario Scenario) ([]string, error) {
 	return names, nil
 }
 
-// MetricName qualifies a scenario-local label with its scenario.
-func MetricName(scenario, label string) string { return strings.ToLower(scenario) + "." + label }
+// MetricName qualifies a scenario-local label with its scenario, both read in lowercase.
+func MetricName(scenario, label string) string {
+	return strings.ToLower(scenario) + "." + strings.ToLower(label)
+}

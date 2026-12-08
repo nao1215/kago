@@ -15,7 +15,7 @@
           "additionalProperties": {
             "type": "string"
           },
-          "description": "Application environment overrides. Unless set here, HOME is ${workdir}/home and XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_CACHE_HOME and XDG_STATE_HOME are home/.config, home/.local/share, home/.cache and home/.local/state under it, created empty before the fixtures; DBUS_SESSION_BUS_ADDRESS is not inherited. ${name} references expand.",
+          "description": "Application environment. A scenario's env merges over the suite's name by name. Unless set here, HOME is ${workdir}/home and XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_CACHE_HOME and XDG_STATE_HOME are home/.config, home/.local/share, home/.cache and home/.local/state under it, created empty before the fixtures; DBUS_SESSION_BUS_ADDRESS is not inherited. ${name} references expand.",
           "type": "object"
         },
         "fixtures": {
@@ -26,13 +26,27 @@
           "minItems": 1,
           "type": "array"
         },
-        "quit": {
-          "$ref": "#/$defs/Quit",
-          "description": "Clean exit protocol: when the scenario ends kago creates the file and waits up to timeout for the application to exit. Without it kago asks the application to close its windows and waits one second, then sends SIGTERM, then SIGKILL after one second."
+        "idle": {
+          "description": "Probe on a file the application writes while it is idle: the steps start once the file exists and is non-empty, or equals the given text; every input waits for it to hold, at once when it has held for stable_for since its last write, and every shot waits for it to hold again. In a scenario, false removes the suite's probe.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Idle"
+            },
+            {
+              "const": false
+            }
+          ]
         },
-        "ready": {
-          "$ref": "#/$defs/Ready",
-          "description": "Readiness probe on a file: the steps start once the file exists and is non-empty, or equals the given text; every input waits for it to hold, at once when it has held for stable_for since its last write, and every shot waits for it to hold again."
+        "quit": {
+          "description": "Clean exit protocol: when the scenario ends kago creates the file and waits up to timeout for the application to exit. Without it kago asks the application to close its windows and waits one second, then sends SIGTERM, then SIGKILL after one second. In a scenario, false removes the suite's protocol.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Quit"
+            },
+            {
+              "const": false
+            }
+          ]
         },
         "shell": {
           "default": false,
@@ -60,7 +74,7 @@
         },
         "timeout": {
           "default": "30s",
-          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for stable_for and screen and to 5s for file; delay takes none.",
+          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for pixels and screen and to 5s for file; delay takes none.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -80,7 +94,7 @@
       "properties": {
         "rss_growth": {
           "$ref": "#/$defs/RSSGrowth",
-          "description": "Relative resident memory growth between repeated samples."
+          "description": "Relative resident memory growth between the first and last samples of one record."
         }
       },
       "required": [
@@ -109,16 +123,50 @@
       ],
       "type": "object"
     },
+    "Idle": {
+      "additionalProperties": false,
+      "properties": {
+        "equals": {
+          "description": "Text the file must equal, with CRLF read as LF and one trailing newline ignored on both sides; an empty value requires an empty file, and without equals any non-empty content holds. ${name} references expand.",
+          "type": "string"
+        },
+        "file": {
+          "description": "File in the scenario workdir. app.idle and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit. ${name} references expand.",
+          "type": "string"
+        },
+        "stable_for": {
+          "description": "How long the observed state must hold without interruption: the file of app.idle, the condition a wait selects (file, screen or pixels), or the unmasked pixels of settling. A pixels wait without it holds for settling.stable_for, and a file or screen wait holds at once. On an input step it replaces settling.stable_for in the settling after that input, which must not be turned off.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
+          "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
+          "type": "string"
+        },
+        "timeout": {
+          "default": "5s",
+          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for pixels and screen and to 5s for file; delay takes none.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
+          "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "type": "object"
+    },
     "Quit": {
       "additionalProperties": false,
       "properties": {
         "file": {
-          "description": "File in the scenario workdir. app.ready and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit. ${name} references expand.",
+          "description": "File in the scenario workdir. app.idle and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit. ${name} references expand.",
           "type": "string"
         },
         "timeout": {
           "default": "10s",
-          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for stable_for and screen and to 5s for file; delay takes none.",
+          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for pixels and screen and to 5s for file; delay takes none.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -134,56 +182,47 @@
     "RSSGrowth": {
       "additionalProperties": false,
       "properties": {
-        "at_most": {
-          "description": "Maximum last-to-first resident memory ratio.",
+        "lte": {
+          "description": "Largest last-to-first resident memory ratio accepted, inclusive.",
           "exclusiveMinimum": 0,
           "type": "number"
         },
-        "measure": {
-          "description": "Scenario-local metric label without the scenario prefix: an input step records its latency and resident memory under it, and rss_growth compares the first and last memory samples recorded under it. Completion is the following condition wait, or automatic settling, observed after the input: the pixels change, the approved image appears only after the input, or the file is written, or read not holding, after the input before it holds for stable_for.",
-          "pattern": "^[a-z0-9][a-z0-9_.-]*$",
-          "type": "string"
+        "record": {
+          "$ref": "#/$defs/Record",
+          "description": "Records an input's latency and resident memory under a scenario-local metric label without the scenario prefix. record: NAME measures through the input's automatic settling; record: {name, until} ends at the until condition, which replaces that settling. Either way completion is observed after the input: the pixels change, the approved image appears only after the input, or the file is written, or read not holding, after the input before it holds for stable_for. In rss_growth it names the record whose first and last memory samples are compared."
         }
       },
       "required": [
-        "measure",
-        "at_most"
+        "record",
+        "lte"
       ],
       "type": "object"
     },
-    "Ready": {
-      "additionalProperties": false,
-      "properties": {
-        "equals": {
-          "description": "Text the file must equal, with CRLF read as LF and one trailing newline ignored on both sides; an empty value requires an empty file, and without equals any non-empty content holds. ${name} references expand.",
-          "type": "string"
-        },
-        "file": {
-          "description": "File in the scenario workdir. app.ready and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit. ${name} references expand.",
-          "type": "string"
-        },
-        "stable_for": {
-          "description": "How long the observed state must hold without interruption: the file of app.ready or a file wait, or else the unmasked pixels. In a wait, stable_for alone is the visual condition; beside file it is how long the file must hold. On an input step it replaces settling.stable_for in the settling after that input.",
-          "not": {
-            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+    "Record": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "description": "Filesystem-safe identifier that labels the object. A record's name is a metric label, read in lowercase.",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
+              "type": "string"
+            },
+            "until": {
+              "$ref": "#/$defs/Until",
+              "description": "Condition that ends a record: a file, screen or pixels wait polled after the input in place of its automatic settling."
+            }
           },
-          "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
-          "type": "string"
+          "required": [
+            "name"
+          ],
+          "type": "object"
         },
-        "timeout": {
-          "default": "5s",
-          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for stable_for and screen and to 5s for file; delay takes none.",
-          "not": {
-            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
-          },
-          "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
+        {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
           "type": "string"
         }
-      },
-      "required": [
-        "file"
-      ],
-      "type": "object"
+      ]
     },
     "Repeat": {
       "additionalProperties": false,
@@ -214,14 +253,14 @@
       "properties": {
         "app": {
           "$ref": "#/$defs/App",
-          "description": "Application launch configuration. A scenario's app overrides the suite's key by key; a written list, map or object replaces the suite's whole value. command and size are required once merged."
+          "description": "Application launch configuration. A scenario's app overrides the suite's key by key: env merges name by name, another written list or object replaces the suite's whole value, and idle: false or quit: false removes the suite's. command and size are required once merged."
         },
         "assert": {
           "$ref": "#/$defs/Assert",
           "description": "Machine-independent assertions checked after the steps."
         },
         "name": {
-          "description": "Filesystem-safe identifier that labels the object.",
+          "description": "Filesystem-safe identifier that labels the object. A record's name is a metric label, read in lowercase.",
           "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
           "type": "string"
         },
@@ -253,7 +292,7 @@
           "type": "boolean"
         },
         "masks": {
-          "description": "Client rectangles excluded from visual changes.",
+          "description": "Client rectangles excluded from visual changes: in settling, in a pixels wait, or in a shot and every screen wait naming it.",
           "items": {
             "items": {
               "type": "integer"
@@ -284,7 +323,7 @@
         },
         "stable_for": {
           "default": "100ms",
-          "description": "How long the observed state must hold without interruption: the file of app.ready or a file wait, or else the unmasked pixels. In a wait, stable_for alone is the visual condition; beside file it is how long the file must hold. On an input step it replaces settling.stable_for in the settling after that input.",
+          "description": "How long the observed state must hold without interruption: the file of app.idle, the condition a wait selects (file, screen or pixels), or the unmasked pixels of settling. A pixels wait without it holds for settling.stable_for, and a file or screen wait holds at once. On an input step it replaces settling.stable_for in the settling after that input, which must not be turned off.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -293,7 +332,7 @@
         },
         "timeout": {
           "default": "10s",
-          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for stable_for and screen and to 5s for file; delay takes none.",
+          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for pixels and screen and to 5s for file; delay takes none.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -314,7 +353,7 @@
               "type": "boolean"
             },
             "masks": {
-              "description": "Client rectangles excluded from visual changes.",
+              "description": "Client rectangles excluded from visual changes: in settling, in a pixels wait, or in a shot and every screen wait naming it.",
               "items": {
                 "items": {
                   "type": "integer"
@@ -344,13 +383,13 @@
               "type": "array"
             },
             "name": {
-              "description": "Filesystem-safe identifier that labels the object.",
+              "description": "Filesystem-safe identifier that labels the object. A record's name is a metric label, read in lowercase.",
               "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
               "type": "string"
             },
             "threshold": {
               "$ref": "#/$defs/Threshold",
-              "description": "Allowed channel delta and changed-pixel percentage."
+              "description": "Allowed channel delta and changed-pixel percentage. A screen wait compares with the threshold of the shot it names."
             }
           },
           "required": [
@@ -369,7 +408,7 @@
       "properties": {
         "app": {
           "$ref": "#/$defs/App",
-          "description": "Application launch configuration. A scenario's app overrides the suite's key by key; a written list, map or object replaces the suite's whole value. command and size are required once merged."
+          "description": "Application launch configuration. A scenario's app overrides the suite's key by key: env merges name by name, another written list or object replaces the suite's whole value, and idle: false or quit: false removes the suite's. command and size are required once merged."
         },
         "scenarios": {
           "description": "Isolated scenarios to execute.",
@@ -389,7 +428,7 @@
         },
         "threshold": {
           "$ref": "#/$defs/Threshold",
-          "description": "Allowed channel delta and changed-pixel percentage."
+          "description": "Allowed channel delta and changed-pixel percentage. A screen wait compares with the threshold of the shot it names."
         },
         "version": {
           "const": "1",
@@ -515,11 +554,6 @@
           "description": "Named key or chord to send, keys joined with '-' (ctrl-a, ctrl-shift-n, f10).",
           "type": "string"
         },
-        "measure": {
-          "description": "Scenario-local metric label without the scenario prefix: an input step records its latency and resident memory under it, and rss_growth compares the first and last memory samples recorded under it. Completion is the following condition wait, or automatic settling, observed after the input: the pixels change, the approved image appears only after the input, or the file is written, or read not holding, after the input before it holds for stable_for.",
-          "pattern": "^[a-z0-9][a-z0-9_.-]*$",
-          "type": "string"
-        },
         "mods": {
           "description": "Modifier keys held during a click, move, drag or wheel: ctrl, alt, shift or super. A key holds its modifiers in its chord.",
           "items": {
@@ -553,16 +587,20 @@
           ],
           "type": "array"
         },
+        "record": {
+          "$ref": "#/$defs/Record",
+          "description": "Records an input's latency and resident memory under a scenario-local metric label without the scenario prefix. record: NAME measures through the input's automatic settling; record: {name, until} ends at the until condition, which replaces that settling. Either way completion is observed after the input: the pixels change, the approved image appears only after the input, or the file is written, or read not holding, after the input before it holds for stable_for. In rss_growth it names the record whose first and last memory samples are compared."
+        },
         "repeat": {
           "$ref": "#/$defs/Repeat",
           "description": "Repeated action sequence."
         },
         "shot": {
           "$ref": "#/$defs/Shot",
-          "description": "Approved image comparison or update. With app.ready, the capture waits for the ready file to hold, and settles the screen again after a busy period."
+          "description": "Approved image comparison or update. With app.idle, the capture waits for the idle file to hold, and settles the screen again after a busy period."
         },
         "stable_for": {
-          "description": "How long the observed state must hold without interruption: the file of app.ready or a file wait, or else the unmasked pixels. In a wait, stable_for alone is the visual condition; beside file it is how long the file must hold. On an input step it replaces settling.stable_for in the settling after that input.",
+          "description": "How long the observed state must hold without interruption: the file of app.idle, the condition a wait selects (file, screen or pixels), or the unmasked pixels of settling. A pixels wait without it holds for settling.stable_for, and a file or screen wait holds at once. On an input step it replaces settling.stable_for in the settling after that input, which must not be turned off.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -582,7 +620,7 @@
         },
         "wait": {
           "$ref": "#/$defs/Wait",
-          "description": "One waiting condition: delay, stable_for, screen or file."
+          "description": "One waiting condition: delay, pixels, screen or file; all but delay take timeout and stable_for."
         },
         "wheel": {
           "description": "Client coordinates and signed wheel notches [x,y,notches].",
@@ -621,7 +659,7 @@
       "additionalProperties": false,
       "properties": {
         "name": {
-          "description": "Filesystem-safe identifier that labels the object.",
+          "description": "Filesystem-safe identifier that labels the object. A record's name is a metric label, read in lowercase.",
           "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
           "type": "string"
         }
@@ -651,7 +689,7 @@
       },
       "type": "object"
     },
-    "Wait": {
+    "Until": {
       "additionalProperties": false,
       "oneOf": [
         {
@@ -660,18 +698,8 @@
           ]
         },
         {
-          "not": {
-            "required": [
-              "file"
-            ]
-          },
           "required": [
-            "stable_for"
-          ]
-        },
-        {
-          "required": [
-            "delay"
+            "pixels"
           ]
         },
         {
@@ -681,24 +709,16 @@
         }
       ],
       "properties": {
-        "delay": {
-          "description": "Fixed wait, for when no observable condition exists.",
-          "not": {
-            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
-          },
-          "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
-          "type": "string"
-        },
         "equals": {
           "description": "Text the file must equal, with CRLF read as LF and one trailing newline ignored on both sides; an empty value requires an empty file, and without equals any non-empty content holds. ${name} references expand.",
           "type": "string"
         },
         "file": {
-          "description": "File in the scenario workdir. app.ready and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit. ${name} references expand.",
+          "description": "File in the scenario workdir. app.idle and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit. ${name} references expand.",
           "type": "string"
         },
         "masks": {
-          "description": "Client rectangles excluded from visual changes.",
+          "description": "Client rectangles excluded from visual changes: in settling, in a pixels wait, or in a shot and every screen wait naming it.",
           "items": {
             "items": {
               "type": "integer"
@@ -727,13 +747,19 @@
           },
           "type": "array"
         },
+        "pixels": {
+          "description": "Visual condition: unchanged waits until the unmasked pixels stay unchanged for stable_for.",
+          "enum": [
+            "unchanged"
+          ]
+        },
         "screen": {
-          "description": "Approved image name to wait for. Under kago snapshot update, while a later shot of the same scenario has not approved the image yet, the wait instead waits for the screen to settle, with settling's quiet interval and masks plus the wait's masks, and that shot approves it.",
+          "description": "Name of a shot of the same scenario whose approved image to wait for, compared with that shot's masks and threshold. Under kago snapshot update, until that shot approves the image in this run, the wait instead waits for the screen to settle, with settling's masks plus the shot's, for stable_for or else settling.stable_for, and the shot then approves what it captures.",
           "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
           "type": "string"
         },
         "stable_for": {
-          "description": "How long the observed state must hold without interruption: the file of app.ready or a file wait, or else the unmasked pixels. In a wait, stable_for alone is the visual condition; beside file it is how long the file must hold. On an input step it replaces settling.stable_for in the settling after that input.",
+          "description": "How long the observed state must hold without interruption: the file of app.idle, the condition a wait selects (file, screen or pixels), or the unmasked pixels of settling. A pixels wait without it holds for settling.stable_for, and a file or screen wait holds at once. On an input step it replaces settling.stable_for in the settling after that input, which must not be turned off.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -741,7 +767,108 @@
           "type": "string"
         },
         "timeout": {
-          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for stable_for and screen and to 5s for file; delay takes none.",
+          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for pixels and screen and to 5s for file; delay takes none.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
+          "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Wait": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "file"
+          ]
+        },
+        {
+          "required": [
+            "pixels"
+          ]
+        },
+        {
+          "required": [
+            "delay"
+          ]
+        },
+        {
+          "required": [
+            "screen"
+          ]
+        }
+      ],
+      "properties": {
+        "delay": {
+          "description": "Fixed wait, for when no observable condition exists.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
+          "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
+          "type": "string"
+        },
+        "equals": {
+          "description": "Text the file must equal, with CRLF read as LF and one trailing newline ignored on both sides; an empty value requires an empty file, and without equals any non-empty content holds. ${name} references expand.",
+          "type": "string"
+        },
+        "file": {
+          "description": "File in the scenario workdir. app.idle and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit. ${name} references expand.",
+          "type": "string"
+        },
+        "masks": {
+          "description": "Client rectangles excluded from visual changes: in settling, in a pixels wait, or in a shot and every screen wait naming it.",
+          "items": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "minimum": 1,
+                "type": "integer"
+              }
+            ],
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "pixels": {
+          "description": "Visual condition: unchanged waits until the unmasked pixels stay unchanged for stable_for.",
+          "enum": [
+            "unchanged"
+          ]
+        },
+        "screen": {
+          "description": "Name of a shot of the same scenario whose approved image to wait for, compared with that shot's masks and threshold. Under kago snapshot update, until that shot approves the image in this run, the wait instead waits for the screen to settle, with settling's masks plus the shot's, for stable_for or else settling.stable_for, and the shot then approves what it captures.",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
+          "type": "string"
+        },
+        "stable_for": {
+          "description": "How long the observed state must hold without interruption: the file of app.idle, the condition a wait selects (file, screen or pixels), or the unmasked pixels of settling. A pixels wait without it holds for settling.stable_for, and a file or screen wait holds at once. On an input step it replaces settling.stable_for in the settling after that input, which must not be turned off.",
+          "not": {
+            "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
+          },
+          "pattern": "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$",
+          "type": "string"
+        },
+        "timeout": {
+          "description": "Maximum time allowed for the condition, the application's exit, or each driver operation; does not limit the application lifetime. A wait defaults to 10s for pixels and screen and to 5s for file; delay takes none.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },

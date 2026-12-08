@@ -91,7 +91,7 @@ scenarios:
                   - shot: initial
                   - click: [12, 14]
                     times: 2
-                  - wait: {stable_for: 20ms, timeout: 1s}
+                  - wait: {pixels: unchanged, stable_for: 20ms, timeout: 1s}
       - run: {command: '${specdir}/../../bin/kago fmt source.kago.yaml'}
       - assert:
           exit_code: 0
@@ -99,6 +99,33 @@ scenarios:
       - run:
           shell: true
           command: '"${specdir}/../../bin/kago" fmt source.kago.yaml > first.yaml && "${specdir}/../../bin/kago" fmt first.yaml > second.yaml && diff -u first.yaml second.yaml'
+      - assert: {exit_code: 0, stdout: {equals: ''}, stderr: {equals: ''}}
+  - name: resolved format writes each scenario's merged app and defaults
+    steps:
+      - fixture:
+          path: source.kago.yaml
+          content: |
+            version: '1'
+            app:
+              command: app
+              size: [320, 240]
+              env: {LANG: C, FEATURE: old}
+              idle: {file: busy, equals: idle}
+            settling: {stable_for: 200ms}
+            scenarios:
+              - name: changed
+                app: {env: {FEATURE: new}}
+                steps: [{key: x}]
+              - name: ungated
+                app: {idle: false}
+                steps: [{key: x}]
+      - run: {command: '${specdir}/../../bin/kago fmt --resolved source.kago.yaml'}
+      - assert:
+          exit_code: 0
+          stdout: {snapshot: snapshots/resolved.txt}
+      - run:
+          shell: true
+          command: '"${specdir}/../../bin/kago" fmt --resolved source.kago.yaml > first.yaml && "${specdir}/../../bin/kago" fmt --resolved first.yaml > second.yaml && diff -u first.yaml second.yaml'
       - assert: {exit_code: 0, stdout: {equals: ''}, stderr: {equals: ''}}
   - name: execution setup failure exits four without a display
     steps:

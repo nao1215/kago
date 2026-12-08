@@ -55,6 +55,11 @@ func jsonClass(schema map[string]any) string {
 	if schema["$ref"] != nil {
 		return "object"
 	}
+	if alternatives, ok := schema["oneOf"].([]any); ok {
+		if first, ok := alternatives[0].(map[string]any); ok {
+			return jsonClass(first)
+		}
+	}
 	return "string"
 }
 
@@ -70,6 +75,18 @@ func shape(fields map[string]any) func() map[string]any {
 
 func ref(name string, t reflect.Type, samples ...string) kind {
 	return kind{goType: t, schema: shape(map[string]any{"$ref": "#/$defs/" + name}), samples: samples}
+}
+
+// removable is an object a scenario may also write as false, to remove the
+// suite's value; offValues builds the decoded value of that false.
+func removable(name string, t reflect.Type, samples ...string) kind {
+	return kind{goType: t, schema: shape(map[string]any{"oneOf": []any{map[string]any{"$ref": "#/$defs/" + name}, map[string]any{"const": false}}}), samples: samples}
+}
+
+// offValues builds, for each removable kind, the value a written false decodes to.
+var offValues = map[string]func() reflect.Value{
+	"Idle": func() reflect.Value { return reflect.ValueOf(&Idle{off: true}) },
+	"Quit": func() reflect.Value { return reflect.ValueOf(&Quit{off: true}) },
 }
 
 func list(elem string, t reflect.Type, samples ...string) kind {
@@ -158,12 +175,7 @@ var kinds = map[string]kind{
 		_, err := regexp.Compile(v.String())
 		return err
 	}, []string{`'.*'`, `'['`, `''`}},
-	"metric_name": {stringType, shape(map[string]any{"type": "string", "pattern": metricPattern.String()}), func(v reflect.Value) error {
-		if !metricPattern.MatchString(v.String()) {
-			return fmt.Errorf("expected lowercase metric name")
-		}
-		return nil
-	}, []string{`a.b-c_1`, `A`, `''`, `.a`}},
+	"pixels": enum(pixelConditions, `unchanged`, `changed`, `''`),
 	"window": enum(driver.Windows, `subject`, `active`, `focused`, `''`),
 	"button": enum(driver.Buttons, `left`, `right`, `middle`, `wheel-up`, `''`),
 	"chord": {stringType, shape(map[string]any{"type": "string"}), func(v reflect.Value) error {
@@ -214,15 +226,17 @@ var kinds = map[string]kind{
 	}, []string{`0`, `1`, `1000`, `1001`}},
 	"Suite":      ref("Suite", reflect.TypeFor[Suite]()),
 	"App":        ref("App", reflect.TypeFor[App](), `{command: app, size: [320, 240]}`, `{command: app, size: [0, 1]}`, `{command: app, size: [1, 1], bogus: 1}`, `x`),
-	"Ready":      ref("Ready", reflect.TypeFor[Ready]()),
-	"Quit":       ref("Quit", reflect.TypeFor[Quit]()),
+	"Idle":       removable("Idle", reflect.TypeFor[Idle](), `{file: idle}`, `false`, `true`, `{}`, `x`),
+	"Quit":       removable("Quit", reflect.TypeFor[Quit](), `{file: quit}`, `false`, `true`, `{}`, `x`),
 	"Fixture[]":  list("Fixture", reflect.TypeFor[[]Fixture](), `[{path: a}]`, `[]`, `x`),
 	"Settling":   ref("Settling", reflect.TypeFor[Settling](), `{}`, `{timeout: 1s}`, `{stable_for: 2s, timeout: 1s}`, `x`),
 	"Threshold":  ref("Threshold", reflect.TypeFor[Threshold](), `{channel: 1}`, `{}`, `{percent: 101}`, `x`),
 	"Repeat":     ref("Repeat", reflect.TypeFor[Repeat]()),
 	"Assert":     ref("Assert", reflect.TypeFor[Assert]()),
 	"RSSGrowth":  ref("RSSGrowth", reflect.TypeFor[RSSGrowth]()),
+	"Record":     ref("Record", reflect.TypeFor[Record](), `x`, `{name: x}`, `A-b`, `''`, `{}`, `.a`, `1`),
 	"Wait":       ref("Wait", reflect.TypeFor[Wait]()),
+	"Until":      ref("Until", reflect.TypeFor[Until]()),
 	"Shot":       ref("Shot", reflect.TypeFor[Shot]()),
 	"Scenario[]": list("Scenario", reflect.TypeFor[[]Scenario](), `[]`),
 	"Step[]":     list("Step", reflect.TypeFor[[]Step](), `[{key: x}]`, `[]`, `x`),

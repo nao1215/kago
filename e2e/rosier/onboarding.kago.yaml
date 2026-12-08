@@ -27,7 +27,7 @@ app:
   - path: cache/.keep
   - path: share/.keep
   - path: config/.keep
-  ready:
+  idle:
     file: busy
     equals: idle
     stable_for: 500ms

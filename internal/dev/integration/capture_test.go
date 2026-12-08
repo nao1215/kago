@@ -31,7 +31,7 @@ func TestHeadlessARGBAndBlankCapture(t *testing.T) {
 		if blank {
 			env += ", KAGO_BLANK: '1'"
 		}
-		source := fmt.Sprintf("version: '1'\napp:\n  command: %q\n  size: [320, 240]\n  timeout: 45s\n  env: {%s}\n  ready: {file: ready, equals: idle, stable_for: 40ms, timeout: 10s}\nsettling: {timeout: 3s}\nscenarios:\n  - name: argb\n    steps:\n      - shot: initial\n      - key: x\n      - shot: changed\n", app, env)
+		source := fmt.Sprintf("version: '1'\napp:\n  command: %q\n  size: [320, 240]\n  timeout: 45s\n  env: {%s}\n  idle: {file: ready, equals: idle, stable_for: 40ms, timeout: 10s}\nsettling: {timeout: 3s}\nscenarios:\n  - name: argb\n    steps:\n      - shot: initial\n      - key: x\n      - shot: changed\n", app, env)
 		// #nosec G703 -- The fixture is written inside the test-owned temporary directory.
 		if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 			t.Fatal(err)

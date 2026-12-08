@@ -87,16 +87,16 @@ func TestHeadlessMeasuredAnimation(t *testing.T) {
 	if app == "" {
 		t.Fatal("KAGO_TESTAPP must identify the built test application")
 	}
-	for name, wait := range map[string]string{
-		"file":       "{file: ready, equals: idle, stable_for: 450ms, timeout: 2s}",
-		"stable_for": "{stable_for: 350ms, timeout: 2s, masks: [[290, 210, 30, 30]]}",
-		"screen":     "{screen: target, timeout: 2s, masks: [[290, 210, 30, 30]]}",
+	for name, until := range map[string]string{
+		"file":   "{file: ready, equals: idle, stable_for: 450ms, timeout: 2s}",
+		"pixels": "{pixels: unchanged, stable_for: 350ms, timeout: 2s, masks: [[290, 210, 30, 30]]}",
+		"screen": "{screen: target, timeout: 2s}",
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			retainFailure(t, dir)
 			path := filepath.Join(dir, "animation.kago.yaml")
-			source := "version: '1'\napp:\n  command: " + app + "\n  size: [320, 240]\n  env: {KAGO_READY: '${workdir}/ready'}\n  ready: {file: ready, equals: idle, stable_for: 450ms, timeout: 2s}\nsettling: {stable_for: 400ms, timeout: 15s}\nscenarios:\n  - name: animation\n    steps:\n      - key: d\n      - shot: target\n      - key: r\n      - key: g\n        measure: redraw\n      - wait: " + wait + "\n      - shot: {name: final, masks: [[290, 210, 30, 30]]}\n"
+			source := "version: '1'\napp:\n  command: " + app + "\n  size: [320, 240]\n  env: {KAGO_READY: '${workdir}/ready'}\n  idle: {file: ready, equals: idle, stable_for: 450ms, timeout: 2s}\nsettling: {stable_for: 400ms, timeout: 15s}\nscenarios:\n  - name: animation\n    steps:\n      - key: d\n      - shot: {name: target, masks: [[290, 210, 30, 30]]}\n      - key: r\n      - key: g\n        record: {name: redraw, until: " + until + "}\n      - shot: {name: final, masks: [[290, 210, 30, 30]]}\n"
 			// #nosec G703 -- The fixture is written inside this test's temporary directory.
 			if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 				t.Fatal(err)
@@ -124,7 +124,7 @@ func TestHeadlessMeasuredAnimation(t *testing.T) {
 			}
 			steps := results[0].Steps
 			m := steps[3].Measurement
-			if len(steps) != 6 || m == nil || m.RSS == 0 {
+			if len(steps) != 5 || m == nil || m.RSS == 0 {
 				t.Fatalf("animation completion measurement: %+v", m)
 			}
 			// The file wait completes when idle is written, the others when the redraw shows.
@@ -133,16 +133,13 @@ func TestHeadlessMeasuredAnimation(t *testing.T) {
 				end = "idle"
 			}
 			verifyLatency(t, timeline, end, m.Duration)
-			if name == "file" && steps[4].WaitDuration+steps[3].InputDuration-m.Duration < 450*time.Millisecond {
+			if name == "file" && steps[3].WaitDuration+steps[3].InputDuration-m.Duration < 450*time.Millisecond {
 				t.Fatal("file hold was added to measured latency or not confirmed")
 			}
-			// The latency starts when the input is sent and the completion wait
+			// The latency starts when the input is sent and the until wait
 			// once it was delivered, so both bounds add the delivery time.
-			if name == "stable_for" && steps[4].WaitDuration+steps[3].InputDuration-m.Duration < 350*time.Millisecond {
+			if name == "pixels" && steps[3].WaitDuration+steps[3].InputDuration-m.Duration < 350*time.Millisecond {
 				t.Fatal("quiet period was added to measured latency or not confirmed")
-			}
-			if steps[3].WaitDuration != 0 || steps[4].WaitDuration == 0 {
-				t.Fatal("completion wait was duplicated or omitted")
 			}
 		})
 	}
@@ -154,8 +151,8 @@ func TestHeadlessNoVisibleChangeMeasurement(t *testing.T) {
 		t.Fatal("KAGO_TESTAPP must identify the built test application")
 	}
 	for _, steps := range []string{
-		"      - key: x\n      - key: x\n        measure: unchanged\n",
-		"      - key: x\n        measure: unchanged\n      - wait: {stable_for: 100ms, timeout: 1s, masks: [[0, 0, 320, 240]]}\n",
+		"      - key: x\n      - key: x\n        record: unchanged\n",
+		"      - key: x\n        record: {name: unchanged, until: {pixels: unchanged, stable_for: 100ms, timeout: 1s, masks: [[0, 0, 320, 240]]}}\n",
 	} {
 		dir := t.TempDir()
 		retainFailure(t, dir)
@@ -178,7 +175,7 @@ func TestHeadlessNoVisibleChangeMeasurement(t *testing.T) {
 		if err := json.Unmarshal(data, &results); err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(results[0].Error, `KGO4002: measure "no-change.unchanged": no visible change after input`) {
+		if !strings.Contains(results[0].Error, `KGO4002: record "no-change.unchanged": no visible change after input`) {
 			t.Fatal(results[0].Error)
 		}
 		for _, step := range results[0].Steps {

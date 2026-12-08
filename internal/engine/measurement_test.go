@@ -148,8 +148,8 @@ func TestRepeatedMeasurementsAndFailureOutput(t *testing.T) {
 	for _, growth := range []uint64{120, 200} {
 		suite, options := makeSpec(t)
 		key := "x"
-		suite.Scenarios[0].Steps = []spec.Step{{Repeat: &spec.Repeat{Count: 2, Steps: []spec.Step{{Key: &key, Measure: "op"}}}}}
-		suite.Scenarios[0].Assert = &spec.Assert{RSSGrowth: &spec.RSSGrowth{Measure: "op", AtMost: 1.5}}
+		suite.Scenarios[0].Steps = []spec.Step{{Repeat: &spec.Repeat{Count: 2, Steps: []spec.Step{{Key: &key, Record: &spec.Record{Name: "op"}}}}}}
+		suite.Scenarios[0].Assert = &spec.Assert{RSSGrowth: &spec.RSSGrowth{Record: &spec.Record{Name: "op"}, Lte: 1.5}}
 		d := &measuredDriver{fakeDriver: newFake(), rss: []uint64{100, growth, 300}}
 		result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
 		if (growth == 200) != (result.Error != "") || result.Execution {
@@ -220,7 +220,7 @@ func TestMeasuredLatencyExcludesQuiet(t *testing.T) {
 func TestRepeatFailureKeepsCompletedSamples(t *testing.T) {
 	suite, options := makeSpec(t)
 	key := "x"
-	suite.Scenarios[0].Steps = []spec.Step{{Repeat: &spec.Repeat{Count: 3, Steps: []spec.Step{{Key: &key, Measure: "op"}, {Shot: &spec.Shot{AllowBlank: true, Name: "missing"}}}}}}
+	suite.Scenarios[0].Steps = []spec.Step{{Repeat: &spec.Repeat{Count: 3, Steps: []spec.Step{{Key: &key, Record: &spec.Record{Name: "op"}}, {Shot: &spec.Shot{AllowBlank: true, Name: "missing"}}}}}}
 	d := &measuredDriver{fakeDriver: newFake(), rss: []uint64{100, 120}}
 	result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
 	if result.Error == "" || result.Execution || len(result.Steps) != 2 {
@@ -236,7 +236,7 @@ func TestRepeatFailureKeepsCompletedSamples(t *testing.T) {
 }
 
 func TestGrowthBoundaries(t *testing.T) {
-	scenario := spec.Scenario{Name: "case", Assert: &spec.Assert{RSSGrowth: &spec.RSSGrowth{Measure: "op", AtMost: 1.5}}}
+	scenario := spec.Scenario{Name: "case", Assert: &spec.Assert{RSSGrowth: &spec.RSSGrowth{Record: &spec.Record{Name: "op"}, Lte: 1.5}}}
 	for _, tc := range []struct {
 		first, last uint64
 		fails       bool
@@ -305,32 +305,32 @@ func (d *changingDriver) Capture(ctx context.Context) (*image.RGBA, error) {
 	return d.measuredDriver.Capture(ctx)
 }
 
-func TestMeasuredFollowingWait(t *testing.T) {
-	for _, kind := range []string{"file", "stable", "screen", "default", "for", "timeout"} {
+// TestRecordUntil ends a record at its until condition: only the file that
+// the application writes after the input completes it, a value from before
+// the input does not, and a masked or matching screen shows no change.
+func TestRecordUntil(t *testing.T) {
+	for _, kind := range []string{"file", "pixels", "screen", "settling", "timeout"} {
 		t.Run(kind, func(t *testing.T) {
 			suite, options := makeSpec(t)
 			file := "ready"
-			suite.App.Ready = &spec.Ready{File: file, Equals: new("idle"), StableFor: dur("10ms"), Timeout: dur("1s")}
+			suite.App.Idle = &spec.Idle{File: file, Equals: new("idle"), StableFor: dur("10ms"), Timeout: dur("1s")}
 			suite.App.Fixtures = []spec.Fixture{{Path: file, Content: "idle"}}
 			suite.Settling = spec.Settling{StableFor: dur("10ms"), Timeout: dur("60ms")}
 			key := "a"
-			steps := []spec.Step{{Key: &key, Measure: "animation"}}
-			waits := map[string]*spec.Wait{
+			until := map[string]*spec.Until{
 				"file": {File: file, Equals: new("idle"), StableFor: dur("10ms"), Timeout: dur("1s")}, "timeout": {File: file, Equals: new("idle"), Timeout: dur("5ms")},
-				"stable": {StableFor: dur("10ms"), Timeout: dur("60ms"), Masks: [][]int{{0, 0, 8, 8}}},
-				"screen": {Screen: "target", Masks: [][]int{{0, 0, 8, 8}}},
-				"for":    {Delay: dur("1ms")},
-			}
-			if w := waits[kind]; w != nil {
-				steps = append(steps, spec.Step{Wait: w})
-			}
-			suite.Scenarios[0].Steps = steps
+				"pixels": {Pixels: spec.Unchanged, StableFor: dur("10ms"), Timeout: dur("60ms"), Masks: [][]int{{0, 0, 8, 8}}},
+				"screen": {Screen: "target"},
+			}[kind]
+			steps := []spec.Step{{Key: &key, Record: &spec.Record{Name: "animation", Until: until}}}
 			if kind == "screen" {
+				steps = append(steps, spec.Step{Shot: &spec.Shot{Name: "target", AllowBlank: true, Masks: [][]int{{0, 0, 8, 8}}}})
 				path := filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8", "test", "target.png")
 				if err := savePNG(path, image.NewRGBA(image.Rect(0, 0, 8, 8))); err != nil {
 					t.Fatal(err)
 				}
 			}
+			suite.Scenarios[0].Steps = steps
 			d := &changingDriver{measuredDriver: &measuredDriver{fakeDriver: newFake(), rss: []uint64{100}}, signal: file, writes: make(chan error, 1)}
 			result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
 			if err := <-d.writes; err != nil {
@@ -341,7 +341,7 @@ func TestMeasuredFollowingWait(t *testing.T) {
 				t.Fatal(result.Error)
 			}
 			if failed {
-				if (kind == "stable" || kind == "screen") && !strings.Contains(result.Error, "no visible change after input") {
+				if (kind == "pixels" || kind == "screen") && !strings.Contains(result.Error, "no visible change after input") {
 					t.Fatal(result.Error)
 				}
 				if result.Steps[0].Measurement != nil {
@@ -349,28 +349,27 @@ func TestMeasuredFollowingWait(t *testing.T) {
 				}
 				return
 			}
-			if len(result.Steps) != 2 || result.Steps[0].Measurement == nil || result.Steps[1].Reason == "" {
-				t.Fatal("missing measurement or wait trace", result)
+			if len(result.Steps) != 1 || result.Steps[0].Measurement == nil || result.Steps[0].Reason != "recorded until file" {
+				t.Fatal("missing measurement", result)
 			}
-			if m := result.Steps[0].Measurement; m.Duration < 25*time.Millisecond || result.Steps[1].WaitDuration+result.Steps[0].InputDuration-m.Duration < 10*time.Millisecond {
-				t.Fatal("ready endpoint includes hold or precedes signal", m)
-			}
-			if result.Steps[0].WaitDuration != 0 || result.Steps[1].WaitDuration == 0 {
-				t.Fatal("wait was duplicated or unrecorded")
+			if m := result.Steps[0].Measurement; m.Duration < 25*time.Millisecond || result.Steps[0].WaitDuration+result.Steps[0].InputDuration-m.Duration < 10*time.Millisecond {
+				t.Fatal("file endpoint includes hold or precedes signal", m)
 			}
 		})
 	}
 }
 
-func TestFollowingWaitAcrossRepeats(t *testing.T) {
+// TestRecordInsideRepeats records each execution of a recorded input in
+// nested repeats, each ended by its own until.
+func TestRecordInsideRepeats(t *testing.T) {
 	suite, options := makeSpec(t)
 	key := "x"
 	suite.Settling.Timeout = dur("1s")
 	suite.Scenarios[0].Settling = &spec.Settling{StableFor: dur("1ms"), Timeout: dur("1s")}
+	until := &spec.Until{Pixels: spec.Unchanged, StableFor: dur("2ms"), Timeout: dur("1s")}
 	suite.Scenarios[0].Steps = []spec.Step{
 		{Repeat: &spec.Repeat{Count: 2, Steps: []spec.Step{
-			{Repeat: &spec.Repeat{Count: 1, Steps: []spec.Step{{Key: &key, Measure: "op", AfterInput: new(false)}}}},
-			{Wait: &spec.Wait{StableFor: dur("2ms"), Timeout: dur("1s")}},
+			{Repeat: &spec.Repeat{Count: 1, Steps: []spec.Step{{Key: &key, Record: &spec.Record{Name: "op", Until: until}}}}},
 		}}},
 	}
 	if data, err := spec.Format(suite); err != nil {
@@ -380,12 +379,12 @@ func TestFollowingWaitAcrossRepeats(t *testing.T) {
 	}
 	d := &measuredDriver{fakeDriver: newFake(), rss: []uint64{100}}
 	result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
-	if result.Error != "" || len(result.Steps) != 4 || d.calls != 3 {
-		t.Fatal("repeat completion lost", result, d.calls)
+	if result.Error != "" || len(result.Steps) != 2 || d.calls != 3 {
+		t.Fatal("repeated record lost", result, d.calls)
 	}
-	for _, i := range []int{0, 2} {
-		if result.Steps[i].Measurement == nil || result.Steps[i+1].Reason != "stable" {
-			t.Fatal("wrong pairing", result.Steps)
+	for _, trace := range result.Steps {
+		if trace.Measurement == nil || trace.Reason != "recorded until stable" {
+			t.Fatal("record not ended by its until", result.Steps)
 		}
 	}
 }
@@ -415,7 +414,7 @@ func (d *delayedScreenDriver) Capture(context.Context) (*image.RGBA, error) {
 func TestMeasuredScreenCompletion(t *testing.T) {
 	suite, options := makeSpec(t)
 	key := "d"
-	suite.Scenarios[0].Steps = []spec.Step{{Key: &key, Measure: "paint"}, {Wait: &spec.Wait{Screen: "target", Timeout: dur("1s")}}}
+	suite.Scenarios[0].Steps = []spec.Step{{Key: &key, Record: &spec.Record{Name: "paint", Until: &spec.Until{Screen: "target", Timeout: dur("1s")}}}, {Shot: &spec.Shot{Name: "target"}}}
 	d := &delayedScreenDriver{measuredDriver: &measuredDriver{fakeDriver: newFake(), rss: []uint64{100}}}
 	d.painted.Store(true)
 	target, err := d.Capture(context.Background())
@@ -435,8 +434,8 @@ func TestMeasuredScreenCompletion(t *testing.T) {
 	if m := result.Steps[0].Measurement; m.Duration < 25*time.Millisecond {
 		t.Fatal("screen completion preceded the matching frame", m)
 	}
-	if result.Steps[1].Reason != "approved image" || !d.painted.Load() {
-		t.Fatal("screen wait omitted", result)
+	if result.Steps[0].Reason != "recorded until approved image" || !d.painted.Load() {
+		t.Fatal("screen until omitted", result)
 	}
 }
 
@@ -445,13 +444,13 @@ func TestNoVisibleChangeRejectsSample(t *testing.T) {
 		t.Run(fmt.Sprint(masked), func(t *testing.T) {
 			suite, options := makeSpec(t)
 			red, noop := "red", "x"
-			suite.Scenarios[0].Steps = []spec.Step{{Key: &red, Measure: "good"}, {Key: &noop, Measure: "unobserved"}}
+			suite.Scenarios[0].Steps = []spec.Step{{Key: &red, Record: &spec.Record{Name: "good"}}, {Key: &noop, Record: &spec.Record{Name: "unobserved"}}}
 			if masked {
 				suite.Scenarios[0].Steps[1].Key = &red
-				suite.Scenarios[0].Steps = append(suite.Scenarios[0].Steps, spec.Step{Wait: &spec.Wait{StableFor: dur("1ms"), Timeout: dur("1s"), Masks: [][]int{{0, 0, 8, 8}}}})
+				suite.Scenarios[0].Steps[1].Record.Until = &spec.Until{Pixels: spec.Unchanged, StableFor: dur("1ms"), Timeout: dur("1s"), Masks: [][]int{{0, 0, 8, 8}}}
 			}
 			result := runFake(t, suite, options, newFake())
-			if !result.Execution || !strings.Contains(result.Error, "KGO4002") || !strings.Contains(result.Error, `measure "test.unobserved": no visible change after input`) {
+			if !result.Execution || !strings.Contains(result.Error, "KGO4002") || !strings.Contains(result.Error, `record "test.unobserved": no visible change after input`) {
 				t.Fatal(result.Error)
 			}
 			if result.Steps[1].Measurement != nil || result.Steps[0].Measurement == nil {
@@ -472,24 +471,10 @@ func TestMeasuredFileRejectsUnchangedFile(t *testing.T) {
 	suite, options := makeSpec(t)
 	suite.App.Fixtures = []spec.Fixture{{Path: "ready", Content: "idle"}}
 	key := "x"
-	suite.Scenarios[0].Steps = []spec.Step{{Key: &key, Measure: "unchanged"}, {Wait: &spec.Wait{File: "ready", Equals: new("idle"), StableFor: dur("10ms"), Timeout: dur("200ms")}}}
+	suite.Scenarios[0].Steps = []spec.Step{{Key: &key, Record: &spec.Record{Name: "unchanged", Until: &spec.Until{File: "ready", Equals: new("idle"), StableFor: dur("10ms"), Timeout: dur("200ms")}}}}
 	result := runFake(t, suite, options, newFake())
-	if !strings.Contains(result.Error, `KGO4002: measure "test.unchanged": wait.file `) || !strings.Contains(result.Error, "the file did not change after the input") || result.Steps[0].Measurement != nil {
+	if !strings.Contains(result.Error, `KGO4002: record "test.unchanged": record.until.file `) || !strings.Contains(result.Error, "the file did not change after the input") || result.Steps[0].Measurement != nil {
 		t.Fatal("stale file exported as a duration", result)
-	}
-}
-
-// TestMeasuredPairTraces gives the input's trace only the time before its
-// completion wait, and the completion the input's frames and error.
-func TestMeasuredPairTraces(t *testing.T) {
-	input := Trace{Duration: 300 * time.Millisecond, WaitDuration: 250 * time.Millisecond, Before: "b", After: "a", Error: "e"}
-	pair := measuredPair{completion: &Trace{Reason: "screen", Duration: 100 * time.Millisecond}}
-	got := pair.traces(input)
-	if len(got) != 2 || got[0].Duration != 200*time.Millisecond || got[0].WaitDuration != 0 || got[1].Duration != 100*time.Millisecond || got[1].Before != "b" || got[1].After != "a" || got[1].Error != "e" {
-		t.Fatalf("%+v", got)
-	}
-	if got := (measuredPair{completion: &Trace{}}).traces(input); len(got) != 1 || got[0].Duration != input.Duration {
-		t.Fatalf("completion that did not run: %+v", got)
 	}
 }
 
@@ -526,7 +511,7 @@ func TestMeasuredInputWaitsForTheFirstChange(t *testing.T) {
 			suite, options := makeSpec(t)
 			suite.Settling = spec.Settling{StableFor: dur("100ms"), Timeout: dur("5s")}
 			key := "x"
-			suite.Scenarios[0].Steps = []spec.Step{{Key: &key, Measure: "late"}}
+			suite.Scenarios[0].Steps = []spec.Step{{Key: &key, Record: &spec.Record{Name: "late"}}}
 			if completion == "stable_for" {
 				suite.Scenarios[0].Steps = append(suite.Scenarios[0].Steps, spec.Step{Wait: &spec.Wait{StableFor: dur("100ms"), Timeout: dur("5s")}})
 			}

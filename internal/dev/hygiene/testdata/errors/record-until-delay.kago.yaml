@@ -1,0 +1,6 @@
+version: '1'
+app: {command: app, size: [320, 240]}
+scenarios:
+  - name: s
+    steps:
+      - {key: x, record: {name: op, until: {delay: 1s}}}

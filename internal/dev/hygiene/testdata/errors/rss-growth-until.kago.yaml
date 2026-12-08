@@ -1,0 +1,7 @@
+version: '1'
+app: {command: app, size: [320, 240]}
+scenarios:
+  - name: s
+    assert: {rss_growth: {record: {name: op, until: {pixels: unchanged}}, lte: 1.5}}
+    steps:
+      - repeat: {count: 2, steps: [{key: x, record: op}]}

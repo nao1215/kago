@@ -148,6 +148,7 @@ scenarios:
   # VS Code keeps loading in bursts after its first quiet frame; on CI the
   # first click and Ctrl+A arrived before the editor took focus.
   - wait:
+      pixels: unchanged
       stable_for: 2s
       timeout: 30s
   - click:
@@ -212,6 +213,7 @@ scenarios:
   - key: ctrl-shift-n
   # The new window keeps loading in bursts after its first painted frame.
   - wait:
+      pixels: unchanged
       stable_for: 2s
       timeout: 30s
     window: active
@@ -221,6 +223,7 @@ scenarios:
   steps:
   # VS Code keeps loading in bursts after its first quiet frame.
   - wait:
+      pixels: unchanged
       stable_for: 2s
       timeout: 30s
   - key: ctrl-b
@@ -230,6 +233,7 @@ scenarios:
   steps:
   # VS Code keeps loading in bursts after its first quiet frame.
   - wait:
+      pixels: unchanged
       stable_for: 2s
       timeout: 30s
   # The Explorer view fills in after the shortcut; the Search view would focus
@@ -378,6 +382,7 @@ scenarios:
   steps:
   # VS Code keeps loading in bursts after its first quiet frame.
   - wait:
+      pixels: unchanged
       stable_for: 2s
       timeout: 30s
       masks:

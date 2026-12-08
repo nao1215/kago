@@ -90,14 +90,15 @@ When an input starts something slow, wait for it explicitly. `wait` takes exactl
 - wait:
     screen: loaded           # until the window matches an approved image
 - wait:
-    stable_for: 1s           # until nothing changes for one second
+    pixels: unchanged        # until nothing changes for one second
+    stable_for: 1s
 - wait:
     delay: 500ms             # a fixed time, when nothing else can be observed
 ```
 
 ## Let the application say when it is busy
 
-An application you can change can write its state to a file. With `app.ready`, kago waits for that file before the first step, before every input and before every screenshot:
+An application you can change can write its state to a file. With `app.idle`, kago waits for that file before the first step, before every input and before every screenshot:
 
 ```yaml
 app:
@@ -105,7 +106,7 @@ app:
   size: [1280, 800]
   env:
     MYVIEWER_BUSY_FILE: ${workdir}/busy
-  ready:
+  idle:
     file: busy
     equals: idle
   quit:

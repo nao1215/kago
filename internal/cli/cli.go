@@ -30,7 +30,9 @@ Usage: kago <command> [arguments]
 Commands:
   run [paths]                 Run *.kago.yaml and *.kago.yml files (directories searched recursively)
   snapshot update [paths]     Run and approve captured checkpoints
-  fmt [paths]                 Print canonical specs (directories searched recursively)
+  fmt [--resolved] [paths]    Print canonical specs (directories searched recursively);
+                              --resolved prints each scenario's merged app and settling
+                              with the defaults written out
   explain CODE                Describe a diagnostic and its fix
   version                     Print version
   help                        Show help
@@ -409,6 +411,10 @@ func explain(args []string, out, stderr *output) int {
 }
 
 func format(args []string, out, stderr *output) int {
+	print := spec.Format
+	if len(args) > 0 && args[0] == "--resolved" {
+		print, args = spec.FormatResolved, args[1:]
+	}
 	files, err := specTargets(args)
 	if err != nil {
 		return emit(stderr, diag.Ensure(err, diag.Selection))
@@ -418,7 +424,7 @@ func format(args []string, out, stderr *output) int {
 		if err != nil {
 			return emit(stderr, diag.Ensure(err, diag.Selection))
 		}
-		data, err := spec.Format(suite)
+		data, err := print(suite)
 		if err != nil {
 			return emit(stderr, diag.Output.Errorf("%w", err))
 		}

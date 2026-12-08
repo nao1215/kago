@@ -149,10 +149,10 @@ func nonzeroLiteral(e ast.Expr) bool {
 }
 
 // conditionFields are the Wait fields that select its condition.
-var conditionFields = map[string]bool{"Delay": true, "StableFor": true, "Screen": true, "File": true}
+var conditionFields = map[string]bool{"Delay": true, "Pixels": true, "Screen": true, "File": true}
 
 // conditionUsers are the engine functions that must branch on Wait.Condition().
-var conditionUsers = []string{"wait", "measurementEnd"}
+var conditionUsers = []string{"wait", "recordEnd"}
 
 // checkWaitCondition rejects engine and spec branches on the condition fields
 // outside Wait.Condition, and requires the engine's condition users to call it.

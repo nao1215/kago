@@ -52,7 +52,7 @@
     "code": "KGO4002",
     "exit_code": 4,
     "summary": "GUI execution failed",
-    "detail": "Launching, input, capture, waiting for app.ready or a wait, asking the application to quit through app.quit, or cleanup could not complete.",
+    "detail": "Launching, input, capture, waiting for app.idle or a wait, asking the application to quit through app.quit, or cleanup could not complete.",
     "fix": "Inspect the scenario trace, application command, display dependencies and timeout settings."
   },
   {
@@ -60,7 +60,7 @@
     "exit_code": 4,
     "summary": "Suspicious blank screenshot",
     "detail": "A captured image is uniform, or an approved image is uniform or entirely transparent. Launch waits up to the settling timeout for a first non-blank frame, so the application usually has not presented a frame yet (GTK's GL renderer can take seconds with a cold shader cache) or draws nothing at that checkpoint.",
-    "fix": "Inspect the actual image and driver state; wait for app.ready or a file wait, raise settling.timeout, or use a longer stable interval. Use shot.allow_blank: true only when a blank image is the intended checkpoint, then approve it explicitly."
+    "fix": "Inspect the actual image and driver state; wait for app.idle or a file wait, raise settling.timeout, or use a longer stable interval. Use shot.allow_blank: true only when a blank image is the intended checkpoint, then approve it explicitly."
   },
   {
     "code": "KGO4004",

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/spec"
@@ -101,59 +102,100 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *Trace, subject boo
 	return assertion{fmt.Sprintf("%s: %s%% changed exceeds %s%%", s.Name, changed, limit)}
 }
 
-// awaitScreen waits until the capture matches the approved image wait.screen
-// names. With before, the image must not match before the input. A capture
-// of another size than the approved image has not matched yet, as a window
-// that is still resizing; an unreadable baseline or an invalid comparison
-// fails at once.
-func (e *execution) awaitScreen(ctx context.Context, u spec.Wait, before *image.RGBA) error {
+// awaitScreen waits until the capture matches the approved image of the shot
+// wait.screen names, under that shot's masks and threshold, and keeps matching
+// for the wait's stable_for; it returns when that last match began. With
+// before, the image must not match before the input. A capture of another
+// size than the approved image has not matched yet, as a window that is
+// still resizing; an unreadable baseline or an invalid comparison fails at once.
+func (e *execution) awaitScreen(ctx context.Context, u spec.Wait, before *image.RGBA) (time.Time, error) {
 	e.seen[u.Screen] = true
+	checkpoint := e.checkpoint(u.Screen)
 	old, err := loadPNG(filepath.Join(e.baselines, u.Screen+".png"))
 	if err != nil {
-		return assertion{err.Error()}
+		return time.Time{}, assertion{err.Error()}
 	}
 	ctx, cancel := context.WithTimeout(ctx, u.ScreenDeadline())
 	defer cancel()
-	channel, percent := spec.Thresholds(e.suite.Threshold, spec.Threshold{})
-	if err := spec.CheckComparison(channel, percent, u.Masks); err != nil {
-		return err
+	channel, percent := spec.Thresholds(e.suite.Threshold, checkpoint.Threshold)
+	if err := spec.CheckComparison(channel, percent, checkpoint.Masks); err != nil {
+		return time.Time{}, err
 	}
 	matches := func(cur *image.RGBA) (bool, error) {
 		if cur.Rect.Size() != old.Rect.Size() {
 			return false, nil
 		}
-		comparison, err := compare(old, cur, u.Masks, channel, percent)
+		comparison, err := compare(old, cur, checkpoint.Masks, channel, percent)
 		return comparison.Match, err
 	}
 	if before != nil {
 		matched, err := matches(before)
 		if err != nil {
-			return err
+			return time.Time{}, err
 		}
 		if matched {
-			return fmt.Errorf("no visible change after input: approved screen already matched before input")
+			return time.Time{}, fmt.Errorf("no visible change after input: approved screen already matched before input")
 		}
 	}
 	var last image.Point
-	return watchFrames(ctx, frameWatch{changes: e.device.Changes(), capture: e.device.Capture, first: true, expired: func(err error) error {
+	return holdScreen(ctx, frameWatch{changes: e.device.Changes(), capture: e.device.Capture, first: true, expired: func(err error) error {
 		if last != old.Rect.Size() {
 			return assertion{fmt.Sprintf("wait.screen %s: the capture is %dx%d, the approved image %dx%d: %v", u.Screen, last.X, last.Y, old.Rect.Dx(), old.Rect.Dy(), err)}
 		}
 		return assertion{fmt.Sprintf("wait.screen %s: %v", u.Screen, err)}
-	}, judge: func(cur *image.RGBA, _ bool) (bool, error) {
+	}}, u.Hold(), func(cur *image.RGBA) (bool, error) {
 		last = cur.Rect.Size()
 		matched, err := matches(cur)
 		if err != nil {
 			return false, assertion{err.Error()}
 		}
 		return matched, nil
-	}})
+	})
+}
+
+// holdScreen runs watch until matches has held without interruption for
+// hold, and returns when that run of matches began. Every notification is
+// judged, so a frame that stops matching restarts the hold.
+func holdScreen(ctx context.Context, watch frameWatch, hold time.Duration, matches func(*image.RGBA) (bool, error)) (time.Time, error) {
+	timer := time.NewTimer(hold)
+	timer.Stop()
+	defer timer.Stop()
+	var since time.Time
+	watch.wake = timer.C
+	watch.judge = func(frame *image.RGBA, woke bool) (bool, error) {
+		matched, err := matches(frame)
+		if err != nil || !matched {
+			since = time.Time{}
+			timer.Stop()
+			return false, err
+		}
+		if since.IsZero() {
+			since = time.Now()
+			timer.Reset(hold)
+			return hold == 0, nil
+		}
+		return woke, nil
+	}
+	err := watchFrames(ctx, watch)
+	return since, err
+}
+
+// checkpoint is the shot of the scenario named name; validation guarantees
+// one for every screen wait.
+func (e *execution) checkpoint(name string) spec.Shot {
+	for _, step := range spec.ExpandRepeats(e.scenario.Steps) {
+		if step.Shot != nil && step.Shot.Name == name {
+			return *step.Shot
+		}
+	}
+	return spec.Shot{Name: name}
 }
 
 // approvalSettle is the wait that replaces wait.screen while a later shot
 // of the scenario is to approve the image it names: the screen must settle,
-// with settling's quiet interval and masks plus the wait's masks, within the
-// wait's timeout. Matching instead would wait for a missing or stale image.
+// with settling's masks plus the shot's, for the wait's stable_for or else
+// settling's quiet interval, within the wait's timeout. Matching instead
+// would wait for a missing or stale image.
 func (e *execution) approvalSettle(u spec.Wait) (spec.Settle, bool) {
 	name := u.Screen
 	if !e.approvesLater(name) {
@@ -161,7 +203,8 @@ func (e *execution) approvalSettle(u spec.Wait) (spec.Settle, bool) {
 	}
 	e.seen[name] = true
 	rule := e.settling
-	rule.Masks = append(slices.Clone(rule.Masks), u.Masks...)
+	rule.Masks = append(slices.Clone(rule.Masks), e.checkpoint(name).Masks...)
+	rule.Quiet = u.StableFor.Or(rule.Quiet)
 	rule.Timeout = u.ScreenDeadline()
 	return rule, true
 }
@@ -169,12 +212,7 @@ func (e *execution) approvalSettle(u spec.Wait) (spec.Settle, bool) {
 // approvesLater reports whether, in update mode, a shot of the scenario is
 // to approve the named image that this run has not approved yet.
 func (e *execution) approvesLater(name string) bool {
-	if !e.options.Update || e.approved[name] {
-		return false
-	}
-	return slices.ContainsFunc(spec.ExpandRepeats(e.scenario.Steps), func(step spec.Step) bool {
-		return step.Shot != nil && step.Shot.Name == name
-	})
+	return e.options.Update && !e.approved[name]
 }
 
 func (e *execution) artifact(name string, img *image.RGBA, target *string) error {

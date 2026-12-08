@@ -270,8 +270,8 @@ func (d *resizingDriver) Capture(context.Context) (*image.RGBA, error) {
 
 // TestScreenWaitTreatsAnotherSizeAsNotMatchedYet proves a frame of another
 // size than the approved image is a screen that has not matched yet, both in
-// a plain wait.screen and as the completion of a measured input, while an
-// invalid comparison stays fatal.
+// a plain wait.screen and as the until of a record, while an invalid
+// comparison under the shot's masks stays fatal.
 func TestScreenWaitTreatsAnotherSizeAsNotMatchedYet(t *testing.T) {
 	key := "open"
 	for _, test := range []struct {
@@ -281,9 +281,9 @@ func TestScreenWaitTreatsAnotherSizeAsNotMatchedYet(t *testing.T) {
 		error string
 	}{
 		{"wait.screen", []spec.Step{{Wait: &spec.Wait{Screen: "expanded", Timeout: dur("2s")}}}, false, ""},
-		{"measured", []spec.Step{{Key: &key, Measure: "open"}, {Wait: &spec.Wait{Screen: "expanded", Timeout: dur("2s")}}}, true, ""},
+		{"recorded", []spec.Step{{Key: &key, Record: &spec.Record{Name: "open", Until: &spec.Until{Screen: "expanded", Timeout: dur("2s")}}}}, true, ""},
 		{"never grows", []spec.Step{{Wait: &spec.Wait{Screen: "expanded", Timeout: dur("100ms")}}}, true, "wait.screen expanded: the capture is 4x4, the approved image 8x8"},
-		{"invalid mask", []spec.Step{{Wait: &spec.Wait{Screen: "expanded", Timeout: dur("2s"), Masks: [][]int{{0, 0, 0, 1}}}}}, true, "mask requires"},
+		{"invalid mask of the shot", []spec.Step{{Wait: &spec.Wait{Screen: "expanded", Timeout: dur("2s")}}, {Shot: &spec.Shot{Name: "expanded", Masks: [][]int{{0, 0, 0, 1}}}}}, true, "mask requires"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			suite, options := makeSpec(t)
@@ -340,8 +340,7 @@ func TestShotReportsUnsavableEvidence(t *testing.T) {
 // TestSnapshotUpdateApprovesScreenWaitTarget proves kago snapshot update
 // approves an image that a wait.screen waits for before the shot of the same
 // name approves it: the wait settles instead of matching a missing or stale
-// approved image. An image this run already approved, or one no shot of the
-// scenario approves, is still matched.
+// approved image. An image this run already approved is still matched.
 func TestSnapshotUpdateApprovesScreenWaitTarget(t *testing.T) {
 	red := painted(color.RGBA{R: 255, A: 255})
 	key := "red"
@@ -353,15 +352,13 @@ func TestSnapshotUpdateApprovesScreenWaitTarget(t *testing.T) {
 		name     string
 		baseline *image.RGBA
 		steps    []spec.Step
-		error    string
 		updated  int
 	}{
 		{name: "no approved image", steps: []spec.Step{{Key: &key}, screen("2s"), shot("opened")}, updated: 1},
 		{name: "stale approved image", baseline: painted(color.RGBA{G: 255, A: 255}), steps: []spec.Step{{Key: &key}, screen("2s"), shot("opened")}, updated: 1},
-		{name: "measured input", steps: []spec.Step{{Key: &key, Measure: "open"}, screen("2s"), shot("opened")}, updated: 1},
+		{name: "recorded input", steps: []spec.Step{{Key: &key, Record: &spec.Record{Name: "open", Until: (*spec.Until)(screen("2s").Wait)}}, shot("opened")}, updated: 1},
 		{name: "inside a repeat", steps: []spec.Step{{Key: &key}, {Repeat: &spec.Repeat{Count: 1, Steps: []spec.Step{screen("2s"), shot("opened")}}}}, updated: 1},
 		{name: "approved earlier in the run", steps: []spec.Step{{Key: &key}, shot("opened"), screen("2s")}, updated: 1},
-		{name: "no shot approves it", steps: []spec.Step{{Key: &key}, screen("2s"), shot("other")}, error: "opened.png: no such file or directory"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			suite, options := makeSpec(t)
@@ -375,12 +372,6 @@ func TestSnapshotUpdateApprovesScreenWaitTarget(t *testing.T) {
 				}
 			}
 			r := runFake(t, suite, options, newFake())
-			if test.error != "" {
-				if !strings.Contains(r.Error, test.error) || r.Execution {
-					t.Fatalf("error %q, want %q", r.Error, test.error)
-				}
-				return
-			}
 			if r.Error != "" || r.SnapshotsUpdated != test.updated {
 				t.Fatalf("update: %+v", r)
 			}
@@ -429,5 +420,81 @@ func TestSnapshotUpdateScreenWaitFencesUnsettledInput(t *testing.T) {
 	r := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return stuck, nil }, options)
 	if !strings.Contains(r.Error, "deadline exceeded") || r.Steps[1].Duration > 2*time.Second {
 		t.Fatalf("a fence that never ends was not bounded by the wait's timeout: %+v", r)
+	}
+}
+
+// TestScreenWaitUsesTheShotsComparison proves wait.screen compares with the
+// masks and threshold of the shot of the same name, not the suite's.
+func TestScreenWaitUsesTheShotsComparison(t *testing.T) {
+	for name, shot := range map[string]spec.Shot{
+		"suite threshold": {Name: "target"},
+		"shot masks":      {Name: "target", Masks: [][]int{{0, 0, 8, 8}}},
+		"shot threshold":  {Name: "target", Threshold: spec.Threshold{Channel: new(255)}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			suite, options := makeSpec(t)
+			suite.Threshold = spec.Threshold{Channel: new(0), Percent: new(float64(0))}
+			suite.Scenarios[0].Steps = []spec.Step{{Wait: &spec.Wait{Screen: "target", Timeout: dur("100ms")}}, {Shot: &shot}}
+			if err := savePNG(filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8", "test", "target.png"), painted(color.RGBA{G: 255, A: 255})); err != nil {
+				t.Fatal(err)
+			}
+			r := runFake(t, suite, options, newFake())
+			if matched := r.Error == ""; matched != (name != "suite threshold") {
+				t.Fatalf("matched %v: %s", matched, r.Error)
+			}
+			if name == "suite threshold" && !strings.Contains(r.Error, "wait.screen target") {
+				t.Fatal(r.Error)
+			}
+		})
+	}
+}
+
+// TestHoldScreen ends a screen wait once the match has held for stable_for:
+// a frame that stops matching restarts the hold, the result is when the last
+// run of matches began, and a match that never holds long enough times out.
+func TestHoldScreen(t *testing.T) {
+	run := func(hold, timeout time.Duration, frames []bool, gap time.Duration) (time.Time, time.Time, error) {
+		changes := make(chan struct{})
+		var mu sync.Mutex
+		index := 0
+		capture := func(context.Context) (*image.RGBA, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			frame := image.NewRGBA(image.Rect(0, 0, 1, 1))
+			if frames[min(index, len(frames)-1)] {
+				frame.Pix[0] = 1
+			}
+			return frame, nil
+		}
+		var last time.Time
+		go func() {
+			for range len(frames) - 1 {
+				<-time.After(gap)
+				mu.Lock()
+				index++
+				last = time.Now()
+				mu.Unlock()
+				changes <- struct{}{}
+			}
+		}()
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
+		since, err := holdScreen(ctx, frameWatch{changes: changes, capture: capture, first: true, expired: func(err error) error { return err }}, hold, func(frame *image.RGBA) (bool, error) {
+			return frame.Pix[0] == 1, nil
+		})
+		mu.Lock()
+		defer mu.Unlock()
+		return since, last, err
+	}
+	start := time.Now()
+	if since, _, err := run(0, time.Second, []bool{true}, 0); err != nil || since.Before(start) {
+		t.Fatal("an immediate match without a hold", since, err)
+	}
+	since, last, err := run(60*time.Millisecond, 2*time.Second, []bool{true, false, true}, 20*time.Millisecond)
+	if err != nil || since.Before(last) || time.Since(since) < 60*time.Millisecond {
+		t.Fatal("the hold did not restart after the frame stopped matching", since, last, err)
+	}
+	if _, _, err := run(80*time.Millisecond, 300*time.Millisecond, []bool{true, false, true, false, true, false, true, false, true, false, true, false}, 20*time.Millisecond); err == nil {
+		t.Fatal("a match interrupted every 40ms held for 80ms")
 	}
 }

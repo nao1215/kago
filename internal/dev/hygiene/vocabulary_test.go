@@ -129,7 +129,7 @@ func TestFormatProperties(t *testing.T) {
 				text := rapid.String().Draw(t, "text")
 				s.Steps = append(s.Steps, spec.Step{Type: &text})
 			case 2:
-				s.Steps = append(s.Steps, spec.Step{Wait: &spec.Wait{StableFor: duration(t, "10ms"), Timeout: duration(t, "1s"), Masks: [][]int{{point[0], point[1], 1, 1}}}})
+				s.Steps = append(s.Steps, spec.Step{Wait: &spec.Wait{Pixels: spec.Unchanged, StableFor: duration(t, "10ms"), Timeout: duration(t, "1s"), Masks: [][]int{{point[0], point[1], 1, 1}}}})
 			case 3:
 				value := rapid.Bool().Draw(t, "after")
 				s.Steps = append(s.Steps, spec.Step{Move: point, AfterInput: &value})
@@ -188,7 +188,7 @@ func TestVocabularyMeasureNames(t *testing.T) {
 		{"Test", "test-redraw"},
 		{"test", "tests.redraw"},
 	} {
-		source := strings.Replace(formatFixture, "shot: initial", "key: x\n        measure: "+c.measure, 1)
+		source := strings.Replace(formatFixture, "shot: initial", "key: x\n        record: "+c.measure, 1)
 		source = strings.Replace(source, "name: test", "name: "+c.scenario, 1)
 		if _, err := spec.Parse("valid.kago.yaml", []byte(source)); err != nil {
 			t.Error(c.scenario, c.measure, err)
@@ -198,7 +198,7 @@ func TestVocabularyMeasureNames(t *testing.T) {
 
 func TestVocabularyMeasureNamesGuard(t *testing.T) {
 	for _, name := range []string{"test", "test.redraw", "test.test"} {
-		source := strings.Replace(formatFixture, "shot: initial", "key: x\n        measure: "+name, 1)
+		source := strings.Replace(formatFixture, "shot: initial", "key: x\n        record: "+name, 1)
 		source = strings.Replace(source, "name: test", "name: Test", 1)
 		_, err := spec.Parse("prefix.kago.yaml", []byte(source))
 		if err == nil || !strings.Contains(err.Error(), "must not start with its scenario name") {

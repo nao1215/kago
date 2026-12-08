@@ -197,7 +197,6 @@ var atagoCounterparts = map[string]string{
 	"shell":      "service",
 	"cwd":        "service",
 	"env":        "service",
-	"ready":      "service",
 	"file":       "service.ready",
 	"equals":     "streamMatchers",
 	"path":       "fixture",
@@ -212,19 +211,21 @@ var atagoCounterparts = map[string]string{
 	"mods":       "pty.session.send.mouse",
 	"stable_for": "expectScreen",
 	"delay":      "service.ready",
+	"until":      "retry",
+	"lte":        "jsonAssert",
 }
 
 // atagoExceptions lists kago keys that atago spells the same way with another
 // kind or meaning, and why kago keeps its own.
 var atagoExceptions = map[string]string{
-	"size":    "atago's size is a file length in bytes; kago's size is the window's client [width, height]",
-	"window":  "atago's window is the observation period of an images assertion; kago's window selects the subject or the active client for one step",
-	"measure": "atago's measure picks a geometry unit; kago's measure names a latency and memory metric of an input, whose completion must be observed after the input (a file wait needs a write or a non-holding read first), because a GUI can still show the state from before the input",
-	"type":    "atago's type selects a runner or generator kind; kago's type types literal text, which atago writes with send (send also carries keys, pastes and mouse events that kago keeps as separate actions)",
-	"click":   "atago's click names a CSS selector in a browser; kago's click is a client coordinate [x, y], because GUI applications have no DOM",
-	"screen":  "atago's screen asserts the rendered terminal text; kago's screen names an approved image to wait for",
-	"wait":    "atago's signal.wait blocks until a signaled process exits; kago's wait is a step that waits for one condition (a fixed delay, stable pixels, an approved image or a file), which atago spreads over service.ready and expectScreen",
-	"assert":  "atago's step.assert checks the output of each step; kago's assert holds scenario-level, machine-independent checks such as rss_growth that are evaluated after all steps",
+	"size":   "atago's size is a file length in bytes; kago's size is the window's client [width, height]",
+	"window": "atago's window is the observation period of an images assertion; kago's window selects the subject or the active client for one step",
+	"record": "atago's record is a string labelling the timing of one expect_screen wait, which its own condition completes; a GUI input has no output that completes it, so kago's record is also an object whose until names the completing condition, and the string form is its short form that measures through the input's automatic settling",
+	"type":   "atago's type selects a runner or generator kind; kago's type types literal text, which atago writes with send (send also carries keys, pastes and mouse events that kago keeps as separate actions)",
+	"click":  "atago's click names a CSS selector in a browser; kago's click is a client coordinate [x, y], because GUI applications have no DOM",
+	"screen": "atago's screen asserts the rendered terminal text; kago's screen names an approved image to wait for",
+	"wait":   "atago's signal.wait blocks until a signaled process exits; kago's wait is a step that waits for one condition (a fixed delay, unchanged pixels, an approved image or a file), which atago spreads over service.ready and expectScreen",
+	"assert": "atago's step.assert checks the output of each step; kago's assert holds scenario-level, machine-independent checks such as rss_growth that are evaluated after all steps",
 }
 
 // kagoOnly lists the kago keys atago does not declare, and why a GUI test needs them.
@@ -239,8 +240,9 @@ var kagoOnly = map[string]string{
 	"masks":        "text has no regions; GUI frames contain clocks, carets and animations whose rectangles must be left out of waits and comparisons",
 	"channel":      "the largest RGB channel difference still read as equal, for anti-aliasing and GPU rounding that exact text comparison never meets",
 	"percent":      "the share of pixels that may differ beyond channel while a checkpoint still matches, for small rendering differences between runs",
-	"rss_growth":   "atago asserts on command output; a long-running GUI viewer can leak memory across repeated actions, which only the process tree's resident memory during the run shows",
-	"at_most":      "the largest last-to-first resident memory ratio rss_growth accepts; atago has no memory assertion whose bound kago could reuse",
+	"rss_growth":   "atago's max_rss bounds one process's absolute peak memory; a long-running GUI viewer can leak memory across repeated actions, which the ratio of the last to the first resident memory sample of one record shows on any machine",
+	"idle":         "atago's service.ready gates only the start of the run steps; a GUI that reports being busy keeps working after input (rosier loads and decodes a picture off the event loop), so the probe also holds every input, which a busy application may drop or apply to the wrong state, and every shot, which must not capture a busy screen; it gates the whole run, so it is not named ready",
+	"pixels":       "atago's expectScreen waits on terminal text; a GUI has no text to match after an input whose result is not approved yet, so a wait can select unchanged pixels, the same condition automatic settling observes",
 	"move":         "atago sends terminal mouse events inside send; moving the GUI pointer changes hover state and is a step of its own, like click",
 	"drag":         "a GUI drag presses a button at one point and releases it at another; terminal mouse events in atago's send have no press-move-release gesture",
 	"wheel":        "GUI scrolling and zooming send wheel notches at a point; atago's terminal mouse events carry no notch count",
@@ -251,8 +253,8 @@ var kagoOnly = map[string]string{
 // kagoBehaviours lists, for a key that keeps atago's kind and meaning, the
 // behaviour kago adds to it and why a GUI test needs that behaviour.
 var kagoBehaviours = map[string]string{
-	"ready":      "atago gates only the start of the run steps on readiness; a GUI that reports readiness keeps working after input (rosier loads and decodes a picture off the event loop), so kago also holds every shot until the file holds again, because an application that reports readiness must not be captured while it reports being busy, and holds every input until the file holds, because input sent while the application reports being busy may be dropped or applied to the wrong state",
-	"stable_for": "atago's expectScreen holds one wait; kago settles after every input, and one input can start a change that pauses longer than the suite's quiet interval (a debounced search, a hover menu), so an input step may set the quiet interval of its own settling instead of turning settling off and adding a separate wait",
+	"stable_for": "atago's expectScreen holds one wait; kago qualifies every wait condition but delay and the idle probe with it, and settles after every input, where one input can start a change that pauses longer than the suite's quiet interval (a debounced search, a hover menu), so an input step may set the quiet interval of its own settling instead of turning settling off and adding a separate wait",
+	"until":      "atago's until ends a polling loop; kago's until ends the measurement of one input, and the condition must be observed after the input (a file written or read not holding, pixels changing, an approved image appearing), because a GUI can still show the state from before the input",
 }
 
 // AtagoTables records how each kago key relates to atago's vocabulary.

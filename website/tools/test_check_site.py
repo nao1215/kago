@@ -16,8 +16,8 @@ check_site = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(check_site)
 
 VOCABULARY = (
-    "app | Scenario, Spec | App | required:  | choice:  | qualifies:  | Launch configuration.\n"
-    "command | App | string | required:  | choice:  | qualifies:  | Program to launch.\n"
+    "app | Scenario, Spec | App | required:  | choice:  | Launch configuration.\n"
+    "command | App | string | required:  | choice:  | Program to launch.\n"
 )
 ALIGNMENT = "# kago key | kago meaning | atago v0.0.0 counterpart\ncommand | Program. | atago service: Program.\n"
 DIAGNOSTICS = [{"code": "KGO2001", "exit_code": 2, "summary": "Invalid YAML", "detail": "d", "fix": "Correct it."}]

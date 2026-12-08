@@ -46,7 +46,11 @@ func (s *session) waitDisplay(ctx context.Context) (string, string, error) {
 				return display, wayland, nil
 			}
 		case <-s.compositor.Done():
-			return "", "", fmt.Errorf("compositor exited: %s", s.log.String())
+			// Done fires when the compositor is reaped, possibly before its
+			// last lines reach the log; Wait reads the output to its end
+			// first, so the error carries what the compositor printed.
+			exit := s.compositor.Wait()
+			return "", "", errors.Join(fmt.Errorf("compositor exited: %s", s.log.String()), exit)
 		case <-ctx.Done():
 			return "", "", fmt.Errorf("display startup: %w: %s", ctx.Err(), s.log.String())
 		}

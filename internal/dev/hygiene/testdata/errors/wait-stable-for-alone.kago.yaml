@@ -3,4 +3,4 @@ app: {command: app, size: [320, 240]}
 scenarios:
   - name: s
     steps:
-      - {shot: a, measure: op}
+      - wait: {stable_for: 1s}

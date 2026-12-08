@@ -18,7 +18,7 @@ app:
     from: /tmp/kago-demo/rosier.db
   - path: data/session                    # the library sorted by Modified
     content: "sort date\n"
-  ready:                                  # wait for idle before each input and shot
+  idle:                                   # wait for idle before each input and shot
     file: busy
     equals: idle
     stable_for: 500ms
@@ -91,7 +91,7 @@ scenarios:
   - key: enter
   - wheel: [540, 300, -3]                 # ctrl + wheel up zooms in at the pointer
     mods: [ctrl]
-  - wait: {stable_for: 3s, timeout: 10s}  # the controls the wheel showed hide after 2.5s
+  - wait: {pixels: unchanged, stable_for: 3s, timeout: 10s}  # the controls the wheel showed hide after 2.5s
   - shot: zoomed
 - name: next-photo
   steps:

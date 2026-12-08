@@ -9,7 +9,7 @@ app:
   env:
     KAGO_READY: '${workdir}/ready'
     KAGO_TRACE_INPUTS: '1'
-  ready:
+  idle:
     file: "${workdir}/ready"
     equals: idle
     stable_for: 40ms

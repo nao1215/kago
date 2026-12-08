@@ -29,7 +29,7 @@ app:
   - path: config/.keep
   - path: data/rosier.db
     from: /tmp/kago-rosier/rosier.db
-  ready:
+  idle:
     file: busy
     equals: idle
     stable_for: 500ms

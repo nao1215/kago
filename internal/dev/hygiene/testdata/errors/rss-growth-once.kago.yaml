@@ -2,6 +2,6 @@ version: '1'
 app: {command: app, size: [320, 240]}
 scenarios:
   - name: s
-    assert: {rss_growth: {measure: op, at_most: 1.5}}
+    assert: {rss_growth: {record: op, lte: 1.5}}
     steps:
-      - {key: x, measure: op}
+      - {key: x, record: op}

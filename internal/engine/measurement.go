@@ -36,13 +36,15 @@ type Metric struct {
 	Value float64 `json:"value"`
 }
 
-func (e *execution) measuredInput(ctx context.Context, pair measuredPair, trace *Trace) (err error) {
-	s, completion := pair.input, pair.completion
+// recordedInput delivers a recorded input and measures it until its record
+// completes: at the until condition, or through automatic settling without
+// one. Completion must be observed after the input.
+func (e *execution) recordedInput(ctx context.Context, s spec.Step, trace *Trace) (err error) {
 	before, err := e.device.Capture(ctx)
 	if err != nil {
 		return err
 	}
-	file, err := e.measuredFile(pair)
+	file, err := e.recordFile(s.Record.Until)
 	if err != nil {
 		return err
 	}
@@ -54,19 +56,18 @@ func (e *execution) measuredInput(ctx context.Context, pair measuredPair, trace 
 		return err
 	}
 	waitStart := time.Now()
-	last, err := e.measurementEnd(ctx, pair, before, start, file)
+	last, err := e.recordEnd(ctx, s, before, start, file)
 	trace.WaitDuration = time.Since(waitStart)
-	trace.Reason = "measured stable after input"
-	if completion != nil {
-		completion.Duration = trace.WaitDuration
-		completion.WaitDuration = trace.WaitDuration
-		trace.Reason = "measured through following " + completion.Reason
+	trace.Reason = "recorded through settling after input"
+	if until := s.Record.Until; until != nil {
+		trace.Reason = "recorded until " + reason(spec.Wait(*until).Condition())
 	}
+	name := spec.MetricName(e.scenario.Name, s.Record.Name)
 	if err == nil && !last.After(start) {
 		err = fmt.Errorf("no visible change after input")
 	}
 	if err != nil {
-		return executionError(fmt.Errorf("measure %q: %w", spec.MetricName(e.scenario.Name, s.Measure), err))
+		return executionError(fmt.Errorf("record %q: %w", name, err))
 	}
 	rss, err := e.device.Memory(ctx)
 	if err != nil {
@@ -75,8 +76,8 @@ func (e *execution) measuredInput(ctx context.Context, pair measuredPair, trace 
 	if e.samples == nil {
 		e.samples = map[string]int{}
 	}
-	e.samples[s.Measure]++
-	trace.Measurement = &Measurement{Sample: e.samples[s.Measure], Name: spec.MetricName(e.scenario.Name, s.Measure), Duration: last.Sub(start), RSS: rss}
+	e.samples[name]++
+	trace.Measurement = &Measurement{Sample: e.samples[name], Name: name, Duration: last.Sub(start), RSS: rss}
 	return nil
 }
 
@@ -198,7 +199,7 @@ func checkGrowth(scenario spec.Scenario, traces []Trace) error {
 		return nil
 	}
 	g := scenario.Assert.RSSGrowth
-	name := spec.MetricName(scenario.Name, g.Measure)
+	name := spec.MetricName(scenario.Name, g.Record.Name)
 	var samples []uint64
 	for _, trace := range traces {
 		if m := trace.Measurement; m != nil && m.Name == name {
@@ -209,44 +210,43 @@ func checkGrowth(scenario spec.Scenario, traces []Trace) error {
 		return fmt.Errorf("rss_growth has fewer than two completed samples")
 	}
 	first, last := samples[0], samples[len(samples)-1]
-	if float64(last) > float64(first)*g.AtMost {
-		return assertion{message: fmt.Sprintf("rss_growth %s: %d bytes exceeds %.6g times %d bytes", g.Measure, last, g.AtMost, first)}
+	if float64(last) > float64(first)*g.Lte {
+		return assertion{message: fmt.Sprintf("rss_growth %s: %d bytes exceeds %.6g times %d bytes", g.Record.Name, last, g.Lte, first)}
 	}
 	return nil
 }
 
-// measurementEnd waits for the pair's completion, or for settling after the
-// input without one, and returns when it was observed.
-func (e *execution) measurementEnd(ctx context.Context, pair measuredPair, before *image.RGBA, start time.Time, file *fileWait) (time.Time, error) {
-	stability := e.settling.Of(pair.input)
-	if completion := pair.completion; completion != nil {
-		w := *completion.Step.Wait
-		c := w.Condition()
-		completion.Reason = reason(c)
-		switch c {
+// recordEnd waits for the record's until condition, or for settling after
+// the input without one, and returns when completion was observed.
+func (e *execution) recordEnd(ctx context.Context, s spec.Step, before *image.RGBA, start time.Time, file *fileWait) (time.Time, error) {
+	stability := e.settling.Of(s)
+	if s.Record.Until != nil {
+		until := spec.Wait(*s.Record.Until)
+		switch until.Condition() {
 		case spec.ConditionFile:
 			return file.wait(ctx)
 		case spec.ConditionScreen:
-			rule, ok := e.approvalSettle(w)
+			rule, ok := e.approvalSettle(until)
 			if !ok {
-				err := e.awaitScreen(ctx, w, before)
-				return time.Now(), err
+				return e.awaitScreen(ctx, until, before)
 			}
 			stability = rule
 		default:
-			stability = w.Settle()
+			stability = until.Settle(e.settling)
 		}
 	}
 	return settle(ctx, e.device.Changes(), e.device.Capture, stability.Masks, stability.Quiet, stability.Timeout, before, start)
 }
 
-// measuredFile starts watching the file of a following file wait before the
-// measured input is delivered, so no write after the input is missed.
-func (e *execution) measuredFile(pair measuredPair) (*fileWait, error) {
-	if pair.completion == nil || pair.completion.Step.Wait.Condition() != spec.ConditionFile {
+// recordFile starts watching the file of a file until before the recorded
+// input is delivered, so no write after the input is missed.
+func (e *execution) recordFile(until *spec.Until) (*fileWait, error) {
+	if until == nil || spec.Wait(*until).Condition() != spec.ConditionFile {
 		return nil, nil
 	}
-	p, err := e.resolveProbe(pair.completion.Step.Wait.Probe())
+	p := spec.Wait(*until).Probe()
+	p.Scope = "record.until"
+	p, err := e.resolveProbe(p)
 	if err != nil {
 		return nil, err
 	}
