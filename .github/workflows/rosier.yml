@@ -39,6 +39,10 @@ on:
         type: choice
         options: [x11, wayland]
         default: x11
+      debug:
+        description: Keep before/after frames and the driver's window state for every step (kago --debug-steps).
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -126,6 +130,7 @@ jobs:
     env:
       SPEC: ${{ matrix.spec }}
       DISPLAY_SERVER: ${{ inputs.display || 'x11' }}
+      DEBUG_STEPS: ${{ inputs.debug && '--debug-steps' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -151,7 +156,9 @@ jobs:
         run: e2e/rosier/prepare.sh "$RUNNER_TEMP/rosier/target/release/rosier" "$RUNNER_TEMP/rosier"
       - name: Compare with the approved images
         if: ${{ !inputs.approve }}
-        run: bin/kago run --display "$DISPLAY_SERVER" --keep-shots --artifacts-dir "$RUNNER_TEMP/kago" "e2e/rosier/$SPEC.kago.yaml"
+        # DEBUG_STEPS is empty or one flag; word splitting drops the empty one.
+        # shellcheck disable=SC2086
+        run: bin/kago run --display "$DISPLAY_SERVER" $DEBUG_STEPS --keep-shots --artifacts-dir "$RUNNER_TEMP/kago" "e2e/rosier/$SPEC.kago.yaml"
       - name: Approve new images
         if: ${{ inputs.approve }}
         run: bin/kago snapshot update --display "$DISPLAY_SERVER" --artifacts-dir "$RUNNER_TEMP/kago" "e2e/rosier/$SPEC.kago.yaml"
