@@ -84,7 +84,7 @@ e2e-cli-core: build
 # The native Wayland driver under headless sway; needs sway and foot.
 WAYLAND_ARTIFACTS ?= $(CURDIR)/plan/verify/wayland-artifacts
 e2e-wayland: build
-	bin/kago snapshot update --display wayland --debug-steps --artifacts-dir $(WAYLAND_ARTIFACTS) e2e/wayland/foot.kago.yaml
+	bin/kago run --display wayland --debug-steps --artifacts-dir $(WAYLAND_ARTIFACTS) e2e/wayland/foot.kago.yaml
 
 e2e-cli: e2e-cli-core
 	$(GO) build -o bin/kago-testapp ./internal/dev/testapp

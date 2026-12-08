@@ -1,6 +1,6 @@
 # Development smoke for the native Wayland driver (kago run --display wayland).
 # foot is a native Wayland terminal; the spec types (with shift and characters
-# outside the US layout), clicks and scrolls under sway.
+# outside the US layout), clicks, scrolls and opens a second window under sway.
 version: '1'
 suite:
   name: wayland-foot-smoke
@@ -57,3 +57,17 @@ scenarios:
     - 100
     - -2
   - shot: scrolled
+# foot's spawn-terminal binding opens a second window from a child process;
+# window: active addresses it while the first window stays the subject.
+- name: foot-second-window
+  steps:
+  - key: ctrl-shift-n
+  - shot: second-window
+    window: active
+  - type: echo second
+    window: active
+  - key: enter
+    window: active
+  - shot: second-typed
+    window: active
+  - shot: subject-unchanged

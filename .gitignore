@@ -20,4 +20,3 @@ cover.html
 /website/public/
 /website/resources/
 /website/.hugo_build.lock
-e2e/wayland/__screens__/

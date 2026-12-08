@@ -127,7 +127,7 @@ jobs:
           retention-days: 7
 
   e2e-wayland:
-    name: Wayland driver smoke (headless sway)
+    name: make e2e-wayland (headless sway)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -138,8 +138,8 @@ jobs:
         with:
           gui: "true"
           packages: sway foot
-      # Development smoke for the native Wayland driver: it approves rather
-      # than compares, and keeps every captured image for review.
+      # The native Wayland driver against foot: compares with the images
+      # approved on the runner and keeps every captured image as evidence.
       - run: make e2e-wayland WAYLAND_ARTIFACTS="$RUNNER_TEMP/wayland-artifacts"
       - name: Keep the evidence
         if: always()
