@@ -32,13 +32,59 @@ const (
 type windows struct {
 	// title filters the subject's title; nil accepts any.
 	title *regexp.Regexp
-	// subject is the pinned application window, 0 before discovery.
+	// subject is the scenario's application window, 0 before discovery.
 	subject int64
-	// selected is the window of the current step: the subject, or the
-	// active window a step selected.
+	// seen is the highest container id in the tree when the subject was
+	// last found there.
+	seen int64
+	// selected is the window a step selected with window: active; 0
+	// addresses the subject.
 	selected int64
 	// sized records the windows kago has moved and resized.
 	sized map[int64]bool
+}
+
+// observe applies the identity rules of driver.Driver.SelectWindow to the
+// application's windows in the tree. sway destroys a window's container when
+// the window unmaps and creates one with a new id when it maps again, so the
+// tree cannot tell a hidden subject from a closed one. A subject in the tree
+// keeps its identity. One missing from it counts as hidden: a window that was
+// in the tree when the subject was last found, such as a dialog over it,
+// never replaces it. The oldest matching window that appeared since, the
+// smallest container id, does: the subject shown again, or the window the
+// application replaced it with. A selected window that left the tree gives
+// the step back to the subject.
+func (w *windows) observe(views []node) {
+	present := func(id int64) bool {
+		return id != 0 && slices.ContainsFunc(views, func(v node) bool { return v.ID == id })
+	}
+	if !present(w.subject) {
+		var next int64
+		for _, v := range views {
+			if v.ID > w.seen && (w.title == nil || w.title.MatchString(v.Name)) && (next == 0 || v.ID < next) {
+				next = v.ID
+			}
+		}
+		if next != 0 {
+			w.subject = next
+		}
+	}
+	if present(w.subject) {
+		for _, v := range views {
+			w.seen = max(w.seen, v.ID)
+		}
+	}
+	if !present(w.selected) {
+		w.selected = 0
+	}
+}
+
+// addressed is the container id of the window the step addresses.
+func (w *windows) addressed() int64 {
+	if w.selected != 0 {
+		return w.selected
+	}
+	return w.subject
 }
 
 // applicationViews returns the windows of the application's processes.
@@ -87,11 +133,12 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 		return err
 	}
 	s.app = child
-	if err := s.refreshSubject(timeout); err != nil {
+	if _, err := s.target(timeout); err != nil {
 		return fmt.Errorf("window discovery: %w; window_title=%q; application output: %s", err, app.WindowTitle, s.appLog.String())
 	}
-	s.windows.selected = s.windows.subject
-	return nil
+	// The first window gets the keyboard focus once; later operations
+	// move the focus only to deliver keys.
+	return s.ipc.command(timeout, fmt.Sprintf("[con_id=%d] focus", s.windows.subject))
 }
 
 func envValue(env []string, key string) string {
@@ -103,58 +150,34 @@ func envValue(env []string, key string) string {
 	return ""
 }
 
-// refreshSubject waits until a subject window exists, choosing the oldest
-// application window whose title matches when the subject is gone, and
-// sizes it to the output once.
-func (s *session) refreshSubject(ctx context.Context) error {
-	var subject node
-	err := linuxhost.Poll(ctx, socketPoll, func() (bool, error) {
-		views, err := s.applicationViews(ctx)
-		if err != nil {
-			return false, err
-		}
-		for _, v := range views {
-			if v.ID == s.windows.subject {
-				subject = v
-				return true, nil
-			}
-		}
-		for _, v := range views {
-			if s.windows.title == nil || s.windows.title.MatchString(v.Name) {
-				subject, s.windows.subject = v, v.ID
-				return true, nil
-			}
-		}
-		if s.app.AwaitExit(doneContext()) {
-			return false, fmt.Errorf("application exited without a window: %w", s.app.Wait())
-		}
-		return false, nil
-	}, nil)
+// locate reads the application's windows once, applies the identity rules
+// and returns the window the step addresses when it is in the tree.
+func (s *session) locate(ctx context.Context) (node, bool, error) {
+	views, err := s.applicationViews(ctx)
 	if err != nil {
-		return err
+		return node{}, false, err
 	}
-	if s.windows.sized[subject.ID] {
-		return nil
+	s.windows.observe(views)
+	id := s.windows.addressed()
+	for _, v := range views {
+		if id != 0 && v.ID == id {
+			return v, true, nil
+		}
 	}
-	if err := s.fit(ctx, subject.ID); err != nil {
-		return err
-	}
-	s.windows.sized[subject.ID] = true
-	return nil
+	return node{}, false, nil
 }
 
-// doneContext is an ended context: AwaitExit with it reports, without
-// waiting, whether the process already exited.
-func doneContext() context.Context {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	return ctx
+// applicationGone reports that the launched process and every process left
+// in its process group exited. A launcher that exits after starting the
+// application in its group is not gone.
+func (s *session) applicationGone() bool {
+	return s.app != nil && !s.app.Running()
 }
 
 // fit moves the window to the origin, sizes it to the output and waits
-// until its client area covers the output.
+// until its client area covers the output. It leaves the focus alone.
 func (s *session) fit(ctx context.Context, id int64) error {
-	command := fmt.Sprintf("[con_id=%d] floating enable, border none, resize set width %d px height %d px, move absolute position 0 0, focus", id, s.width, s.height)
+	command := fmt.Sprintf("[con_id=%d] floating enable, border none, resize set width %d px height %d px, move absolute position 0 0", id, s.width, s.height)
 	if err := s.ipc.command(ctx, command); err != nil {
 		return err
 	}
@@ -189,38 +212,41 @@ func (s *session) view(ctx context.Context, id int64) (node, bool, error) {
 }
 
 // SelectWindow selects the subject or the focused application window
-// other than the subject for one step.
+// other than the subject for one step. It waits for the focused window, not
+// for the subject.
 func (s *session) SelectWindow(ctx context.Context, target driver.Window) error {
 	return s.bounded(ctx, func(ctx context.Context) error {
-		if err := s.refreshSubject(ctx); err != nil {
-			return err
-		}
+		s.windows.selected = 0
 		switch target {
 		case "", driver.Subject:
-			s.windows.selected = s.windows.subject
-			return nil
+			// The subject can stay hidden while another window is active;
+			// every operation that needs it waits for it.
+			_, _, err := s.locate(ctx)
+			return err
 		case driver.Active:
 		default:
 			return fmt.Errorf("unknown window selection %q", target)
 		}
 		var views []node
-		err := linuxhost.Poll(ctx, socketPoll, func() (bool, error) {
+		return linuxhost.Poll(ctx, socketPoll, func() (bool, error) {
 			var err error
-			views, err = s.applicationViews(ctx)
-			if err != nil {
+			if views, err = s.applicationViews(ctx); err != nil {
 				return false, err
 			}
+			s.windows.observe(views)
 			for _, v := range views {
 				if v.Focused && v.ID != s.windows.subject {
 					s.windows.selected = v.ID
 					return true, nil
 				}
 			}
+			if s.applicationGone() {
+				return false, fmt.Errorf("window: %s: application exited without a window other than the subject: %w", driver.Active, s.app.Wait())
+			}
 			return false, nil
 		}, func(err error) error {
 			return fmt.Errorf("window: %s found no focused application window other than the subject %d (windows: %s): %w", driver.Active, s.windows.subject, describe(views), err)
 		})
-		return err
 	})
 }
 
@@ -257,23 +283,39 @@ func (s *session) ActiveClient() uint64 {
 	return id
 }
 
-// target returns the selected window's client area, waiting for it to
-// exist when ctx allows.
+// target returns the client area of the window the step addresses. It
+// waits for the window to be in the tree, except under
+// driver.WithoutWindowWait, where a missing window returns
+// driver.ErrWindowUnavailable at once, and fails once the application exited.
+// A subject kago has not sized yet is moved to the origin and sized to the
+// output first.
 func (s *session) target(ctx context.Context) (rect, error) {
-	if s.windows.selected == s.windows.subject {
-		if err := s.refreshSubject(ctx); err != nil {
-			return rect{}, err
+	var v node
+	err := linuxhost.Poll(ctx, socketPoll, func() (bool, error) {
+		found, ok, err := s.locate(ctx)
+		if err != nil || ok {
+			v = found
+			return ok, err
 		}
-		s.windows.selected = s.windows.subject
-	}
-	v, ok, err := s.view(ctx, s.windows.selected)
+		if s.applicationGone() {
+			return false, fmt.Errorf("application exited without a window: %w", s.app.Wait())
+		}
+		if !driver.WaitsForWindow(ctx) {
+			return false, driver.ErrWindowUnavailable
+		}
+		return false, nil
+	}, nil)
 	if err != nil {
 		return rect{}, err
 	}
-	if !ok {
-		return rect{}, driver.ErrWindowUnavailable
+	if v.ID != s.windows.subject || s.windows.sized[v.ID] {
+		return v.client(), nil
 	}
-	return v.client(), nil
+	if err := s.fit(ctx, v.ID); err != nil {
+		return rect{}, err
+	}
+	s.windows.sized[v.ID] = true
+	return rect{Width: s.width, Height: s.height}, nil
 }
 
 // Stop asks the application's windows to close unless the engine asked

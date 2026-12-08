@@ -238,7 +238,7 @@ func (s *session) Memory(ctx context.Context) (rss uint64, err error) {
 // Inspect reports the session's windows, selection and output.
 func (s *session) Inspect(ctx context.Context) (state map[string]any, err error) {
 	err = s.bounded(ctx, func(ctx context.Context) error {
-		state = map[string]any{"application_log": s.appLog.String(), "runtime_directory": s.runtime, "size": []int{s.width, s.height}, "subject": s.windows.subject, "selected": s.windows.selected, "damage_events": s.damage.count()}
+		state = map[string]any{"application_log": s.appLog.String(), "runtime_directory": s.runtime, "size": []int{s.width, s.height}, "subject": s.windows.subject, "selected": s.windows.addressed(), "damage_events": s.damage.count()}
 		root, err := s.ipc.tree(ctx)
 		if err != nil {
 			return err
