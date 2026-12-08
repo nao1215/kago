@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/build"
 	"io"
 	"maps"
 	"os"
@@ -79,6 +80,12 @@ func run() error {
 // only they reach is reported unless .deadcode-allow names it.
 const deadcodeRoot = "./cmd/kago"
 
+// deadcodeSystems are the systems kago has drivers for. A function is dead
+// when every one of them whose build compiles its file leaves it
+// unreachable, so a Windows driver function counts as well as one shared by
+// both systems that only one of them calls.
+var deadcodeSystems = []string{"linux", "windows"}
+
 // deadcode reports functions the kago binary never reaches, tests not
 // counted, unless .deadcode-allow lists them as package.Function with a reason.
 func deadcode(ctx context.Context) error {
@@ -98,29 +105,83 @@ func deadcode(ctx context.Context) error {
 		}
 		allow[strings.TrimSpace(name)] = true
 	}
-	out, err := process.Run(ctx, "", os.Environ(), "go", "tool", "-modfile=tools/go.mod", "deadcode", "-test=false", deadcodeRoot)
+	reports, err := unreachable(ctx)
 	if err != nil {
-		return fmt.Errorf("deadcode: %w\n%s", err, out)
+		return err
 	}
 	var failures []string
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		if line == "" {
+	for key, line := range reports.lines {
+		file, name, _ := strings.Cut(key, "\x00")
+		if allow[filepath.Dir(file)+"."+name] || !deadEverywhere(reports.dead, key, file) {
 			continue
 		}
-		// go tool may print module download progress before the report.
-		if strings.HasPrefix(line, "go: downloading ") {
-			continue
-		}
-		position, name, ok := strings.Cut(line, "unreachable func: ")
-		file, _, _ := strings.Cut(position, ":")
-		if !ok || !allow[filepath.Dir(file)+"."+name] {
-			failures = append(failures, line)
-		}
+		failures = append(failures, line)
 	}
 	if len(failures) > 0 {
+		slices.Sort(failures)
 		return fmt.Errorf("unreachable functions:\n%s", strings.Join(failures, "\n"))
 	}
 	return nil
+}
+
+// deadReports holds, by system, the functions deadcode found unreachable,
+// keyed by file and name, and one report line for each.
+type deadReports struct {
+	dead  map[string]map[string]bool
+	lines map[string]string
+}
+
+// unreachable runs deadcode for each of deadcodeSystems. The tool is built
+// for this machine once and loads the packages of each system.
+func unreachable(ctx context.Context) (reports deadReports, err error) {
+	dir, err := os.MkdirTemp("", "kagodev-deadcode-")
+	if err != nil {
+		return deadReports{}, err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
+	tool := filepath.Join(dir, "deadcode")
+	host := slices.DeleteFunc(os.Environ(), func(entry string) bool { return strings.HasPrefix(entry, "GOOS=") })
+	if out, err := process.Run(ctx, "", host, "go", "build", "-modfile=tools/go.mod", "-o", tool, "golang.org/x/tools/cmd/deadcode"); err != nil {
+		return deadReports{}, fmt.Errorf("deadcode build: %w\n%s", err, out)
+	}
+	reports = deadReports{dead: map[string]map[string]bool{}, lines: map[string]string{}}
+	for _, goos := range deadcodeSystems {
+		out, err := process.Run(ctx, "", append(slices.Clone(host), "GOOS="+goos), tool, "-test=false", deadcodeRoot)
+		if err != nil {
+			return reports, fmt.Errorf("deadcode %s: %w\n%s", goos, err, out)
+		}
+		reports.dead[goos] = map[string]bool{}
+		for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+			// go may print module download progress before the report.
+			if line == "" || strings.HasPrefix(line, "go: downloading ") {
+				continue
+			}
+			position, name, ok := strings.Cut(line, "unreachable func: ")
+			if !ok {
+				return reports, fmt.Errorf("deadcode %s: unexpected line %q", goos, line)
+			}
+			file, _, _ := strings.Cut(position, ":")
+			key := file + "\x00" + name
+			reports.dead[goos][key] = true
+			if _, seen := reports.lines[key]; !seen {
+				reports.lines[key] = line
+			}
+		}
+	}
+	return reports, err
+}
+
+// deadEverywhere reports whether every system whose build compiles file
+// found the function key unreachable.
+func deadEverywhere(dead map[string]map[string]bool, key, file string) bool {
+	for _, goos := range deadcodeSystems {
+		ctxt := build.Default
+		ctxt.GOOS = goos
+		if compiled, err := ctxt.MatchFile(filepath.Dir(file), filepath.Base(file)); err == nil && compiled && !dead[goos][key] {
+			return false
+		}
+	}
+	return true
 }
 
 // reportTests copies the test output to stdout and names the decision of

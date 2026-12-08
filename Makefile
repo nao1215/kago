@@ -52,16 +52,22 @@ lint: arch deadcode complexity
 	KAGO_LINT_TOOLS=1 $(GO) tool kagodev lint
 	$(GO) tool kagodev scan-shots
 	$(GOLANGCI_LINT) run ./...
+	GOOS=windows $(GOLANGCI_LINT) run ./...
 	$(GOLANGCI_LINT) fmt --diff
 	$(GO) mod tidy -diff
 	$(GO) -C tools mod tidy -diff
 	@if [ -d .github/workflows ]; then actionlint && zizmor --offline .github/workflows; fi
+# go-arch-lint loads the packages of one system, so the levels are checked
+# for the Linux and the Windows builds; the tool is built for this machine.
 arch:
-	$(GO) tool -modfile=tools/go.mod go-arch-lint check
+	$(GO) build -modfile=tools/go.mod -o bin/go-arch-lint github.com/fe3dback/go-arch-lint
+	bin/go-arch-lint check
+	GOOS=windows bin/go-arch-lint check
 deadcode:
 	$(GO) tool kagodev deadcode
 complexity:
 	$(GOLANGCI_LINT) run -c .golangci-complexity.yml --new-from-merge-base=$(BASE) ./...
+	GOOS=windows $(GOLANGCI_LINT) run -c .golangci-complexity.yml --new-from-merge-base=$(BASE) ./...
 	$(GOLANGCI_LINT) run -c .golangci-complexity.yml ./internal/spec/... ./internal/engine/...
 
 # Build the documentation website into website/public and check that every

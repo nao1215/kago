@@ -49,9 +49,12 @@ func TestSleepGuard(t *testing.T) {
 	for _, timer := range []string{"NewTicker(1)", "Tick(1)", "NewTimer(1)", "After(1)"} {
 		guard(t, "K002", "internal/driver/linux/window_linux.go", "package linux\nimport \"time\"\nvar _ = time."+timer)
 		guard(t, "K002", "internal/driver/wayland/session_linux.go", "package wayland\nimport \"time\"\nvar _ = time."+timer)
+		guard(t, "K002", "internal/driver/windows/window_windows.go", "package windows\nimport \"time\"\nvar _ = time."+timer)
 	}
-	if got := Check(t.TempDir(), pollFile, []byte("package linux\nimport \"time\"\nvar _ = time.NewTicker(1)")); len(got["K002"]) != 0 {
-		t.Fatal("K002 rejected the poll helper", got["K002"])
+	for _, family := range driverFamilies {
+		if got := Check(t.TempDir(), family.pollFile, []byte("package d\nimport \"time\"\nvar _ = time.NewTicker(1)")); len(got["K002"]) != 0 {
+			t.Fatal("K002 rejected the poll helper", family.pollFile, got["K002"])
+		}
 	}
 	for _, wait := range []string{"<-time.After(d)", "t := time.NewTimer(d); <-t.C", "time.AfterFunc(d, func() {})", "for range time.Tick(d) {}"} {
 		guard(t, "K002", "internal/engine/shot.go", "package engine\nimport \"time\"\nfunc (e *execution) shot(d time.Duration) { "+wait+" }")
@@ -212,40 +215,52 @@ func TestSizeLimitsGuard(t *testing.T) {
 
 func TestPlatformWiring(t *testing.T) { rule(t, "K025") }
 func TestPlatformWiringGuard(t *testing.T) {
-	for _, dir := range linuxDrivers {
-		imp := importPath(dir)
-		for _, header := range []string{"", "//go:build e2e\n\n", "//go:build linux || darwin\n\n"} {
-			guard(t, "K025", "internal/cli/cli.go", header+"package cli\nimport _ \""+imp+"\"\n")
-		}
-		for path, header := range map[string]string{"internal/cli/platform_linux.go": "", "internal/dev/integration/integration.go": "//go:build e2e && linux\n\n"} {
-			if got := Check(t.TempDir(), path, []byte(header+"package cli\nimport _ \""+imp+"\"\n")); len(got["K025"]) != 0 {
-				t.Fatal("K025 rejected a Linux-only file", path, got["K025"])
+	for _, family := range driverFamilies {
+		for _, dir := range family.dirs {
+			imp := importPath(dir)
+			for _, header := range []string{"", "//go:build e2e\n\n", "//go:build " + family.goos + " || darwin\n\n", "//go:build e2e && (linux || windows)\n\n"} {
+				guard(t, "K025", "internal/cli/cli.go", header+"package cli\nimport _ \""+imp+"\"\n")
+			}
+			for path, header := range map[string]string{"internal/cli/platform_" + family.goos + ".go": "", "internal/dev/integration/integration.go": "//go:build e2e && " + family.goos + "\n\n"} {
+				if got := Check(t.TempDir(), path, []byte(header+"package cli\nimport _ \""+imp+"\"\n")); len(got["K025"]) != 0 {
+					t.Fatal("K025 rejected a file of its system", path, got["K025"])
+				}
 			}
 		}
 	}
+	// A Linux file importing the Windows driver is still wired wrong.
+	guard(t, "K025", "internal/cli/platform_linux.go", "package cli\nimport _ \""+importPath("internal/driver/windows/")+"\"\n")
 }
 
-// TestLinuxDriversGuard proves that a new Linux driver directory left out of
-// linuxDrivers, and a listed one that is gone or builds elsewhere, fail
-// K002 and K025 instead of escaping both.
-func TestLinuxDriversGuard(t *testing.T) {
+// TestDriverFamiliesGuard proves that a new driver directory left out of
+// its system's family, and a listed one that is gone or builds elsewhere,
+// fail K002 and K025 instead of escaping both.
+func TestDriverFamiliesGuard(t *testing.T) {
 	files := fstest.MapFS{
-		"internal/driver/driver.go":                  {},
-		"internal/driver/linux/linux_linux.go":       {},
-		"internal/driver/linux/linux_linux_test.go":  {},
-		"internal/driver/wlroots/session_linux.go":   {},
-		"internal/driver/darwin/darwin_darwin.go":    {},
-		"internal/driver/portable/portable.go":       {},
-		"internal/driver/portable/portable_linux.go": {},
-		"internal/driver/empty/README":               {},
+		"internal/driver/driver.go":                   {},
+		"internal/driver/linux/linux_linux.go":        {},
+		"internal/driver/linux/linux_linux_test.go":   {},
+		"internal/driver/wlroots/session_linux.go":    {},
+		"internal/driver/darwin/darwin_darwin.go":     {},
+		"internal/driver/portable/portable.go":        {},
+		"internal/driver/portable/portable_linux.go":  {},
+		"internal/driver/empty/README":                {},
+		"internal/driver/win/session_windows.go":      {},
+		"internal/driver/win/session_windows_test.go": {},
 	}
-	issues := CheckLinuxDrivers(files, []string{"internal/driver/linux/", "internal/driver/wlroots/"})
+	issues := CheckDriverFamily(files, "linux", []string{"internal/driver/linux/", "internal/driver/wlroots/"})
 	if len(issues) != 0 {
 		t.Fatal("the matching list rejected:", issues)
 	}
-	issues = CheckLinuxDrivers(files, []string{"internal/driver/linux/", "internal/driver/portable/"})
+	issues = CheckDriverFamily(files, "linux", []string{"internal/driver/linux/", "internal/driver/portable/"})
 	if len(issues) != 2 || !strings.HasPrefix(issues[0], "internal/driver/wlroots/ ") || !strings.HasPrefix(issues[1], "internal/driver/portable/ ") {
 		t.Fatal("a missing or wrong entry accepted:", issues)
+	}
+	if issues := CheckDriverFamily(files, "windows", []string{"internal/driver/win/"}); len(issues) != 0 {
+		t.Fatal("the matching Windows list rejected:", issues)
+	}
+	if issues := CheckDriverFamily(files, "windows", nil); len(issues) != 1 || !strings.HasPrefix(issues[0], "internal/driver/win/ holds only windows files") {
+		t.Fatal("a Windows driver missing from its family accepted:", issues)
 	}
 }
 
