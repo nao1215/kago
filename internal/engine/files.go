@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
 )
 
@@ -83,8 +84,7 @@ func DecodePNG(r io.ReadSeeker) (*image.RGBA, error) {
 }
 
 func loadPNG(path string) (_ *image.RGBA, err error) {
-	// #nosec G304 -- The caller supplies a local spec, baseline or artifact path to this file operation.
-	f, err := os.Open(path)
+	f, err := openRegular(nil, path)
 	if err != nil {
 		return nil, err
 	}
@@ -92,8 +92,19 @@ func loadPNG(path string) (_ *image.RGBA, err error) {
 	return DecodePNG(f)
 }
 
+// savePNG writes a screenshot, an approved image or another image artifact;
+// a failure is KGO5001.
 func savePNG(path string, img *image.RGBA) error {
-	return writeFile(path, func(w io.Writer) error { return png.Encode(w, img) })
+	return unsaved(writeFile(path, func(w io.Writer) error { return png.Encode(w, img) }))
+}
+
+// unsaved classifies a failed write of a scenario's generated artifact as
+// KGO5001, which the CLI reports with exit code 5.
+func unsaved(err error) error {
+	if err == nil {
+		return nil
+	}
+	return diag.Output.Errorf("%w", err)
 }
 
 // errNotRegular reports a path that names something other than a regular
@@ -104,13 +115,12 @@ var errNotRegular = errors.New("is not a regular file")
 // fixture source the spec author chose.
 const unbounded = math.MaxInt64 - 1
 
-// readRegular reads the regular file at path, beneath root unless root is
-// nil, and fails when it holds more than limit bytes. It is the engine's one
-// open of a file by name besides writeFile, and it opens for reading only. The open does not block: a FIFO with no
-// writer, which a blocking open waits on for good, is opened, found not to be
-// a regular file and closed, and the error is an *fs.PathError wrapping
-// errNotRegular.
-func readRegular(root *os.Root, path string, limit int64) (data []byte, err error) {
+// openRegular opens the regular file at path for reading, beneath root unless
+// root is nil. With writeFile it is the engine's only open of a file by name.
+// The open does not block: a FIFO with no writer, which a blocking open waits
+// on for good, is opened, found not to be a regular file and closed, and the
+// error is an *fs.PathError wrapping errNotRegular.
+func openRegular(root *os.Root, path string) (*os.File, error) {
 	open := os.OpenFile
 	if root != nil {
 		open = root.OpenFile
@@ -119,14 +129,24 @@ func readRegular(root *os.Root, path string, limit int64) (data []byte, err erro
 	if err != nil {
 		return nil, err
 	}
-	defer func() { err = errors.Join(err, file.Close()) }()
 	info, err := file.Stat()
+	if err == nil && !info.Mode().IsRegular() {
+		err = &fs.PathError{Op: "open", Path: path, Err: errNotRegular}
+	}
+	if err != nil {
+		return nil, errors.Join(err, file.Close())
+	}
+	return file, nil
+}
+
+// readRegular reads the file openRegular opens and fails when it holds more
+// than limit bytes.
+func readRegular(root *os.Root, path string, limit int64) (data []byte, err error) {
+	file, err := openRegular(root, path)
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() {
-		return nil, &fs.PathError{Op: "open", Path: path, Err: errNotRegular}
-	}
+	defer func() { err = errors.Join(err, file.Close()) }()
 	data, err = io.ReadAll(io.LimitReader(file, limit+1))
 	if err == nil && int64(len(data)) > limit {
 		err = fmt.Errorf("%s: larger than %d bytes", path, limit)

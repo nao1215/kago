@@ -155,7 +155,7 @@
       "additionalProperties": false,
       "properties": {
         "equals": {
-          "description": "Text the file must equal, with CRLF read as LF and one trailing newline ignored on both sides. ${name} references expand.",
+          "description": "Text the file must equal, with CRLF read as LF and one trailing newline ignored on both sides; an empty value requires an empty file, and without equals any non-empty content holds. ${name} references expand.",
           "type": "string"
         },
         "file": {
@@ -690,7 +690,7 @@
           "type": "string"
         },
         "equals": {
-          "description": "Text the file must equal, with CRLF read as LF and one trailing newline ignored on both sides. ${name} references expand.",
+          "description": "Text the file must equal, with CRLF read as LF and one trailing newline ignored on both sides; an empty value requires an empty file, and without equals any non-empty content holds. ${name} references expand.",
           "type": "string"
         },
         "file": {

@@ -77,14 +77,14 @@ func (w Wait) Settle() Settle {
 }
 
 // Probe is a file condition with every default applied: app.ready or a file
-// wait. An empty equals accepts any non-empty content.
+// wait. An omitted equals accepts any non-empty content.
 type Probe struct {
 	// Scope names the key that declared the probe, app.ready or wait, for messages.
 	Scope string
 	// Path is the file the probe reads.
 	Path string
-	// Equals is the text the file must hold; empty accepts any non-empty content.
-	Equals string
+	// Equals is the text the file must hold; nil accepts any non-empty content.
+	Equals *string
 	// Hold is how long the file must hold without interruption.
 	Hold time.Duration
 	// Timeout bounds the wait.
@@ -102,13 +102,14 @@ func (w Wait) Probe() Probe {
 }
 
 // Holds reports whether content satisfies the probe: equal to equals with
-// CRLF read as LF and one trailing newline ignored, or non-empty when equals is empty.
+// CRLF read as LF and one trailing newline ignored, so an empty equals
+// requires an empty file, or non-empty when equals was omitted.
 func (p Probe) Holds(content string) bool {
-	if p.Equals == "" {
+	if p.Equals == nil {
 		return content != ""
 	}
 	fold := func(s string) string { return strings.TrimSuffix(strings.ReplaceAll(s, "\r\n", "\n"), "\n") }
-	return fold(content) == fold(p.Equals)
+	return fold(content) == fold(*p.Equals)
 }
 
 // Resolved is one scenario's effective launch, settling and readiness probe.

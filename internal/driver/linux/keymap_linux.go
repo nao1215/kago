@@ -224,7 +224,10 @@ func (s *session) reuseKey(ctx context.Context, sym uint32) (xproto.Keycode, err
 	if code, ok := s.unicode.evict(); ok {
 		return code, nil
 	}
-	if err := s.ping(ctx, s.window); err != nil {
+	// The keycodes are recycled only after the client that received the
+	// typed keys, which can be another process than the selected client,
+	// proved it read them.
+	if err := s.fence(ctx); err != nil {
 		return 0, fmt.Errorf("no spare keycode for U+%04X: the client may still be decoding the %d remapped keycodes and %w; split the type step", sym&0xffffff, len(s.unicode.syms), err)
 	}
 	s.unicode.fence()

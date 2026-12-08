@@ -243,3 +243,33 @@ func TestClipToRegion(t *testing.T) {
 		}
 	})
 }
+
+// TestDestroyedWindowLosesItsIdentity proves a destroyed subject, selected
+// client or input recipient is forgotten once the event loop read its
+// DestroyNotify, so a window that reuses its id is identified again through
+// the subject filters instead of being taken for the old one. A window that
+// lives on keeps its role.
+func TestDestroyedWindowLosesItsIdentity(t *testing.T) {
+	d := newFakeDisplay(t, nil)
+	s := &session{conn: d.conn, root: 1, owner: 2, syncAtom: 9, watched: map[xproto.Window]bool{}, tracked: map[xproto.Window]bool{}, changes: make(chan struct{}, 1), eventsDone: make(chan struct{})}
+	go s.events()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	s.subject, s.window, s.explicitWindow, s.recipient = 5, 7, true, 8
+	d.send(t, xproto.DestroyNotifyEvent{Event: 1, Window: 7}.Bytes())
+	d.send(t, xproto.DestroyNotifyEvent{Event: 1, Window: 8}.Bytes())
+	if err := s.currentLifetimes(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if s.subject != 5 || s.window != 0 || s.explicitWindow || s.recipient != 0 {
+		t.Fatalf("subject %d window %d explicit %t recipient %d after the selected client and the recipient were destroyed", s.subject, s.window, s.explicitWindow, s.recipient)
+	}
+	s.window, s.recipient = 5, 5
+	d.send(t, xproto.DestroyNotifyEvent{Event: 1, Window: 5}.Bytes())
+	if err := s.currentLifetimes(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if s.subject != 0 || s.window != 0 || s.recipient != 0 {
+		t.Fatalf("subject %d window %d recipient %d after the subject was destroyed", s.subject, s.window, s.recipient)
+	}
+}

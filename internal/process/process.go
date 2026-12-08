@@ -8,6 +8,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -34,6 +36,8 @@ type Child struct {
 	outputErr error
 	// terminated and killed record what Stop had to send to the running child.
 	terminated, killed bool
+	// exitedFirst records that the child was reaped before Stop's first signal.
+	exitedFirst bool
 	// stopErr records the signals Stop failed to send.
 	stopErr error
 }
@@ -49,7 +53,12 @@ func Start(ctx context.Context, name string, args, env []string, dir string, out
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(name, args...) // #nosec G204 -- Specs explicitly select the application to execute.
+	path, err := lookPath(name, env, dir)
+	if err != nil {
+		return nil, errors.Join(err, reader.Close(), writer.Close())
+	}
+	cmd := exec.Command(path, args...) // #nosec G204 -- Specs explicitly select the application to execute.
+	cmd.Args[0] = name
 	cmd.Env, cmd.Dir, cmd.Stdout, cmd.Stderr = env, dir, writer, writer
 	var stop func(int, bool) error
 	var alive func(int) bool
@@ -84,6 +93,41 @@ func Start(ctx context.Context, name string, args, env []string, dir string, out
 	return c, nil
 }
 
+// lookPath resolves a command name without a slash on the PATH of env, the
+// environment the command starts with, as the shell the child would run
+// does, instead of on kago's own PATH: a spec that puts a fresh build first
+// on app.env's PATH must start that build. A relative PATH entry is taken
+// relative to dir. Without PATH in env, or for a name with a slash, the name
+// is returned as it is.
+func lookPath(name string, env []string, dir string) (string, error) {
+	if strings.Contains(name, "/") {
+		return name, nil
+	}
+	list, ok := "", false
+	for _, entry := range env {
+		if value, found := strings.CutPrefix(entry, "PATH="); found {
+			list, ok = value, true
+		}
+	}
+	if !ok {
+		return name, nil
+	}
+	for _, entry := range filepath.SplitList(list) {
+		if entry == "" {
+			entry = "."
+		}
+		path := filepath.Join(entry, name)
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(dir, path)
+		}
+		// #nosec G703 -- The spec's own PATH names the directories to search.
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0111 != 0 {
+			return path, nil
+		}
+	}
+	return "", &exec.Error{Name: name, Err: exec.ErrNotFound}
+}
+
 // PID identifies the owned process.
 func (c *Child) PID() int { return c.cmd.Process.Pid }
 
@@ -103,6 +147,18 @@ func (c *Child) Status() (code int, signal syscall.Signal) {
 		return 0, status.Signal()
 	}
 	return state.ExitCode(), 0
+}
+
+// OwnStatus reports how the child ended when it was reaped before Stop sent
+// its first signal, whether or not Stop then signaled processes it left in
+// its owned tree; exited is false while Stop has not run or when the child
+// was still running when Stop signaled.
+func (c *Child) OwnStatus() (code int, signal syscall.Signal, exited bool) {
+	if !c.exitedFirst {
+		return 0, 0, false
+	}
+	code, signal = c.Status()
+	return code, signal, true
 }
 
 // Stop interrupts the child, escalates after a deadline, and reaps it. It
@@ -177,6 +233,11 @@ func (c *Child) AwaitExit(ctx context.Context) bool {
 // the owned tree alive, so processes a launcher left behind get the same
 // grace and are reported the same way as the launcher itself.
 func (c *Child) halt() {
+	select {
+	case <-c.done:
+		c.exitedFirst = true
+	default:
+	}
 	if !c.Running() {
 		// Sweep a process the tree started after the check; nothing is reported.
 		if c.stop != nil {

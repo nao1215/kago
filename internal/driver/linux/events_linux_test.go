@@ -4,6 +4,9 @@ package linux
 
 import (
 	"context"
+	"errors"
+	"image"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -118,5 +121,71 @@ func TestShapeChangeIsAChange(t *testing.T) {
 	case <-s.changes:
 	case <-time.After(10 * time.Second):
 		t.Fatal("a shape change published no change")
+	}
+}
+
+// blockedIn waits until a goroutine is blocked in a select inside function,
+// so a test can change what that goroutine waits for after it started waiting.
+func blockedIn(t *testing.T, function string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		buf := make([]byte, 1<<20)
+		for _, g := range strings.Split(string(buf[:runtime.Stack(buf, true)]), "\n\n") {
+			if strings.Contains(g, "[select") && strings.Contains(g, function) {
+				return
+			}
+		}
+		runtime.Gosched()
+	}
+	t.Fatalf("no goroutine blocked in %s", function)
+}
+
+// TestRepairsSettledWaitsForEveryGeneration proves a capture waiting for
+// repair A goes on waiting when repair B is registered after A finished but
+// before the waiter woke.
+func TestRepairsSettledWaitsForEveryGeneration(t *testing.T) {
+	var r repairs
+	r.add(5)
+	settled := make(chan error, 1)
+	go func() { settled <- r.settled(context.Background()) }()
+	blockedIn(t, "(*repairs).settled")
+	// A finishes and B is registered before the waiter can run again.
+	r.mu.Lock()
+	close(r.idle)
+	r.queue, r.idle = []xproto.Window{6}, make(chan struct{})
+	r.mu.Unlock()
+	select {
+	case err := <-settled:
+		t.Fatalf("settled returned with repair B pending: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	r.finish(6, errors.New("lost"))
+	if err := <-settled; err == nil || !strings.Contains(err.Error(), "repaint window 6") {
+		t.Fatalf("settled did not report repair B: %v", err)
+	}
+}
+
+// TestCaptureReadsAfterTheRepairs proves the frame read of a capture follows
+// every pending border repair: the read sees the repair finished and the
+// repair's failure fails the capture.
+func TestCaptureReadsAfterTheRepairs(t *testing.T) {
+	var s session
+	s.repairs.add(5)
+	time.AfterFunc(50*time.Millisecond, func() { s.repairs.finish(5, errors.New("lost")) })
+	read := false
+	_, err := s.readRepaired(context.Background(), func() (*image.RGBA, error) {
+		read = true
+		return image.NewRGBA(image.Rect(0, 0, 1, 1)), nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "repaint window 5") || read {
+		t.Fatalf("capture read the frame before the repair finished: %v, read %t", err, read)
+	}
+	frame, err := s.readRepaired(context.Background(), func() (*image.RGBA, error) {
+		read = true
+		return image.NewRGBA(image.Rect(0, 0, 1, 1)), nil
+	})
+	if err != nil || frame == nil || !read {
+		t.Fatalf("capture with no repair pending: %v", err)
 	}
 }

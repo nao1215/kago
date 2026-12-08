@@ -82,7 +82,7 @@ func readySpec(t *testing.T, keys ...string) (*spec.Spec, Options) {
 	suite, options := makeSpec(t)
 	options.Update = true
 	suite.App.Env = map[string]string{"READY": "${workdir}/ready"}
-	suite.App.Ready = &spec.Ready{File: "ready", Equals: "idle", StableFor: dur("20ms"), Timeout: dur("1s")}
+	suite.App.Ready = &spec.Ready{File: "ready", Equals: new("idle"), StableFor: dur("20ms"), Timeout: dur("1s")}
 	steps := []spec.Step{}
 	for _, key := range keys {
 		steps = append(steps, spec.Step{Key: &key})
@@ -202,7 +202,7 @@ func TestReadyTransitions(t *testing.T) {
 	defer cancel()
 	result := make(chan error, 1)
 	go func() {
-		_, err := waitFile(ctx, testWorkdir(t, path), spec.Ready{File: path, Equals: "idle", StableFor: dur("30ms"), Timeout: dur("500ms")}.Probe())
+		_, err := waitFile(ctx, testWorkdir(t, path), spec.Ready{File: path, Equals: new("idle"), StableFor: dur("30ms"), Timeout: dur("500ms")}.Probe())
 		result <- err
 	}()
 	if err := os.WriteFile(path, []byte("busy"), 0600); err != nil {
@@ -222,7 +222,7 @@ func TestReadyTransitions(t *testing.T) {
 	if time.Since(start) < 60*time.Millisecond {
 		t.Fatal("ready hold duration not honored")
 	}
-	if _, err := waitFile(ctx, testWorkdir(t, path), spec.Ready{File: path, Equals: "busy", Timeout: dur("40ms"), StableFor: dur("10ms")}.Probe()); err == nil {
+	if _, err := waitFile(ctx, testWorkdir(t, path), spec.Ready{File: path, Equals: new("busy"), Timeout: dur("40ms"), StableFor: dur("10ms")}.Probe()); err == nil {
 		t.Fatal("wrong file content accepted")
 	}
 }
@@ -244,7 +244,7 @@ func TestReadyCreatesParentAndRenamesFile(t *testing.T) {
 		writes <- os.Rename(path+".tmp", path)
 	})
 	defer timer.Stop()
-	if _, err := waitFile(ctx, testWorkdir(t, path), spec.Ready{File: path, Equals: "idle", StableFor: dur("20ms"), Timeout: dur("500ms")}.Probe()); err != nil {
+	if _, err := waitFile(ctx, testWorkdir(t, path), spec.Ready{File: path, Equals: new("idle"), StableFor: dur("20ms"), Timeout: dur("500ms")}.Probe()); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-writes; err != nil {
@@ -257,7 +257,7 @@ func TestReadyTimeoutReportsObservedValue(t *testing.T) {
 	if err := os.WriteFile(path, []byte("busy: thumbnails"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := waitFile(context.Background(), testWorkdir(t, path), spec.Ready{File: path, Equals: "idle", StableFor: dur("1ms"), Timeout: dur("10ms")}.Probe())
+	_, err := waitFile(context.Background(), testWorkdir(t, path), spec.Ready{File: path, Equals: new("idle"), StableFor: dur("1ms"), Timeout: dur("10ms")}.Probe())
 	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "busy: thumbnails") {
 		t.Fatalf("missing timeout evidence: %v", err)
 	}
@@ -289,7 +289,7 @@ func TestReadyEndpointUsesSuccessfulHoldStart(t *testing.T) {
 		failures <- nil
 	}()
 	hold := 200 * time.Millisecond
-	endpoint, err := waitFile(context.Background(), testWorkdir(t, path), spec.Ready{File: path, Equals: "idle", StableFor: dur("200ms"), Timeout: dur("1s")}.Probe())
+	endpoint, err := waitFile(context.Background(), testWorkdir(t, path), spec.Ready{File: path, Equals: new("idle"), StableFor: dur("200ms"), Timeout: dur("1s")}.Probe())
 	returned := time.Now()
 	if err != nil {
 		t.Fatal(err)
@@ -350,7 +350,7 @@ func TestFileWaitAfterInputRequiresChange(t *testing.T) {
 			if err := os.WriteFile(path, []byte("idle"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			probe := spec.Wait{File: path, Equals: "idle", Timeout: dur("700ms")}
+			probe := spec.Wait{File: path, Equals: new("idle"), Timeout: dur("700ms")}
 			if test.hold != "" {
 				probe.StableFor = dur(test.hold)
 			}
@@ -398,7 +398,7 @@ func TestFileWaitAfterInputRequiresChange(t *testing.T) {
 	if err := os.WriteFile(path, []byte("idle"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := waitFile(context.Background(), testWorkdir(t, path), spec.Wait{File: path, Equals: "idle", StableFor: dur("1ms"), Timeout: dur("400ms")}.Probe()); err != nil {
+	if _, err := waitFile(context.Background(), testWorkdir(t, path), spec.Wait{File: path, Equals: new("idle"), StableFor: dur("1ms"), Timeout: dur("400ms")}.Probe()); err != nil {
 		t.Fatal("standalone wait rejected a holding file", err)
 	}
 }
@@ -407,7 +407,7 @@ func TestFileWaitAfterInputRequiresChange(t *testing.T) {
 // least stable_for old.
 func TestProbeHeld(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "ready")
-	p := spec.Probe{Scope: "app.ready", Path: path, Equals: "idle", Hold: time.Hour}
+	p := spec.Probe{Scope: "app.ready", Path: path, Equals: new("idle"), Hold: time.Hour}
 	check := func(want bool) {
 		t.Helper()
 		if held, err := alreadyHeld(testWorkdir(t, path), p); err != nil || held != want {
@@ -557,4 +557,89 @@ func testWorkdir(t *testing.T, path string) *workdir {
 		}
 	})
 	return &workdir{dir: dir, root: root}
+}
+
+// TestReadyFollowsALinkInsideTheWorkdir proves a probe file that is a
+// relative symbolic link to a file in a subdirectory of the workdir sees a
+// write to the target, which changes nothing in the link's own directory,
+// and sees the link retargeted to another file.
+func TestReadyFollowsALinkInsideTheWorkdir(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		change func(dir string) error
+	}{
+		{"target written", func(dir string) error {
+			return os.WriteFile(filepath.Join(dir, "state", "ready"), []byte("idle"), 0600)
+		}},
+		{"link retargeted", func(dir string) error {
+			if err := os.WriteFile(filepath.Join(dir, "other", "ready"), []byte("idle"), 0600); err != nil {
+				return err
+			}
+			if err := os.Symlink(filepath.Join("other", "ready"), filepath.Join(dir, "ready.new")); err != nil {
+				return err
+			}
+			return os.Rename(filepath.Join(dir, "ready.new"), filepath.Join(dir, "ready"))
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for _, sub := range []string{"state", "other"} {
+				if err := os.MkdirAll(filepath.Join(dir, sub), 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.WriteFile(filepath.Join(dir, "state", "ready"), []byte("busy"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(dir, "ready")
+			if err := os.Symlink(filepath.Join("state", "ready"), path); err != nil {
+				t.Fatal(err)
+			}
+			work := testWorkdir(t, path)
+			w, err := newFileWait(work, spec.Ready{File: path, Equals: new("idle"), StableFor: dur("10ms"), Timeout: dur("2s")}.Probe(), false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := w.close(); err != nil {
+					t.Error(err)
+				}
+			})
+			changed := make(chan error, 1)
+			timer := time.AfterFunc(50*time.Millisecond, func() { changed <- test.change(dir) })
+			defer timer.Stop()
+			if _, err := w.wait(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-changed; err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+// TestEmptyEqualsWaitsForAnEmptyFile proves an explicit equals: "" holds
+// when the file is empty, as an application that truncates its status file
+// when it finishes leaves it, and not while the file holds other text.
+func TestEmptyEqualsWaitsForAnEmptyFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "status")
+	suite, err := spec.Parse("empty.kago.yaml", []byte("version: '1'\napp: {command: app, size: [8, 8], ready: {file: status, equals: '', timeout: 50ms}}\nscenarios: [{name: s, steps: [{wait: {file: status, equals: '', timeout: 50ms}}, {shot: initial}]}]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, probe := range map[string]spec.Probe{"app.ready": suite.App.Ready.Probe(), "wait": suite.Scenarios[0].Steps[0].Wait.Probe()} {
+		probe.Path = path
+		if err := os.WriteFile(path, []byte("busy"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := waitFile(context.Background(), testWorkdir(t, path), probe); err == nil {
+			t.Fatalf("%s: equals '' accepted a busy file", name)
+		}
+		if err := os.WriteFile(path, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := waitFile(context.Background(), testWorkdir(t, path), probe); err != nil {
+			t.Fatalf("%s: equals '' rejected the empty file: %v", name, err)
+		}
+	}
 }

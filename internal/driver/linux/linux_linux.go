@@ -324,7 +324,8 @@ const closeGrace = time.Second
 // to that application is reported. An application with no window that
 // accepts the request is stopped at once. An application that exited before
 // any signal reports the exit status of the launched process or the signal
-// that ended it.
+// that ended it, and so does a launched process that ended before the
+// signals Stop sent to the processes it left.
 func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, error) {
 	if s.app == nil {
 		return driver.Exit{}, nil
@@ -355,9 +356,9 @@ func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, er
 		exit.Signal = "SIGTERM, then SIGKILL"
 	case terminated:
 		exit.Signal = "SIGTERM"
-	default:
-		// The application exited before kago signaled it: its own status counts.
-		code, signal := s.app.Status()
+	}
+	// The launched process exited before kago signaled: its own status counts.
+	if code, signal, exited := s.app.OwnStatus(); exited {
 		exit.Code = code
 		if signal != 0 {
 			exit.Crash = unix.SignalName(signal)

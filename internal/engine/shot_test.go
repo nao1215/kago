@@ -308,8 +308,9 @@ func TestScreenWaitTreatsAnotherSizeAsNotMatchedYet(t *testing.T) {
 }
 
 // TestShotReportsUnsavableEvidence proves a checkpoint whose capture or
-// approved image cannot be saved fails as an execution error, so a broken
-// output directory is never read as a visual mismatch or a passed approval.
+// approved image cannot be saved fails as an output error, KGO5001, so a
+// broken output directory is never read as a visual mismatch, a passed
+// approval or an application failure.
 func TestShotReportsUnsavableEvidence(t *testing.T) {
 	blocked := func(t *testing.T, path string) {
 		t.Helper()
@@ -321,7 +322,7 @@ func TestShotReportsUnsavableEvidence(t *testing.T) {
 		suite, options := makeSpec(t)
 		blocked(t, options.Artifacts)
 		r := runFake(t, suite, options, newFake())
-		if !r.Execution || !strings.Contains(r.Error, "not a directory") {
+		if !r.Execution || !r.Output || !strings.HasPrefix(r.Error, "KGO5001: ") || !strings.Contains(r.Error, "not a directory") {
 			t.Fatalf("unsavable capture: %+v", r)
 		}
 	})
@@ -330,7 +331,7 @@ func TestShotReportsUnsavableEvidence(t *testing.T) {
 		options.Update = true
 		blocked(t, filepath.Join(filepath.Dir(suite.Path), "__screens__"))
 		r := runFake(t, suite, options, newFake())
-		if !r.Execution || !strings.Contains(r.Error, "__screens__") || r.SnapshotsUpdated != 0 {
+		if !r.Execution || !r.Output || !strings.HasPrefix(r.Error, "KGO5001: ") || !strings.Contains(r.Error, "__screens__") || r.SnapshotsUpdated != 0 {
 			t.Fatalf("unsavable approval: %+v", r)
 		}
 	})
@@ -391,5 +392,42 @@ func TestSnapshotUpdateApprovesScreenWaitTarget(t *testing.T) {
 				t.Fatal("the approved image is not the screen after the input", err)
 			}
 		})
+	}
+}
+
+// stuckReader never proves that the application read its input.
+type stuckReader struct{ *fakeDriver }
+
+func (s *stuckReader) AwaitInputRead(ctx context.Context) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+// TestSnapshotUpdateScreenWaitFencesUnsettledInput proves the settling that
+// replaces wait.screen in snapshot update first waits until the application
+// read input sent with after_input: false, so the approved image shows the
+// reaction to it, and that the fence and the settling share the wait's timeout.
+func TestSnapshotUpdateScreenWaitFencesUnsettledInput(t *testing.T) {
+	key, off := "x", false
+	steps := []spec.Step{{Key: &key, AfterInput: &off}, {Wait: &spec.Wait{Screen: "opened", Timeout: dur("300ms")}}, {Shot: &spec.Shot{Name: "opened"}}}
+	suite, options := makeSpec(t)
+	options.Update = true
+	suite.Settling = spec.Settling{StableFor: dur("20ms"), Timeout: dur("5s")}
+	suite.Scenarios[0].Steps = steps
+	device := &lateReader{fakeDriver: newFake(), active: 1}
+	if r := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options); r.Error != "" {
+		t.Fatal(r.Error)
+	}
+	got, err := loadPNG(filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8", "test", "opened.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if device.fences != 1 || got.RGBAAt(1, 1) != (color.RGBA{R: 255, A: 255}) {
+		t.Fatalf("fenced %d times, approved %v: the image from before the input was approved", device.fences, got.RGBAAt(1, 1))
+	}
+	stuck := &stuckReader{fakeDriver: newFake()}
+	r := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return stuck, nil }, options)
+	if !strings.Contains(r.Error, "deadline exceeded") || r.Steps[1].Duration > 2*time.Second {
+		t.Fatalf("a fence that never ends was not bounded by the wait's timeout: %+v", r)
 	}
 }

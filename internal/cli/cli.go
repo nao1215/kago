@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -175,6 +176,9 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	if err != nil {
 		return emit(stderr, diag.Invocation.Errorf("%w", err))
 	}
+	if err := engine.CheckArtifacts(suites(jobs), dir); err != nil {
+		return emit(stderr, diag.Ensure(err, diag.Invocation))
+	}
 	if *metrics != "" {
 		*parallel = 1
 	}
@@ -201,13 +205,23 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	} else if err := renderReport(out, format, jobs, results, s); err != nil {
 		return emit(stderr, diag.Output.Errorf("report: %w", err))
 	}
+	return exitCode(results)
+}
+
+// exitCode is the exit code of a run: the largest of 1 for a failed
+// scenario, 4 for an errored one and 5 for one that could not persist its
+// output.
+func exitCode(results []engine.Result) int {
 	code := 0
 	for _, r := range results {
 		switch statusOf(r) {
 		case failed:
 			code = max(code, 1)
 		case errored:
-			code = 4
+			code = max(code, diag.Execution.ExitCode())
+			if r.Output {
+				code = diag.Output.ExitCode()
+			}
 		case passed:
 		}
 	}
@@ -236,6 +250,18 @@ func execute(ctx context.Context, jobs []job, parallel int, factory driver.Facto
 	workers.Wait()
 	return results
 }
+
+// suites returns the specs of jobs, each once, in job order.
+func suites(jobs []job) []*spec.Spec {
+	var out []*spec.Spec
+	for _, j := range jobs {
+		if !slices.Contains(out, j.suite) {
+			out = append(out, j.suite)
+		}
+	}
+	return out
+}
+
 func loadJobs(paths []string) ([]job, error) {
 	files, err := specTargets(paths)
 	if err != nil {

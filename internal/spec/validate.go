@@ -2,7 +2,7 @@ package spec
 
 import (
 	"fmt"
-	"os"
+	"reflect"
 	"regexp"
 	"strings"
 	"time"
@@ -107,7 +107,9 @@ func validateStepFields(s Step, app App, settling Settle) error {
 	if len(s.Mods) > 0 && !input.Kind.Pointer() {
 		return fmt.Errorf("mods require click, move, drag or wheel; hold modifiers of a key in its chord, as in key: ctrl-a")
 	}
-	if input.Kind.Pointer() {
+	// An active window has its own size, which the driver checks when the
+	// step selected it; app.size binds the subject only.
+	if input.Kind.Pointer() && s.Window != driver.Active {
 		if err := validatePoints(input.Points, app); err != nil {
 			return err
 		}
@@ -137,7 +139,7 @@ func validatePoints(points []int, app App) error {
 
 func validateWait(w Wait) error {
 	c := w.Condition()
-	if w.Equals != "" && c != ConditionFile {
+	if w.Equals != nil && c != ConditionFile {
 		return fmt.Errorf("wait.equals requires wait.file")
 	}
 	if len(w.Masks) > 0 && c != ConditionStable && c != ConditionScreen {
@@ -318,22 +320,23 @@ func FollowingWait(steps []Step, index int) *Wait {
 // overridesQuiet reports whether the step sets its own settling quiet interval.
 func (s Step) overridesQuiet() bool { return !s.StableFor.IsZero() }
 
-// CheckEnvironment checks the guarded fields of one scenario: app.command
-// unless it runs through the shell, app.cwd and every type step. It reads the
-// environment, so a run checks it once before its first scenario.
+// CheckEnvironment checks the ${env:NAME} references of the guarded fields
+// of one scenario: app.command, whether or not it runs through the shell,
+// app.cwd and every type step. It reads the environment, so a run checks it
+// once before its first scenario.
 func (s *Spec) CheckEnvironment(scenario Scenario) error {
 	app := s.Resolve(scenario).App
-	if err := checkEnvironment("app.command", app.Cmd(), app.RunsInShell()); err != nil {
+	if err := requireEnvironment("app.command", app.Cmd()); err != nil {
 		return err
 	}
-	if err := checkEnvironment("app.cwd", app.Dir(), false); err != nil {
+	if err := requireEnvironment("app.cwd", app.Dir()); err != nil {
 		return err
 	}
 	return walkSteps(scenario.Steps, func(step *Step, _ int) error {
 		if step.Type == nil {
 			return nil
 		}
-		return checkEnvironment("type", *step.Type, false)
+		return requireEnvironment("type", *step.Type)
 	})
 }
 
@@ -345,22 +348,21 @@ type ScenarioName struct {
 	Line int
 }
 
-// ScenarioNames reads the scenario names of a spec file without validating
-// it; a file that cannot be read or is not YAML yields none.
-func ScenarioNames(path string) []ScenarioName {
-	// #nosec G304 -- The path is a spec file beside one the caller selected.
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil
-	}
+// ScenarioNames reads the scenario names of the source of a spec file
+// without validating it; a source that is not YAML yields none. A name is
+// decoded by the rules a spec's string values follow, so every name the
+// spec decoder accepts is found, block scalars included.
+func ScenarioNames(data []byte) []ScenarioName {
 	tree, err := parser.ParseBytes(data, 0)
 	if err != nil || len(tree.Docs) != 1 {
 		return nil
 	}
 	var names []ScenarioName
 	for _, scenario := range sequence(mappingValue(tree.Docs[0].Body, "scenarios")) {
-		if name, ok := mappingValue(scenario, "name").(*ast.StringNode); ok {
-			names = append(names, ScenarioName{name.Value, name.GetToken().Position.Line})
+		node := mappingValue(scenario, "name")
+		var name string
+		if node != nil && decodeScalar(node, reflect.ValueOf(&name).Elem()) == nil {
+			names = append(names, ScenarioName{name, node.GetToken().Position.Line})
 		}
 	}
 	return names

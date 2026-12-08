@@ -121,8 +121,9 @@ func (e *execution) launch(ctx context.Context) error {
 // Without it the driver asks the application to close its windows and names
 // its request and grace in the exit. Either
 // way an application that does not exit is signaled, and the note says so.
-// An application that exits on its own with a nonzero status, or that a
-// signal kago did not send ends, fails the scenario. A driver that cannot
+// A launched process that exits on its own with a nonzero status, or that a
+// signal kago did not send ends, fails the scenario, also when kago then had
+// to signal processes it left. A driver that cannot
 // stop the application leaves it to Close, which fails a scenario with
 // app.quit: its quit file would go unanswered and its exit unchecked.
 func (e *execution) stop(ctx context.Context) (string, error) {
@@ -152,12 +153,16 @@ func (e *execution) stop(ctx context.Context) (string, error) {
 	if quit == nil {
 		grace, request = exit.Grace, exit.Request
 	}
+	failure := exitFailure(exit, request, quit != nil)
 	if exit.Signal == "" {
-		return "", exitFailure(exit, request, quit != nil)
+		return "", failure
 	}
 	note := fmt.Sprintf("the application did not exit within %s after %s; kago sent %s", grace, request, exit.Signal)
 	if exit.Unrequested {
 		note = fmt.Sprintf("no application window accepts %s; kago sent %s", request, exit.Signal)
+	}
+	if failure != nil {
+		return note, failure
 	}
 	if quit != nil {
 		return note, fmt.Errorf("quit: %s", note)
@@ -270,6 +275,34 @@ func (w *workdir) write(path string, data []byte) error {
 		_, err := out.Write(data)
 		return err
 	}))
+}
+
+// maxLinks bounds the symbolic links target follows, as the kernel's limit does.
+const maxLinks = 40
+
+// target returns the file path leads to through the relative symbolic links
+// of its last element that stay in the work directory, read through root;
+// path itself when it is no such link.
+func (w *workdir) target(path string) string {
+	current := path
+	for range maxLinks {
+		name, err := w.name(current)
+		if err != nil {
+			return path
+		}
+		link, err := w.root.Readlink(name)
+		if err != nil {
+			break
+		}
+		if filepath.IsAbs(link) {
+			return path
+		}
+		current = filepath.Join(filepath.Dir(current), link)
+	}
+	if _, err := w.name(current); err != nil {
+		return path
+	}
+	return current
 }
 
 // name returns path relative to the work directory.

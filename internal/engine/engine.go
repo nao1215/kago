@@ -319,6 +319,8 @@ func setFailure(result *Result, err error) {
 	result.Execution = !errors.As(err, &fail)
 	if result.Execution {
 		err = executionError(err)
+		code, _ := diag.Of(err)
+		result.Output = code == diag.Output
 	}
 	result.Error = err.Error()
 }

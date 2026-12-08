@@ -169,8 +169,7 @@ func checkMetricsOutput(path string) (bool, error) {
 	if info.IsDir() {
 		return false, fmt.Errorf("metrics output is a directory")
 	}
-	// #nosec G304 -- The caller explicitly selects the output file.
-	file, err := os.Open(path)
+	file, err := openRegular(nil, path)
 	if err != nil {
 		return false, err
 	}

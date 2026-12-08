@@ -140,7 +140,12 @@ func UncalledMethods(fset *token.FileSet, files []*ast.File, imports types.Impor
 		}
 		scope := imported.Scope()
 		for _, name := range scope.Names() {
-			contract, ok := scope.Lookup(name).Type().Underlying().(*types.Interface)
+			// An interface type of the contract; a variable such as an error value is none.
+			typeName, ok := scope.Lookup(name).(*types.TypeName)
+			if !ok {
+				continue
+			}
+			contract, ok := typeName.Type().Underlying().(*types.Interface)
 			if !ok {
 				continue
 			}

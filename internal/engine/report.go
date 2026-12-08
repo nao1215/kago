@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"image"
@@ -28,7 +29,7 @@ func (e *execution) thumbnail(index int, phase string, img *image.RGBA) (string,
 	err := writeFile(filepath.Join(e.artifacts, name), func(w io.Writer) error {
 		return jpeg.Encode(w, thumb, &jpeg.Options{Quality: 75})
 	})
-	return filepath.Join(e.scenario.Name, name), err
+	return filepath.Join(e.scenario.Name, name), unsaved(err)
 }
 
 // WriteReport writes deterministic JSON and an offline HTML trace.
@@ -63,6 +64,9 @@ type Result struct {
 	Error string `json:"error,omitempty"`
 	// Execution distinguishes infrastructure errors from assertion failures.
 	Execution bool `json:"execution_error,omitempty"`
+	// Output marks an execution error of kago writing a screenshot or other
+	// artifact, KGO5001, rather than of the application or display.
+	Output bool `json:"output_error,omitempty"`
 	// Duration measures the complete scenario in nanoseconds.
 	Duration time.Duration `json:"duration_ns"`
 	// Forced says how kago had to signal an application that did not exit when asked.
@@ -113,10 +117,16 @@ type Trace struct {
 	Error string `json:"error,omitempty"`
 }
 
+// traceFrame records the frame before or after a step. It does not wait for
+// the selected window: a step can hide it, as a key that opens a wizard in
+// place of the main window, and the trace then has no frame for that phase.
 func (e *execution) traceFrame(ctx context.Context, index int, phase string, t *Trace) error {
 	start := time.Now()
 	defer func() { t.CaptureDuration += time.Since(start) }()
-	frame, err := e.device.Capture(ctx)
+	frame, err := e.device.Capture(driver.WithoutWindowWait(ctx))
+	if errors.Is(err, driver.ErrWindowUnavailable) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -148,7 +158,7 @@ func (e *execution) traceFrame(ctx context.Context, index int, phase string, t *
 		return err
 	}
 	if err := writeBytes(filepath.Join(e.artifacts, fmt.Sprintf("%03d-%s-state.json", index+1, phase)), data); err != nil {
-		return err
+		return unsaved(err)
 	}
 	if phase == "before" {
 		t.DebugBefore = debug

@@ -301,6 +301,15 @@ func TestStop(t *testing.T) {
 	if r := run(suite, options, crashed); r.Execution || r.Error != "the application was killed by SIGSEGV after WM_DELETE_WINDOW" || r.Forced != "" {
 		t.Fatalf("crash after the close request: %+v", r)
 	}
+	// The launched process crashed and a descendant it left had to be signaled.
+	crashedWithChild := &stoppingDriver{fakeDriver: newFake(), exit: driver.Exit{Signal: "SIGTERM", Crash: "SIGSEGV", Request: "WM_DELETE_WINDOW", Grace: time.Second}}
+	if r := run(suite, options, crashedWithChild); r.Execution || r.Error != "the application was killed by SIGSEGV after WM_DELETE_WINDOW" || !strings.Contains(r.Forced, "kago sent SIGTERM") {
+		t.Fatalf("crash hidden by descendant cleanup: %+v", r)
+	}
+	failedWithChild := &stoppingDriver{fakeDriver: newFake(), exit: driver.Exit{Signal: "SIGTERM", Code: 3, Unrequested: true, Request: "WM_DELETE_WINDOW"}}
+	if r := run(suite, options, failedWithChild); r.Execution || r.Error != "the application exited with status 3 after WM_DELETE_WINDOW" {
+		t.Fatalf("nonzero exit hidden by descendant cleanup: %+v", r)
+	}
 	suite.App.Quit = &spec.Quit{File: "busy.quit", Timeout: dur("3s")}
 	ignored := &stoppingDriver{fakeDriver: newFake()}
 	ignored.launchHook = nil
@@ -378,12 +387,12 @@ func TestWorkdirSymlinkEscape(t *testing.T) {
 		t.Fatalf("file outside the workdir changed: %q %v", data, err)
 	}
 	suite.App.Quit = nil
-	suite.App.Ready = &spec.Ready{File: "out/ready", Equals: "idle", Timeout: dur("1s")}
+	suite.App.Ready = &spec.Ready{File: "out/ready", Equals: new("idle"), Timeout: dur("1s")}
 	if r := run(suite, options); !r.Execution || !strings.Contains(r.Error, "escapes the scenario workdir through a symbolic link") {
 		t.Fatalf("app.ready through a link: %+v", r)
 	}
 	suite.App.Ready = nil
-	suite.Scenarios[0].Steps = append([]spec.Step{{Wait: &spec.Wait{File: "out/ready", Equals: "idle", Timeout: dur("1s")}}}, suite.Scenarios[0].Steps...)
+	suite.Scenarios[0].Steps = append([]spec.Step{{Wait: &spec.Wait{File: "out/ready", Equals: new("idle"), Timeout: dur("1s")}}}, suite.Scenarios[0].Steps...)
 	if r := run(suite, options); !r.Execution || !strings.Contains(r.Error, "escapes the scenario workdir through a symbolic link") {
 		t.Fatalf("wait.file through a link: %+v", r)
 	}

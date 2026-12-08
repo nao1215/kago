@@ -28,9 +28,15 @@ func waitFile(ctx context.Context, work *workdir, p spec.Probe) (_ time.Time, er
 // the file holding, so a value left from before the input cannot end the wait:
 // it waits for that first transition until the timeout, and only then for the
 // hold.
+//
+// A probe file that is a relative symbolic link staying in the workdir is
+// watched at its target too, so a write to the target, which changes nothing
+// in the link's own directory, ends the wait as a write to the file does.
 type fileWait struct {
 	watcher *fsnotify.Watcher
 	state   fileHold
+	// target is the file the probe path leads to through symbolic links.
+	target string
 }
 
 func newFileWait(work *workdir, p spec.Probe, requireChange bool) (*fileWait, error) {
@@ -38,12 +44,27 @@ func newFileWait(work *workdir, p spec.Probe, requireChange bool) (*fileWait, er
 	if err != nil {
 		return nil, err
 	}
-	if err := watchParent(watcher, p.Path); err != nil {
-		return nil, errors.Join(fmt.Errorf("%s.file directory: %w", p.Scope, err), watcher.Close())
-	}
 	timer := time.NewTimer(p.Hold)
 	timer.Stop()
-	return &fileWait{watcher: watcher, state: fileHold{work: work, probe: p, timer: timer, requireChange: requireChange}}, nil
+	w := &fileWait{watcher: watcher, state: fileHold{work: work, probe: p, timer: timer, requireChange: requireChange}}
+	if err := w.watch(); err != nil {
+		return nil, errors.Join(fmt.Errorf("%s.file directory: %w", p.Scope, err), w.close())
+	}
+	return w, nil
+}
+
+// watch watches the nearest existing directories above the probe file and
+// above the file it leads to now.
+func (r *fileWait) watch() error {
+	path := r.state.probe.Path
+	r.target = r.state.work.target(path)
+	if err := watchParent(r.watcher, path); err != nil {
+		return err
+	}
+	if r.target == path {
+		return nil
+	}
+	return watchParent(r.watcher, r.target)
 }
 
 // close stops the hold timer and the watcher.
@@ -90,10 +111,11 @@ func (r *fileWait) wait(ctx context.Context) (time.Time, error) {
 }
 
 func (r *fileWait) observe(event fsnotify.Event) error {
-	if !fileEvent(event.Name, r.state.probe.Path) {
+	if !fileEvent(event.Name, r.state.probe.Path) && !fileEvent(event.Name, r.target) {
 		return nil
 	}
-	if err := watchParent(r.watcher, r.state.probe.Path); err != nil {
+	// The event can have created a parent or retargeted a link.
+	if err := r.watch(); err != nil {
 		return err
 	}
 	// Any intervening write invalidates continuity even if the final text agrees.
@@ -293,6 +315,9 @@ func (e *execution) resolveProbe(p spec.Probe) (spec.Probe, error) {
 		return p, err
 	}
 	p.Path = file
-	p.Equals = e.expandField("equals", p.Equals)
+	if p.Equals != nil {
+		equals := e.expandField("equals", *p.Equals)
+		p.Equals = &equals
+	}
 	return p, nil
 }

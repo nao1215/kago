@@ -310,13 +310,13 @@ func TestMeasuredFollowingWait(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			suite, options := makeSpec(t)
 			file := "ready"
-			suite.App.Ready = &spec.Ready{File: file, Equals: "idle", StableFor: dur("10ms"), Timeout: dur("1s")}
+			suite.App.Ready = &spec.Ready{File: file, Equals: new("idle"), StableFor: dur("10ms"), Timeout: dur("1s")}
 			suite.App.Fixtures = []spec.Fixture{{Path: file, Content: "idle"}}
 			suite.Settling = spec.Settling{StableFor: dur("10ms"), Timeout: dur("60ms")}
 			key := "a"
 			steps := []spec.Step{{Key: &key, Measure: "animation"}}
 			waits := map[string]*spec.Wait{
-				"file": {File: file, Equals: "idle", StableFor: dur("10ms"), Timeout: dur("1s")}, "timeout": {File: file, Equals: "idle", Timeout: dur("5ms")},
+				"file": {File: file, Equals: new("idle"), StableFor: dur("10ms"), Timeout: dur("1s")}, "timeout": {File: file, Equals: new("idle"), Timeout: dur("5ms")},
 				"stable": {StableFor: dur("10ms"), Timeout: dur("60ms"), Masks: [][]int{{0, 0, 8, 8}}},
 				"screen": {Screen: "target", Masks: [][]int{{0, 0, 8, 8}}},
 				"for":    {Delay: dur("1ms")},
@@ -472,7 +472,7 @@ func TestMeasuredFileRejectsUnchangedFile(t *testing.T) {
 	suite, options := makeSpec(t)
 	suite.App.Fixtures = []spec.Fixture{{Path: "ready", Content: "idle"}}
 	key := "x"
-	suite.Scenarios[0].Steps = []spec.Step{{Key: &key, Measure: "unchanged"}, {Wait: &spec.Wait{File: "ready", Equals: "idle", StableFor: dur("10ms"), Timeout: dur("200ms")}}}
+	suite.Scenarios[0].Steps = []spec.Step{{Key: &key, Measure: "unchanged"}, {Wait: &spec.Wait{File: "ready", Equals: new("idle"), StableFor: dur("10ms"), Timeout: dur("200ms")}}}
 	result := runFake(t, suite, options, newFake())
 	if !strings.Contains(result.Error, `KGO4002: measure "test.unchanged": wait.file `) || !strings.Contains(result.Error, "the file did not change after the input") || result.Steps[0].Measurement != nil {
 		t.Fatal("stale file exported as a duration", result)

@@ -147,12 +147,25 @@ func (e *execution) wait(ctx context.Context, w spec.Wait, t *Trace) error {
 		return err
 	case spec.ConditionScreen:
 		if rule, ok := e.approvalSettle(w); ok {
-			return e.stable(ctx, rule)
+			return e.settleForApproval(ctx, rule)
 		}
 		return e.awaitScreen(ctx, w, nil)
 	default:
 		return waitDuration(ctx, w.Delay.Or(0))
 	}
+}
+
+// settleForApproval is the settling approvalSettle returns: input sent
+// without settling is fenced first, so the quiet interval cannot end before
+// the application read it and the later shot approve the frame from before
+// it. The fence and the settling share the rule's timeout.
+func (e *execution) settleForApproval(ctx context.Context, rule spec.Settle) error {
+	deadline := time.Now().Add(rule.Timeout)
+	if err := e.fenceInput(ctx, rule.Timeout); err != nil {
+		return fmt.Errorf("wait.screen: %w", err)
+	}
+	rule.Timeout = time.Until(deadline)
+	return e.stable(ctx, rule)
 }
 
 // reason labels the condition in the trace.

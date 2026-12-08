@@ -3,6 +3,7 @@ package driver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"strings"
@@ -231,7 +232,10 @@ type Driver interface {
 	// active application client for one step, without changing the
 	// scenario subject.
 	SelectWindow(context.Context, Window) error
-	// Capture returns owned RGBA pixels within the client bounds, including owned overlapping windows.
+	// Capture returns owned RGBA pixels within the client bounds, including
+	// owned overlapping windows. It waits for the selected client to map,
+	// unless the context comes from WithoutWindowWait: then a client that is
+	// not mapped returns ErrWindowUnavailable at once.
 	Capture(context.Context) (*image.RGBA, error)
 	// Changes signals that pixels may have changed; closure means the driver stopped.
 	Changes() <-chan struct{}
@@ -278,11 +282,13 @@ type Exit struct {
 	Request string
 	// Grace is how long the driver waited after its close request.
 	Grace time.Duration
-	// Code is the exit status of an application that exited without a
-	// signal from the driver; 0 otherwise.
+	// Code is the exit status of the launched process when it exited before
+	// the driver sent a signal, even when the driver then signaled processes
+	// it left; 0 otherwise.
 	Code int
-	// Crash names the signal that ended an application the driver did not
-	// signal, such as "SIGSEGV"; empty otherwise.
+	// Crash names the signal that ended the launched process before the
+	// driver sent one, such as "SIGSEGV", even when the driver then signaled
+	// processes it left; empty otherwise.
 	Crash string
 }
 
@@ -302,4 +308,24 @@ func OperationTimeout(ctx context.Context) time.Duration {
 		return timeout
 	}
 	return DefaultOperationTimeout
+}
+
+// ErrWindowUnavailable reports a capture under WithoutWindowWait of a
+// selected client that is not mapped, such as a subject a wizard hid.
+var ErrWindowUnavailable = errors.New("the selected window is not mapped")
+
+type noWindowWaitKey struct{}
+
+// WithoutWindowWait makes Capture report ErrWindowUnavailable instead of
+// waiting for the selected client to map. A trace frame uses it: it records
+// the step and must not hold the scenario for a window the step hid.
+func WithoutWindowWait(ctx context.Context) context.Context {
+	return context.WithValue(ctx, noWindowWaitKey{}, true)
+}
+
+// WaitsForWindow reports whether Capture may wait for the selected client to
+// map: false under WithoutWindowWait.
+func WaitsForWindow(ctx context.Context) bool {
+	skip, ok := ctx.Value(noWindowWaitKey{}).(bool)
+	return !ok || !skip
 }
