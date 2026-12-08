@@ -320,22 +320,23 @@ func FollowingWait(steps []Step, index int) *Wait {
 // overridesQuiet reports whether the step sets its own settling quiet interval.
 func (s Step) overridesQuiet() bool { return !s.StableFor.IsZero() }
 
-// CheckEnvironment checks the guarded fields of one scenario: app.command
-// unless it runs through the shell, app.cwd and every type step. It reads the
-// environment, so a run checks it once before its first scenario.
+// CheckEnvironment checks the ${env:NAME} references of the guarded fields
+// of one scenario: app.command, whether or not it runs through the shell,
+// app.cwd and every type step. It reads the environment, so a run checks it
+// once before its first scenario.
 func (s *Spec) CheckEnvironment(scenario Scenario) error {
 	app := s.Resolve(scenario).App
-	if err := checkEnvironment("app.command", app.Cmd(), app.RunsInShell()); err != nil {
+	if err := requireEnvironment("app.command", app.Cmd()); err != nil {
 		return err
 	}
-	if err := checkEnvironment("app.cwd", app.Dir(), false); err != nil {
+	if err := requireEnvironment("app.cwd", app.Dir()); err != nil {
 		return err
 	}
 	return walkSteps(scenario.Steps, func(step *Step, _ int) error {
 		if step.Type == nil {
 			return nil
 		}
-		return checkEnvironment("type", *step.Type, false)
+		return requireEnvironment("type", *step.Type)
 	})
 }
 

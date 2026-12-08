@@ -36,13 +36,15 @@ func TestCheckRun(t *testing.T) {
 }
 
 // TestCheckRunUnsetEnvironment fails a run before any scenario when a guarded
-// field references an unset variable, and leaves shell commands to the shell.
+// field references an unset variable, a shell command's ${env:NAME} included,
+// and leaves a shell command's own ${NAME} to the shell.
 func TestCheckRunUnsetEnvironment(t *testing.T) {
 	for patch, want := range map[string]bool{
 		"command: 'app ${env:KAGO_TEST_UNSET_RUN}'":              true,
 		"command: app, cwd: '${env:KAGO_TEST_UNSET_RUN}'":        true,
-		"command: 'app ${env:KAGO_TEST_UNSET_RUN}', shell: true": false,
+		"command: 'app ${env:KAGO_TEST_UNSET_RUN}', shell: true": true,
 		"command: 'app $${env:KAGO_TEST_UNSET_RUN}'":             false,
+		"command: 'app ${KAGO_TEST_UNSET_RUN}', shell: true":     false,
 	} {
 		suite, err := spec.Parse("env.kago.yaml", []byte(strings.Replace(minimalSpec, "command: app", patch, 1)))
 		if err != nil {
