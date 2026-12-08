@@ -35,3 +35,19 @@ kago version
 kago builds on macOS and Windows, but `kago run` stops there with [KGO3003](/diagnostics/#kgo3003).
 
 Fonts change how text renders, and with it every screenshot. Install the same fonts on every machine that approves or compares screenshots, for example `fonts-noto-cjk` when your application shows Japanese text.
+
+## Native Wayland
+
+By default kago runs the application as an X11 client under Xwayland. `kago run --display wayland` and `kago snapshot update --display wayland` run it as a native Wayland client under a private headless sway instead. This needs sway, which the .deb package does not install:
+
+```shell
+sudo apt install sway
+```
+
+The approved images of a Wayland run are under `__screens__/linux-wayland-<width>x<height>/`, beside the X11 ones under `linux-x11-<width>x<height>/`, so a spec can keep both.
+
+The Wayland driver has three known limits:
+
+- An application whose minimum size is larger than `app.size` fails with [KGO4005](/diagnostics/#kgo4005) only after `app.timeout`, and the message does not give its minimum size.
+- sway gives a window that is shown again a new identity, so a window that opens while the main window is hidden becomes the scenario's window.
+- kago can tell that the application has read a key but not that it has handled it, so it does not wait for a key the application handles slowly after reading it.

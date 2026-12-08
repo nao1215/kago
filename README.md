@@ -20,7 +20,7 @@
 
 kago tests desktop GUI applications from plain YAML. It launches your real application in a headless compositor, sends keys, text, clicks, drags and wheel scrolls, and compares the window with approved screenshots.
 
-Tests never take over your desktop, and scenarios run in parallel. kago is the GUI counterpart of [atago](https://github.com/nao1215/atago) and shares its spec vocabulary. It runs on Linux through X11 (Xwayland); native Wayland, Windows and macOS are not supported yet.
+Tests never take over your desktop, and scenarios run in parallel. kago is the GUI counterpart of [atago](https://github.com/nao1215/atago) and shares its spec vocabulary. It runs on Linux: X11 applications under Xwayland by default, and native Wayland applications under sway with `--display wayland`. Windows and macOS are not supported yet.
 
 Documentation: https://nao1215.github.io/kago/
 
@@ -83,7 +83,13 @@ go install github.com/nao1215/kago/cmd/kago@latest
 
 Prebuilt Linux binaries and a .deb package that installs the packages above are on the [release page](https://github.com/nao1215/kago/releases).
 
-In GitHub Actions, [setup-kago](https://github.com/nao1215/setup-kago) installs kago and the packages above on a Linux runner:
+`--display wayland` also needs sway, which the .deb package does not install:
+
+```shell
+sudo apt install sway
+```
+
+In GitHub Actions, [setup-kago](https://github.com/nao1215/setup-kago) installs kago and the packages above on a Linux runner (add `packages: sway` for `--display wayland`):
 
 ```yaml
 - uses: nao1215/setup-kago@v0
@@ -131,7 +137,7 @@ The specs are in [e2e/thirdparty](./e2e/thirdparty). [e2e/rosier](./e2e/rosier) 
 | `kago fmt [paths]` | Print specs in canonical form |
 | `kago explain CODE` | Describe a diagnostic such as `KGO4002` and how to fix it |
 
-`kago run` takes `--parallel N`, `--keep-shots`, `--debug-steps`, `--report console|json|junit|gha|tap`, `--artifacts-dir DIR` and `--metrics-out FILE`. `--metrics-out` writes input latency and memory measurements in the format [himorime](https://github.com/nao1215/himorime) compares between two commits. The [reference](https://nao1215.github.io/kago/reference/) lists every spec key, and [schema/kago.schema.json](./schema/kago.schema.json) is the JSON Schema for editors.
+`kago run` takes `--parallel N`, `--keep-shots`, `--debug-steps`, `--report console|json|junit|gha|tap`, `--artifacts-dir DIR`, `--metrics-out FILE` and `--display x11|wayland`. `--display wayland` keeps its approved images under `linux-wayland-<width>x<height>`. `--metrics-out` writes input latency and memory measurements in the format [himorime](https://github.com/nao1215/himorime) compares between two commits. The [reference](https://nao1215.github.io/kago/reference/) lists every spec key, and [schema/kago.schema.json](./schema/kago.schema.json) is the JSON Schema for editors.
 
 ## License
 

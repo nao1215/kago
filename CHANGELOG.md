@@ -7,6 +7,22 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-08
+
+### Added
+
+- A native Wayland driver. `kago run --display wayland` and `kago snapshot update --display wayland` start a private headless sway with one output of the scenario size, keep every window floating and undecorated, and drive the application as a native Wayland client through a virtual pointer and keyboard. `--display x11`, X11 applications under labwc and Xwayland, stays the default.
+  - Approved images for this driver are under `__screens__/linux-wayland-<width>x<height>/`, beside the X11 ones under `linux-x11-<width>x<height>/`.
+  - It needs sway (`sudo apt install sway`); without it the run fails with KGO4004 and names the package. The .deb package does not install sway.
+  - As under X11, every window on the private display is the application's, `window: active` selects the focused window, text outside the US layout is typed, and the application cannot rearrange its windows behind kago: `SWAYSOCK` and `I3SOCK` are removed from its environment, also when `app.env` sets them. `--debug-steps` records the addressed window, the focused window and where kago put the pointer.
+  - Known limits: an application whose minimum size is larger than `app.size` fails with KGO4005 only after `app.timeout`, without its minimum size; sway gives a window that is shown again a new identity, so a window that opens while the main window is hidden becomes the scenario's window; and kago can tell that the application has read a key but not that it has handled it, so it does not wait for a key the application handles slowly after reading it.
+
+### Changed
+
+- Breaking: `app.idle`, `wait.file` and a record's `until.file` hold only on a regular file: a non-empty one, or one that equals `equals`. A symbolic link, a directory or a FIFO at the path does not hold and is not opened; the wait goes on, and its timeout names what is there, such as `<directory, not a regular file>`. Before, a symbolic link was followed, so a link to a file that held counted, and a directory or a FIFO failed the wait at once. This matches `services[].ready.file` of atago v0.33.0, and undoes the change in 0.2.0 that let a relative symbolic link in the workdir hold.
+- KGO3003, KGO4004 and KGO4005 no longer name labwc and Xwayland or X11 window hints, since they apply to both drivers; the error of a run still names the missing programs and the apt command for the `--display` in use.
+- Development: CI runs the CLI contract specs with the latest atago instead of v0.32.1. New or extended hygiene rules: test names in CamelCase (K006), shared spec, engine and diagnostic text that names no driver's display stack (K033), one stop and exit path for both Linux drivers (K034), and a warning for two shots around an input whose approved images are the same (K035).
+
 ### Fixed
 
 - On Linux, the presses of a `click` with `times` reach the X server 30 ms apart however slowly the machine answers. kago waited for the server to acknowledge each press and release before sending the next press, so on a loaded machine the presses could drift beyond the toolkit's double-click interval and a double-click in a Swing text field only placed the caret.
@@ -103,7 +119,8 @@ Initial release.
 - Runs on Linux only: X11 applications under a headless labwc and Xwayland. kago builds on macOS and Windows, but `kago run` stops there with KGO3003.
 - Release archives for Linux amd64 and arm64 and a .deb package, with a cosign-signed `checksums.txt`, an SPDX SBOM per archive and SLSA build provenance.
 
-[Unreleased]: https://github.com/nao1215/kago/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/nao1215/kago/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/nao1215/kago/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/nao1215/kago/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/nao1215/kago/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/nao1215/kago/releases/tag/v0.1.0
