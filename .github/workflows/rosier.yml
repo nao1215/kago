@@ -156,9 +156,10 @@ jobs:
         run: e2e/rosier/prepare.sh "$RUNNER_TEMP/rosier/target/release/rosier" "$RUNNER_TEMP/rosier"
       - name: Compare with the approved images
         if: ${{ !inputs.approve }}
-        # DEBUG_STEPS is empty or one flag; word splitting drops the empty one.
-        # shellcheck disable=SC2086
-        run: bin/kago run --display "$DISPLAY_SERVER" $DEBUG_STEPS --keep-shots --artifacts-dir "$RUNNER_TEMP/kago" "e2e/rosier/$SPEC.kago.yaml"
+        run: |
+          args=(--display "$DISPLAY_SERVER" --keep-shots)
+          if [ -n "$DEBUG_STEPS" ]; then args+=("$DEBUG_STEPS"); fi
+          bin/kago run "${args[@]}" --artifacts-dir "$RUNNER_TEMP/kago" "e2e/rosier/$SPEC.kago.yaml"
       - name: Approve new images
         if: ${{ inputs.approve }}
         run: bin/kago snapshot update --display "$DISPLAY_SERVER" --artifacts-dir "$RUNNER_TEMP/kago" "e2e/rosier/$SPEC.kago.yaml"
