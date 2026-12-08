@@ -79,6 +79,12 @@ func TestNamesGuard(t *testing.T) {
 	if got := Check(t.TempDir(), integrationDir+"window_test.go", []byte("package integration")); len(got["K006"]) != 0 {
 		t.Fatal("K006 rejected an end-to-end test named after its area", got["K006"])
 	}
+	for _, name := range []string{"TestKeymap_LendsSpareKeys", "FuzzParse_Spec", "BenchmarkCompare_Large"} {
+		guard(t, "K006", integrationDir+"window_test.go", "package integration\nfunc "+name+"() {}")
+	}
+	if got := Check(t.TempDir(), integrationDir+"window_test.go", []byte("package integration\nfunc TestKeymapLendsSpareKeys() {}\nfunc ExampleCompare_large() {}\nfunc (s suite) Test_helper() {}\nfunc helper_name() {}")); len(got["K006"]) != 0 {
+		t.Fatal("K006 rejected a CamelCase test, an example suffix, a method or a helper", got["K006"])
+	}
 }
 func TestDocs(t *testing.T) { rule(t, "K007") }
 func TestDocsGuard(t *testing.T) {

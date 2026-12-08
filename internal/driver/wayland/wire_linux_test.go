@@ -75,7 +75,7 @@ func frame(sender uint32, opcode uint16, body []byte) []byte {
 	return append(out, body...)
 }
 
-func TestConn_SendEncodesHeaderAndPaddedArguments(t *testing.T) {
+func TestConnSendEncodesHeaderAndPaddedArguments(t *testing.T) {
 	c, peer := socketPair(t)
 	if err := c.send(7, 3, (&args{}).uint(5).int(-2).string("abc")); err != nil {
 		t.Fatal(err)
@@ -97,7 +97,7 @@ func TestConn_SendEncodesHeaderAndPaddedArguments(t *testing.T) {
 	}
 }
 
-func TestConn_SendPassesDescriptors(t *testing.T) {
+func TestConnSendPassesDescriptors(t *testing.T) {
 	c, peer := socketPair(t)
 	r, w, err := os.Pipe()
 	if err != nil {
@@ -128,7 +128,7 @@ func TestConn_SendPassesDescriptors(t *testing.T) {
 	}
 }
 
-func TestConn_SendRejectsOversizedRequest(t *testing.T) {
+func TestConnSendRejectsOversizedRequest(t *testing.T) {
 	c, _ := socketPair(t)
 	err := c.send(2, 0, (&args{}).string(strings.Repeat("x", maxMessage)))
 	if err == nil || !strings.Contains(err.Error(), "exceeds") {
@@ -137,7 +137,7 @@ func TestConn_SendRejectsOversizedRequest(t *testing.T) {
 }
 
 // Events split across reads and several events in one read decode the same.
-func TestConn_ReadReassemblesSplitAndJoinedEvents(t *testing.T) {
+func TestConnReadReassemblesSplitAndJoinedEvents(t *testing.T) {
 	c, peer := socketPair(t)
 	first := frame(3, 1, (&args{}).uint(10).string("hello").b)
 	second := frame(4, 0, nil)
@@ -163,7 +163,7 @@ func TestConn_ReadReassemblesSplitAndJoinedEvents(t *testing.T) {
 	}
 }
 
-func TestConn_ReadReportsClosedCompositor(t *testing.T) {
+func TestConnReadReportsClosedCompositor(t *testing.T) {
 	c, peer := socketPair(t)
 	if err := peer.Close(); err != nil {
 		t.Fatal(err)
@@ -173,7 +173,7 @@ func TestConn_ReadReportsClosedCompositor(t *testing.T) {
 	}
 }
 
-func TestConn_ReadRejectsSizeBelowHeader(t *testing.T) {
+func TestConnReadRejectsSizeBelowHeader(t *testing.T) {
 	c, peer := socketPair(t)
 	bad := order.AppendUint32(nil, 3)
 	bad = order.AppendUint32(bad, 4<<16)
@@ -187,7 +187,7 @@ func TestConn_ReadRejectsSizeBelowHeader(t *testing.T) {
 }
 
 // Descriptors the compositor sends are closed on arrival, not leaked.
-func TestConn_ReadClosesReceivedDescriptors(t *testing.T) {
+func TestConnReadClosesReceivedDescriptors(t *testing.T) {
 	c, peer := socketPair(t)
 	r, w, err := os.Pipe()
 	if err != nil {
@@ -209,7 +209,7 @@ func TestConn_ReadClosesReceivedDescriptors(t *testing.T) {
 	}
 }
 
-func TestReader_RejectsTruncatedArguments(t *testing.T) {
+func TestReaderRejectsTruncatedArguments(t *testing.T) {
 	for name, body := range map[string][]byte{
 		"short uint":            {1, 2},
 		"string past message":   order.AppendUint32(nil, 9),
@@ -226,7 +226,7 @@ func TestReader_RejectsTruncatedArguments(t *testing.T) {
 	}
 }
 
-func TestReader_NullStringIsEmpty(t *testing.T) {
+func TestReaderNullStringIsEmpty(t *testing.T) {
 	r := reader{b: order.AppendUint32(nil, 0)}
 	if got := r.string(); got != "" || r.err != nil {
 		t.Fatalf("got %q, %v", got, r.err)
@@ -234,7 +234,7 @@ func TestReader_NullStringIsEmpty(t *testing.T) {
 }
 
 // Every encoded argument list decodes back to the same values.
-func TestArgs_RoundTrip(t *testing.T) {
+func TestArgsRoundTrip(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		u := rapid.Uint32().Draw(t, "u")
 		i := rapid.Int32().Draw(t, "i")
@@ -251,7 +251,7 @@ func TestArgs_RoundTrip(t *testing.T) {
 	})
 }
 
-func TestFixedFrom_ClampsAndRounds(t *testing.T) {
+func TestFixedFromClampsAndRounds(t *testing.T) {
 	for _, tc := range []struct {
 		in   float64
 		want int32

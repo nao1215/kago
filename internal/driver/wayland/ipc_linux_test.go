@@ -90,7 +90,7 @@ func peerGone(err error) error {
 	return err
 }
 
-func TestIPC_FrameRoundTrip(t *testing.T) {
+func TestIPCFrameRoundTrip(t *testing.T) {
 	var buf bytes.Buffer
 	if err := writeIPC(&buf, ipcGetTree, []byte("abc")); err != nil {
 		t.Fatal(err)
@@ -104,7 +104,7 @@ func TestIPC_FrameRoundTrip(t *testing.T) {
 	}
 }
 
-func TestIPC_ReadRejectsBadMagicAndHugePayload(t *testing.T) {
+func TestIPCReadRejectsBadMagicAndHugePayload(t *testing.T) {
 	bad := append([]byte("i4-ipc"), make([]byte, 8)...)
 	if _, _, err := readIPC(bytes.NewReader(bad)); err == nil {
 		t.Fatal("accepted a frame without the magic")
@@ -118,7 +118,7 @@ func TestIPC_ReadRejectsBadMagicAndHugePayload(t *testing.T) {
 }
 
 // A reply arrives after events sway interleaves on the same connection.
-func TestIPC_RequestSkipsInterleavedEvents(t *testing.T) {
+func TestIPCRequestSkipsInterleavedEvents(t *testing.T) {
 	path := fakeSway(t, func(kind uint32, payload string) (uint32, string) {
 		return kind, `[{"success":true}]`
 	}, ipcEventWindow)
@@ -132,7 +132,7 @@ func TestIPC_RequestSkipsInterleavedEvents(t *testing.T) {
 	}
 }
 
-func TestIPC_CommandReportsSwayError(t *testing.T) {
+func TestIPCCommandReportsSwayError(t *testing.T) {
 	var got string
 	path := fakeSway(t, func(kind uint32, payload string) (uint32, string) {
 		got = payload
@@ -152,7 +152,7 @@ func TestIPC_CommandReportsSwayError(t *testing.T) {
 	}
 }
 
-func TestIPC_RequestHonoursDeadline(t *testing.T) {
+func TestIPCRequestHonoursDeadline(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "ipc.sock")
 	listener, err := net.Listen("unix", path)
 	if err != nil {
@@ -193,7 +193,7 @@ const treeJSON = `{"id":1,"type":"root","nodes":[{"id":2,"type":"output","name":
    {"id":11,"type":"floating_con","pid":42,"app_id":"rosier","name":"pip","focused":true,
     "rect":{"x":900,"y":500,"width":382,"height":242},"window_rect":{"x":1,"y":1,"width":380,"height":240}}]}]}]}`
 
-func TestIPC_TreeListsViewsWithClientRects(t *testing.T) {
+func TestIPCTreeListsViewsWithClientRects(t *testing.T) {
 	path := fakeSway(t, func(kind uint32, payload string) (uint32, string) { return kind, treeJSON })
 	c, err := dialIPC(path)
 	if err != nil {
@@ -213,7 +213,7 @@ func TestIPC_TreeListsViewsWithClientRects(t *testing.T) {
 	}
 }
 
-func TestIPC_SubscribeSignalsWindowEvents(t *testing.T) {
+func TestIPCSubscribeSignalsWindowEvents(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "ipc.sock")
 	listener, err := net.Listen("unix", path)
 	if err != nil {

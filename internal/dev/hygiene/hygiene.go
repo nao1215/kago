@@ -56,7 +56,7 @@ var Decisions = []Decision{
 	{"K002", "sleep", "Engine waits must observe events, so its only timers are the ones a spec asks for (wait.delay, a settling quiet interval, a file's or screen's stable_for), and the Linux drivers poll in one place", "Use notifications, or linuxhost.Poll in internal/driver/linuxhost/poll_linux.go", "TestSleep/TestSleepGuard"},
 	{"K004", "cgo", "Only the Darwin adapter needs cgo", "Move cgo into a Darwin driver file", "TestCGO/TestCGOGuard"},
 	{"K005", "comments", "Comments use direct English", "Remove filler, stock phrases, non-English text and emoji", "TestComments/TestCommentsGuard"},
-	{"K006", "test-names", "Tests belong to their implementation; the end-to-end tests in internal/dev/integration name the area of the binary they cover", "Extend the matching implementation test file", "TestNames/TestNamesGuard"},
+	{"K006", "test-names", "Tests belong to their implementation; the end-to-end tests in internal/dev/integration name the area of the binary they cover; test functions are named in CamelCase like the rest of kago", "Extend the matching implementation test file, and name the test without underscores", "TestNames/TestNamesGuard"},
 	{"K007", "docs", "Exported contracts have named comments", "Start the doc comment with the identifier", "TestDocs/TestDocsGuard"},
 }
 
@@ -96,10 +96,25 @@ func Check(root, path string, data []byte) map[string][]string {
 		if _, err := os.Stat(filepath.Join(root, impl)); err != nil && !strings.HasPrefix(path, integrationDir) || badTest.MatchString(path) {
 			add("K006", "test has no matching implementation")
 		}
+		checkTestNames(f, add)
 	} else if !strings.HasPrefix(path, "internal/dev/") {
 		checkDocs(f, add)
 	}
 	return findings
+}
+
+// testFunc matches the functions go test runs by name, other than examples,
+// whose suffix after an underscore names the case they show.
+var testFunc = regexp.MustCompile(`^(Test|Fuzz|Benchmark)`)
+
+// checkTestNames rejects a test function whose name holds an underscore:
+// kago names tests in CamelCase after the behavior, TestKeymapLendsSpareKeys.
+func checkTestNames(f *ast.File, add func(string, string)) {
+	for _, decl := range f.Decls {
+		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && testFunc.MatchString(fn.Name.Name) && strings.Contains(fn.Name.Name, "_") {
+			add("K006", fn.Name.Name+" holds an underscore; name the test in CamelCase")
+		}
+	}
 }
 
 func checkImports(path string, f *ast.File, add func(string, string)) {

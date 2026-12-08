@@ -9,7 +9,7 @@ import (
 
 // XRGB8888 is stored little endian as B, G, R, X; the image is opaque RGBA,
 // and stride padding is skipped.
-func TestToRGBA_SwapsChannelsAndSkipsPadding(t *testing.T) {
+func TestToRGBASwapsChannelsAndSkipsPadding(t *testing.T) {
 	stride := 12
 	pixels := make([]byte, stride*2)
 	copy(pixels[0:], []byte{1, 2, 3, 0, 4, 5, 6, 0})
