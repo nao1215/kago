@@ -28,7 +28,7 @@ Documentation: https://nao1215.github.io/kago/
 
 ## What a spec looks like
 
-This spec, shortened from [doc/demo/rosier.kago.yaml](./doc/demo/rosier.kago.yaml), tests [rosier](https://github.com/nao1215/rosier), an image and video viewer. It opens the library, moves the selection to the barn owl, opens it and shows its info panel, taking a screenshot at three points. rosier writes `busy` or `idle` to the file named by `ROSIER_BUSY_FILE`; `ready` makes every input and screenshot wait for `idle`, and `quit` creates the file rosier exits on.
+This spec, shortened from [doc/demo/rosier.kago.yaml](./doc/demo/rosier.kago.yaml), tests [rosier](https://github.com/nao1215/rosier), an image and video viewer. It opens the library, moves the selection to the barn owl, opens it and shows its info panel, taking a screenshot at three points. rosier writes `busy` or `idle` to the file named by `ROSIER_BUSY_FILE`; `idle` makes every input and screenshot wait for `idle`, and `quit` creates the file rosier exits on.
 
 ```yaml
 version: "1"
@@ -94,7 +94,7 @@ In GitHub Actions, [setup-kago](https://github.com/nao1215/setup-kago) installs 
 
 ## Waiting for your application
 
-GUI applications draw asynchronously, so kago waits after launch and after every input until the window stops changing. An application that can say when it is busy, as rosier does with its busy file, tells kago more precisely through `app.ready`. `quit` asks the application to exit cleanly when the scenario ends, which keeps coverage data and saved state; without it kago closes the windows, then sends SIGTERM, then SIGKILL, and reports the forced stop.
+GUI applications draw asynchronously, so kago waits after launch and after every input until the window stops changing. An application that can say when it is busy, as rosier does with its busy file, tells kago more precisely through `app.idle`. `quit` asks the application to exit cleanly when the scenario ends, which keeps coverage data and saved state; without it kago closes the windows, then sends SIGTERM, then SIGKILL, and reports the forced stop.
 
 ## Tested applications
 

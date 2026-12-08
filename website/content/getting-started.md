@@ -98,7 +98,7 @@ When an input starts something slow, wait for it explicitly. `wait` takes exactl
 
 ## Let the application say when it is busy
 
-An application you can change can write its state to a file. With `app.ready`, kago waits for that file before the first step, before every input and before every screenshot:
+An application you can change can write its state to a file. With `app.idle`, kago waits for that file before the first step, before every input and before every screenshot:
 
 ```yaml
 app:
