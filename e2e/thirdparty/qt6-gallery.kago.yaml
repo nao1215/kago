@@ -1,4 +1,4 @@
-# Mask justification: qt6-gallery-cursor blinks the probe's empty line edit caret on purpose; it was measured at [22,52,1,18] and is masked at [21,45,4,32], the field height; gallery date, progress and visible model state are fixed before mapping.
+# Mask justification: qt6-gallery-cursor blinks the probe's empty line edit caret on purpose; it was measured at [22,52,1,18] and is masked at [21,45,4,32], the field height; gallery date, progress and visible model state are fixed before mapping. qt6-gallery-dialog's stock QInputDialog blinks its spin box caret every 500 ms with no blink setting the xcb theme reads; it was measured at [418,332,1,18] and its settling masks the spin box field [413,330,164,21].
 # Toolkit: Qt6
 # Install: sudo apt install qt6-base-examples qt6-base-dev
 # Approved-with: qt6-base-examples 6.10.2+dfsg-7
@@ -321,6 +321,15 @@ scenarios:
         gtk-application-prefer-dark-theme=false
         gtk-cursor-blink=false
     timeout: 60s
+  # The stock QInputDialog blinks its spin box caret every 500 ms; settling
+  # ignores the field, so a capture delayed past the next blink cannot keep
+  # the quiet interval from ending.
+  settling:
+    masks:
+    - - 413
+      - 330
+      - 164
+      - 21
   steps:
   - key: alt-i
   - shot: feature-dialog-open
