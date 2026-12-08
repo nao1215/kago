@@ -7,12 +7,6 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Added
-
-- Coordinates that differ by display. The new top-level `vars` maps names to an integer, the same on every display, or to integers by display (`x11`, `wayland`, `windows`), and `vars_from` names a file of the same mapping, resolved beside the spec, so several specs share one definition. Every value of `click`, `move`, `drag`, `wheel` and `masks` may be a string of integers and `${name}` vars joined by `+` and `-`, such as `click: [640, "${top} + 12"]`; plain integers work as before.
-  - Loading checks the expression syntax and that every name is defined, and names the defined vars otherwise. `kago run` and `kago snapshot update` evaluate every expression for the display they drive before any scenario starts, and fail with KGO2002, naming the file, line, var and display, when a var has no value for that display or a value moves a coordinate out of range.
-  - `kago fmt` and `kago fmt --resolved` write `vars`, `vars_from` and the expressions back as written. A var named in text such as `type` or `app.command` is still rejected, now with a message that vars are integers for coordinates and do not expand in text.
-
 ## [0.3.0] - 2026-12-08
 
 ### Added

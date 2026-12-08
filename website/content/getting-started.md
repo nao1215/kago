@@ -73,23 +73,6 @@ steps:
 
 Positions are window coordinates, in pixels from the top-left corner of the window's content.
 
-## Positions that differ by display
-
-The same application can put its content at different positions on different displays. Under sway the compositor draws the window frame, so an application that draws its own 36 px title bar under X11 leaves it out, and everything near the top of the window moves up 36 px. Define the offset once in `vars` and use it in positions and masks instead of writing a spec per display:
-
-```yaml
-vars:
-  top: {x11: 36, wayland: 0, windows: 0}   # a value per display
-  gap: 12                                  # the same value on every display
-steps:
-  - click: [640, "${top} + 12"]
-  - shot:
-      name: toolbar
-      masks: [[0, "${top}", 200, "${gap}"]]
-```
-
-Every value of `click`, `move`, `drag`, `wheel` and `masks` is an integer or a string of integers and `${name}` vars joined by `+` and `-`. `kago run --display wayland` evaluates every expression with the `wayland` values before the first scenario starts, and stops with an error when a var it uses has no value for that display. Specs can share their vars through `vars_from: displays.kago-vars.yaml`, a file of the same mapping beside the spec. Vars do not expand in text such as `type` or `app.command`, and `kago fmt` writes the expressions back as written.
-
 ## Waiting
 
 GUI applications draw asynchronously. After launch and after every input, kago waits until the window stops changing for `settling.stable_for` (100ms by default) before the next step. Most specs need no explicit wait.

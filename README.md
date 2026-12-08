@@ -102,19 +102,6 @@ In GitHub Actions, [setup-kago](https://github.com/nao1215/setup-kago) installs 
 
 GUI applications draw asynchronously, so kago waits after launch and after every input until the window stops changing. An application that can say when it is busy, as rosier does with its busy file, tells kago more precisely through `app.idle`. `quit` asks the application to exit cleanly when the scenario ends, which keeps coverage data and saved state; without it kago closes the windows, then sends SIGTERM, then SIGKILL, and reports the forced stop.
 
-## Positions that differ by display
-
-When the application's content sits at another position on one display, for example because sway draws the window frame that the application draws itself under X11, define the offset once in `vars` (or in a file shared by `vars_from`) and use it in `click`, `move`, `drag`, `wheel` and `masks`:
-
-```yaml
-vars:
-  top: {x11: 36, wayland: 0, windows: 0}
-steps:
-  - click: [640, "${top} + 12"]
-```
-
-`kago run --display wayland` uses the `wayland` values, and fails before the first scenario when a var has no value for that display.
-
 ## Tested applications
 
 CI runs specs against these applications on every pull request. Each spec opens dialogs and menus, types, clicks and scrolls, and compares the screens.
