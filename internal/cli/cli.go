@@ -42,6 +42,8 @@ Run options: --parallel N --keep-shots --debug-steps
                DIR/__screens__/<platform>-<width>x<height>/<scenario>/<shot>.png,
                the layout of approved images)
              --metrics-out FILE (himorime-metrics/1; forces serial execution)
+             --display x11|wayland (Linux; default x11: XWayland under labwc;
+               wayland: native Wayland under sway, approved images in linux-wayland-*)
 Exit codes: 0 passed, 1 assertion failure, 2 spec error, 3 configuration error,
             4 execution error, 5 internal error.
 `
@@ -152,6 +154,7 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	metrics := flags.String("metrics-out", "", "write himorime metrics and force serial execution")
 	artifacts := flags.String("artifacts-dir", ".kago", "trace report directory")
 	report := flags.String("report", string(formatConsole), "report format written to stdout")
+	display := flags.String("display", displayX11, "Linux display server: x11 or wayland")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			out.print(help)
@@ -166,7 +169,7 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	if err != nil {
 		return emit(stderr, err)
 	}
-	name, factory, err := platformDriver()
+	name, factory, err := platformDriver(*display)
 	if err != nil {
 		return emit(stderr, err)
 	}
@@ -368,6 +371,12 @@ func specTargets(targets []string) ([]string, error) {
 	}
 	return files, nil
 }
+
+// The --display values: the Linux display server a run drives.
+const (
+	displayX11     = "x11"
+	displayWayland = "wayland"
+)
 
 // unsupported reports an operating system kago has no driver for; nil on Linux.
 func unsupported(goos string) error {

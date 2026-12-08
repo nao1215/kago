@@ -376,16 +376,16 @@ func checkSizeLimits(path string, f *ast.File, add func(string, string)) {
 	})
 }
 
-// linuxDriver is the import path only Linux builds may use.
-const linuxDriver = "github.com/nao1215/kago/internal/driver/linux"
+// linuxOnlyImports are the import paths only Linux builds may use.
+var linuxOnlyImports = []string{"github.com/nao1215/kago/internal/driver/linux", "github.com/nao1215/kago/internal/driver/linuxhost", "github.com/nao1215/kago/internal/driver/wayland"}
 
-// checkPlatformWiring rejects an import of the Linux driver from a file that also builds on other systems.
+// checkPlatformWiring rejects an import of a Linux driver from a file that also builds on other systems.
 func checkPlatformWiring(path string, f *ast.File, add func(string, string)) {
 	if strings.HasSuffix(path, "_linux.go") || strings.HasSuffix(path, "_linux_test.go") {
 		return
 	}
 	for _, imp := range f.Imports {
-		if stringLit(imp.Path) != linuxDriver {
+		if !slices.Contains(linuxOnlyImports, stringLit(imp.Path)) {
 			continue
 		}
 		if !linuxOnly(f) {

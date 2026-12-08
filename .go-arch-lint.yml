@@ -26,7 +26,7 @@ components:
 deps:
   cmd: {mayDependOn: [cli]}
   devcmd: {mayDependOn: [hygiene, process, spec, engine]}
-  cli: {mayDependOn: [spec, engine, driver, linux, diag]}
+  cli: {mayDependOn: [spec, engine, driver, linux, wayland, diag]}
   spec: {mayDependOn: [driver, diag]}
   engine: {mayDependOn: [spec, driver, diag]}
   linux: {mayDependOn: [driver, linuxhost, process, diag]}

@@ -1,0 +1,232 @@
+//go:build linux
+
+package wayland
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"image"
+	"time"
+
+	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/linuxhost"
+)
+
+// dragSteps is how many pointer motions a drag sends between its ends.
+const dragSteps = 5
+
+// clickGapMS is the event-time gap between the presses of a multi-click.
+// Wayland events carry the times kago writes, so the gap does not depend
+// on how fast kago sends them.
+const clickGapMS = 30
+
+// Input delivers one action to the selected window.
+func (s *session) Input(ctx context.Context, in driver.Input) error {
+	return s.bounded(ctx, func(ctx context.Context) error { return s.input(ctx, in) })
+}
+
+func (s *session) input(ctx context.Context, in driver.Input) (err error) {
+	client, err := s.target(ctx)
+	if err != nil {
+		return err
+	}
+	if in.Kind == driver.Key || in.Kind == driver.Type {
+		if err := s.ipc.command(ctx, fmt.Sprintf("[con_id=%d] focus", s.windows.selected)); err != nil {
+			return err
+		}
+	}
+	var held []key
+	defer func() { err = errors.Join(err, s.releaseKeys(held)) }()
+	for _, mod := range in.Modifiers {
+		k, err := s.dev.key(string(mod), statePressed)
+		if err != nil {
+			return err
+		}
+		held = append(held, k)
+	}
+	switch in.Kind {
+	case driver.Key:
+		keys, err := driver.ParseChord(in.Text)
+		if err != nil {
+			return err
+		}
+		return s.press(keys)
+	case driver.Type:
+		for _, r := range in.Text {
+			if err := s.press([]string{string(r)}); err != nil {
+				return err
+			}
+		}
+		return nil
+	default:
+		return s.pointer(client, in)
+	}
+}
+
+// press holds keys down in order, adding shift for a shifted character,
+// and releases them in reverse.
+func (s *session) press(names []string) (err error) {
+	var pressed []key
+	defer func() { err = errors.Join(err, s.releaseKeys(pressed)) }()
+	for _, name := range names {
+		k, _, err := s.dev.keys.lookup(name)
+		if err != nil {
+			return err
+		}
+		if k.shift {
+			shift, err := s.dev.key("shift", statePressed)
+			if err != nil {
+				return err
+			}
+			pressed = append(pressed, shift)
+		}
+		k, err = s.dev.key(name, statePressed)
+		if err != nil {
+			return err
+		}
+		pressed = append(pressed, k)
+	}
+	return nil
+}
+
+func (s *session) releaseKeys(keys []key) error {
+	var failures []error
+	for i := len(keys) - 1; i >= 0; i-- {
+		failures = append(failures, s.dev.sendKey(keys[i].code, stateReleased))
+	}
+	return errors.Join(failures...)
+}
+
+func (s *session) pointer(client rect, in driver.Input) error {
+	p := in.Points
+	if len(p) < 2 {
+		return errors.New("pointer action needs coordinates")
+	}
+	moveTo := func(x, y int) error {
+		if x < 0 || y < 0 || x >= client.Width || y >= client.Height {
+			return fmt.Errorf("pointer (%d, %d) is outside the selected window %dx%d", x, y, client.Width, client.Height)
+		}
+		return s.dev.moveTo(client.X+x, client.Y+y, s.width, s.height)
+	}
+	if err := moveTo(p[0], p[1]); err != nil {
+		return err
+	}
+	switch in.Kind {
+	case driver.Move:
+		return nil
+	case driver.Drag:
+		if len(p) != 4 {
+			return errors.New("drag needs four coordinates")
+		}
+		return s.hold(btnLeft, func() error {
+			for i := 1; i <= dragSteps; i++ {
+				if err := moveTo(p[0]+(p[2]-p[0])*i/dragSteps, p[1]+(p[3]-p[1])*i/dragSteps); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+	case driver.Wheel:
+		if len(p) != 3 {
+			return errors.New("wheel needs three values")
+		}
+		return s.dev.wheel(axisVertical, p[2])
+	case driver.Click:
+		return s.clicks(in)
+	default:
+		return fmt.Errorf("unknown input %q", in.Kind)
+	}
+}
+
+func (s *session) clicks(in driver.Input) error {
+	button := uint32(btnLeft)
+	switch in.Button {
+	case driver.Right:
+		button = btnRight
+	case driver.Middle:
+		button = btnMiddle
+	}
+	count := max(in.Count, 1)
+	for i := range count {
+		if i > 0 {
+			s.dev.advance(clickGapMS * time.Millisecond)
+		}
+		if err := s.hold(button, func() error { return nil }); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// hold presses button, runs during and releases the button also when
+// during fails.
+func (s *session) hold(button uint32, during func() error) error {
+	if err := s.dev.button(button, statePressed); err != nil {
+		return err
+	}
+	err := during()
+	return errors.Join(err, s.dev.button(button, stateReleased))
+}
+
+// AwaitInputRead returns once sway has handled every input kago sent and
+// the application has read every byte sway queued for it.
+func (s *session) AwaitInputRead(ctx context.Context) error {
+	return s.bounded(ctx, func(ctx context.Context) error {
+		// The first roundtrip proves sway handled the input; the second ends
+		// after the event loop iteration that flushed the resulting events
+		// to every client.
+		for range 2 {
+			if err := s.wl.roundtrip(ctx); err != nil {
+				return err
+			}
+		}
+		if s.app == nil {
+			return nil
+		}
+		return linuxhost.Poll(ctx, socketPoll, func() (bool, error) {
+			members, err := linuxhost.GroupMembers(ctx, "/proc", s.app.PID())
+			if err != nil {
+				return false, err
+			}
+			sockets, err := unixSockets()
+			if err != nil {
+				return false, err
+			}
+			compositor := socketInodes([]int{s.compositor.PID()})
+			return !unreadInput(sockets, socketInodes(members), compositor), nil
+		}, func(err error) error { return fmt.Errorf("the application did not read its input: %w", err) })
+	})
+}
+
+// Capture returns the selected window's client area as the output shows
+// it, with every window above it.
+func (s *session) Capture(ctx context.Context) (img *image.RGBA, err error) {
+	err = s.bounded(ctx, func(ctx context.Context) error {
+		var client rect
+		err := linuxhost.Poll(ctx, socketPoll, func() (bool, error) {
+			var err error
+			client, err = s.target(ctx)
+			if errors.Is(err, driver.ErrWindowUnavailable) && driver.WaitsForWindow(ctx) {
+				return false, nil
+			}
+			return err == nil, err
+		}, nil)
+		if err != nil {
+			return err
+		}
+		visible := clip(client, rect{Width: s.width, Height: s.height})
+		if visible.Width <= 0 || visible.Height <= 0 {
+			return fmt.Errorf("the selected window %dx%d+%d+%d lies outside the output", client.Width, client.Height, client.X, client.Y)
+		}
+		img, err = s.dev.capture(ctx, visible)
+		return err
+	})
+	return img, err
+}
+
+func clip(r, bounds rect) rect {
+	x0, y0 := max(r.X, bounds.X), max(r.Y, bounds.Y)
+	x1, y1 := min(r.X+r.Width, bounds.X+bounds.Width), min(r.Y+r.Height, bounds.Y+bounds.Height)
+	return rect{X: x0, Y: y0, Width: x1 - x0, Height: y1 - y0}
+}
