@@ -50,6 +50,10 @@ type devices struct {
 	skew time.Duration
 	// modifiers is the mask of the modifier keys held down.
 	modifiers uint32
+	// at is where the last motion put the pointer on the output;
+	// moved is false before the first.
+	at    image.Point
+	moved bool
 }
 
 // openCapture binds the globals a screencopy needs.
@@ -182,6 +186,7 @@ func (d *devices) moveTo(x, y, width, height int) error {
 	if err := d.w.c.send(d.pointer, pointerMotionAbsolute, a); err != nil {
 		return err
 	}
+	d.at, d.moved = image.Pt(x, y), true
 	return d.frame()
 }
 

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
 	"net"
 	"os"
 	"path/filepath"
@@ -318,21 +319,45 @@ func (s *session) Memory(ctx context.Context) (rss uint64, err error) {
 	return rss, err
 }
 
-// Inspect reports the session's windows, selection and output.
+// Inspect reports the windows, the selection, the addressed window's
+// geometry, the keyboard focus and where kago last put the pointer, under
+// the X11 driver's names. It only reads sway's tree: it never waits for,
+// selects or resizes a window, and a vanished window is reported rather
+// than awaited.
 func (s *session) Inspect(ctx context.Context) (state map[string]any, err error) {
 	err = s.bounded(ctx, func(ctx context.Context) error {
-		state = map[string]any{"application_log": s.appLog.String(), "runtime_directory": s.runtime, "size": []int{s.width, s.height}, "subject": s.windows.subject, "selected": s.windows.addressed(), "damage_events": s.damage.count()}
 		root, err := s.ipc.tree(ctx)
 		if err != nil {
 			return err
 		}
-		var views []map[string]any
-		for _, v := range root.views() {
-			r := v.client()
-			views = append(views, map[string]any{"id": v.ID, "app_id": v.AppID, "title": v.Name, "pid": v.PID, "focused": v.Focused, "client": []int{r.X, r.Y, r.Width, r.Height}})
-		}
-		state["windows"] = views
+		state = s.inspect(root.views())
 		return nil
 	})
 	return state, err
+}
+
+func (s *session) inspect(views []node) map[string]any {
+	addressed := s.windows.addressed()
+	state := map[string]any{"application_log": s.appLog.String(), "runtime_directory": s.runtime, "size": []int{s.width, s.height}, "subject_window": s.windows.subject, "window": addressed, "window_exists": false, "input_focus": int64(0), "damage_events": s.damage.count()}
+	windows := make([]map[string]any, 0, len(views))
+	var origin image.Point
+	for _, v := range views {
+		r := v.client()
+		windows = append(windows, map[string]any{"id": v.ID, "app_id": v.AppID, "title": v.Name, "pid": v.PID, "focused": v.Focused, "client": []int{r.X, r.Y, r.Width, r.Height}})
+		if v.Focused {
+			state["input_focus"] = v.ID
+		}
+		if addressed != 0 && v.ID == addressed {
+			origin = image.Pt(r.X, r.Y)
+			state["window_exists"], state["window_title"], state["client_size"], state["origin"] = true, v.Name, []int{r.Width, r.Height}, []int{r.X, r.Y}
+		}
+	}
+	state["application_windows"] = windows
+	if s.dev != nil && s.dev.moved {
+		state["pointer_root"] = []int{s.dev.at.X, s.dev.at.Y}
+		if state["window_exists"] == true {
+			state["pointer_client"] = []int{s.dev.at.X - origin.X, s.dev.at.Y - origin.Y}
+		}
+	}
+	return state
 }
