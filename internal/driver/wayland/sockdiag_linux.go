@@ -43,6 +43,7 @@ func unixSockets() (map[uint32]unixSocket, error) {
 	}
 	defer unix.Close(fd)
 	req := make([]byte, unix.NLMSG_HDRLEN+unixDiagReqSize)
+	// #nosec G115 -- The request is a fixed 40 bytes.
 	order.PutUint32(req[0:], uint32(len(req)))
 	order.PutUint16(req[4:], sockDiagByFamily)
 	order.PutUint16(req[6:], unix.NLM_F_REQUEST|unix.NLM_F_DUMP)

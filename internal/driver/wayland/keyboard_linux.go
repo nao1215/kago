@@ -93,6 +93,7 @@ func (m *keymap) lookup(name string) (key, bool, error) {
 		return key{}, false, fmt.Errorf("more than %d distinct characters outside the US layout", maxExtra)
 	}
 	m.extra = append(m.extra, runes[0])
+	// #nosec G115 -- extra holds at most maxExtra characters.
 	return key{code: extraBase + uint32(len(m.extra)-1)}, true, nil
 }
 

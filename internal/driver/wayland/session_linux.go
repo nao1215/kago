@@ -228,6 +228,7 @@ func (s *session) Memory(ctx context.Context) (rss uint64, err error) {
 		if s.app == nil {
 			return errors.New("application not launched")
 		}
+		// #nosec G115 -- The operating system page size is positive.
 		rss, err = linuxhost.ResidentTree(ctx, "/proc", s.app.PID(), uint64(os.Getpagesize()))
 		return err
 	})

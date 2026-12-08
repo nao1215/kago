@@ -246,6 +246,7 @@ func (s *session) ActiveClient() uint64 {
 		}
 		for _, v := range root.views() {
 			if v.Focused {
+				// #nosec G115 -- sway container ids are positive.
 				id = uint64(v.ID)
 			}
 		}

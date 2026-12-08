@@ -10,6 +10,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/nao1215/kago/internal/driver"
 	"golang.org/x/sys/unix"
 )
 
@@ -22,13 +23,17 @@ const (
 	stateReleased = 0
 	statePressed  = 1
 
-	axisVertical   = 0
-	axisHorizontal = 1
+	axisVertical    = 0
+	axisHorizontal  = 1
 	axisSourceWheel = 0
 	// wheelStep is the scroll distance of one notch, as libinput reports it.
 	wheelStep = 15
 
 	keymapFormatXKB = 1
+
+	// maxStride bounds a capture buffer's row: four bytes per pixel of the
+	// widest output, with room for alignment.
+	maxStride = 4*driver.MaxSide + 64
 )
 
 // devices holds the protocol objects of one session.
@@ -102,7 +107,10 @@ func openDevices(ctx context.Context, w *client) (*devices, error) {
 }
 
 // now is the event timestamp in milliseconds.
-func (d *devices) now() uint32 { return uint32((time.Since(d.start) + d.skew).Milliseconds()) }
+func (d *devices) now() uint32 {
+	// #nosec G115 -- Wayland event times are milliseconds that wrap at 32 bits by definition.
+	return uint32((time.Since(d.start) + d.skew).Milliseconds())
+}
 
 // advance moves later event times ahead by gap.
 func (d *devices) advance(gap time.Duration) { d.skew += gap }
@@ -115,6 +123,7 @@ func (d *devices) uploadKeymap() error {
 		return err
 	}
 	defer file.Close()
+	// #nosec G115 -- The keymap holds at most maxExtra keys beyond a few lines, far below 4 GiB.
 	return d.w.c.send(d.keyboard, vkKeymap, (&args{}).uint(keymapFormatXKB).fd(int(file.Fd())).uint(uint32(len(text)+1)))
 }
 
@@ -142,6 +151,7 @@ func (d *devices) moveTo(x, y, width, height int) error {
 	if x < 0 || y < 0 || x >= width || y >= height {
 		return fmt.Errorf("point %d,%d lies outside the %dx%d output", x, y, width, height)
 	}
+	// #nosec G115 -- The point was checked to lie in 0..width and 0..height, and driver.CheckSize bounds both.
 	a := (&args{}).uint(d.now()).uint(uint32(x)).uint(uint32(y)).uint(uint32(width)).uint(uint32(height))
 	if err := d.w.c.send(d.pointer, pointerMotionAbsolute, a); err != nil {
 		return err
@@ -254,7 +264,7 @@ func (d *devices) copyFrame(ctx context.Context, capture uint16, request func(ui
 // its object id and a function that frees it.
 func (d *devices) shmBuffer(width, height, stride, format uint32) ([]byte, uint32, func(), error) {
 	size := int(stride) * int(height)
-	if size <= 0 || int(stride) < int(width)*4 {
+	if size <= 0 || int(stride) < int(width)*4 || stride > maxStride || height > driver.MaxSide {
 		return nil, 0, nil, fmt.Errorf("the compositor offered a %dx%d buffer with stride %d", width, height, stride)
 	}
 	file, err := memFile("kago-capture", nil)
@@ -277,6 +287,7 @@ func (d *devices) shmBuffer(width, height, stride, format uint32) ([]byte, uint3
 	}
 	err = errors.Join(
 		d.w.c.send(d.shm, shmCreatePool, (&args{}).uint(pool).fd(int(file.Fd())).int(int32(size))),
+		// #nosec G115 -- The checks above bound stride and height, and width by stride.
 		d.w.c.send(pool, poolCreateBuffer, (&args{}).uint(buffer).int(0).int(int32(width)).int(int32(height)).int(int32(stride)).uint(format)),
 	)
 	if err != nil {

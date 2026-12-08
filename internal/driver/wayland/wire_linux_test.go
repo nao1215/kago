@@ -45,7 +45,7 @@ func frame(sender uint32, opcode uint16, body []byte) []byte {
 
 func TestConn_SendEncodesHeaderAndPaddedArguments(t *testing.T) {
 	c, peer := socketPair(t)
-	if err := c.send(7, 3, (&args{}).uint(5).int(-2).string("abc").array([]byte{9})); err != nil {
+	if err := c.send(7, 3, (&args{}).uint(5).int(-2).string("abc")); err != nil {
 		t.Fatal(err)
 	}
 	got := make([]byte, 64)
@@ -56,9 +56,8 @@ func TestConn_SendEncodesHeaderAndPaddedArguments(t *testing.T) {
 	body := order.AppendUint32(nil, 5)
 	body = order.AppendUint32(body, 0xfffffffe)
 	body = append(order.AppendUint32(body, 4), 'a', 'b', 'c', 0)
-	body = append(order.AppendUint32(body, 1), 9, 0, 0, 0)
 	want := frame(7, 3, body)
-	if len(want) != 32 {
+	if len(want) != 24 {
 		t.Fatalf("expected frame is %d bytes", len(want))
 	}
 	if !bytes.Equal(got[:n], want) {
@@ -99,7 +98,7 @@ func TestConn_SendPassesDescriptors(t *testing.T) {
 
 func TestConn_SendRejectsOversizedRequest(t *testing.T) {
 	c, _ := socketPair(t)
-	err := c.send(2, 0, (&args{}).array(make([]byte, maxMessage)))
+	err := c.send(2, 0, (&args{}).string(strings.Repeat("x", maxMessage)))
 	if err == nil || !strings.Contains(err.Error(), "exceeds") {
 		t.Fatalf("got %v, want a size error", err)
 	}
@@ -147,50 +146,27 @@ func TestConn_ReadRejectsSizeBelowHeader(t *testing.T) {
 	}
 }
 
-func TestConn_TakeFDKeepsArrivalOrder(t *testing.T) {
+// Descriptors the compositor sends are closed on arrival, not leaked.
+func TestConn_ReadClosesReceivedDescriptors(t *testing.T) {
 	c, peer := socketPair(t)
-	var files []*os.File
-	for range 2 {
-		f, err := os.CreateTemp(t.TempDir(), "fd")
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer f.Close()
-		files = append(files, f)
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
 	}
-	msg := frame(5, 0, nil)
-	if _, _, err := peer.WriteMsgUnix(msg, unix.UnixRights(int(files[0].Fd()), int(files[1].Fd())), nil); err != nil {
+	defer r.Close()
+	if _, _, err := peer.WriteMsgUnix(frame(5, 0, nil), unix.UnixRights(int(w.Fd())), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.read(); err != nil {
 		t.Fatal(err)
 	}
-	for i, want := range files {
-		got, err := c.takeFD()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !sameFile(t, got, want) {
-			t.Fatalf("descriptor %d is not the one sent in that position", i)
-		}
-		_ = got.Close()
+	// With every write end closed, the read end reports end of file.
+	if n, err := r.Read(make([]byte, 1)); n != 0 || err != io.EOF {
+		t.Fatalf("the received descriptor is still open: n=%d err=%v", n, err)
 	}
-	if _, err := c.takeFD(); err == nil {
-		t.Fatal("takeFD invented a descriptor")
-	}
-}
-
-func sameFile(t *testing.T, a, b *os.File) bool {
-	t.Helper()
-	sa, err := a.Stat()
-	if err != nil {
-		t.Fatal(err)
-	}
-	sb, err := b.Stat()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return os.SameFile(sa, sb)
 }
 
 func TestReader_RejectsTruncatedArguments(t *testing.T) {
@@ -223,13 +199,12 @@ func TestArgs_RoundTrip(t *testing.T) {
 		u := rapid.Uint32().Draw(t, "u")
 		i := rapid.Int32().Draw(t, "i")
 		s := rapid.StringMatching(`[^\x00]{0,40}`).Draw(t, "s")
-		data := rapid.SliceOfN(rapid.Byte(), 0, 40).Draw(t, "data")
-		a := (&args{}).uint(u).int(i).string(s).array(data)
+		a := (&args{}).uint(u).int(i).string(s)
 		if len(a.b)%4 != 0 {
 			t.Fatalf("arguments are %d bytes, not 32-bit aligned", len(a.b))
 		}
 		r := reader{b: a.b}
-		if r.uint() != u || r.int() != i || r.string() != s || !bytes.Equal(r.bytes(), data) || r.err != nil || len(r.b) != 0 {
+		if r.uint() != u || int32(r.uint()) != i || r.string() != s || r.err != nil || len(r.b) != 0 {
 			t.Fatalf("round trip lost a value (%v)", r.err)
 		}
 	})
@@ -243,8 +218,6 @@ func TestFixedFrom_ClampsAndRounds(t *testing.T) {
 		if got := fixedFrom(tc.in); got != tc.want {
 			t.Errorf("fixedFrom(%v) = %d, want %d", tc.in, got, tc.want)
 		}
-		r := reader{b: order.AppendUint32(nil, uint32(fixedFrom(tc.in)))}
-		_ = r.fixed()
 	}
 }
 

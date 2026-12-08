@@ -4,9 +4,9 @@ package wayland
 
 import (
 	"bytes"
-	"io"
 	"context"
 	"encoding/binary"
+	"io"
 	"net"
 	"path/filepath"
 	"strings"

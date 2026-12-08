@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"math"
 	"net"
-	"os"
 	"sync"
 
 	"golang.org/x/sys/unix"
@@ -52,7 +51,6 @@ type conn struct {
 	nextID uint32
 	free   []uint32
 	in     []byte
-	fds    []int
 }
 
 func newConn(socket *net.UnixConn) *conn {
@@ -103,19 +101,17 @@ func (a *args) uint(v uint32) *args {
 	return a
 }
 
-func (a *args) int(v int32) *args { return a.uint(uint32(v)) }
+// int encodes v in two's complement, as the wire format stores it.
+func (a *args) int(v int32) *args {
+	// #nosec G115 -- The wire format stores a signed argument as its 32-bit two's complement.
+	return a.uint(uint32(v))
+}
 
 func (a *args) string(s string) *args {
+	// #nosec G115 -- send rejects a request over maxMessage bytes, so the length fits.
 	a.uint(uint32(len(s) + 1))
 	a.b = append(a.b, s...)
 	a.b = append(a.b, 0)
-	a.pad()
-	return a
-}
-
-func (a *args) array(data []byte) *args {
-	a.uint(uint32(len(data)))
-	a.b = append(a.b, data...)
 	a.pad()
 	return a
 }
@@ -186,6 +182,7 @@ func (c *conn) decode() (message, bool, error) {
 	if len(c.in) < size {
 		return message{}, false, nil
 	}
+	// #nosec G115 -- The low 16 bits of the second header word are the opcode.
 	msg := message{sender: order.Uint32(c.in), opcode: uint16(word), body: append([]byte(nil), c.in[headerSize:size]...)}
 	c.in = c.in[size:]
 	return msg, true, nil
@@ -195,8 +192,10 @@ func (c *conn) fill() error {
 	buf := make([]byte, 4096)
 	oob := make([]byte, unix.CmsgSpace(maxFDs*4))
 	n, oobn, _, _, err := c.socket.ReadMsgUnix(buf, oob)
-	if oobn > 0 {
-		c.fds = append(c.fds, receivedFDs(oob[:oobn])...)
+	// kago binds no object whose events carry descriptors; close any that
+	// arrive so they do not leak.
+	for _, fd := range receivedFDs(oob[:oobn]) {
+		_ = unix.Close(fd)
 	}
 	if err != nil {
 		return fmt.Errorf("wayland read: %w", err)
@@ -223,26 +222,8 @@ func receivedFDs(oob []byte) []int {
 	return fds
 }
 
-// takeFD returns the oldest descriptor received and not yet taken. An event
-// with an fd argument takes it while it is decoded, so descriptors match
-// events in order.
-func (c *conn) takeFD() (*os.File, error) {
-	if len(c.fds) == 0 {
-		return nil, errors.New("wayland event carries a descriptor that did not arrive")
-	}
-	fd := c.fds[0]
-	c.fds = c.fds[1:]
-	return os.NewFile(uintptr(fd), "wayland-fd"), nil
-}
-
-// close closes the socket and any descriptors nobody took.
-func (c *conn) close() error {
-	for _, fd := range c.fds {
-		_ = unix.Close(fd)
-	}
-	c.fds = nil
-	return c.socket.Close()
-}
+// close closes the socket.
+func (c *conn) close() error { return c.socket.Close() }
 
 // reader decodes the arguments of one event in order.
 type reader struct {
@@ -262,11 +243,6 @@ func (r *reader) uint() uint32 {
 	r.b = r.b[4:]
 	return v
 }
-
-func (r *reader) int() int32 { return int32(r.uint()) }
-
-// fixed decodes a 24.8 signed fixed-point number.
-func (r *reader) fixed() float64 { return float64(r.int()) / 256 }
 
 func (r *reader) bytes() []byte {
 	n := r.uint()

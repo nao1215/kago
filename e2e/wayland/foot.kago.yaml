@@ -21,6 +21,9 @@ app:
     content: |
       shell=/bin/sh
       font=monospace:size=11
+      # foot sizes a floating window by whole cells unless told not to, so
+      # it would not take the exact scenario size.
+      resize-by-cells=no
       [cursor]
       blink=no
   timeout: 30s
