@@ -5,6 +5,7 @@ package linux
 import (
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -63,12 +64,12 @@ func TestButtonAcknowledgement(t *testing.T) {
 	}
 }
 
-// TestFailedPressAcknowledgementReleasesTheButton proves a click or drag whose
-// injected press is never acknowledged still releases the button, although
-// the operation's deadline has passed.
+// TestFailedPressAcknowledgementReleasesTheButton proves a click, double-click
+// or drag whose injected press is never acknowledged still releases every
+// pressed button, although the operation's deadline has passed.
 func TestFailedPressAcknowledgementReleasesTheButton(t *testing.T) {
-	for _, in := range []driver.Input{{Kind: driver.Click, Points: []int{0, 0}}, {Kind: driver.Drag, Points: []int{0, 0, 0, 0}}} {
-		t.Run(string(in.Kind), func(t *testing.T) {
+	for _, in := range []driver.Input{{Kind: driver.Click, Points: []int{0, 0}}, {Kind: driver.Click, Points: []int{0, 0}, Count: 2}, {Kind: driver.Drag, Points: []int{0, 0, 0, 0}}} {
+		t.Run(string(in.Kind)+strconv.Itoa(in.Count), func(t *testing.T) {
 			d := newFakeDisplay(t, func(r fakeRequest) []byte {
 				switch r.major {
 				case 38, 40: // QueryPointer, TranslateCoordinates: same screen at (0, 0), no button down.
@@ -87,8 +88,8 @@ func TestFailedPressAcknowledgementReleasesTheButton(t *testing.T) {
 			released := d.matching(func(r fakeRequest) bool {
 				return r.major == fakeExtensions["XTEST"] && r.body[0] == xproto.ButtonRelease && r.body[1] == 1
 			})
-			if len(released) != 1 {
-				t.Fatalf("sent %d button releases after the failed press, want 1", len(released))
+			if want := max(in.Count, 1); len(released) != want {
+				t.Fatalf("sent %d button releases after the failed press, want %d", len(released), want)
 			}
 		})
 	}
@@ -163,6 +164,92 @@ func TestWheelNotches(t *testing.T) {
 		if got := xtestEvents(d); !slices.Equal(got, want) {
 			t.Fatalf("%d notches sent %v, want %v", test.notches, got, want)
 		}
+	}
+}
+
+// slowPointerDisplay serves a display whose pointer is on the root's screen
+// at (0, 0), whose button state follows the XTEST events it receives, and
+// whose every reply takes roundTrip, as on a loaded machine. It returns the
+// server time of each button press: the time the press is processed, after
+// its XTEST delay and the events before it.
+func slowPointerDisplay(t *testing.T, roundTrip time.Duration) (*session, func() []time.Time) {
+	t.Helper()
+	var (
+		mu      sync.Mutex
+		mask    uint16
+		clock   time.Time
+		presses []time.Time
+	)
+	d := newFakeDisplay(t, func(r fakeRequest) []byte {
+		switch r.major {
+		case fakeExtensions["XTEST"]:
+			mu.Lock()
+			defer mu.Unlock()
+			// The server sleeps the client for the delay, so later events
+			// follow this one.
+			clock = later(time.Now(), clock).Add(time.Duration(xgb.Get32(r.body[4:])) * time.Millisecond)
+			bit := uint16(1) << (r.body[1] + 7)
+			switch r.body[0] {
+			case xproto.ButtonPress:
+				mask |= bit
+				presses = append(presses, clock)
+			case xproto.ButtonRelease:
+				mask &^= bit
+			}
+			return nil
+		case 43: // GetInputFocus, the round trip of xgb's Check.
+			<-time.After(roundTrip)
+			return nil
+		case 38, 40: // QueryPointer, TranslateCoordinates
+			<-time.After(roundTrip)
+			mu.Lock()
+			defer mu.Unlock()
+			data := make([]byte, 24)
+			xgb.Put16(data[16:], mask)
+			reply := fakeReply(data)
+			reply[1] = 1
+			return reply
+		}
+		return nil
+	})
+	return &session{conn: d.conn, root: 1}, func() []time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(presses)
+	}
+}
+
+func later(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
+// TestMultiClickGapIgnoresRoundTrips proves the presses of a multi-click
+// reach the server clickGap apart however long the client's round trips to
+// the server take. The presses were spaced by the acknowledgement round
+// trips of each press and release, so on a loaded machine they drifted
+// beyond the toolkit's multi-click interval and a double-click in a Swing
+// text field only placed the caret.
+func TestMultiClickGapIgnoresRoundTrips(t *testing.T) {
+	const roundTrip = 40 * time.Millisecond
+	for _, count := range []int{2, 3} {
+		t.Run(strconv.Itoa(count), func(t *testing.T) {
+			s, presses := slowPointerDisplay(t, roundTrip)
+			if err := s.pointer(context.Background(), driver.Input{Kind: driver.Click, Points: []int{0, 0}, Count: count}); err != nil {
+				t.Fatal(err)
+			}
+			times := presses()
+			if len(times) != count {
+				t.Fatalf("sent %d presses, want %d", len(times), count)
+			}
+			for i := 1; i < len(times); i++ {
+				if gap := times[i].Sub(times[i-1]); gap < clickGap*time.Millisecond || gap >= clickGap*time.Millisecond+roundTrip {
+					t.Fatalf("press %d followed press %d by %v in server time, want %d ms", i+1, i, gap, clickGap)
+				}
+			}
+		})
 	}
 }
 
