@@ -34,7 +34,11 @@ func (s *session) input(ctx context.Context, in driver.Input) (err error) {
 	if s.queuedBefore, err = s.inputQueues(ctx); err != nil {
 		return err
 	}
-	if in.Kind == driver.Key || in.Kind == driver.Type {
+	// sway sends a modifier state only to the window with the keyboard
+	// focus, and a click focuses its window only after kago pressed the
+	// modifiers, a scroll never. A pointer action with modifiers focuses its
+	// window first, so the window sees them as under X11.
+	if in.Kind == driver.Key || in.Kind == driver.Type || len(in.Modifiers) > 0 {
 		if err := s.ipc.command(ctx, fmt.Sprintf("[con_id=%d] focus", s.windows.addressed())); err != nil {
 			return err
 		}
