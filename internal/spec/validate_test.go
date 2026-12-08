@@ -134,23 +134,29 @@ func TestMeasurementWindowSelection(t *testing.T) {
 }
 
 // TestStepLimits pins each step limit on both sides of its edge against the
-// 320x240 client area of minimalSpec and the default 10s settling timeout.
+// 320x240 client area of minimalSpec, which binds subject input only, and the
+// default 10s settling timeout.
 func TestStepLimits(t *testing.T) {
 	nested := func(levels int) string {
 		return strings.Repeat("repeat: {count: 1, steps: [{", levels) + "key: x" + strings.Repeat("}]}", levels)
 	}
 	for body, want := range map[string]string{
-		"click: [319, 239]":                          "",
-		"click: [320, 0]":                            "outside client area",
-		"click: [0, 240]":                            "outside client area",
-		"click: [-1, 0]":                             "must not be negative",
-		"click: [0, -1]":                             "must not be negative",
-		"wheel: [319, 239, 500]":                     "",
-		"wheel: [0, 0, 1000]":                        "",
-		"wheel: [0, 0, -1000]":                       "",
-		"wheel: [0, 0, 1001]":                        "wheel notches exceed 1000",
-		"wheel: [0, 0, -1001]":                       "wheel notches exceed 1000",
-		"wheel: [320, 0, 1]":                         "outside client area",
+		"click: [319, 239]":      "",
+		"click: [320, 0]":        "outside client area",
+		"click: [0, 240]":        "outside client area",
+		"click: [-1, 0]":         "must not be negative",
+		"click: [0, -1]":         "must not be negative",
+		"wheel: [319, 239, 500]": "",
+		"wheel: [0, 0, 1000]":    "",
+		"wheel: [0, 0, -1000]":   "",
+		"wheel: [0, 0, 1001]":    "wheel notches exceed 1000",
+		"wheel: [0, 0, -1001]":   "wheel notches exceed 1000",
+		"wheel: [320, 0, 1]":     "outside client area",
+		// An active window has a size of its own, which the driver checks.
+		"click: [400, 100], window: active":          "",
+		"wheel: [320, 0, 1], window: active":         "",
+		"drag: [0, 0, 400, 300], window: active":     "",
+		"click: [-1, 0], window: active":             "must not be negative",
 		"key: x, button: right":                      "button and times require click",
 		"key: x, times: 2":                           "button and times require click",
 		"click: [1, 1], times: 1":                    "",

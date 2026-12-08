@@ -107,7 +107,9 @@ func validateStepFields(s Step, app App, settling Settle) error {
 	if len(s.Mods) > 0 && !input.Kind.Pointer() {
 		return fmt.Errorf("mods require click, move, drag or wheel; hold modifiers of a key in its chord, as in key: ctrl-a")
 	}
-	if input.Kind.Pointer() {
+	// An active window has its own size, which the driver checks when the
+	// step selected it; app.size binds the subject only.
+	if input.Kind.Pointer() && s.Window != driver.Active {
 		if err := validatePoints(input.Points, app); err != nil {
 			return err
 		}
