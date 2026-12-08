@@ -9,6 +9,24 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The spec language changes in four places, and specs written for v0.1 must be migrated; a removed key fails to load with a message naming its replacement.
+  - Waits have one grammar: a wait selects `delay`, `pixels: unchanged`, `screen` or `file`, and `stable_for` only says how long `pixels`, `screen` or `file` must hold. `wait: {screen: X, stable_for: D}` is accepted now. A `pixels` wait without `stable_for` holds for `settling.stable_for`. A step's `stable_for` is rejected when settling after its input is off, also when `after_input: false` is inherited from `settling`.
+  - `wait.screen: X` compares with the masks and threshold of the `shot: X` of the same scenario and takes no masks of its own; a `wait.screen` that names no shot of its scenario is rejected. Under `kago snapshot update`, until that shot approves the image in the run, the wait waits for the screen to settle with settling's masks plus the shot's, for its `stable_for` or else `settling.stable_for`.
+  - `app.ready` is `app.idle`. A measurement is bound to its input: `record: NAME` on the input measures through its automatic settling, and `record: {name: NAME, until: CONDITION}` ends at the condition, a `file`, `screen` or `pixels` wait; the next step no longer completes a measurement. `rss_growth` takes `record` and `lte`.
+  - A scenario's `app.env` merges over the suite's name by name; `fixtures` and `masks` still replace the whole list. A scenario writes `idle: false` or `quit: false` to remove the suite's `app.idle` or `app.quit`.
+  - `kago fmt --resolved` prints each scenario with its merged `app` and `settling` and the defaults written out, including the private `HOME` and XDG directories.
+
+  | v0.1 | v0.2 |
+  |---|---|
+  | `app: {ready: {...}}` | `app: {idle: {...}}` |
+  | `wait: {stable_for: D}` | `wait: {pixels: unchanged, stable_for: D}` |
+  | `wait: {screen: X, masks: [...]}` | `wait: {screen: X}`, the masks on `shot: X` |
+  | `- {key: K, measure: N}` | `- {key: K, record: N}` |
+  | `- {key: K, measure: N}` followed by `- wait: W` | `- {key: K, record: {name: N, until: W}}` |
+  | `rss_growth: {measure: N, at_most: R}` | `rss_growth: {record: N, lte: R}` |
+  | scenario `app.env` replaced the suite's map | merged name by name; repeat a key to change it |
+  | no way to drop the suite's `ready` or `quit` | scenario `app: {idle: false, quit: false}` |
+
 - Each scenario gets a private environment by default: `HOME` is `${workdir}/home`, and `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME` and `XDG_STATE_HOME` are `.config`, `.local/share`, `.cache` and `.local/state` under it; kago creates these directories before it writes the fixtures, so a fixture such as `home/.config/app/settings.ini` seeds a setting. `DBUS_SESSION_BUS_ADDRESS` is no longer inherited. Before, the application inherited the user's home, XDG directories and session bus: a single-instance application could hand its launch to an instance on the user's desktop, so no window appeared on kago's display, and applications read and changed the user's settings and shared them between parallel scenarios. A key set in `app.env` still wins; set `HOME` or `DBUS_SESSION_BUS_ADDRESS` there to use the host's.
 
 ### Fixed

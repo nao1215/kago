@@ -90,7 +90,8 @@ When an input starts something slow, wait for it explicitly. `wait` takes exactl
 - wait:
     screen: loaded           # until the window matches an approved image
 - wait:
-    stable_for: 1s           # until nothing changes for one second
+    pixels: unchanged        # until nothing changes for one second
+    stable_for: 1s
 - wait:
     delay: 500ms             # a fixed time, when nothing else can be observed
 ```
@@ -105,7 +106,7 @@ app:
   size: [1280, 800]
   env:
     MYVIEWER_BUSY_FILE: ${workdir}/busy
-  ready:
+  idle:
     file: busy
     equals: idle
   quit:

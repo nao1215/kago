@@ -37,7 +37,7 @@ app:
   size: [1280, 800]
   env:
     ROSIER_BUSY_FILE: ${workdir}/busy
-  ready:
+  idle:
     file: busy
     equals: idle
   quit:
