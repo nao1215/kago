@@ -281,3 +281,20 @@ func TestExitedApplicationFailsDiscovery(t *testing.T) {
 		}
 	}
 }
+
+// The application reaches sway's Wayland socket but not its IPC socket,
+// even when app.env names one, and cannot route itself to another display.
+func TestApplicationEnvironmentHidesSwayIPC(t *testing.T) {
+	s := &session{runtime: "/run/kago", display: "wayland-1", env: []string{"SWAYSOCK=/run/kago/sway-ipc.sock", "I3SOCK=/run/kago/sway-ipc.sock", "WAYLAND_DISPLAY=wayland-1", "KEEP=1"}}
+	env := s.applicationEnvironment(map[string]string{"SWAYSOCK": "/tmp/other.sock", "WAYLAND_DISPLAY": "wayland-0", "APP": "2"})
+	for _, want := range []string{"SWAYSOCK=", "I3SOCK=", "WAYLAND_DISPLAY=wayland-1", "XDG_RUNTIME_DIR=/run/kago", "DISPLAY=", "KEEP=1", "APP=2"} {
+		if !slices.Contains(env, want) {
+			t.Errorf("application environment lacks %s: %v", want, env)
+		}
+	}
+	for _, entry := range env {
+		if strings.Contains(entry, ".sock") || entry == "WAYLAND_DISPLAY=wayland-0" {
+			t.Errorf("application environment keeps %s", entry)
+		}
+	}
+}

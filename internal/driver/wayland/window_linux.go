@@ -96,6 +96,19 @@ func (s *session) applicationViews(ctx context.Context) ([]node, error) {
 	return views, nil
 }
 
+// applicationEnvironment is the session environment with the application's
+// entries over it. Display routing cannot be overridden by them, and the
+// application gets no sway IPC socket: only kago arranges the windows, as
+// under the X11 driver, where the application cannot reach labwc.
+func (s *session) applicationEnvironment(entries map[string]string) []string {
+	env := linuxhost.Environment(s.env, entries)
+	return linuxhost.Environment(env, map[string]string{
+		"WAYLAND_DISPLAY": s.display, "XDG_RUNTIME_DIR": s.runtime, "DISPLAY": "", "SWAYSOCK": "", "I3SOCK": "",
+		"GDK_BACKEND": "wayland", "QT_QPA_PLATFORM": "wayland", "SDL_VIDEODRIVER": "wayland",
+		"ELECTRON_OZONE_PLATFORM_HINT": "wayland", "MOZ_ENABLE_WAYLAND": "1",
+	})
+}
+
 // Launch starts the application and waits for its first window, which it
 // moves to the output's origin and sizes to the output.
 func (s *session) Launch(ctx context.Context, app driver.App) error {
@@ -111,14 +124,7 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 		}
 		s.windows.title = pattern
 	}
-	env := linuxhost.Environment(s.env, app.Env)
-	// Display routing cannot be overridden by application environment entries.
-	env = linuxhost.Environment(env, map[string]string{
-		"WAYLAND_DISPLAY": s.display, "XDG_RUNTIME_DIR": s.runtime, "DISPLAY": "",
-		"GDK_BACKEND": "wayland", "QT_QPA_PLATFORM": "wayland", "SDL_VIDEODRIVER": "wayland",
-		"ELECTRON_OZONE_PLATFORM_HINT": "wayland", "MOZ_ENABLE_WAYLAND": "1",
-	})
-	child, err := process.Start(ctx, app.Command, app.Args, env, app.Dir, s.appLog, linuxhost.OwnedProcess())
+	child, err := process.Start(ctx, app.Command, app.Args, s.applicationEnvironment(app.Env), app.Dir, s.appLog, linuxhost.OwnedProcess())
 	if err != nil {
 		return err
 	}
