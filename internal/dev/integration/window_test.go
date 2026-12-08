@@ -1,9 +1,10 @@
-//go:build e2e && linux
+//go:build e2e && (linux || windows)
 
 package integration
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"image"
@@ -11,9 +12,11 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/engine"
 )
 
@@ -161,7 +164,7 @@ func TestHeadlessActiveWhileSubjectHidden(t *testing.T) {
 func TestHeadlessInputThatHidesTheSubject(t *testing.T) {
 	// sway destroys a hidden window's container, so a window that appears
 	// while the subject is hidden replaces it.
-	x11Only(t, "the Wayland driver cannot tell a hidden subject from a closed one")
+	skipOn(t, "wayland", "the Wayland driver cannot tell a hidden subject from a closed one")
 	app := os.Getenv("KAGO_TESTAPP")
 	if app == "" {
 		t.Fatal("KAGO_TESTAPP must identify the built test application")
@@ -177,7 +180,8 @@ func TestHeadlessInputThatHidesTheSubject(t *testing.T) {
 // transient for the subject, that handles the key slowly while the subject
 // answers at once.
 func TestHeadlessFenceReachesTheFocusedHelper(t *testing.T) {
-	x11Only(t, "keys to the subject reach a transient of it only under X11")
+	skipOn(t, "wayland", "keys to the subject reach a transient of it only under X11")
+	skipOn(t, "windows", "the Win32 test client starts no helper process")
 	app := os.Getenv("KAGO_TESTAPP")
 	if app == "" {
 		t.Fatal("KAGO_TESTAPP must identify the built test application")
@@ -530,4 +534,62 @@ func approvePixels(t *testing.T, name, source string, want map[string]color.RGBA
 	for image, pixel := range want {
 		verifyPixel(t, filepath.Join(dir, "__screens__", screens, name, image+".png"), pixel)
 	}
+}
+
+// input sends each action and waits until the client read it.
+func input(t *testing.T, ctx context.Context, session driver.Driver, actions ...driver.Input) {
+	t.Helper()
+	for _, in := range actions {
+		if err := session.Input(ctx, in); err != nil {
+			t.Fatalf("%+v: %v", in, err)
+		}
+		if err := session.AwaitInputRead(ctx); err != nil {
+			t.Fatalf("%+v: %v", in, err)
+		}
+	}
+}
+
+// awaitLog waits until the client's log at path holds a line for which
+// done holds, and returns the lines. The client writes after it read the
+// input, so the log can lag AwaitInputRead.
+func awaitLog(t *testing.T, ctx context.Context, path string, done func(line string) bool) []string {
+	t.Helper()
+	for {
+		// #nosec G304 -- The log is written inside the test-owned directory.
+		data, err := os.ReadFile(path)
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+		for _, line := range lines {
+			if done(line) {
+				return lines
+			}
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("the client log never held the awaited line: %q", data)
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+
+// gridColor is the colour the test client paints at (x, y) with KAGO_GRID.
+func gridColor(x, y int) [3]byte {
+	// #nosec G115 -- Each channel keeps the low byte on purpose, as the client does.
+	return [3]byte{byte(x), byte(y), byte((x>>8)&0xf | (y>>8)&0xf<<4)}
+}
+
+// gridMismatch returns the first pixel of frame that differs from the grid
+// at the same window coordinate, or "" when every pixel matches.
+func gridMismatch(frame *image.RGBA) string {
+	for y := range frame.Rect.Dy() {
+		for x := range frame.Rect.Dx() {
+			got := frame.RGBAAt(x, y)
+			if want := gridColor(x, y); [3]byte{got.R, got.G, got.B} != want {
+				return fmt.Sprintf("(%d, %d) is %v, want %v", x, y, got, want)
+			}
+		}
+	}
+	return ""
 }

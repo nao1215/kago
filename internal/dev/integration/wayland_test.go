@@ -42,64 +42,6 @@ func waylandSession(t *testing.T, ctx context.Context, env map[string]string) dr
 	return session
 }
 
-// input sends each action and waits until the client read it.
-func input(t *testing.T, ctx context.Context, session driver.Driver, actions ...driver.Input) {
-	t.Helper()
-	for _, in := range actions {
-		if err := session.Input(ctx, in); err != nil {
-			t.Fatalf("%+v: %v", in, err)
-		}
-		if err := session.AwaitInputRead(ctx); err != nil {
-			t.Fatalf("%+v: %v", in, err)
-		}
-	}
-}
-
-// awaitLog waits until the client's log at path holds a line for which
-// done holds, and returns the lines. The client writes after it read the
-// input, so the log can lag AwaitInputRead.
-func awaitLog(t *testing.T, ctx context.Context, path string, done func(line string) bool) []string {
-	t.Helper()
-	for {
-		// #nosec G304 -- The log is written inside the test-owned directory.
-		data, err := os.ReadFile(path)
-		if err != nil && !os.IsNotExist(err) {
-			t.Fatal(err)
-		}
-		lines := strings.Split(strings.TrimSpace(string(data)), "\n")
-		for _, line := range lines {
-			if done(line) {
-				return lines
-			}
-		}
-		select {
-		case <-ctx.Done():
-			t.Fatalf("the client log never held the awaited line: %q", data)
-		case <-time.After(20 * time.Millisecond):
-		}
-	}
-}
-
-// gridColor is the colour the test client paints at (x, y) with KAGO_GRID.
-func gridColor(x, y int) [3]byte {
-	// #nosec G115 -- Each channel keeps the low byte on purpose, as the client does.
-	return [3]byte{byte(x), byte(y), byte((x>>8)&0xf | (y>>8)&0xf<<4)}
-}
-
-// gridMismatch returns the first pixel of frame that differs from the grid
-// at the same window coordinate, or "" when every pixel matches.
-func gridMismatch(frame *image.RGBA) string {
-	for y := range frame.Rect.Dy() {
-		for x := range frame.Rect.Dx() {
-			got := frame.RGBAAt(x, y)
-			if want := gridColor(x, y); [3]byte{got.R, got.G, got.B} != want {
-				return fmt.Sprintf("(%d, %d) is %v, want %v", x, y, got, want)
-			}
-		}
-	}
-	return ""
-}
-
 // TestWaylandCapturePixels checks that a capture holds the client's pixels
 // one for one: channel order, row order, the compositor's stride and the
 // window's origin. After the client grows past the output, the capture is
