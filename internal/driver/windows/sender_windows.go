@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"slices"
 	"unsafe"
+
+	win "golang.org/x/sys/windows"
 )
 
 // sender injects input on one locked thread. With blocking it calls
@@ -16,6 +18,8 @@ import (
 // and unblock it, and unblocks it when that thread ends. The sender records
 // the keys and buttons it holds down, so every exit path can release them.
 type sender struct {
+	// thread is the input thread's ID.
+	thread   uint32
 	work     chan func()
 	done     chan struct{}
 	blocking bool
@@ -52,6 +56,7 @@ func startSender(blocking bool) (*sender, error) {
 func (s *sender) run(ready chan<- error) {
 	runtime.LockOSThread()
 	defer close(s.done)
+	s.thread = win.GetCurrentThreadId()
 	if s.blocking {
 		if err := check(procBlockInput, 1); err != nil {
 			ready <- fmt.Errorf("--block-input: %w", err)
@@ -95,8 +100,8 @@ func (s *sender) send(events []input) error {
 	}
 	// #nosec G103 -- SendInput reads len(events) INPUT structures of the given size.
 	n, err := call(procSendInput, uintptr(len(events)), uintptr(unsafe.Pointer(&events[0])), unsafe.Sizeof(events[0]))
-	for i := range int(n) {
-		s.track(events[i])
+	for _, e := range events[:min(int(n), len(events))] {
+		s.track(e)
 	}
 	if int(n) != len(events) {
 		return errors.Join(failure(fmt.Sprintf("SendInput inserted %d of %d events", n, len(events)), err), s.releaseAll())

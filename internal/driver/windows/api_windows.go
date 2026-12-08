@@ -19,6 +19,7 @@ var (
 	kernel32 = win.NewLazySystemDLL("kernel32.dll")
 
 	procAdjustWindowRectExForDpi      = user32.NewProc("AdjustWindowRectExForDpi")
+	procAttachThreadInput             = user32.NewProc("AttachThreadInput")
 	procBlockInput                    = user32.NewProc("BlockInput")
 	procCallNextHookEx                = user32.NewProc("CallNextHookEx")
 	procClientToScreen                = user32.NewProc("ClientToScreen")
@@ -26,6 +27,7 @@ var (
 	procGetCursorPos                  = user32.NewProc("GetCursorPos")
 	procGetDC                         = user32.NewProc("GetDC")
 	procGetDpiForWindow               = user32.NewProc("GetDpiForWindow")
+	procGetKeyState                   = user32.NewProc("GetKeyState")
 	procGetMenu                       = user32.NewProc("GetMenu")
 	procGetMessageW                   = user32.NewProc("GetMessageW")
 	procGetSystemMetrics              = user32.NewProc("GetSystemMetrics")

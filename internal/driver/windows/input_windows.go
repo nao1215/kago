@@ -12,6 +12,7 @@ import (
 	"unsafe"
 
 	"github.com/nao1215/kago/internal/driver"
+	win "golang.org/x/sys/windows"
 )
 
 // virtualKey is a key's virtual key code and whether Windows needs the
@@ -321,9 +322,64 @@ func (s *session) moveTo(ctx context.Context, to image.Point) error {
 	})
 }
 
-// AwaitInputRead returns at once: Windows offers no reply that follows an
-// application's reading of its input. A sent message such as WM_NULL is
-// handled before queued input, so its reply proves nothing.
+// AwaitInputRead returns once the thread of the application's foreground
+// window read the input sent before it, as fence describes, or at once when
+// the foreground window is not the application's. A sent message such as
+// WM_NULL would prove nothing: it is handled before queued input.
 func (s *session) AwaitInputRead(ctx context.Context) error {
-	return s.bounded(ctx, func(context.Context) error { return nil })
+	return s.bounded(ctx, s.fence)
+}
+
+// sentinel is an unassigned virtual key: no keyboard layout gives it a
+// character, so an application reads its key messages and types nothing.
+var sentinel = virtualKey{code: 0xE8}
+
+// fence returns once the thread of the foreground window read every input
+// event sent before it. It attaches the input thread to that thread, which
+// makes the two share one key state, presses sentinel and waits until the
+// shared state shows it down: the application thread updates that state
+// when it takes the key message from its queue, after the messages queued
+// before it and after handling them, as it handles one message at a time.
+// It then releases sentinel the same way. A foreground window that is not
+// the application's returns at once.
+func (s *session) fence(ctx context.Context) error {
+	foreground := win.GetForegroundWindow()
+	if foreground == 0 {
+		return nil
+	}
+	var pid uint32
+	thread, err := win.GetWindowThreadProcessId(foreground, &pid)
+	if err != nil {
+		return fmt.Errorf("the foreground window %#x: %w", foreground, err)
+	}
+	ids, err := s.job.processes()
+	if err != nil || !inJob(ids, pid) {
+		return err
+	}
+	return s.input.do(func() (err error) {
+		if err := check(procAttachThreadInput, uintptr(s.input.thread), uintptr(thread), 1); err != nil {
+			return err
+		}
+		defer func() {
+			err = errors.Join(err, check(procAttachThreadInput, uintptr(s.input.thread), uintptr(thread), 0))
+		}()
+		for _, down := range []bool{true, false} {
+			event := press(sentinel)
+			if !down {
+				event = release(sentinel)
+			}
+			if err := s.input.send([]input{event}); err != nil {
+				return err
+			}
+			err := poll(ctx, func() (bool, error) {
+				return value(procGetKeyState, uintptr(sentinel.code))&0x8000 != 0 == down, nil
+			}, func(err error) error {
+				return fmt.Errorf("the thread of window %#x did not read its input: %w", foreground, err)
+			})
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
