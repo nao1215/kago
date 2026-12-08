@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+
+	"github.com/nao1215/kago/internal/process"
 )
 
 type residentProcess struct {
@@ -123,6 +125,23 @@ func ResidentTree(ctx context.Context, root string, pid int, pageSize uint64) (u
 		return 0, fmt.Errorf("RSS byte count overflow")
 	}
 	return pages * pageSize, nil
+}
+
+// Memory sums the resident memory of app's process tree, as Resident does,
+// and fails when the application was not launched.
+func Memory(ctx context.Context, app *process.Child) (uint64, error) {
+	if app == nil {
+		return 0, errors.New("application not launched")
+	}
+	return Resident(ctx, app.PID())
+}
+
+// Resident sums the resident memory of pid, the processes of its process
+// group and their descendants, in bytes. Shared pages count once per
+// process: it is RSS, not PSS.
+func Resident(ctx context.Context, pid int) (uint64, error) {
+	// #nosec G115 -- The operating system page size is positive and fits uint64.
+	return ResidentTree(ctx, "/proc", pid, uint64(os.Getpagesize()))
 }
 
 func readResident(path string) (residentProcess, error) {

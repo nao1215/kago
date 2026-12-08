@@ -5,6 +5,7 @@ package linuxhost
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -33,6 +34,33 @@ func TestSessionLeavesHostBus(t *testing.T) {
 	env := HostEnvironment([]string{"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus", "KEEP=yes", "DBUS_SESSION_BUS_ADDRESSX=other"})
 	if !slices.Equal(env, []string{"KEEP=yes", "DBUS_SESSION_BUS_ADDRESSX=other"}) {
 		t.Fatal(env)
+	}
+}
+
+// TestCompositorEnvironment routes a compositor to its own runtime directory
+// and headless output, and lets one compositor add or replace entries.
+func TestCompositorEnvironment(t *testing.T) {
+	t.Setenv("WAYLAND_DISPLAY", "wayland-0")
+	t.Setenv("WLR_RENDERER", "gles2")
+	env := CompositorEnvironment("/run/kago", map[string]string{"WLR_RENDERER": "vulkan", "EXTRA": "1"})
+	for _, want := range []string{"XDG_RUNTIME_DIR=/run/kago", "WLR_BACKENDS=headless", "WLR_HEADLESS_OUTPUTS=1", "WAYLAND_DISPLAY=", "DISPLAY=", "XKB_DEFAULT_LAYOUT=us", "XKB_DEFAULT_VARIANT=", "WLR_RENDERER=vulkan", "EXTRA=1"} {
+		if !slices.Contains(env, want) {
+			t.Errorf("environment lacks %s", want)
+		}
+	}
+	for _, unwanted := range []string{"WAYLAND_DISPLAY=wayland-0", "WLR_RENDERER=gles2", "WLR_RENDERER=pixman"} {
+		if slices.Contains(env, unwanted) {
+			t.Errorf("environment keeps %s", unwanted)
+		}
+	}
+}
+
+func TestIgnoreClosed(t *testing.T) {
+	if err := IgnoreClosed(fmt.Errorf("close: %w", net.ErrClosed)); err != nil {
+		t.Fatal("a closed connection reported", err)
+	}
+	if err := IgnoreClosed(syscall.EPIPE); !errors.Is(err, syscall.EPIPE) {
+		t.Fatal("another error dropped", err)
 	}
 }
 

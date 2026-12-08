@@ -190,7 +190,7 @@ func (s *session) awaitRead(ctx context.Context) error {
 	if s.app == nil {
 		return nil
 	}
-	return linuxhost.Poll(ctx, socketPoll, func() (bool, error) {
+	return linuxhost.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		members, err := linuxhost.GroupMembers(ctx, "/proc", s.app.PID())
 		if err != nil {
 			return false, err

@@ -16,6 +16,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/nao1215/kago/internal/driver/linuxhost"
 )
 
 // fakeSway serves IPC connections: it answers each request with the reply
@@ -67,12 +69,12 @@ func serve(listener net.Listener, handle func(net.Conn) error) error {
 		c, err := listener.Accept()
 		if err != nil {
 			served.Wait()
-			return errors.Join(append(failures, ignoreClosed(err))...)
+			return errors.Join(append(failures, linuxhost.IgnoreClosed(err))...)
 		}
 		served.Add(1)
 		go func() {
 			defer served.Done()
-			err := errors.Join(peerGone(handle(c)), ignoreClosed(c.Close()))
+			err := errors.Join(peerGone(handle(c)), linuxhost.IgnoreClosed(c.Close()))
 			mu.Lock()
 			defer mu.Unlock()
 			failures = append(failures, err)
@@ -162,7 +164,7 @@ func TestIPC_RequestHonoursDeadline(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		defer func() { err = errors.Join(err, ignoreClosed(c.Close())) }()
+		defer func() { err = errors.Join(err, linuxhost.IgnoreClosed(c.Close())) }()
 		// Read until the client gives up, never answering.
 		_, err = io.Copy(io.Discard, c)
 		return err
@@ -223,7 +225,7 @@ func TestIPC_SubscribeSignalsWindowEvents(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		defer func() { err = errors.Join(err, ignoreClosed(c.Close())) }()
+		defer func() { err = errors.Join(err, linuxhost.IgnoreClosed(c.Close())) }()
 		if _, payload, err := readIPC(c); err != nil || string(payload) != `["window"]` {
 			return fmt.Errorf("subscribe request %q: %w", payload, err)
 		}

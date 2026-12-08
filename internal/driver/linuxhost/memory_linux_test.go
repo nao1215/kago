@@ -107,10 +107,17 @@ func TestResidentStatErrors(t *testing.T) {
 }
 
 func TestResidentCurrentProcess(t *testing.T) {
-	// #nosec G115 -- The operating system page size is positive and fits uint64.
-	rss, err := ResidentTree(context.Background(), "/proc", os.Getpid(), uint64(os.Getpagesize()))
+	rss, err := Resident(context.Background(), os.Getpid())
 	if err != nil || rss == 0 {
 		t.Fatal("live proc RSS", rss, err)
+	}
+}
+
+// TestMemoryBeforeLaunch reports a missing application instead of reading
+// a process tree.
+func TestMemoryBeforeLaunch(t *testing.T) {
+	if rss, err := Memory(context.Background(), nil); err == nil || rss != 0 {
+		t.Fatalf("Memory without an application returned %d, %v", rss, err)
 	}
 }
 

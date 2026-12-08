@@ -79,7 +79,7 @@ func New(ctx context.Context, width, height int) (driver.Driver, error) {
 	if err := checkDependencies(process.CheckExecutable); err != nil {
 		return nil, err
 	}
-	dir, err := linuxhost.SocketDirectory([]string{os.TempDir(), os.Getenv("XDG_RUNTIME_DIR"), "/tmp"})
+	dir, err := linuxhost.NewRuntime()
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +123,7 @@ func (s *session) bounded(ctx context.Context, op func(context.Context) error) e
 	stop := context.AfterFunc(ctx, func() {
 		defer close(woken)
 		if wl != nil {
-			interrupted = ignoreClosed(wl.c.socket.SetDeadline(time.Now()))
+			interrupted = linuxhost.IgnoreClosed(wl.c.socket.SetDeadline(time.Now()))
 		}
 		if sway != nil {
 			interrupted = errors.Join(interrupted, sway.interrupt())
@@ -156,10 +156,8 @@ func (s *session) start(ctx, timeout context.Context) error {
 	if err := os.WriteFile(config, []byte(fmt.Sprintf(swayConfig, output, s.width, s.height)), 0600); err != nil {
 		return err
 	}
-	s.env = linuxhost.Environment(linuxhost.HostEnvironment(os.Environ()), map[string]string{
-		"XDG_RUNTIME_DIR": s.runtime, "WLR_BACKENDS": "headless", "WLR_RENDERER": "pixman", "WLR_HEADLESS_OUTPUTS": "1",
-		"WLR_LIBINPUT_NO_DEVICES": "1", "WAYLAND_DISPLAY": "", "DISPLAY": "", "SWAYSOCK": filepath.Join(s.runtime, ipcSocket),
-		"XKB_DEFAULT_LAYOUT": "us", "XKB_DEFAULT_VARIANT": "", "XKB_DEFAULT_OPTIONS": "",
+	s.env = linuxhost.CompositorEnvironment(s.runtime, map[string]string{
+		"WLR_LIBINPUT_NO_DEVICES": "1", "SWAYSOCK": filepath.Join(s.runtime, ipcSocket), "XKB_DEFAULT_OPTIONS": "",
 	})
 	child, err := process.Start(ctx, "sway", []string{"--unsupported-gpu", "-c", config}, s.env, "", s.log, linuxhost.OwnedProcess())
 	if err != nil {
@@ -234,7 +232,7 @@ const ipcSocket = "sway-ipc.sock"
 // waitSockets waits for sway's Wayland display and IPC sockets in the
 // private runtime directory.
 func (s *session) waitSockets(ctx context.Context) (display, ipcPath string, err error) {
-	err = linuxhost.Poll(ctx, socketPoll, func() (bool, error) {
+	err = linuxhost.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		select {
 		case <-s.compositor.Done():
 			return false, errors.Join(errors.New("sway exited during startup: "+s.log.String()), s.compositor.Wait())
@@ -260,7 +258,7 @@ func (s *session) waitSockets(ctx context.Context) (display, ipcPath string, err
 
 // awaitOutput waits until the output has the size the session asked for.
 func (s *session) awaitOutput(ctx context.Context) error {
-	return linuxhost.Poll(ctx, socketPoll, func() (bool, error) {
+	return linuxhost.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		root, err := s.ipc.tree(ctx)
 		if err != nil {
 			return false, err
@@ -291,11 +289,11 @@ func (s *session) Close() error {
 		}
 		for _, c := range []*ipc{s.ipc, s.events} {
 			if c != nil {
-				failures = append(failures, ignoreClosed(c.close()))
+				failures = append(failures, linuxhost.IgnoreClosed(c.close()))
 			}
 		}
 		if s.wl != nil {
-			failures = append(failures, ignoreClosed(s.wl.close()))
+			failures = append(failures, linuxhost.IgnoreClosed(s.wl.close()))
 		}
 		// The closed connections end the loops of watch.
 		s.loops.Wait()
@@ -311,11 +309,7 @@ func (s *session) Close() error {
 // Memory sums RSS over the application's process tree, excluding sway.
 func (s *session) Memory(ctx context.Context) (rss uint64, err error) {
 	err = s.bounded(ctx, func(ctx context.Context) error {
-		if s.app == nil {
-			return errors.New("application not launched")
-		}
-		// #nosec G115 -- The operating system page size is positive.
-		rss, err = linuxhost.ResidentTree(ctx, "/proc", s.app.PID(), uint64(os.Getpagesize()))
+		rss, err = linuxhost.Memory(ctx, s.app)
 		return err
 	})
 	return rss, err
