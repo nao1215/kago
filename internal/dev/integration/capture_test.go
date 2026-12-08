@@ -43,7 +43,7 @@ func TestHeadlessARGBAndBlankCapture(t *testing.T) {
 		if code := approve(t, path, filepath.Join(dir, "trace")); code != want {
 			t.Fatalf("ARGB blank=%t exit %d", blank, code)
 		}
-		base := filepath.Join(dir, "__screens__", "linux-x11-320x240", "argb")
+		base := filepath.Join(dir, "__screens__", screens, "argb")
 		if blank {
 			if _, err := os.Stat(filepath.Join(base, "initial.png")); !os.IsNotExist(err) {
 				t.Fatal("uniform ARGB frame approved", err)
