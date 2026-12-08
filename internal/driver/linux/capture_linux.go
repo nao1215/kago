@@ -16,6 +16,7 @@ import (
 	"github.com/jezek/xgb/shape"
 	"github.com/jezek/xgb/xproto"
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/linuxhost"
 )
 
 // Capture reads the selected client's actual bounds and owned overlapping clients.
@@ -31,7 +32,7 @@ func (s *session) Capture(ctx context.Context) (frame *image.RGBA, err error) {
 
 func (s *session) capture(ctx context.Context) (*image.RGBA, error) {
 	var frame *image.RGBA
-	err := poll(ctx, windowPoll, func() (bool, error) {
+	err := linuxhost.Poll(ctx, windowPoll, func() (bool, error) {
 		if err := s.refreshTarget(ctx); err != nil {
 			return false, err
 		}

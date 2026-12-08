@@ -13,6 +13,7 @@ import (
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/linuxhost"
 )
 
 type clientWindow struct {
@@ -145,7 +146,7 @@ func (s *session) refreshTarget(ctx context.Context) error {
 	expired := func(err error) error {
 		return fmt.Errorf("waiting for the scenario subject or selected client: %w", err)
 	}
-	return poll(ctx, windowPoll, func() (bool, error) {
+	return linuxhost.Poll(ctx, windowPoll, func() (bool, error) {
 		if err := ctx.Err(); err != nil {
 			return false, expired(err)
 		}
@@ -240,7 +241,7 @@ func (s *session) selectWindow(ctx context.Context, target driver.Window) error 
 	// for it to map. The window manager activates a newly mapped client
 	// asynchronously, so poll until it reports an application client other
 	// than the subject, then wait for that client.
-	err := poll(ctx, windowPoll, func() (bool, error) {
+	err := linuxhost.Poll(ctx, windowPoll, func() (bool, error) {
 		if _, err := s.refreshIdentity(); err != nil {
 			return false, err
 		}
@@ -278,7 +279,7 @@ const remapAfter = time.Second
 // client the compositor does not list after that is left as it is.
 func (s *session) awaitShown(ctx context.Context) error {
 	start := time.Now()
-	return poll(ctx, windowPoll, func() (bool, error) {
+	return linuxhost.Poll(ctx, windowPoll, func() (bool, error) {
 		if err := s.currentLifetimes(ctx); err != nil {
 			return false, err
 		}

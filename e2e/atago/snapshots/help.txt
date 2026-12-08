@@ -15,5 +15,7 @@ Run options: --parallel N --keep-shots --debug-steps
                DIR/__screens__/<platform>-<width>x<height>/<scenario>/<shot>.png,
                the layout of approved images)
              --metrics-out FILE (himorime-metrics/1; forces serial execution)
+             --display x11|wayland (Linux; default x11: XWayland under labwc;
+               wayland: native Wayland under sway, approved images in linux-wayland-*)
 Exit codes: 0 passed, 1 assertion failure, 2 spec error, 3 configuration error,
             4 execution error, 5 internal error.

@@ -38,6 +38,7 @@ jobs:
         with:
           gui: "true"
           atago: "true"
+          packages: sway foot
       - run: make coverage
       # thirdparty.yml and rosier.yml run kago against real applications as a
       # cover build and upload its data as coverage-* artifacts. A commit

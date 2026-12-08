@@ -8,6 +8,7 @@ import (
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/linuxhost"
 )
 
 func (s *session) configureTarget(ctx context.Context) error {
@@ -45,7 +46,7 @@ func (s *session) resize(ctx context.Context, width, height int) error {
 
 func awaitSize(ctx context.Context, width, height int, query func() (*xproto.GetGeometryReply, error)) error {
 	var observed [2]int
-	return poll(ctx, windowPoll, func() (bool, error) {
+	return linuxhost.Poll(ctx, windowPoll, func() (bool, error) {
 		geometry, err := query()
 		if err != nil {
 			return false, err

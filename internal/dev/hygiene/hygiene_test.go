@@ -47,6 +47,7 @@ func TestSleepGuard(t *testing.T) {
 	guard(t, "K002", "internal/engine/engine.go", "package engine\nimport clock \"time\"\nfunc f(){clock.Sleep(1)}")
 	for _, timer := range []string{"NewTicker(1)", "Tick(1)", "NewTimer(1)", "After(1)"} {
 		guard(t, "K002", "internal/driver/linux/window_linux.go", "package linux\nimport \"time\"\nvar _ = time."+timer)
+		guard(t, "K002", "internal/driver/wayland/session_linux.go", "package wayland\nimport \"time\"\nvar _ = time."+timer)
 	}
 	if got := Check(t.TempDir(), pollFile, []byte("package linux\nimport \"time\"\nvar _ = time.NewTicker(1)")); len(got["K002"]) != 0 {
 		t.Fatal("K002 rejected the poll helper", got["K002"])
@@ -204,12 +205,14 @@ func TestSizeLimitsGuard(t *testing.T) {
 
 func TestPlatformWiring(t *testing.T) { rule(t, "K025") }
 func TestPlatformWiringGuard(t *testing.T) {
-	for _, header := range []string{"", "//go:build e2e\n\n", "//go:build linux || darwin\n\n"} {
-		guard(t, "K025", "internal/cli/cli.go", header+"package cli\nimport _ \""+linuxDriver+"\"\n")
-	}
-	for path, header := range map[string]string{"internal/cli/platform_linux.go": "", "internal/dev/integration/integration.go": "//go:build e2e && linux\n\n"} {
-		if got := Check(t.TempDir(), path, []byte(header+"package cli\nimport _ \""+linuxDriver+"\"\n")); len(got["K025"]) != 0 {
-			t.Fatal("K025 rejected a Linux-only file", path, got["K025"])
+	for _, imp := range linuxOnlyImports {
+		for _, header := range []string{"", "//go:build e2e\n\n", "//go:build linux || darwin\n\n"} {
+			guard(t, "K025", "internal/cli/cli.go", header+"package cli\nimport _ \""+imp+"\"\n")
+		}
+		for path, header := range map[string]string{"internal/cli/platform_linux.go": "", "internal/dev/integration/integration.go": "//go:build e2e && linux\n\n"} {
+			if got := Check(t.TempDir(), path, []byte(header+"package cli\nimport _ \""+imp+"\"\n")); len(got["K025"]) != 0 {
+				t.Fatal("K025 rejected a Linux-only file", path, got["K025"])
+			}
 		}
 	}
 }

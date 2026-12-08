@@ -22,6 +22,7 @@ import (
 	"github.com/jezek/xgb/xproto"
 	"github.com/jezek/xgb/xtest"
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/linuxhost"
 	"github.com/nao1215/kago/internal/process"
 	"golang.org/x/sys/unix"
 )
@@ -101,7 +102,7 @@ func New(ctx context.Context, width, height int) (driver.Driver, error) {
 	if err := checkDependencies(process.CheckExecutable, paths); err != nil {
 		return nil, err
 	}
-	dir, err := socketDirectory([]string{os.TempDir(), os.Getenv("XDG_RUNTIME_DIR"), "/tmp"})
+	dir, err := linuxhost.SocketDirectory([]string{os.TempDir(), os.Getenv("XDG_RUNTIME_DIR"), "/tmp"})
 	if err != nil {
 		return nil, err
 	}
@@ -122,8 +123,8 @@ func (s *session) start(ctx context.Context) error {
 	if err := os.WriteFile(filepath.Join(config, "autostart"), nil, 0600); err != nil {
 		return err
 	}
-	s.env = environment(hostEnvironment(os.Environ()), map[string]string{"XDG_RUNTIME_DIR": s.runtime, "WLR_BACKENDS": "headless", "WLR_RENDERER": "pixman", "WLR_HEADLESS_OUTPUTS": "1", "WAYLAND_DISPLAY": "", "DISPLAY": "", "XKB_DEFAULT_LAYOUT": "us", "XKB_DEFAULT_VARIANT": ""})
-	child, err := process.Start(ctx, "labwc", []string{"-d", "-C", config}, s.env, "", s.log, ownedProcess())
+	s.env = linuxhost.Environment(linuxhost.HostEnvironment(os.Environ()), map[string]string{"XDG_RUNTIME_DIR": s.runtime, "WLR_BACKENDS": "headless", "WLR_RENDERER": "pixman", "WLR_HEADLESS_OUTPUTS": "1", "WAYLAND_DISPLAY": "", "DISPLAY": "", "XKB_DEFAULT_LAYOUT": "us", "XKB_DEFAULT_VARIANT": ""})
+	child, err := process.Start(ctx, "labwc", []string{"-d", "-C", config}, s.env, "", s.log, linuxhost.OwnedProcess())
 	if err != nil {
 		return err
 	}
@@ -138,7 +139,7 @@ func (s *session) connect(timeout context.Context) error {
 		return err
 	}
 	s.display = display
-	s.env = environment(s.env, map[string]string{"DISPLAY": display, "WAYLAND_DISPLAY": wayland})
+	s.env = linuxhost.Environment(s.env, map[string]string{"DISPLAY": display, "WAYLAND_DISPLAY": wayland})
 	output, err := process.Run(timeout, "", s.env, "wlr-randr", "--output", "HEADLESS-1", "--custom-mode", fmt.Sprintf("%dx%d", s.width, s.height), "--scale", "1")
 	if err != nil {
 		return fmt.Errorf("output size: %w: %s", err, output)
@@ -286,9 +287,9 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 	if app.WindowTitle != "" {
 		s.titlePattern = pattern
 	}
-	env := environment(s.env, app.Env)
+	env := linuxhost.Environment(s.env, app.Env)
 	// Display routing cannot be overridden by application environment entries.
-	env = environment(env, map[string]string{"DISPLAY": s.display, "WAYLAND_DISPLAY": "", "XDG_RUNTIME_DIR": s.runtime, "VK_ICD_FILENAMES": s.icd, "GDK_BACKEND": "x11", "QT_QPA_PLATFORM": "xcb"})
+	env = linuxhost.Environment(env, map[string]string{"DISPLAY": s.display, "WAYLAND_DISPLAY": "", "XDG_RUNTIME_DIR": s.runtime, "VK_ICD_FILENAMES": s.icd, "GDK_BACKEND": "x11", "QT_QPA_PLATFORM": "xcb"})
 	s.preexisting = map[xproto.Window]bool{}
 	if err := s.excludeExisting(s.root); err != nil {
 		return err
@@ -296,7 +297,7 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 	s.configured = map[xproto.Window]bool{}
 	s.remapped = map[xproto.Window]bool{}
 	s.abandoned = map[xproto.Window]bool{}
-	child, err := process.Start(ctx, app.Command, app.Args, env, app.Dir, s.appLog, ownedProcess())
+	child, err := process.Start(ctx, app.Command, app.Args, env, app.Dir, s.appLog, linuxhost.OwnedProcess())
 	if err != nil {
 		return err
 	}

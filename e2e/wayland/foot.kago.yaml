@@ -1,0 +1,59 @@
+# Development smoke for the native Wayland driver (kago run --display wayland).
+# foot is a native Wayland terminal; the spec types (with shift and characters
+# outside the US layout), clicks and scrolls under sway.
+version: '1'
+suite:
+  name: wayland-foot-smoke
+app:
+  command: foot --config ${workdir}/foot.ini --working-directory ${workdir} /bin/sh ${workdir}/shell.sh
+  size:
+  - 640
+  - 400
+  env:
+    HOME: '${workdir}'
+    XDG_CONFIG_HOME: '${workdir}/config'
+    LANG: C.UTF-8
+    LC_ALL: C.UTF-8
+    PS1: '$ '
+    SHELL: /bin/sh
+  fixtures:
+  # foot exits with its client's status. Closing the window ends the
+  # interactive sh with a read error (status 2); this wrapper ignores the
+  # hangup and leaves with 0 after it.
+  - path: shell.sh
+    content: |
+      trap '' HUP
+      /bin/sh -i
+      exit 0
+  - path: foot.ini
+    content: |
+      font=monospace:size=11
+      # foot sizes a floating window by whole cells unless told not to, so
+      # it would not take the exact scenario size.
+      resize-by-cells=no
+      [cursor]
+      blink=no
+  timeout: 30s
+settling:
+  stable_for: 300ms
+  timeout: 10s
+scenarios:
+- name: foot-basics
+  steps:
+  - shot: started
+  - type: echo kago-wayland
+  - shot: typed
+  - key: enter
+  - shot: ran
+  # The runner has no CJK font; these characters render with DejaVu.
+  - type: printf '%s\n' café Ω ñ ü →
+  - key: enter
+  - shot: unicode
+  - click:
+    - 100
+    - 100
+  - wheel:
+    - 100
+    - 100
+    - -2
+  - shot: scrolled

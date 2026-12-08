@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jezek/xgb/xproto"
+	"github.com/nao1215/kago/internal/driver/linuxhost"
 )
 
 // activeClient returns the active normal application client when it is not the subject.
@@ -90,7 +91,7 @@ const requestInterval = 100 * time.Millisecond
 // requestInterval. A satisfied condition sends nothing.
 func repeatRequest(ctx context.Context, request func() error, done func() (bool, error)) error {
 	var sent time.Time
-	return poll(ctx, inputPoll, func() (bool, error) {
+	return linuxhost.Poll(ctx, inputPoll, func() (bool, error) {
 		ok, err := done()
 		if err != nil || ok {
 			return ok, err
