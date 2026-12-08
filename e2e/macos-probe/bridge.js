@@ -1,6 +1,7 @@
 // A long-lived bridge: reads one JSON request per line on stdin and writes
 // one JSON reply per line on stdout. Probe for the driver's design.
 ObjC.import('Cocoa');
+ObjC.import('stdlib');
 ObjC.import('CoreGraphics');
 ObjC.import('ApplicationServices');
 
@@ -50,7 +51,7 @@ function ax(pid) {
   for (var i = 0; i < arr.count; i++) {
     var w = arr.objectAtIndex(i);
     var item = { names: names(w) };
-    ['AXTitle', 'AXRole', 'AXSubrole', 'AXPosition', 'AXSize', 'AXMain', 'AXFocused', 'AXMinimized', 'AXFullScreen'].forEach(function (n) {
+    ['AXSections', 'AXTitleUIElement', 'AXGrowArea', 'AXFrame', 'AXTitle', 'AXRole', 'AXSubrole', 'AXPosition', 'AXSize', 'AXMain', 'AXFocused', 'AXMinimized', 'AXFullScreen'].forEach(function (n) {
       var v = attr(w, n);
       item[n] = v.err !== undefined ? 'err ' + v.err : describe(v);
     });
@@ -61,7 +62,7 @@ function ax(pid) {
       for (var j = 0; j < ka.count; j++) {
         var k = ka.objectAtIndex(j);
         item.children.push({
-          role: describe(attr(k, 'AXRole')), subrole: describe(attr(k, 'AXSubrole')),
+          role: describe(attr(k, 'AXRole')), subrole: describe(attr(k, 'AXSubrole')), frame: describe(attr(k, 'AXFrame')),
           position: describe(attr(k, 'AXPosition')), size: describe(attr(k, 'AXSize'))
         });
       }
@@ -115,7 +116,7 @@ function run() {
   var buffer = '';
   for (;;) {
     var data = stdin.availableData;
-    if (data.length === 0) { return 'eof'; }
+    if (Number(data.length) === 0) { $.exit(0); }
     buffer += $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js;
     var nl;
     while ((nl = buffer.indexOf('\n')) >= 0) {

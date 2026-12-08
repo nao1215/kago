@@ -12,8 +12,19 @@ std=$!
 sleep 2
 osascript -l JavaScript "$here/app.js" full 2>"$out/full.log" &
 full=$!
-sleep 3
+open -a TextEdit
+open -a Calculator
+sleep 5
+te=$(pgrep -x TextEdit)
+calc=$(pgrep -x Calculator)
+echo "TextEdit $te Calculator $calc"
 {
+  echo "{\"op\":\"ax\",\"pid\":$te}"
+  sleep 1
+  echo "{\"op\":\"ax\",\"pid\":$calc}"
+  sleep 1
+  echo "{\"op\":\"windows\",\"pid\":$te}"
+  sleep 0.3
   echo "{\"op\":\"windows\",\"pid\":$std}"
   sleep 0.3
   echo "{\"op\":\"windows\",\"pid\":$full}"
@@ -23,13 +34,13 @@ sleep 3
   echo "{\"op\":\"ax\",\"pid\":$full}"
   sleep 0.5
   # The title bar strip, away from the buttons, and the middle of the content.
-  echo "{\"op\":\"hit\",\"pid\":$std,\"x\":360,\"y\":214}"
+  echo "{\"op\":\"hit\",\"pid\":$std,\"x\":360,\"y\":305}"
   sleep 0.3
-  echo "{\"op\":\"hit\",\"pid\":$full,\"x\":760,\"y\":214}"
+  echo "{\"op\":\"hit\",\"pid\":$full,\"x\":760,\"y\":333}"
   sleep 0.3
-  echo "{\"op\":\"hit\",\"pid\":$std,\"x\":360,\"y\":330}"
+  echo "{\"op\":\"hit\",\"pid\":$std,\"x\":360,\"y\":420}"
   sleep 0.3
-  echo "{\"op\":\"hit\",\"pid\":$full,\"x\":760,\"y\":330}"
+  echo "{\"op\":\"hit\",\"pid\":$full,\"x\":760,\"y\":420}"
   sleep 0.3
   echo "{\"op\":\"place\",\"pid\":$std,\"x\":40,\"y\":60,\"w\":400,\"h\":328}"
   sleep 1
@@ -62,4 +73,4 @@ echo "--- std app log"
 cat "$out/std.log"
 echo "--- full app log"
 cat "$out/full.log"
-kill "$std" "$full"
+kill "$std" "$full" "$te" "$calc"
