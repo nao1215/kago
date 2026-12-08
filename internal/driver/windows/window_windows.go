@@ -4,6 +4,7 @@ package windows
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"os"
@@ -340,16 +341,52 @@ func (s *session) ActiveClient() uint64 {
 	return uint64(foreground)
 }
 
-// foreground brings h to the foreground and waits until Windows reports it there.
+// foreground brings h to the foreground and waits until Windows reports it
+// there. Windows refuses SetForegroundWindow to a process that did not get
+// the last input while another program's window is in front, such as the
+// runner's console window after the previous scenario ended. Each attempt
+// therefore runs on the input thread attached to the thread of the current
+// foreground window, which shares its input state and so may change it, and
+// after the first refusal kago taps alt, which Windows also takes as leave
+// to change the foreground.
 func (s *session) foreground(ctx context.Context, h win.HWND) error {
+	attempts := 0
 	return poll(ctx, func() (bool, error) {
 		if win.GetForegroundWindow() == h {
 			return true, nil
 		}
-		value(procSetForegroundWindow, uintptr(h))
+		if err := s.raise(h, attempts > 0); err != nil {
+			return false, err
+		}
+		attempts++
 		return win.GetForegroundWindow() == h, nil
 	}, func(err error) error {
 		foreground := win.GetForegroundWindow()
 		return fmt.Errorf("window %#x did not come to the foreground; the foreground window is %#x %q: %w", h, foreground, windowText(foreground), err)
+	})
+}
+
+// raise asks Windows to put h in front from the input thread, attached to
+// the foreground window's thread for the call, tapping alt first when tap
+// is set.
+func (s *session) raise(h win.HWND, tap bool) error {
+	return s.input.do(func() (err error) {
+		if tap {
+			alt := namedKeys["alt"]
+			if err := s.input.send([]input{press(alt), release(alt)}); err != nil {
+				return err
+			}
+		}
+		var pid uint32
+		if thread, err := win.GetWindowThreadProcessId(win.GetForegroundWindow(), &pid); err == nil && thread != s.input.thread {
+			if check(procAttachThreadInput, uintptr(s.input.thread), uintptr(thread), 1) == nil {
+				defer func() {
+					err = errors.Join(err, check(procAttachThreadInput, uintptr(s.input.thread), uintptr(thread), 0))
+				}()
+			}
+		}
+		value(procBringWindowToTop, uintptr(h))
+		value(procSetForegroundWindow, uintptr(h))
+		return nil
 	})
 }

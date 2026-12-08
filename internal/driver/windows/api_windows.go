@@ -20,6 +20,7 @@ var (
 
 	procAdjustWindowRectExForDpi      = user32.NewProc("AdjustWindowRectExForDpi")
 	procAttachThreadInput             = user32.NewProc("AttachThreadInput")
+	procBringWindowToTop              = user32.NewProc("BringWindowToTop")
 	procBlockInput                    = user32.NewProc("BlockInput")
 	procCallNextHookEx                = user32.NewProc("CallNextHookEx")
 	procClientToScreen                = user32.NewProc("ClientToScreen")
