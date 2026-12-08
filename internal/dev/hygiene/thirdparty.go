@@ -224,7 +224,7 @@ func checkpointCoverage(name string, step spec.Step, app spec.App, action, waite
 			found[name] = true
 		}
 	case "blinking-cursor":
-		if action && caretMask(step.Shot.Masks) {
+		if action && caretMask(step.Shot.Masks.Ints()) {
 			found[name] = true
 		}
 	case "splash", "child-process":

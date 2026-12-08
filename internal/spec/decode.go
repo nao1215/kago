@@ -37,12 +37,27 @@ func nodeError(node ast.Node, format string, args ...any) error {
 }
 
 // decoder records the source line of every decoded object by its address.
-type decoder map[uintptr]int
+type decoder struct {
+	// lines maps the address of each decoded object to its line.
+	lines map[uintptr]int
+	// vars holds the names of the spec's vars, for the messages of text fields.
+	vars map[string]bool
+}
 
 func (d decoder) node(node ast.Node, dst reflect.Value) error {
 	if dst.Kind() == reflect.Pointer {
 		dst.Set(reflect.New(dst.Type().Elem()))
 		return d.node(node, dst.Elem())
+	}
+	switch dst.Type() {
+	case coordinateType:
+		c, err := decodeCoordinate(node)
+		dst.Set(reflect.ValueOf(c))
+		return err
+	case varType:
+		v, err := decodeVar(node)
+		dst.Set(reflect.ValueOf(v))
+		return err
 	}
 	if dst.Type() == durationType {
 		var text string
@@ -79,7 +94,7 @@ func (d decoder) node(node ast.Node, dst reflect.Value) error {
 }
 
 func (d decoder) object(node ast.Node, dst reflect.Value) error {
-	d[dst.Addr().Pointer()] = node.GetToken().Position.Line
+	d.lines[dst.Addr().Pointer()] = node.GetToken().Position.Line
 	scope := dst.Type().Name()
 	if node.Type() == ast.StringType {
 		if word := shorthand(scope); word != nil {
@@ -131,19 +146,19 @@ func (d decoder) object(node ast.Node, dst reflect.Value) error {
 		if key.Value == "command" {
 			// Validation checks the command against the resolved app and
 			// locates its errors at the command's own string.
-			d[field.Pointer()] = it.Value().GetToken().Position.Line
+			d.lines[field.Pointer()] = it.Value().GetToken().Position.Line
 		}
 	}
 	if err := checkPresence(node, scope, seen); err != nil {
 		return err
 	}
-	return checkExpansions(scope, dst, values)
+	return checkExpansions(scope, dst, values, d.vars)
 }
 
 // checkExpansions rejects, in every expanding field of one object, a
 // reference to a name no scenario defines. The command is left to validation,
 // which knows whether the resolved app runs it through the shell.
-func checkExpansions(scope string, dst reflect.Value, values map[string]ast.Node) error {
+func checkExpansions(scope string, dst reflect.Value, values map[string]ast.Node, vars map[string]bool) error {
 	for key, node := range values {
 		w := wordOf(key)
 		if !w.Expands || key == "command" {
@@ -161,7 +176,7 @@ func checkExpansions(scope string, dst reflect.Value, values map[string]ast.Node
 			}
 		}
 		for _, text := range texts {
-			if err := checkReferences(key, text); err != nil {
+			if err := checkReferences(key, text, vars); err != nil {
 				return nodeError(node, "%v", err)
 			}
 		}
@@ -307,7 +322,7 @@ func (d decoder) line(err error) int {
 	line := 1
 	var l located
 	for errors.As(err, &l) {
-		if n, ok := d[l.object]; ok {
+		if n, ok := d.lines[l.object]; ok {
 			line = n
 		}
 		err = l.err

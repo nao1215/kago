@@ -72,7 +72,7 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *Trace, subject boo
 	var comparison Comparison
 	var compareErr error
 	if loadErr == nil {
-		comparison, compareErr = compare(old, cur, s.Masks, channel, percent)
+		comparison, compareErr = compare(old, cur, s.Masks.Ints(), channel, percent)
 	}
 	if loadErr == nil && compareErr == nil && comparison.Match {
 		if e.options.KeepShots {
@@ -87,7 +87,7 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *Trace, subject boo
 		if err := e.artifact(s.Name+"-approved.png", old, &t.Approved); err != nil {
 			return err
 		}
-		if err := e.artifact(s.Name+"-diff.png", difference(old, cur, s.Masks, channel), &t.Diff); err != nil {
+		if err := e.artifact(s.Name+"-diff.png", difference(old, cur, s.Masks.Ints(), channel), &t.Diff); err != nil {
 			return err
 		}
 	}
@@ -118,14 +118,15 @@ func (e *execution) awaitScreen(ctx context.Context, u spec.Wait, before *image.
 	ctx, cancel := context.WithTimeout(ctx, u.ScreenDeadline())
 	defer cancel()
 	channel, percent := spec.Thresholds(e.suite.Threshold, checkpoint.Threshold)
-	if err := spec.CheckComparison(channel, percent, checkpoint.Masks); err != nil {
+	masks := checkpoint.Masks.Ints()
+	if err := spec.CheckComparison(channel, percent, masks); err != nil {
 		return time.Time{}, err
 	}
 	matches := func(cur *image.RGBA) (bool, error) {
 		if cur.Rect.Size() != old.Rect.Size() {
 			return false, nil
 		}
-		comparison, err := compare(old, cur, checkpoint.Masks, channel, percent)
+		comparison, err := compare(old, cur, masks, channel, percent)
 		return comparison.Match, err
 	}
 	if before != nil {
@@ -203,7 +204,7 @@ func (e *execution) approvalSettle(u spec.Wait) (spec.Settle, bool) {
 	}
 	e.seen[name] = true
 	rule := e.settling
-	rule.Masks = append(slices.Clone(rule.Masks), e.checkpoint(name).Masks...)
+	rule.Masks = append(slices.Clone(rule.Masks), e.checkpoint(name).Masks.Ints()...)
 	rule.Quiet = u.StableFor.Or(rule.Quiet)
 	rule.Timeout = u.ScreenDeadline()
 	return rule, true

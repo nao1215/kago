@@ -24,6 +24,11 @@ type Spec struct {
 	Version string
 	// Suite labels the suite.
 	Suite Suite
+	// Vars defines integers by name for coordinates, per display or for all.
+	Vars map[string]Var
+	// VarsFrom is a file of more vars, relative to the spec directory unless absolute.
+	VarsFrom string
+	shared   map[string]Var // the vars of VarsFrom
 	// App supplies the default launch configuration.
 	App App
 	// Settling configures automatic waits following input.
@@ -118,7 +123,7 @@ type Fixture struct {
 // Settling configures the quiet interval and deadline.
 type Settling struct {
 	// Masks ignores changes within client rectangles during stabilization.
-	Masks [][]int
+	Masks Rectangles
 	// StableFor is the minimum interval without unmasked pixel changes.
 	StableFor Duration
 	// Timeout bounds an unstable application.
@@ -203,17 +208,17 @@ type Step struct {
 	// Type sends literal text.
 	Type *string `json:"type,omitempty"`
 	// Click presses the primary button at a client point.
-	Click []int `json:"click,omitempty"`
+	Click []Coordinate `json:"click,omitempty"`
 	// Button selects left, right or middle for click.
 	Button driver.Button `json:"button,omitempty"`
 	// Times presses the button once or twice in one click sequence; 2 is a double click.
 	Times int `json:"times,omitempty"`
 	// Move moves the isolated pointer.
-	Move []int `json:"move,omitempty"`
+	Move []Coordinate `json:"move,omitempty"`
 	// Drag holds the primary button between two points.
-	Drag []int `json:"drag,omitempty"`
+	Drag []Coordinate `json:"drag,omitempty"`
 	// Wheel sends notches at a client point.
-	Wheel []int `json:"wheel,omitempty"`
+	Wheel []Coordinate `json:"wheel,omitempty"`
 	// Mods holds modifier keys during a pointer action.
 	Mods []driver.Modifier `json:"mods,omitempty"`
 	// Wait selects one waiting contract.
@@ -229,7 +234,7 @@ type Shot struct {
 	// Name identifies the approved PNG.
 	Name string `json:"name,omitempty"`
 	// Masks contains ignored [x,y,width,height] rectangles.
-	Masks [][]int `json:"masks,omitempty"`
+	Masks Rectangles `json:"masks,omitempty"`
 	// Threshold overrides suite comparison settings.
 	Threshold Threshold `json:"threshold,omitempty"`
 }
@@ -252,7 +257,7 @@ type Wait struct {
 	// Timeout bounds the selected condition.
 	Timeout Duration `json:"timeout,omitzero"`
 	// Masks excludes client rectangles from a pixels wait.
-	Masks [][]int `json:"masks,omitempty"`
+	Masks Rectangles `json:"masks,omitempty"`
 }
 
 // Pixels names the visual condition of a wait.
@@ -290,31 +295,36 @@ func parse(path string, data []byte) (*Spec, decoder, error) {
 	var spec Spec
 	tree, err := parser.ParseBytes(data, 0)
 	if err != nil {
-		return nil, nil, diag.Syntax.Errorf("%w", sourceError(path, err))
+		return nil, decoder{}, diag.Syntax.Errorf("%w", sourceError(path, err))
 	}
 	if len(tree.Docs) != 1 || tree.Docs[0].Body == nil {
-		return nil, nil, diag.Syntax.Errorf("%s:1: exactly one YAML document is required", path)
+		return nil, decoder{}, diag.Syntax.Errorf("%s:1: exactly one YAML document is required", path)
 	}
-	lines := decoder{}
-	if err := lines.node(tree.Docs[0].Body, reflect.ValueOf(&spec).Elem()); err != nil {
-		return nil, nil, diag.Spec.Errorf("%s:%w", path, err)
+	lines := decoder{lines: map[uintptr]int{}}
+	shared, err := lines.predefine(path, tree.Docs[0].Body)
+	if err == nil {
+		err = lines.node(tree.Docs[0].Body, reflect.ValueOf(&spec).Elem())
 	}
-	spec.Path = path
+	if err != nil {
+		return nil, decoder{}, diag.Spec.Errorf("%s:%w", path, err)
+	}
+	spec.Path, spec.shared = path, shared
 	if err := spec.validate(); err != nil {
-		return nil, nil, diag.Spec.Errorf("%s:%d: %w", path, lines.line(err), err)
+		return nil, decoder{}, diag.Spec.Errorf("%s:%d: %w", path, lines.line(err), err)
 	}
 	return &spec, lines, nil
 }
 
 // Load reads and parses one spec and checks that every fixture source beside it can be read.
 func Load(path string) (*Spec, error) {
-	spec, _, err := LoadLines(path)
+	spec, _, err := LoadLines(path, "")
 	return spec, err
 }
 
 // LoadLines is Load that also returns the source line of each scenario, by
-// index, so a report can point at the scenario in the file.
-func LoadLines(path string) (*Spec, []int, error) {
+// index, so a report can point at the scenario in the file. A display other
+// than "" gives every coordinate expression its value on that display.
+func LoadLines(path string, display driver.Display) (*Spec, []int, error) {
 	data, err := readSpec(path)
 	if err != nil {
 		return nil, nil, err
@@ -323,12 +333,16 @@ func LoadLines(path string) (*Spec, []int, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := spec.checkSources(); err != nil {
+	err = spec.checkSources()
+	if err == nil && display != "" {
+		err = spec.evaluate(display)
+	}
+	if err != nil {
 		return nil, nil, diag.Spec.Errorf("%s:%d: %w", path, lines.line(err), err)
 	}
 	located := make([]int, len(spec.Scenarios))
 	for i := range spec.Scenarios {
-		located[i] = lines[reflect.ValueOf(&spec.Scenarios[i]).Pointer()]
+		located[i] = lines.lines[reflect.ValueOf(&spec.Scenarios[i]).Pointer()]
 	}
 	return spec, located, nil
 }
@@ -458,14 +472,8 @@ func (s Step) Input() driver.Input {
 		in.Kind = driver.Type
 		in.Text = *s.Type
 	}
-	for _, v := range []struct {
-		kind driver.InputKind
-		p    []int
-	}{{driver.Click, s.Click}, {driver.Move, s.Move}, {driver.Drag, s.Drag}, {driver.Wheel, s.Wheel}} {
-		if v.p != nil {
-			in.Kind = v.kind
-			in.Points = v.p
-		}
+	if key, points := s.pointerAction(); key != "" {
+		in.Kind, in.Points = pointerKinds[key], ints(points)
 	}
 	return in
 }

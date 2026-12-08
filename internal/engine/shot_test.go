@@ -93,7 +93,7 @@ func TestFailureArtifactsAndMask(t *testing.T) {
 	if diff.RGBAAt(2, 2) != (color.RGBA{R: 255, B: 255, A: 255}) {
 		t.Fatal("diff did not mark changed pixel")
 	}
-	suite.Scenarios[0].Steps[0].Shot.Masks = [][]int{{2, 2, 1, 1}}
+	suite.Scenarios[0].Steps[0].Shot.Masks = rects([]int{2, 2, 1, 1})
 	f = newFake()
 	f.frame.SetRGBA(2, 2, color.RGBA{R: 255, A: 255})
 	if r := runFake(t, suite, options, f); r.Error != "" {
@@ -283,7 +283,7 @@ func TestScreenWaitTreatsAnotherSizeAsNotMatchedYet(t *testing.T) {
 		{"wait.screen", []spec.Step{{Wait: &spec.Wait{Screen: "expanded", Timeout: dur("2s")}}}, false, ""},
 		{"recorded", []spec.Step{{Key: &key, Record: &spec.Record{Name: "open", Until: &spec.Until{Screen: "expanded", Timeout: dur("2s")}}}}, true, ""},
 		{"never grows", []spec.Step{{Wait: &spec.Wait{Screen: "expanded", Timeout: dur("100ms")}}}, true, "wait.screen expanded: the capture is 4x4, the approved image 8x8"},
-		{"invalid mask of the shot", []spec.Step{{Wait: &spec.Wait{Screen: "expanded", Timeout: dur("2s")}}, {Shot: &spec.Shot{Name: "expanded", Masks: [][]int{{0, 0, 0, 1}}}}}, true, "mask requires"},
+		{"invalid mask of the shot", []spec.Step{{Wait: &spec.Wait{Screen: "expanded", Timeout: dur("2s")}}, {Shot: &spec.Shot{Name: "expanded", Masks: rects([]int{0, 0, 0, 1})}}}, true, "mask requires"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			suite, options := makeSpec(t)
@@ -428,7 +428,7 @@ func TestSnapshotUpdateScreenWaitFencesUnsettledInput(t *testing.T) {
 func TestScreenWaitUsesTheShotsComparison(t *testing.T) {
 	for name, shot := range map[string]spec.Shot{
 		"suite threshold": {Name: "target"},
-		"shot masks":      {Name: "target", Masks: [][]int{{0, 0, 8, 8}}},
+		"shot masks":      {Name: "target", Masks: rects([]int{0, 0, 8, 8})},
 		"shot threshold":  {Name: "target", Threshold: spec.Threshold{Channel: new(255)}},
 	} {
 		t.Run(name, func(t *testing.T) {

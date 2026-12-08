@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/goccy/go-yaml"
+	"github.com/nao1215/kago/internal/driver"
 )
 
 // Format prints the canonical mapping form using vocabulary order.
@@ -34,7 +35,8 @@ func FormatResolved(spec *Spec) ([]byte, error) {
 	for i, scenario := range spec.Scenarios {
 		r := spec.Resolve(scenario)
 		app := resolvedApp(r)
-		settling := Settling{Masks: r.Settling.Masks, StableFor: written(r.Settling.Quiet), Timeout: written(r.Settling.Timeout), AfterInput: &r.Settling.AfterInput}
+		// The written masks keep their expressions.
+		settling := Settling{Masks: overlay(spec.Settling, scenario.Settling).Masks, StableFor: written(r.Settling.Quiet), Timeout: written(r.Settling.Timeout), AfterInput: &r.Settling.AfterInput}
 		scenario.App, scenario.Settling = &app, &settling
 		out.Scenarios[i] = scenario
 	}
@@ -82,12 +84,18 @@ func canonical(value reflect.Value) (any, error) {
 	if value.Kind() == reflect.Pointer {
 		return canonical(value.Elem())
 	}
-	if value.Type() == durationType {
-		d, ok := value.Interface().(Duration)
-		if !ok {
-			return nil, fmt.Errorf("format: %s is not a Duration", value.Type())
+	switch v := value.Interface().(type) {
+	case Duration:
+		return scalar(v.String()), nil
+	case Coordinate:
+		if v.Expression != "" {
+			return scalar(v.Expression), nil
 		}
-		return scalar(d.String()), nil
+		return v.Value, nil
+	case Var:
+		return canonicalVar(v), nil
+	case map[string]Var:
+		return canonicalVars(v), nil
 	}
 	switch value.Kind() {
 	case reflect.Struct:
@@ -183,3 +191,32 @@ type flowMap map[string]string
 
 // MarshalYAML quotes every key and value as a JSON object.
 func (m flowMap) MarshalYAML() ([]byte, error) { return json.Marshal(map[string]string(m)) }
+
+// canonicalVar prints a var as one integer, or as its displays in
+// driver.Displays order.
+func canonicalVar(v Var) any {
+	if v.displays == nil {
+		return v.value
+	}
+	items := yaml.MapSlice{}
+	for _, d := range driver.Displays {
+		if value, ok := v.displays[d]; ok {
+			items = append(items, yaml.MapItem{Key: string(d), Value: value})
+		}
+	}
+	return items
+}
+
+// canonicalVars prints vars sorted by name.
+func canonicalVars(vars map[string]Var) yaml.MapSlice {
+	names := make([]string, 0, len(vars))
+	for name := range vars {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	items := yaml.MapSlice{}
+	for _, name := range names {
+		items = append(items, yaml.MapItem{Key: name, Value: canonicalVar(vars[name])})
+	}
+	return items
+}

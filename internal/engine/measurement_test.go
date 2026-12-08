@@ -319,12 +319,12 @@ func TestRecordUntil(t *testing.T) {
 			key := "a"
 			until := map[string]*spec.Until{
 				"file": {File: file, Equals: new("idle"), StableFor: dur("10ms"), Timeout: dur("1s")}, "timeout": {File: file, Equals: new("idle"), Timeout: dur("5ms")},
-				"pixels": {Pixels: spec.Unchanged, StableFor: dur("10ms"), Timeout: dur("60ms"), Masks: [][]int{{0, 0, 8, 8}}},
+				"pixels": {Pixels: spec.Unchanged, StableFor: dur("10ms"), Timeout: dur("60ms"), Masks: rects([]int{0, 0, 8, 8})},
 				"screen": {Screen: "target"},
 			}[kind]
 			steps := []spec.Step{{Key: &key, Record: &spec.Record{Name: "animation", Until: until}}}
 			if kind == "screen" {
-				steps = append(steps, spec.Step{Shot: &spec.Shot{Name: "target", AllowBlank: true, Masks: [][]int{{0, 0, 8, 8}}}})
+				steps = append(steps, spec.Step{Shot: &spec.Shot{Name: "target", AllowBlank: true, Masks: rects([]int{0, 0, 8, 8})}})
 				path := filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8", "test", "target.png")
 				if err := savePNG(path, image.NewRGBA(image.Rect(0, 0, 8, 8))); err != nil {
 					t.Fatal(err)
@@ -447,7 +447,7 @@ func TestNoVisibleChangeRejectsSample(t *testing.T) {
 			suite.Scenarios[0].Steps = []spec.Step{{Key: &red, Record: &spec.Record{Name: "good"}}, {Key: &noop, Record: &spec.Record{Name: "unobserved"}}}
 			if masked {
 				suite.Scenarios[0].Steps[1].Key = &red
-				suite.Scenarios[0].Steps[1].Record.Until = &spec.Until{Pixels: spec.Unchanged, StableFor: dur("1ms"), Timeout: dur("1s"), Masks: [][]int{{0, 0, 8, 8}}}
+				suite.Scenarios[0].Steps[1].Record.Until = &spec.Until{Pixels: spec.Unchanged, StableFor: dur("1ms"), Timeout: dur("1s"), Masks: rects([]int{0, 0, 8, 8})}
 			}
 			result := runFake(t, suite, options, newFake())
 			if !result.Execution || !strings.Contains(result.Error, "KGO4002") || !strings.Contains(result.Error, `record "test.unobserved": no visible change after input`) {

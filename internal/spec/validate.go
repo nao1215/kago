@@ -35,7 +35,7 @@ func (s *Spec) validate() error {
 		if scenario.Settling != nil {
 			settling = scenario.Settling
 		}
-		if err := validateApp(r.App); err != nil {
+		if err := validateApp(r.App, s.varSet()); err != nil {
 			return fmt.Errorf("%s: %w", scenario.Name, at(app, err))
 		}
 		if err := checkHold("settling", r.Settling.Quiet, r.Settling.Timeout); err != nil {
@@ -45,7 +45,7 @@ func (s *Spec) validate() error {
 			return fmt.Errorf("%s: %w", scenario.Name, at(scenario, err))
 		}
 	}
-	return nil
+	return s.checkVarReferences()
 }
 
 // checkRemovals rejects idle: false and quit: false in the suite's app,
@@ -57,7 +57,7 @@ func checkRemovals(a App) error {
 	return nil
 }
 
-func validateApp(a App) error {
+func validateApp(a App, vars map[string]bool) error {
 	if a.Cmd() == "" {
 		return fmt.Errorf("app.command is required")
 	}
@@ -66,7 +66,7 @@ func validateApp(a App) error {
 	}
 	if !a.RunsInShell() {
 		// With shell: true the shell expands a name kago does not define.
-		if err := checkReferences("command", a.Cmd()); err != nil {
+		if err := checkReferences("command", a.Cmd(), vars); err != nil {
 			return at(a.Command, err)
 		}
 	}
@@ -118,8 +118,8 @@ func validateStepFields(s Step, app App, settling Settle) error {
 	}
 	// An active window has its own size, which the driver checks when the
 	// step selected it; app.size binds the subject only.
-	if input.Kind.Pointer() && s.Window != driver.Active {
-		if err := validatePoints(input.Points, app); err != nil {
+	if key, points := s.pointerAction(); key != "" && s.Window != driver.Active {
+		if err := validatePoints(points, app.Size); err != nil {
 			return err
 		}
 	}
@@ -155,14 +155,15 @@ func validateSettlingOverride(s Step, settling Settle) error {
 	return nil
 }
 
-// validatePoints keeps every input position inside the client area; a wheel's third value counts notches.
-func validatePoints(points []int, app App) error {
+// validatePoints keeps every known input position inside the client area of
+// size; a wheel's third value counts notches.
+func validatePoints(points []Coordinate, size []int) error {
 	n := len(points)
 	if n == 3 {
 		n = 2
 	}
 	for i := range n {
-		if points[i] >= app.Size[i%2] {
+		if points[i].known() && points[i].Value >= size[i%2] {
 			return fmt.Errorf("input coordinate outside client area")
 		}
 	}

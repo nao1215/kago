@@ -145,20 +145,24 @@ func requireEnvironment(field, text string) error {
 	return nil
 }
 
-// unknownVariable explains a reference to a variable kago never defines.
-func unknownVariable(field, name string) error {
+// unknownVariable explains a reference to a variable kago never defines;
+// vars names the spec's vars, which hold integers for coordinates only.
+func unknownVariable(field, name string, vars map[string]bool) error {
+	if vars[name] {
+		return fmt.Errorf("%s references ${%s}, a var: vars are integers for the coordinates of click, move, drag, wheel and masks and do not expand in text; write $${%s} for the literal text", field, name, name)
+	}
 	return fmt.Errorf("%s references ${%s}, but no variable with that name is defined (%s, env:NAME); write $${%s} for the literal text", field, name, strings.Join(builtins, ", "), name)
 }
 
 // checkReferences rejects, while parsing, a reference to a name that is
 // neither built in nor an env: name; nothing could ever define it.
-func checkReferences(field, text string) error {
+func checkReferences(field, text string, vars map[string]bool) error {
 	for _, name := range references(text) {
 		if strings.HasPrefix(name, envPrefix) {
 			continue
 		}
 		if i := sort.SearchStrings(builtins, name); i == len(builtins) || builtins[i] != name {
-			return unknownVariable(field, name)
+			return unknownVariable(field, name, vars)
 		}
 	}
 	return nil
