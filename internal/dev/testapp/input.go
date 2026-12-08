@@ -134,10 +134,15 @@ func (a *application) secondaryKey(sym xproto.Keysym, target xproto.Window) (boo
 // receive appends r to the typed text and, with KAGO_TYPED set, writes the text to that file.
 func (a *application) receive(r rune) error {
 	a.text += string(r)
+	return writeTyped(a.text)
+}
+
+// writeTyped writes the text typed so far to the file KAGO_TYPED names, if any.
+func writeTyped(text string) error {
 	path := os.Getenv("KAGO_TYPED")
 	if path == "" {
 		return nil
 	}
 	// #nosec G703 -- KAGO_TYPED explicitly selects this test process's receipt file.
-	return os.WriteFile(path, []byte(a.text), 0600)
+	return os.WriteFile(path, []byte(text), 0600)
 }

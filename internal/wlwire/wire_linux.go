@@ -65,6 +65,11 @@ type Conn struct {
 	nextID uint32
 	free   []uint32
 	in     []byte
+	// keepFDs queues received descriptors for TakeFD instead of closing
+	// them on arrival; fdMu guards fds, which the reader fills.
+	keepFDs bool
+	fdMu    sync.Mutex
+	fds     []int
 }
 
 // NewConn wraps a connected socket.
@@ -88,6 +93,25 @@ func Dial(runtimeDir, name string) (*Conn, error) {
 
 // Socket is the connection's socket, for deadlines.
 func (c *Conn) Socket() *net.UnixConn { return c.socket }
+
+// KeepFDs makes the connection keep the descriptors events carry until
+// TakeFD returns them. Without it they are closed on arrival, for a client
+// that binds no object whose events carry one. Call it before the first
+// read.
+func (c *Conn) KeepFDs() { c.keepFDs = true }
+
+// TakeFD returns the oldest received descriptor, which belongs to the
+// descriptor argument of the event being decoded; the caller owns it.
+func (c *Conn) TakeFD() (int, error) {
+	c.fdMu.Lock()
+	defer c.fdMu.Unlock()
+	if len(c.fds) == 0 {
+		return -1, errors.New("wayland event names a descriptor that did not arrive")
+	}
+	fd := c.fds[0]
+	c.fds = c.fds[1:]
+	return fd, nil
+}
 
 // NewID allocates a client object id, reusing ids the server released.
 func (c *Conn) NewID() uint32 {
@@ -224,10 +248,14 @@ func (c *Conn) fill() error {
 	buf := make([]byte, 4096)
 	oob := make([]byte, unix.CmsgSpace(maxFDs*4))
 	n, oobn, _, _, err := c.socket.ReadMsgUnix(buf, oob)
-	// The caller binds no object whose events carry descriptors; close
-	// any that arrive so they do not leak.
 	var closeErr error
 	for _, fd := range receivedFDs(oob[:oobn]) {
+		if c.keepFDs {
+			c.fdMu.Lock()
+			c.fds = append(c.fds, fd)
+			c.fdMu.Unlock()
+			continue
+		}
 		closeErr = errors.Join(closeErr, unix.Close(fd))
 	}
 	if err != nil {
@@ -258,8 +286,17 @@ func receivedFDs(oob []byte) []int {
 	return fds
 }
 
-// Close closes the socket.
-func (c *Conn) Close() error { return c.socket.Close() }
+// Close closes the socket and every descriptor still queued.
+func (c *Conn) Close() error {
+	c.fdMu.Lock()
+	failures := make([]error, 0, len(c.fds)+1)
+	for _, fd := range c.fds {
+		failures = append(failures, unix.Close(fd))
+	}
+	c.fds = nil
+	c.fdMu.Unlock()
+	return errors.Join(append(failures, c.socket.Close())...)
+}
 
 // Reader decodes the arguments of one event in order. Err holds the first
 // decoding failure; later calls return zero values.
@@ -283,6 +320,15 @@ func (r *Reader) Uint() uint32 {
 	r.B = r.B[4:]
 	return v
 }
+
+// Int decodes a signed integer.
+func (r *Reader) Int() int32 {
+	// #nosec G115 -- The wire stores a signed argument as its two's complement.
+	return int32(r.Uint())
+}
+
+// Fixed decodes a 24.8 fixed-point number.
+func (r *Reader) Fixed() float64 { return float64(r.Int()) / 256 }
 
 // Bytes decodes an array argument.
 func (r *Reader) Bytes() []byte {
