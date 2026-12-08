@@ -149,6 +149,40 @@ func TestWindowsKeys(t *testing.T) {
 	}
 }
 
+// TestWindowsChordsFromNewProcess checks chords sent by a kago process
+// that has not sent input before, as every kago run is. Its fence attached
+// the input thread to the application's thread while the chord was still
+// unread; AttachThreadInput resets the key state, so the application read
+// ctrl-shift-n without ctrl and typed a for A.
+func TestWindowsChordsFromNewProcess(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "chords.kago.yaml")
+	source := "version: '1'\napp:\n  command: " + app + "\n  size: [320, 240]\n  env: {KAGO_INPUT_LOG: '${workdir}/input', KAGO_RECORD_ONLY: '1'}\nscenarios:\n  - name: chords\n    steps:\n      - key: ctrl-shift-n\n      - key: A\n"
+	// #nosec G703 -- The spec is written inside the test-owned temporary directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, filepath.Join(dir, "trace")); code != 0 {
+		t.Fatalf("chords exit %d", code)
+	}
+	// #nosec G304 -- The log is written inside the test-owned directory.
+	data, err := os.ReadFile(filepath.Join(dir, "input"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	for _, want := range []string{"key 0x11 pressed mods=ctrl", "key 0x4e pressed mods=shift+ctrl", "key 0x41 pressed mods=shift", "char U+0041 mods=shift"} {
+		if !slices.Contains(lines, want) {
+			t.Errorf("the client never logged %q: %q", want, lines)
+		}
+	}
+}
+
 // TestWindowsPointer checks pointer input in client coordinates: every
 // button, a modifier held over a click, a drag's motion, both wheel
 // directions and the press times of a double-click, and that the client's

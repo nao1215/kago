@@ -169,6 +169,15 @@ func (s *session) Input(ctx context.Context, in driver.Input) error {
 		if err := s.foreground(ctx, w.hwnd); err != nil {
 			return err
 		}
+		// Attached before the input is sent, as sender.attach requires;
+		// the fence after the input detaches.
+		thread, err := win.GetWindowThreadProcessId(w.hwnd, nil)
+		if err != nil {
+			return err
+		}
+		if err := s.input.do(func() error { return s.input.attach(thread) }); err != nil {
+			return err
+		}
 		var held []input
 		for _, m := range in.Modifiers {
 			k, ok := namedKeys[string(m)]
@@ -339,13 +348,15 @@ func (s *session) AwaitInputRead(ctx context.Context) error {
 var sentinel = virtualKey{code: 0xE8}
 
 // fence returns once the thread of the foreground window read every input
-// event sent before it. It attaches the input thread to that thread, which
-// makes the two share one key state, presses sentinel and waits until the
+// event sent before it. The input thread is attached to that thread, by
+// Input before it sent the input or here, which makes the two share one key
+// state; fence presses sentinel and waits until the
 // shared state shows it down: the application thread updates that state
 // when it takes the key message from its queue, after the messages queued
 // before it and after handling them, as it handles one message at a time.
-// It then releases sentinel the same way. A foreground window that is not
-// the application's returns at once.
+// It then releases sentinel the same way and detaches, once nothing kago
+// sent is left to read. A foreground window that is not the application's
+// returns at once.
 func (s *session) fence(ctx context.Context) error {
 	foreground := win.GetForegroundWindow()
 	if foreground == 0 {
@@ -361,12 +372,12 @@ func (s *session) fence(ctx context.Context) error {
 		return err
 	}
 	return s.input.do(func() (err error) {
-		if err := check(procAttachThreadInput, uintptr(s.input.thread), uintptr(thread), 1); err != nil {
+		// A no-op after Input sent to this thread: attaching now would
+		// reset the key state under the input left to read.
+		if err := s.input.attach(thread); err != nil {
 			return err
 		}
-		defer func() {
-			err = errors.Join(err, check(procAttachThreadInput, uintptr(s.input.thread), uintptr(thread), 0))
-		}()
+		defer func() { err = errors.Join(err, s.input.detach()) }()
 		for _, down := range []bool{true, false} {
 			event := press(sentinel)
 			if !down {
