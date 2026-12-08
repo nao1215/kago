@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -93,15 +94,53 @@ func checkDependencies(find func(string) error) error {
 	return nil
 }
 
-// bounded runs one driver operation within the operation timeout. Every
-// Wayland and IPC read takes its deadline from ctx, so no operation waits
-// past it.
+// bounded runs one driver operation within the operation timeout. The
+// Wayland and sway IPC reads and writes of the operation fail once its
+// context ends, by its deadline or by cancellation, so no operation waits
+// past either. The sock_diag query of AwaitInputRead is answered by the
+// kernel and has no deadline.
 func (s *session) bounded(ctx context.Context, op func(context.Context) error) error {
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return op(ctx)
+	wl, sway := s.wl, s.ipc
+	if wl != nil {
+		// A write keeps the deadline of the last read; set this operation's.
+		if err := armDeadline(ctx, wl.c.socket); err != nil {
+			return err
+		}
+	}
+	var interrupted error
+	woken := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(woken)
+		if wl != nil {
+			interrupted = ignoreClosed(wl.c.socket.SetDeadline(time.Now()))
+		}
+		if sway != nil {
+			interrupted = errors.Join(interrupted, sway.interrupt())
+		}
+	})
+	err := op(ctx)
+	if stop() || err == nil {
+		return err
+	}
+	// The operation failed after its context ended; a socket that could
+	// not be woken is part of why.
+	<-woken
+	return errors.Join(err, interrupted)
+}
+
+// armDeadline gives socket the deadline of ctx, none without one. It fails
+// when ctx already ended, so a deadline the ending context set is never
+// replaced by a later one.
+func armDeadline(ctx context.Context, socket net.Conn) error {
+	deadline, _ := ctx.Deadline()
+	if err := socket.SetDeadline(deadline); err != nil {
+		return err
+	}
+	return ctx.Err()
 }
 
 // start runs sway, whose lifetime is ctx, and connects to it within timeout.
@@ -128,7 +167,7 @@ func (s *session) start(ctx, timeout context.Context) error {
 	if s.ipc, err = dialIPC(ipcPath); err != nil {
 		return err
 	}
-	if s.events, s.eventsDone, err = subscribe(ipcPath, s.changes); err != nil {
+	if s.events, s.eventsDone, err = subscribe(timeout, ipcPath, s.changes); err != nil {
 		return err
 	}
 	if s.wl, err = connect(timeout, s.runtime, display); err != nil {

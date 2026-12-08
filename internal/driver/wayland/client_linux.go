@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 )
 
 // Interface names, request opcodes and event opcodes of the requests and
@@ -170,11 +169,7 @@ func (w *client) roundtrip(ctx context.Context) error {
 
 // dispatch reads one event and hands it to its object's handler.
 func (w *client) dispatch(ctx context.Context) error {
-	if deadline, ok := ctx.Deadline(); ok {
-		if err := w.c.socket.SetReadDeadline(deadline); err != nil {
-			return err
-		}
-	} else if err := w.c.socket.SetReadDeadline(time.Time{}); err != nil {
+	if err := armDeadline(ctx, w.c.socket); err != nil {
 		return err
 	}
 	msg, err := w.c.read()

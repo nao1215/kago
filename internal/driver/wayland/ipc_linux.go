@@ -12,6 +12,7 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"time"
 )
 
 // sway's IPC frames every message as the 6-byte magic "i3-ipc", the payload
@@ -81,6 +82,17 @@ func (c *ipc) drop(socket net.Conn) error {
 	return ignoreClosed(socket.Close())
 }
 
+// interrupt wakes a request waiting on sway: its read or write fails at
+// once.
+func (c *ipc) interrupt() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.socket == nil {
+		return nil
+	}
+	return ignoreClosed(c.socket.SetDeadline(time.Now()))
+}
+
 // close closes the connection; later requests fail.
 func (c *ipc) close() error {
 	c.mu.Lock()
@@ -140,8 +152,7 @@ func (c *ipc) request(ctx context.Context, kind uint32, payload string) ([]byte,
 }
 
 func exchange(ctx context.Context, socket net.Conn, kind uint32, payload string) ([]byte, error) {
-	deadline, _ := ctx.Deadline()
-	if err := socket.SetDeadline(deadline); err != nil {
+	if err := armDeadline(ctx, socket); err != nil {
 		return nil, err
 	}
 	if err := writeIPC(socket, kind, []byte(payload)); err != nil {
@@ -265,21 +276,16 @@ func (c *ipc) tree(ctx context.Context) (node, error) {
 	return root, nil
 }
 
-// subscribe asks for window events on its own connection and signals
-// events until the connection ends; closing the returned ipc stops it.
-func subscribe(path string, events chan<- struct{}) (*ipc, <-chan error, error) {
+// subscribe asks for window events on its own connection within ctx and
+// signals events until the connection ends; closing the returned ipc stops
+// it.
+func subscribe(ctx context.Context, path string, events chan<- struct{}) (*ipc, <-chan error, error) {
 	c, err := dialIPC(path)
 	if err != nil {
 		return nil, nil, err
 	}
 	socket := c.socket
-	if err := writeIPC(socket, ipcSubscribe, []byte(`["window"]`)); err != nil {
-		return nil, nil, errors.Join(err, c.close())
-	}
-	kind, reply, err := readIPC(socket)
-	if err == nil && kind != ipcSubscribe {
-		err = fmt.Errorf("sway IPC answered subscribe with message type %d", kind)
-	}
+	reply, err := exchange(ctx, socket, ipcSubscribe, `["window"]`)
 	if err == nil {
 		var result struct {
 			// Success reports whether sway accepted the subscription.
@@ -288,6 +294,10 @@ func subscribe(path string, events chan<- struct{}) (*ipc, <-chan error, error) 
 		if err = json.Unmarshal(reply, &result); err == nil && !result.Success {
 			err = errors.New("sway refused the window event subscription")
 		}
+	}
+	if err == nil {
+		// Events arrive for as long as the session runs.
+		err = socket.SetDeadline(time.Time{})
 	}
 	if err != nil {
 		return nil, nil, errors.Join(err, c.close())

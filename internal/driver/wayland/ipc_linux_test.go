@@ -234,7 +234,7 @@ func TestIPC_SubscribeSignalsWindowEvents(t *testing.T) {
 		)
 	})
 	events := make(chan struct{}, 1)
-	sub, done, err := subscribe(path, events)
+	sub, done, err := subscribe(context.Background(), path, events)
 	if err != nil {
 		t.Fatal(err)
 	}
