@@ -31,6 +31,9 @@ func (s *session) input(ctx context.Context, in driver.Input) (err error) {
 	if err != nil {
 		return err
 	}
+	if s.queuedBefore, err = s.inputQueues(ctx); err != nil {
+		return err
+	}
 	if in.Kind == driver.Key || in.Kind == driver.Type {
 		if err := s.ipc.command(ctx, fmt.Sprintf("[con_id=%d] focus", s.windows.addressed())); err != nil {
 			return err
@@ -172,7 +175,9 @@ func (s *session) hold(button uint32, during func() error) error {
 }
 
 // AwaitInputRead returns once sway has handled every input kago sent and
-// the application has read every byte sway queued for it.
+// the application has read every byte sway queued for it since the input
+// began. A connection still holding only the bytes it held before, which
+// received none of the input, does not hold the wait.
 func (s *session) AwaitInputRead(ctx context.Context) error {
 	return s.bounded(ctx, s.awaitRead)
 }
@@ -191,17 +196,23 @@ func (s *session) awaitRead(ctx context.Context) error {
 		return nil
 	}
 	return linuxhost.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
-		members, err := linuxhost.GroupMembers(ctx, "/proc", s.app.PID())
-		if err != nil {
-			return false, err
-		}
-		sockets, err := unixSockets()
-		if err != nil {
-			return false, err
-		}
-		compositor := socketInodes([]int{s.compositor.PID()})
-		return !unreadInput(sockets, socketInodes(members), compositor), nil
+		queues, err := s.inputQueues(ctx)
+		return err == nil && !unreadInput(queues, s.queuedBefore), err
 	}, func(err error) error { return fmt.Errorf("the application did not read its input: %w", err) })
+}
+
+// inputQueues returns the bytes queued for the application on each of its
+// connections to sway.
+func (s *session) inputQueues(ctx context.Context) (map[uint32]uint32, error) {
+	members, err := linuxhost.GroupMembers(ctx, "/proc", s.app.PID())
+	if err != nil {
+		return nil, err
+	}
+	sockets, err := unixSockets()
+	if err != nil {
+		return nil, err
+	}
+	return inputQueues(sockets, socketInodes(members), socketInodes([]int{s.compositor.PID()})), nil
 }
 
 // Capture returns the selected window's client area as the output shows

@@ -157,12 +157,26 @@ func socketInode(link string) (uint32, bool) {
 	return uint32(n), err == nil
 }
 
-// unreadInput reports whether a socket of the application whose peer the
-// compositor holds still has bytes queued for the application.
-func unreadInput(sockets map[uint32]unixSocket, application, compositor map[uint32]bool) bool {
+// inputQueues returns how many bytes are queued for the application on each
+// of its sockets whose peer the compositor holds, by socket inode.
+func inputQueues(sockets map[uint32]unixSocket, application, compositor map[uint32]bool) map[uint32]uint32 {
+	queues := map[uint32]uint32{}
 	for inode := range application {
-		s, ok := sockets[inode]
-		if ok && compositor[s.peer] && s.queued > 0 {
+		if s, ok := sockets[inode]; ok && compositor[s.peer] {
+			queues[inode] = s.queued
+		}
+	}
+	return queues
+}
+
+// unreadInput reports whether a connection of the application holds bytes
+// it did not hold before the input, now and before by inputQueues. A
+// connection whose unread bytes are the ones it held before received none
+// of the input: a helper thread's connection that never reads holds the
+// compositor's first events for good.
+func unreadInput(now, before map[uint32]uint32) bool {
+	for inode, queued := range now {
+		if queued > 0 && queued != before[inode] {
 			return true
 		}
 	}

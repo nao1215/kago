@@ -45,10 +45,14 @@ func TestUnixSocketsReportsPeerAndUnreadBytes(t *testing.T) {
 	if got := sockets[app]; got.peer != compositor || got.queued == 0 {
 		t.Fatalf("application socket reported as %+v, want peer %d with bytes queued", got, compositor)
 	}
-	if !unreadInput(sockets, appSet, compositorSet) {
+	if !unreadInput(inputQueues(sockets, appSet, compositorSet), nil) {
 		t.Fatal("unread bytes not detected")
 	}
 
+	// Bytes queued before the input are not the input's.
+	if before := inputQueues(sockets, appSet, compositorSet); unreadInput(before, before) {
+		t.Fatal("bytes queued before the input counted as unread input")
+	}
 	if _, err := unix.Read(fds[0], make([]byte, 16)); err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +60,7 @@ func TestUnixSocketsReportsPeerAndUnreadBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if unreadInput(sockets, appSet, compositorSet) {
+	if unreadInput(inputQueues(sockets, appSet, compositorSet), nil) {
 		t.Fatalf("bytes reported unread after the read: %+v", sockets[app])
 	}
 	// A socket whose peer is not the compositor's never counts.
@@ -67,7 +71,7 @@ func TestUnixSocketsReportsPeerAndUnreadBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if unreadInput(sockets, appSet, map[uint32]bool{}) {
+	if unreadInput(inputQueues(sockets, appSet, map[uint32]bool{}), nil) {
 		t.Fatal("a socket to another peer counted as Wayland input")
 	}
 }

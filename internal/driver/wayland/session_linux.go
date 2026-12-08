@@ -67,11 +67,14 @@ type session struct {
 	// loops counts the running loops of watch.
 	loops sync.WaitGroup
 	// endMu guards ended, the reason the first loop of watch ended.
-	endMu     sync.Mutex
-	ended     error
-	windows   windows
-	closeOnce sync.Once
-	closeErr  error
+	endMu   sync.Mutex
+	ended   error
+	windows windows
+	// queuedBefore holds the bytes queued on the application's connections
+	// when the last input began, by socket inode.
+	queuedBefore map[uint32]uint32
+	closeOnce    sync.Once
+	closeErr     error
 }
 
 // New starts a private headless sway session with one output of the given size.
