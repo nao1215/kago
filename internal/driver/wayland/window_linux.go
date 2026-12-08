@@ -334,11 +334,12 @@ func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, er
 			if err != nil {
 				return err
 			}
+			// A window can close between the tree and its request; sway
+			// then reports no matching node, and the others still count.
 			for _, v := range views {
-				if err := s.ipc.command(ctx, fmt.Sprintf("[con_id=%d] kill", v.ID)); err != nil {
-					return err
+				if s.ipc.command(ctx, fmt.Sprintf("[con_id=%d] kill", v.ID)) == nil {
+					sent++
 				}
-				sent++
 			}
 			return nil
 		})

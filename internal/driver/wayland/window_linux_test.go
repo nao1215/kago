@@ -240,6 +240,30 @@ func TestSelectActiveFailsWhenTheApplicationExits(t *testing.T) {
 	}
 }
 
+// Stop goes on to signal the application when sway refuses the close
+// request of one window, such as one that closed after kago read the tree.
+func TestStopSignalsAfterAFailedCloseRequest(t *testing.T) {
+	app := startProcess(t, "sleep", "60")
+	sway := &swayState{fail: func(command string) string {
+		if command == "[con_id=11] kill" {
+			return "No matching node."
+		}
+		return ""
+	}}
+	sway.set(window(10, app.PID(), "main", true, 0, 0, 640, 400), window(11, app.PID(), "dialog", false, 0, 0, 640, 400))
+	s := fakeSession(t, sway, app, 3*time.Second)
+	exit, err := s.Stop(context.Background(), 0)
+	if err != nil {
+		t.Fatalf("Stop failed: %v", err)
+	}
+	if exit.Signal != "SIGTERM" || exit.Unrequested || exit.Request != closeRequest {
+		t.Fatalf("Stop reported %+v, want SIGTERM after a close request", exit)
+	}
+	if app.Running() {
+		t.Fatal("the application still runs")
+	}
+}
+
 // An application that exited without a window fails discovery every time,
 // not only when a select happens to see the exit first.
 func TestExitedApplicationFailsDiscovery(t *testing.T) {
