@@ -18,7 +18,6 @@ function run(argv) {
   if (mine.length === 0) { return 'no window'; }
   var b = mine[0].kCGWindowBounds;
   var x = b.X + b.Width / 2, y = b.Y + b.Height / 2 + 10;
-  console.log('preflight post=' + $.CGPreflightPostEventAccess() + ' capture=' + $.CGPreflightScreenCaptureAccess());
   var p = $.CGPointMake(x, y);
   post($.CGEventCreateMouseEvent(null, 5, p, 0));
   delay(0.2);
@@ -33,7 +32,7 @@ function run(argv) {
   $.CGEventSetFlags(up, 0x20000);
   post(up);
   delay(0.2);
-  post($.CGEventCreateScrollWheelEvent2(null, 1, 1, -3, 0, 0));
+  try { post($.CGEventCreateScrollWheelEvent2(null, 1, 1, -3, 0, 0)); } catch (e) { console.log("scroll2 " + e); try { post($.CGEventCreateScrollWheelEvent(null, 1, 1, -3)); } catch (e2) { console.log("scroll " + e2); } }
   delay(0.5);
   console.log('front ' + $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier);
   return 'window ' + mine[0].kCGWindowNumber;
