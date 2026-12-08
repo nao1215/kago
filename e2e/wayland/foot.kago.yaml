@@ -70,4 +70,6 @@ scenarios:
     window: active
   - shot: second-typed
     window: active
-  - shot: subject-unchanged
+  # A subject shot shows every window above the subject's area, as with
+  # X11: the second window covers most of it.
+  - shot: subject-under-second-window
