@@ -50,8 +50,12 @@ func NewShmBuffer(c *Conn, shm uint32, width, height, stride int32, format uint3
 
 // Destroy destroys the buffer and its pool and unmaps the bytes.
 func (b *ShmBuffer) Destroy() error {
-	return errors.Join(b.c.Send(b.ID, bufferDestroy, nil), b.c.Send(b.pool, poolDestroy, nil), unix.Munmap(b.Pixels))
+	return errors.Join(b.c.Send(b.ID, bufferDestroy, nil), b.c.Send(b.pool, poolDestroy, nil), b.Unmap())
 }
+
+// Unmap unmaps the bytes of a buffer whose connection closed, which
+// destroyed the buffer with it.
+func (b *ShmBuffer) Unmap() error { return unix.Munmap(b.Pixels) }
 
 // MemFile returns an anonymous memory file holding data.
 func MemFile(name string, data []byte) (*os.File, error) {

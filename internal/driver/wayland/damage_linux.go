@@ -13,9 +13,10 @@ import (
 )
 
 // watcher signals every repaint of the output. It holds its own Wayland
-// connection and copies the whole output with copy_with_damage, which the
-// compositor answers only after the output changed, so it waits without
-// polling.
+// connection and copies the output's top-left pixel with copy_with_damage,
+// which the compositor answers only after the output changed anywhere, so it
+// waits without polling and copies four bytes a repaint into one buffer it
+// keeps.
 type watcher struct {
 	w      *wlwire.Client
 	d      *devices
@@ -30,6 +31,7 @@ func watchDamage(ctx context.Context, runtimeDir, display string) (*watcher, err
 	}
 	d, err := openCapture(w)
 	if err == nil {
+		d.keep = true
 		err = w.Roundtrip(ctx)
 	}
 	if err != nil {
@@ -40,10 +42,19 @@ func watchDamage(ctx context.Context, runtimeDir, display string) (*watcher, err
 
 // run copies frames until a copy fails, which closing the connection
 // causes, and returns the failure.
-func (dw *watcher) run(changes chan<- struct{}) error {
-	request := func(frame uint32) *wlwire.Args { return (&wlwire.Args{}).Uint(frame).Int(0).Uint(dw.d.output) }
+func (dw *watcher) run(changes chan<- struct{}) (err error) {
+	defer func() {
+		if dw.d.kept != nil {
+			err = errors.Join(err, dw.d.kept.Unmap())
+		}
+	}()
+	// sway answers a copy of any region of the output with damage
+	// anywhere on it, so one pixel tells every repaint.
+	request := func(frame uint32) *wlwire.Args {
+		return (&wlwire.Args{}).Uint(frame).Int(0).Uint(dw.d.output).Int(0).Int(0).Int(1).Int(1)
+	}
 	for {
-		err := dw.d.copyFrame(context.Background(), screencopyCaptureOutput, request, frameCopyWithDamage, func(*frameShape, []byte) {})
+		err := dw.d.copyFrame(context.Background(), screencopyCaptureRegion, request, frameCopyWithDamage, func(*frameShape, []byte) {})
 		if err != nil {
 			return fmt.Errorf("output damage: %w", err)
 		}

@@ -53,6 +53,11 @@ type devices struct {
 	// moved is false before the first.
 	at    image.Point
 	moved bool
+	// keep makes copyFrame keep its buffer in kept for the next frame of
+	// the same shape, instead of creating and destroying one each frame.
+	keep      bool
+	kept      *wlwire.ShmBuffer
+	keptShape [4]uint32
 }
 
 // openCapture binds the globals a screencopy needs.
@@ -274,11 +279,13 @@ func (d *devices) copyFrame(ctx context.Context, capture uint16, request func(ui
 	if f.failed || !f.offered {
 		return errors.New("the compositor offered no shared-memory buffer for the capture")
 	}
-	buffer, err := d.shmBuffer(f.width, f.height, f.stride, f.format)
+	buffer, err := d.frameBuffer(&f)
 	if err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, buffer.Destroy()) }()
+	if !d.keep {
+		defer func() { err = errors.Join(err, buffer.Destroy()) }()
+	}
 	if err := d.w.C.Send(frame, copyOp, (&wlwire.Args{}).Uint(buffer.ID)); err != nil {
 		return err
 	}
@@ -292,6 +299,26 @@ func (d *devices) copyFrame(ctx context.Context, capture uint16, request func(ui
 	}
 	done(&f, buffer.Pixels)
 	return nil
+}
+
+// frameBuffer returns a buffer of the frame's shape: the kept one when it
+// has that shape, a new one otherwise, which replaces it when d keeps.
+func (d *devices) frameBuffer(f *frameShape) (*wlwire.ShmBuffer, error) {
+	shape := [4]uint32{f.width, f.height, f.stride, f.format}
+	if d.kept != nil && d.keptShape == shape {
+		return d.kept, nil
+	}
+	buffer, err := d.shmBuffer(f.width, f.height, f.stride, f.format)
+	if err != nil || !d.keep {
+		return buffer, err
+	}
+	if d.kept != nil {
+		if err := d.kept.Destroy(); err != nil {
+			return nil, errors.Join(err, buffer.Destroy())
+		}
+	}
+	d.kept, d.keptShape = buffer, shape
+	return buffer, nil
 }
 
 // shmBuffer creates a shared-memory buffer of the shape the compositor
