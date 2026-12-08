@@ -115,8 +115,9 @@ func TestWindowsKeys(t *testing.T) {
 			t.Errorf("the client never logged %q: %q", want, lines)
 		}
 	}
-	last := lines[len(lines)-1]
-	if !strings.HasSuffix(last, "mods=none") {
+	// The pointer can report motion in between; the last key event counts.
+	keys := slices.DeleteFunc(slices.Clone(lines), func(line string) bool { return !strings.HasPrefix(line, "key ") })
+	if last := keys[len(keys)-1]; !strings.HasSuffix(last, "mods=none") {
 		t.Errorf("a modifier is still held after the last key: %q", last)
 	}
 	deadline := time.Now().Add(5 * time.Second)
