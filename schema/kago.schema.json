@@ -27,7 +27,7 @@
           "type": "array"
         },
         "idle": {
-          "description": "Probe on a file the application writes while it is idle: the steps start once the file exists and is non-empty, or equals the given text; every input waits for it to hold, at once when it has held for stable_for since its last write, and every shot waits for it to hold again. In a scenario, false removes the suite's probe.",
+          "description": "Probe on a file the application writes while it is idle: the steps start once the file is a non-empty regular file, or equals the given text; every input waits for it to hold, at once when it has held for stable_for since its last write, and every shot waits for it to hold again. In a scenario, false removes the suite's probe.",
           "oneOf": [
             {
               "$ref": "#/$defs/Idle"
@@ -131,7 +131,7 @@
           "type": "string"
         },
         "file": {
-          "description": "File in the scenario workdir. app.idle and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit. ${name} references expand.",
+          "description": "File in the scenario workdir. app.idle and a file wait read it and hold once it is a non-empty regular file, or equals the given text (a symbolic link, a directory or a FIFO there does not hold, and the timeout names it); app.quit creates it to ask the application to quit. ${name} references expand.",
           "type": "string"
         },
         "stable_for": {
@@ -161,7 +161,7 @@
       "additionalProperties": false,
       "properties": {
         "file": {
-          "description": "File in the scenario workdir. app.idle and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit. ${name} references expand.",
+          "description": "File in the scenario workdir. app.idle and a file wait read it and hold once it is a non-empty regular file, or equals the given text (a symbolic link, a directory or a FIFO there does not hold, and the timeout names it); app.quit creates it to ask the application to quit. ${name} references expand.",
           "type": "string"
         },
         "timeout": {
@@ -714,7 +714,7 @@
           "type": "string"
         },
         "file": {
-          "description": "File in the scenario workdir. app.idle and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit. ${name} references expand.",
+          "description": "File in the scenario workdir. app.idle and a file wait read it and hold once it is a non-empty regular file, or equals the given text (a symbolic link, a directory or a FIFO there does not hold, and the timeout names it); app.quit creates it to ask the application to quit. ${name} references expand.",
           "type": "string"
         },
         "masks": {
@@ -815,7 +815,7 @@
           "type": "string"
         },
         "file": {
-          "description": "File in the scenario workdir. app.idle and a file wait read it and hold once it exists and is non-empty, or equals the given text; app.quit creates it to ask the application to quit. ${name} references expand.",
+          "description": "File in the scenario workdir. app.idle and a file wait read it and hold once it is a non-empty regular file, or equals the given text (a symbolic link, a directory or a FIFO there does not hold, and the timeout names it); app.quit creates it to ask the application to quit. ${name} references expand.",
           "type": "string"
         },
         "masks": {

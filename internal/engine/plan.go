@@ -139,7 +139,7 @@ func checkDirectories(paths []string) error {
 		defined := map[string]string{}
 		for _, file := range files {
 			// A sibling that cannot be read, such as a FIFO, is left to its own run.
-			data, err := readRegular(nil, file, unbounded)
+			data, err := readRegular(file, unbounded)
 			if err != nil {
 				continue
 			}

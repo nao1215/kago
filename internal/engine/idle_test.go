@@ -520,19 +520,63 @@ func within(t *testing.T, call func() error) error {
 	}
 }
 
-// TestProbeRejectsFIFO proves a probe file that is a FIFO with no writer is
-// rejected at once: opening it to read would block past every timeout.
-func TestProbeRejectsFIFO(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "ready")
-	mkfifo(t, path)
-	p := spec.Idle{File: path, Timeout: dur("1s")}.Probe()
-	for name, call := range map[string]func() error{
-		"wait":         func() error { _, err := waitFile(context.Background(), testWorkdir(t, path), p); return err },
-		"already held": func() error { _, err := alreadyHeld(testWorkdir(t, path), p); return err },
+// TestProbeHoldsOnlyARegularFile proves app.idle and a file wait hold only
+// on a regular file, as atago's services[].ready.file does: a directory, a
+// symbolic link to a file that would hold, or a FIFO with no writer at the
+// path keeps the wait going without blocking, the timeout names the kind,
+// and a regular file written there in its place ends the wait.
+func TestProbeHoldsOnlyARegularFile(t *testing.T) {
+	for _, test := range []struct {
+		kind  string
+		place func(t *testing.T, path string)
+	}{
+		{"directory", func(t *testing.T, path string) {
+			if err := os.MkdirAll(filepath.Join(path, "inside"), 0700); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"symbolic link", func(t *testing.T, path string) {
+			target := filepath.Join(filepath.Dir(path), "target")
+			if err := os.WriteFile(target, []byte("idle"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("target", path); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"named pipe", func(t *testing.T, path string) { mkfifo(t, path) }},
 	} {
-		if err := within(t, call); err == nil || !strings.Contains(err.Error(), "not a regular file") {
-			t.Fatalf("%s: %v", name, err)
-		}
+		t.Run(test.kind, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "ready")
+			test.place(t, path)
+			work := testWorkdir(t, path)
+			p := spec.Idle{File: path, Timeout: dur("100ms")}.Probe()
+			if err := within(t, func() error {
+				held, err := alreadyHeld(work, p)
+				if held {
+					return errors.New("held")
+				}
+				return err
+			}); err != nil {
+				t.Fatalf("already held: %v", err)
+			}
+			wait := func() error { _, err := waitFile(context.Background(), work, p); return err }
+			if err := within(t, wait); !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), test.kind+", not a regular file") {
+				t.Fatalf("wait on a %s: %v", test.kind, err)
+			}
+			p.Timeout = 2 * time.Second
+			replaced := make(chan error, 1)
+			timer := time.AfterFunc(50*time.Millisecond, func() {
+				replaced <- errors.Join(os.RemoveAll(path), os.WriteFile(path, []byte("idle"), 0600))
+			})
+			defer timer.Stop()
+			if err := within(t, wait); err != nil {
+				t.Fatalf("wait after the %s was replaced: %v", test.kind, err)
+			}
+			if err := <-replaced; err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }
 
@@ -557,65 +601,6 @@ func testWorkdir(t *testing.T, path string) *workdir {
 		}
 	})
 	return &workdir{dir: dir, root: root}
-}
-
-// TestReadyFollowsALinkInsideTheWorkdir proves a probe file that is a
-// relative symbolic link to a file in a subdirectory of the workdir sees a
-// write to the target, which changes nothing in the link's own directory,
-// and sees the link retargeted to another file.
-func TestIdleFollowsALinkInsideTheWorkdir(t *testing.T) {
-	for _, test := range []struct {
-		name   string
-		change func(dir string) error
-	}{
-		{"target written", func(dir string) error {
-			return os.WriteFile(filepath.Join(dir, "state", "ready"), []byte("idle"), 0600)
-		}},
-		{"link retargeted", func(dir string) error {
-			if err := os.WriteFile(filepath.Join(dir, "other", "ready"), []byte("idle"), 0600); err != nil {
-				return err
-			}
-			if err := os.Symlink(filepath.Join("other", "ready"), filepath.Join(dir, "ready.new")); err != nil {
-				return err
-			}
-			return os.Rename(filepath.Join(dir, "ready.new"), filepath.Join(dir, "ready"))
-		}},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			dir := t.TempDir()
-			for _, sub := range []string{"state", "other"} {
-				if err := os.MkdirAll(filepath.Join(dir, sub), 0700); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if err := os.WriteFile(filepath.Join(dir, "state", "ready"), []byte("busy"), 0600); err != nil {
-				t.Fatal(err)
-			}
-			path := filepath.Join(dir, "ready")
-			if err := os.Symlink(filepath.Join("state", "ready"), path); err != nil {
-				t.Fatal(err)
-			}
-			work := testWorkdir(t, path)
-			w, err := newFileWait(work, spec.Idle{File: path, Equals: new("idle"), StableFor: dur("10ms"), Timeout: dur("2s")}.Probe(), false)
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() {
-				if err := w.close(); err != nil {
-					t.Error(err)
-				}
-			})
-			changed := make(chan error, 1)
-			timer := time.AfterFunc(50*time.Millisecond, func() { changed <- test.change(dir) })
-			defer timer.Stop()
-			if _, err := w.wait(context.Background()); err != nil {
-				t.Fatal(err)
-			}
-			if err := <-changed; err != nil {
-				t.Fatal(err)
-			}
-		})
-	}
 }
 
 // TestEmptyEqualsWaitsForAnEmptyFile proves an explicit equals: "" holds

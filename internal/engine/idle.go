@@ -29,14 +29,12 @@ func waitFile(ctx context.Context, work *workdir, p spec.Probe) (_ time.Time, er
 // it waits for that first transition until the timeout, and only then for the
 // hold.
 //
-// A probe file that is a relative symbolic link staying in the workdir is
-// watched at its target too, so a write to the target, which changes nothing
-// in the link's own directory, ends the wait as a write to the file does.
+// Only a regular file holds, as for atago's services[].ready.file: a
+// symbolic link, a directory or a FIFO at the path keeps the wait going, and
+// the timeout names it.
 type fileWait struct {
 	watcher *fsnotify.Watcher
 	state   fileHold
-	// target is the file the probe path leads to through symbolic links.
-	target string
 }
 
 func newFileWait(work *workdir, p spec.Probe, requireChange bool) (*fileWait, error) {
@@ -53,18 +51,9 @@ func newFileWait(work *workdir, p spec.Probe, requireChange bool) (*fileWait, er
 	return w, nil
 }
 
-// watch watches the nearest existing directories above the probe file and
-// above the file it leads to now.
+// watch watches the nearest existing directory above the probe file.
 func (r *fileWait) watch() error {
-	path := r.state.probe.Path
-	r.target = r.state.work.target(path)
-	if err := watchParent(r.watcher, path); err != nil {
-		return err
-	}
-	if r.target == path {
-		return nil
-	}
-	return watchParent(r.watcher, r.target)
+	return watchParent(r.watcher, r.state.probe.Path)
 }
 
 // close stops the hold timer and the watcher.
@@ -111,10 +100,10 @@ func (r *fileWait) wait(ctx context.Context) (time.Time, error) {
 }
 
 func (r *fileWait) observe(event fsnotify.Event) error {
-	if !fileEvent(event.Name, r.state.probe.Path) && !fileEvent(event.Name, r.target) {
+	if !fileEvent(event.Name, r.state.probe.Path) {
 		return nil
 	}
-	// The event can have created a parent or retargeted a link.
+	// The event can have created a parent.
 	if err := r.watch(); err != nil {
 		return err
 	}
@@ -142,15 +131,15 @@ type fileHold struct {
 }
 
 func (s *fileHold) check() error {
-	data, err := s.work.read(s.probe.Path, probeLimit)
-	if err != nil && !os.IsNotExist(err) {
+	data, absent, err := s.work.readProbe(s.probe.Path, probeLimit)
+	if err != nil {
 		return err
 	}
-	s.observed = "<missing>"
-	if err == nil {
+	s.observed = "<" + absent + ">"
+	if absent == "" {
 		s.observed = string(data[:min(len(data), 256)])
 	}
-	if err == nil && s.probe.Holds(string(data)) {
+	if absent == "" && s.probe.Holds(string(data)) {
 		// The value from before the input holds no hold: the wait goes on
 		// until the application writes the file.
 		if s.requireChange && !s.changed {
@@ -174,11 +163,8 @@ func (s *fileHold) check() error {
 // modification time, so a write in between makes the time recent and the
 // answer false.
 func alreadyHeld(work *workdir, p spec.Probe) (bool, error) {
-	data, err := work.read(p.Path, probeLimit)
-	if os.IsNotExist(err) {
-		return false, nil
-	}
-	if err != nil {
+	data, absent, err := work.readProbe(p.Path, probeLimit)
+	if err != nil || absent != "" {
 		return false, err
 	}
 	written, err := work.modTime(p.Path)
