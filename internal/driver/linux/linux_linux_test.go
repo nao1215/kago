@@ -18,6 +18,7 @@ import (
 
 	"github.com/jezek/xgb"
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/linuxhost"
 	"github.com/nao1215/kago/internal/process"
 )
 
@@ -56,7 +57,7 @@ func TestStopFollowsTheApplicationALauncherLeft(t *testing.T) {
 				launcher = "exit 0"
 			}
 			// The launcher starts the application in its process group and exits.
-			child, err := process.Start(context.Background(), "sh", []string{"-c", "sh -c \"$0\" >/dev/null 2>&1 & " + launcher, test.application}, os.Environ(), dir, process.NewLog(), ownedProcess())
+			child, err := process.Start(context.Background(), "sh", []string{"-c", "sh -c \"$0\" >/dev/null 2>&1 & " + launcher, test.application}, os.Environ(), dir, process.NewLog(), linuxhost.OwnedProcess())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -156,7 +157,7 @@ func TestStalledDisplayEndsWithinTheDeadline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	compositor, err := process.Start(context.Background(), "sleep", []string{"30"}, os.Environ(), "", process.NewLog(), ownedProcess())
+	compositor, err := process.Start(context.Background(), "sleep", []string{"30"}, os.Environ(), "", process.NewLog(), linuxhost.OwnedProcess())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -372,5 +373,11 @@ func TestNewRejectsUnsupportedSize(t *testing.T) {
 			}
 			t.Fatalf("New(%d, %d): %v, want %v", size[0], size[1], err, want)
 		}
+	}
+}
+
+func TestMemoryBeforeLaunchFails(t *testing.T) {
+	if _, err := (&session{}).Memory(context.Background()); err == nil {
+		t.Fatal("unlaunched sample accepted")
 	}
 }

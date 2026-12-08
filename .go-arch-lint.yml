@@ -17,6 +17,8 @@ components:
   engine: {in: internal/engine/**}
   driver: {in: internal/driver}
   linux: {in: internal/driver/linux/**}
+  linuxhost: {in: internal/driver/linuxhost/**}
+  wayland: {in: internal/driver/wayland/**}
   process: {in: internal/process/**}
   hygiene: {in: internal/dev/hygiene/**}
   testapp: {in: internal/dev/testapp/**}
@@ -27,6 +29,8 @@ deps:
   cli: {mayDependOn: [spec, engine, driver, linux, diag]}
   spec: {mayDependOn: [driver, diag]}
   engine: {mayDependOn: [spec, driver, diag]}
-  linux: {mayDependOn: [driver, process, diag]}
+  linux: {mayDependOn: [driver, linuxhost, process, diag]}
+  linuxhost: {mayDependOn: [process, diag]}
+  wayland: {mayDependOn: [driver, linuxhost, process, diag]}
   hygiene: {mayDependOn: [spec, driver, process, diag, cli]}
   testapp: {mayDependOn: [process]}
