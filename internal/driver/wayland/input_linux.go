@@ -183,7 +183,7 @@ func (s *session) awaitRead(ctx context.Context) error {
 	// after the event loop iteration that flushed the resulting events
 	// to every client.
 	for range 2 {
-		if err := s.wl.roundtrip(ctx); err != nil {
+		if err := s.wl.Roundtrip(ctx); err != nil {
 			return err
 		}
 	}

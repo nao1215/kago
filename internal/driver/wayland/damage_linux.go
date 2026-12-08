@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 
 	"github.com/nao1215/kago/internal/driver/linuxhost"
+	"github.com/nao1215/kago/internal/wlwire"
 )
 
 // watcher signals every repaint of the output. It holds its own Wayland
@@ -16,23 +17,23 @@ import (
 // compositor answers only after the output changed, so it waits without
 // polling.
 type watcher struct {
-	w      *client
+	w      *wlwire.Client
 	d      *devices
 	events atomic.Uint64
 }
 
 // watchDamage connects within ctx; run then signals changes until close.
 func watchDamage(ctx context.Context, runtimeDir, display string) (*watcher, error) {
-	w, err := connect(ctx, runtimeDir, display)
+	w, err := wlwire.Connect(ctx, runtimeDir, display)
 	if err != nil {
 		return nil, err
 	}
 	d, err := openCapture(w)
 	if err == nil {
-		err = w.roundtrip(ctx)
+		err = w.Roundtrip(ctx)
 	}
 	if err != nil {
-		return nil, errors.Join(err, w.close())
+		return nil, errors.Join(err, w.Close())
 	}
 	return &watcher{w: w, d: d}, nil
 }
@@ -40,7 +41,7 @@ func watchDamage(ctx context.Context, runtimeDir, display string) (*watcher, err
 // run copies frames until a copy fails, which closing the connection
 // causes, and returns the failure.
 func (dw *watcher) run(changes chan<- struct{}) error {
-	request := func(frame uint32) *args { return (&args{}).uint(frame).int(0).uint(dw.d.output) }
+	request := func(frame uint32) *wlwire.Args { return (&wlwire.Args{}).Uint(frame).Int(0).Uint(dw.d.output) }
 	for {
 		err := dw.d.copyFrame(context.Background(), screencopyCaptureOutput, request, frameCopyWithDamage, func(*frameShape, []byte) {})
 		if err != nil {
@@ -63,4 +64,4 @@ func (dw *watcher) count() uint64 {
 }
 
 // close ends the connection, which ends run.
-func (dw *watcher) close() error { return linuxhost.IgnoreClosed(dw.w.close()) }
+func (dw *watcher) close() error { return linuxhost.IgnoreClosed(dw.w.Close()) }

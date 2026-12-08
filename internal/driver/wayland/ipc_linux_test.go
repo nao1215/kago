@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -19,6 +20,30 @@ import (
 
 	"github.com/nao1215/kago/internal/driver/linuxhost"
 )
+
+// closing closes with close when the test ends; closing something the
+// test already closed is not an error.
+func closing(t testing.TB, close func() error) {
+	t.Helper()
+	t.Cleanup(func() {
+		if err := close(); err != nil && !errors.Is(err, net.ErrClosed) && !errors.Is(err, os.ErrClosed) {
+			t.Error(err)
+		}
+	})
+}
+
+// background runs f on its own goroutine and reports its error when the
+// test ends, after f returned.
+func background(t testing.TB, f func() error) {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() { done <- f() }()
+	t.Cleanup(func() {
+		if err := <-done; err != nil && !errors.Is(err, net.ErrClosed) && !errors.Is(err, io.EOF) {
+			t.Error(err)
+		}
+	})
+}
 
 // fakeSway serves IPC connections: it answers each request with the reply
 // reply returns for it, after first sending the events in before. It

@@ -3,6 +3,7 @@
 package wayland
 
 import (
+	"encoding/binary"
 	"os"
 	"strconv"
 	"testing"
@@ -89,7 +90,7 @@ func TestParseAttrsRejectsOverrun(t *testing.T) {
 		t.Fatal("accepted an attribute longer than its message")
 	}
 	attrs, err := parseAttrs([]byte{8, 0, 2, 0, 7, 0, 0, 0})
-	if err != nil || order.Uint32(attrs[2]) != 7 {
+	if err != nil || binary.NativeEndian.Uint32(attrs[2]) != 7 {
 		t.Fatalf("got %v %v", attrs, err)
 	}
 }

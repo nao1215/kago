@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/driver/linuxhost"
+	"github.com/nao1215/kago/internal/wlwire"
 )
 
 // sway's IPC frames every message as the 6-byte magic "i3-ipc", the payload
@@ -154,7 +155,7 @@ func (c *ipc) request(ctx context.Context, kind uint32, payload string) ([]byte,
 }
 
 func exchange(ctx context.Context, socket net.Conn, kind uint32, payload string) ([]byte, error) {
-	if err := armDeadline(ctx, socket); err != nil {
+	if err := wlwire.ArmDeadline(ctx, socket); err != nil {
 		return nil, err
 	}
 	if err := writeIPC(socket, kind, []byte(payload)); err != nil {

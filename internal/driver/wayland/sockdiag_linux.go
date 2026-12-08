@@ -44,13 +44,13 @@ func unixSockets() (sockets map[uint32]unixSocket, err error) {
 	defer func() { err = errors.Join(err, unix.Close(fd)) }()
 	req := make([]byte, unix.NLMSG_HDRLEN+unixDiagReqSize)
 	// #nosec G115 -- The request is a fixed 40 bytes.
-	order.PutUint32(req[0:], uint32(len(req)))
-	order.PutUint16(req[4:], sockDiagByFamily)
-	order.PutUint16(req[6:], unix.NLM_F_REQUEST|unix.NLM_F_DUMP)
+	binary.NativeEndian.PutUint32(req[0:], uint32(len(req)))
+	binary.NativeEndian.PutUint16(req[4:], sockDiagByFamily)
+	binary.NativeEndian.PutUint16(req[6:], unix.NLM_F_REQUEST|unix.NLM_F_DUMP)
 	body := req[unix.NLMSG_HDRLEN:]
 	body[0] = unix.AF_UNIX
-	order.PutUint32(body[4:], 0xffffffff)
-	order.PutUint32(body[12:], udiagShowPeer|udiagShowRQLen)
+	binary.NativeEndian.PutUint32(body[4:], 0xffffffff)
+	binary.NativeEndian.PutUint32(body[12:], udiagShowPeer|udiagShowRQLen)
 	if err := unix.Sendto(fd, req, 0, &unix.SockaddrNetlink{Family: unix.AF_NETLINK}); err != nil {
 		return nil, fmt.Errorf("query sock_diag: %w", err)
 	}
@@ -72,11 +72,11 @@ func unixSockets() (sockets map[uint32]unixSocket, err error) {
 // the dump ended.
 func parseDiag(data []byte, sockets map[uint32]unixSocket) (bool, error) {
 	for len(data) >= unix.NLMSG_HDRLEN {
-		length := int(order.Uint32(data))
+		length := int(binary.NativeEndian.Uint32(data))
 		if length < unix.NLMSG_HDRLEN || length > len(data) {
 			return false, errors.New("sock_diag message runs past its datagram")
 		}
-		kind := order.Uint16(data[4:])
+		kind := binary.NativeEndian.Uint16(data[4:])
 		payload := data[unix.NLMSG_HDRLEN:length]
 		data = data[min(len(data), (length+3)&^3):]
 		switch kind {
@@ -88,7 +88,7 @@ func parseDiag(data []byte, sockets map[uint32]unixSocket) (bool, error) {
 		if len(payload) < unixDiagMsgSize {
 			continue
 		}
-		inode := order.Uint32(payload[4:])
+		inode := binary.NativeEndian.Uint32(payload[4:])
 		var s unixSocket
 		attrs, err := parseAttrs(payload[unixDiagMsgSize:])
 		if err != nil {
@@ -97,9 +97,9 @@ func parseDiag(data []byte, sockets map[uint32]unixSocket) (bool, error) {
 		for kind, value := range attrs {
 			switch {
 			case kind == unixDiagPeer && len(value) >= 4:
-				s.peer = order.Uint32(value)
+				s.peer = binary.NativeEndian.Uint32(value)
 			case kind == unixDiagRQLen && len(value) >= 4:
-				s.queued = order.Uint32(value)
+				s.queued = binary.NativeEndian.Uint32(value)
 			}
 		}
 		sockets[inode] = s
