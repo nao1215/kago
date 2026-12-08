@@ -184,7 +184,7 @@ func TestStableTreatsResizeAsChange(t *testing.T) {
 
 // TestWatchFrames pins the shared loop: capture and judge errors end it as
 // they are, a closed stream ends it with errDriverStopped, and expiry goes
-// through expired.
+// through expired, also when it cut a capture short.
 func TestWatchFrames(t *testing.T) {
 	frame := image.NewRGBA(image.Rect(0, 0, 1, 1))
 	capture := func(context.Context) (*image.RGBA, error) { return frame, nil }
@@ -204,6 +204,15 @@ func TestWatchFrames(t *testing.T) {
 	expired := errors.New("expired")
 	if err := watchFrames(ctx, frameWatch{changes: make(chan struct{}), capture: capture, judge: never, expired: func(error) error { return expired }}); !errors.Is(err, expired) {
 		t.Fatal("expiry:", err)
+	}
+	cut := func(ctx context.Context) (*image.RGBA, error) {
+		return nil, fmt.Errorf("render abandoned: %w", ctx.Err())
+	}
+	if err := watchFrames(ctx, frameWatch{changes: make(chan struct{}), capture: cut, first: true, judge: never, expired: func(error) error { return expired }}); !errors.Is(err, expired) {
+		t.Fatal("a capture the deadline cut short:", err)
+	}
+	if err := watchFrames(ctx, frameWatch{changes: make(chan struct{}), capture: failing, first: true, judge: never, expired: func(error) error { return expired }}); !errors.Is(err, broken) {
+		t.Fatal("a capture failure after the deadline taken for expiry:", err)
 	}
 	wake := make(chan time.Time, 1)
 	wake <- time.Now()

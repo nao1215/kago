@@ -42,14 +42,19 @@ type frameWatch struct {
 }
 
 // watchFrames is the engine's one loop of capturing, judging and waiting for
-// a change: capture and judge errors end it as they are, and a closed change
-// stream ends it with errDriverStopped.
+// a change: capture and judge errors end it as they are, except a capture
+// that the wait's own end cut short, which ends it through expired as a
+// wait between captures would; a closed change stream ends it with
+// errDriverStopped.
 func watchFrames(ctx context.Context, w frameWatch) error {
 	look := w.first
 	woke := false
 	for {
 		if look {
 			frame, err := w.capture(ctx)
+			if err != nil && w.expired != nil && ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+				return w.expired(ctx.Err())
+			}
 			if err != nil {
 				return err
 			}
