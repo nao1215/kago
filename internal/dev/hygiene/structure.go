@@ -66,6 +66,52 @@ func checkPlatformTerms(path string, f *ast.File, add func(string, string)) {
 	})
 }
 
+// hostDir holds what the Linux drivers share, the one place that ends an
+// application for them.
+const hostDir = "internal/driver/linuxhost/"
+
+// unixPackage names signals; a Linux driver reaches it through linuxhost.Stop.
+const unixPackage = "golang.org/x/sys/unix"
+
+// checkDriverParity rejects, in a Linux driver other than linuxhost, a
+// driver.Exit it builds, a signal it names with unix.SignalName and an exit
+// status it reads with OwnStatus: linuxhost.Stop does all three for both
+// drivers, so they report an application's end alike.
+func checkDriverParity(path string, f *ast.File, add func(string, string)) {
+	if strings.HasSuffix(path, "_test.go") || strings.HasPrefix(path, hostDir) || !linuxDriver(path) {
+		return
+	}
+	aliases := importAliases(f)
+	isExit := func(e ast.Expr) bool {
+		sel, ok := e.(*ast.SelectorExpr)
+		if !ok {
+			return false
+		}
+		x, ok := sel.X.(*ast.Ident)
+		return ok && aliases[x.Name] == driverPackage && sel.Sel.Name == "Exit"
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch v := n.(type) {
+		case *ast.CompositeLit:
+			if isExit(v.Type) {
+				add("K034", "builds driver.Exit; return linuxhost.Stop's")
+			}
+		case *ast.ValueSpec:
+			if isExit(v.Type) {
+				add("K034", "declares a driver.Exit; return linuxhost.Stop's")
+			}
+		case *ast.SelectorExpr:
+			if x, ok := v.X.(*ast.Ident); ok && aliases[x.Name] == unixPackage && v.Sel.Name == "SignalName" {
+				add("K034", "names a signal with unix.SignalName; linuxhost.Stop reports it")
+			}
+			if v.Sel.Name == "OwnStatus" {
+				add("K034", "reads the exit status with OwnStatus; linuxhost.Stop reports it")
+			}
+		}
+		return true
+	})
+}
+
 // driverPackage is the import path of the driver contract.
 const driverPackage = "github.com/nao1215/kago/internal/driver"
 

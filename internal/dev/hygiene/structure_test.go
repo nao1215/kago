@@ -83,3 +83,27 @@ func TestPlatformTermsGuard(t *testing.T) {
 		}
 	}
 }
+
+func TestDriverParity(t *testing.T) { rule(t, "K034") }
+func TestDriverParityGuard(t *testing.T) {
+	for _, body := range []string{
+		"func stop() driver.Exit { return driver.Exit{Signal: \"SIGTERM\"} }",
+		"func stop() (exit driver.Exit) { var e driver.Exit; return e }",
+		"func name(s unix.Signal) string { return unix.SignalName(s) }",
+		"func status(app *process.Child) { app.OwnStatus() }",
+	} {
+		for _, path := range []string{"internal/driver/linux/linux_linux.go", "internal/driver/wayland/window_linux.go"} {
+			guard(t, "K034", path, "package d\nimport (\n\"github.com/nao1215/kago/internal/driver\"\n\"github.com/nao1215/kago/internal/process\"\n\"golang.org/x/sys/unix\"\n)\n"+body)
+		}
+	}
+	aliased := "package d\nimport (\ncontract \"github.com/nao1215/kago/internal/driver\"\nsys \"golang.org/x/sys/unix\"\n)\nvar _ = contract.Exit{}\nvar _ = sys.SignalName"
+	if got := Check(t.TempDir(), "internal/driver/wayland/window_linux.go", []byte(aliased)); len(got["K034"]) != 2 {
+		t.Fatal("K034 missed an aliased import", got["K034"])
+	}
+	allowed := "package d\nimport \"github.com/nao1215/kago/internal/driver\"\nfunc stop() driver.Exit { return driver.Exit{} }"
+	for _, path := range []string{"internal/driver/linuxhost/stop_linux.go", "internal/driver/wayland/window_linux_test.go", "internal/engine/launch.go"} {
+		if got := Check(t.TempDir(), path, []byte(allowed)); len(got["K034"]) != 0 {
+			t.Fatal("K034 rejected", path, got["K034"])
+		}
+	}
+}

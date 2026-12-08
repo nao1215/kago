@@ -26,6 +26,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K034", "driver-parity", "The Linux drivers stop an application and report its end the same way, so the close grace, the signals and the exit status are handled once, in linuxhost", "Pass the driver's close request to linuxhost.Stop and return its driver.Exit; sum memory with linuxhost.Memory or linuxhost.Resident", "TestDriverParity/TestDriverParityGuard"},
 	{"K033", "platform-terms", "The spec, engine and diagnostics hold for every driver, so their messages, meanings and repairs do not name one driver's display stack", "Let the driver report the detail, as driver.Exit names the close request and a driver's error names its missing programs, and word the shared text without it", "TestPlatformTerms/TestPlatformTermsGuard"},
 	{"K032", "driver-methods", "Every method of the driver contract is called by the engine, so a new driver implements nothing unused", "Call the method from the engine, or remove it from the interface and keep it private to the driver that needs it", "TestDriverMethods/TestDriverMethodsGuard"},
 	{"K031", "file-size", "A file holds one responsibility; past 500 lines every file in kago held several, and past 800 lines a test file did", "Split the file by responsibility, moving declarations without changing them, and move their tests along", "TestFileSize/TestFileSizeGuard"},
@@ -91,6 +92,7 @@ func Check(root, path string, data []byte) map[string][]string {
 	checkRetiredCode(path, f, add)
 	checkFileSize(path, data, add)
 	checkPlatformTerms(path, f, add)
+	checkDriverParity(path, f, add)
 	if strings.HasSuffix(path, "_test.go") {
 		impl := strings.TrimSuffix(path, "_test.go") + ".go"
 		if _, err := os.Stat(filepath.Join(root, impl)); err != nil && !strings.HasPrefix(path, integrationDir) || badTest.MatchString(path) {
@@ -117,7 +119,8 @@ func checkTestNames(f *ast.File, add func(string, string)) {
 	}
 }
 
-func checkImports(path string, f *ast.File, add func(string, string)) {
+// importAliases maps each name the file refers to an import by to its path.
+func importAliases(f *ast.File) map[string]string {
 	aliases := map[string]string{}
 	for _, imp := range f.Imports {
 		name := stringLit(imp.Path)
@@ -126,9 +129,14 @@ func checkImports(path string, f *ast.File, add func(string, string)) {
 			alias = imp.Name.Name
 		}
 		aliases[alias] = name
-		if name == "C" && (!strings.HasPrefix(path, "internal/driver/darwin/") || !strings.HasSuffix(path, "_darwin.go")) {
-			add("K004", "cgo outside Darwin driver")
-		}
+	}
+	return aliases
+}
+
+func checkImports(path string, f *ast.File, add func(string, string)) {
+	aliases := importAliases(f)
+	if aliases["C"] == "C" && (!strings.HasPrefix(path, "internal/driver/darwin/") || !strings.HasSuffix(path, "_darwin.go")) {
+		add("K004", "cgo outside Darwin driver")
 	}
 	checkWaits(path, aliases, f, add)
 	if aliases["."] == "time" {
@@ -145,6 +153,11 @@ const pollFile = "internal/driver/linuxhost/poll_linux.go"
 // linuxDrivers are the package directories of the Linux drivers, which poll
 // only through pollFile.
 var linuxDrivers = []string{"internal/driver/linux/", "internal/driver/linuxhost/", "internal/driver/wayland/"}
+
+// linuxDriver reports whether path lies in a Linux driver's package.
+func linuxDriver(path string) bool {
+	return slices.ContainsFunc(linuxDrivers, func(dir string) bool { return strings.HasPrefix(path, dir) })
+}
 
 // timers start a timer: a hand-written polling loop in a Linux driver, or
 // a fixed wait in the engine.
@@ -163,7 +176,7 @@ func checkWaits(path string, aliases map[string]string, f *ast.File, add func(st
 		return
 	}
 	production := !strings.HasSuffix(path, "_test.go")
-	driver := production && slices.ContainsFunc(linuxDrivers, func(dir string) bool { return strings.HasPrefix(path, dir) })
+	driver := production && linuxDriver(path)
 	engine := production && strings.HasPrefix(path, "internal/engine/")
 	for _, decl := range f.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
