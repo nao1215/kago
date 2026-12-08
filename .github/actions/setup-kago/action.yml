@@ -132,8 +132,7 @@ runs:
       with:
         path: ${{ steps.apt-key.outputs.dir }}
         key: ${{ steps.apt-key.outputs.key }}
+    # No version input: setup-atago installs the latest atago release, and the
+    # contracts in e2e/atago follow it.
     - if: inputs.atago == 'true'
       uses: nao1215/setup-atago@e573acee4be10bbfc6089f3319cb406918d566fa # v0.1.6
-      with:
-        # The atago release the contracts in e2e/atago are verified against.
-        version: v0.32.1

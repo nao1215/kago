@@ -1,5 +1,5 @@
 {
-  "atago": "v0.32.1",
+  "atago": "v0.33.0",
   "keys": [
     {
       "key": "action",
@@ -233,7 +233,7 @@
       "key": "changes",
       "scope": "assert",
       "kind": "object",
-      "meaning": "Valid after a run/pty step: pins exactly which files that step created, modified, and deleted in the scenario workdir. Each set list is exhaustive in both directions."
+      "meaning": "Valid after a run/pty step: pins exactly which files that step created, modified, and deleted in the scenario workdir. Each set list is exhaustive in both directions. Files under `.atago-runtime`, the XDG_RUNTIME_DIR sandbox_home creates, are not part of the delta unless an entry is written under it; `.atago-home` is."
     },
     {
       "key": "check",
@@ -539,13 +539,13 @@
       "key": "cwd",
       "scope": "defaults.run",
       "kind": "string",
-      "meaning": "Default working directory for every run step. Precedence: step \u003e runner \u003e defaults.run."
+      "meaning": "Default working directory for every run step. Precedence: step \u003e runner \u003e defaults.run. A step that writes `cwd: \"\"` runs in the scenario workdir."
     },
     {
       "key": "cwd",
       "scope": "defaults.service",
       "kind": "string",
-      "meaning": "Default working directory for every service."
+      "meaning": "Default working directory for every service. A service that writes `cwd: \"\"` runs in the scenario workdir."
     },
     {
       "key": "cwd",
@@ -893,7 +893,13 @@
       "key": "exit_code",
       "scope": "assert",
       "kind": "object",
-      "meaning": "Asserts the preceding command's exit status: a bare integer, `{not: N}`, or a documented set `{in: [0, 2]}`."
+      "meaning": "Asserts the preceding command's exit status: a bare integer, `{not: N}`, or a documented set `{in: [0, 2]}`. A run step that no assert states the exit code of has to exit 0."
+    },
+    {
+      "key": "exit_code",
+      "scope": "signal.wait",
+      "kind": "object",
+      "meaning": "The exit status the service must end with, in the shapes and the 128+signal convention of `assert.exit_code`. Unset, the service must exit 0 or be killed by the signal the step sent (a handler that exits 143 was not killed by TERM); any other exit fails the step."
     },
     {
       "key": "expect",
@@ -977,7 +983,7 @@
       "key": "file",
       "scope": "service.ready",
       "kind": "string",
-      "meaning": "Ready when this workdir-relative file exists and is non-empty — the canonical pattern for a server publishing its listen address. `file` picks the kind of readiness check, next to `log`, `store`, and `delay`."
+      "meaning": "Ready when this workdir-relative path is a non-empty regular file (a directory or a symlink there does not count) — the canonical pattern for a server publishing its listen address. `file` picks the kind of readiness check, next to `log`, `store`, and `delay`."
     },
     {
       "key": "file",
@@ -1121,7 +1127,7 @@
       "key": "header",
       "scope": "http",
       "kind": "object",
-      "meaning": "Request headers."
+      "meaning": "Request headers. A `Host` entry sets the Host the request carries, for a server that routes by virtual host."
     },
     {
       "key": "header",
@@ -1283,7 +1289,7 @@
       "key": "json",
       "scope": "mockRoute",
       "kind": "",
-      "meaning": "Inline response document, marshaled with Content-Type: application/json. Its strings take ${name} expansion when the scenario starts, so a response can link back to the mock itself with ${\u003cname\u003e.url}."
+      "meaning": "Inline response document, marshaled with Content-Type: application/json. `json: null` answers the four-byte document null. Its strings take ${name} expansion when the scenario starts, so a response can link back to the mock itself with ${\u003cname\u003e.url}."
     },
     {
       "key": "json",
@@ -2165,7 +2171,7 @@
       "key": "pages",
       "scope": "pdf",
       "kind": "integer",
-      "meaning": "Asserts the exact page count."
+      "meaning": "Asserts the exact page count: the page objects in the file and in FlateDecode object streams. A PDF in which atago finds no page object fails every page check, naming that, instead of reporting 0."
     },
     {
       "key": "pass_env",
@@ -2255,7 +2261,7 @@
       "key": "path",
       "scope": "image",
       "kind": "string",
-      "meaning": "The image file under test, resolved against the scenario workdir when relative."
+      "meaning": "The image file under test, resolved against the scenario workdir when relative (confined to it)."
     },
     {
       "key": "path",
@@ -2651,7 +2657,7 @@
       "key": "runner",
       "scope": "defaults.run",
       "kind": "string",
-      "meaning": "Default runner name for every run step."
+      "meaning": "Default runner name for every run step. A step that writes `runner: \"\"` runs locally instead."
     },
     {
       "key": "runner",
@@ -2699,19 +2705,31 @@
       "key": "sandbox_home",
       "scope": "defaults.run",
       "kind": "boolean",
-      "meaning": "Point the child's home and per-OS config/cache/data/state dirs at ${workdir}/.atago-home so a CLI touching ~/.config, ~/.cache, or %APPDATA% runs hermetically (#71). Precedence: step env \u003e sandbox \u003e pass_env \u003e host; composes with clear_env."
+      "meaning": "Point the child's home and per-OS config/cache/data/state dirs at ${workdir}/.atago-home so a CLI touching ~/.config, ~/.cache, or %APPDATA% runs hermetically (#71). On Linux, macOS and the BSDs XDG_RUNTIME_DIR points at its own ${workdir}/.atago-runtime (mode 0700) and the inherited DBUS_SESSION_BUS_ADDRESS is not passed on (a D-Bus client can still find the bus through the X11 display or launchd). An env the spec writes can still set it, and the loader warns (ATG2111) where one does unless the value mentions ${workdir}. DISPLAY and WAYLAND_DISPLAY are kept; setting them to \"\" in env gives them empty values. Precedence: step env \u003e sandbox \u003e pass_env \u003e host; composes with clear_env."
+    },
+    {
+      "key": "sandbox_home",
+      "scope": "defaults.service",
+      "kind": "boolean",
+      "meaning": "Give the service the same isolated home a run step's sandbox_home does, in the directory it runs from (the scenario workdir, or the suite directory for a suite service)."
     },
     {
       "key": "sandbox_home",
       "scope": "pty",
       "kind": "boolean",
-      "meaning": "Point the pty child's home and per-OS config/cache/data/state dirs at ${workdir}/.atago-home so a CLI touching ~/.config, ~/.cache, or %APPDATA% runs hermetically (#71)."
+      "meaning": "Point the pty child's home and per-OS config/cache/data/state dirs at ${workdir}/.atago-home so a CLI touching ~/.config, ~/.cache, or %APPDATA% runs hermetically (#71). XDG_RUNTIME_DIR and the session bus are handled as on a run step."
     },
     {
       "key": "sandbox_home",
       "scope": "run",
       "kind": "boolean",
-      "meaning": "Point the child's home and per-OS config/cache/data/state dirs at ${workdir}/.atago-home so a CLI touching ~/.config, ~/.cache, or %APPDATA% runs hermetically (#71). Precedence: step env \u003e sandbox \u003e pass_env \u003e host; composes with clear_env."
+      "meaning": "Point the child's home and per-OS config/cache/data/state dirs at ${workdir}/.atago-home so a CLI touching ~/.config, ~/.cache, or %APPDATA% runs hermetically (#71). On Linux, macOS and the BSDs XDG_RUNTIME_DIR points at its own ${workdir}/.atago-runtime (mode 0700) and the inherited DBUS_SESSION_BUS_ADDRESS is not passed on (a D-Bus client can still find the bus through the X11 display or launchd). An env the spec writes can still set it, and the loader warns (ATG2111) where one does unless the value mentions ${workdir}. DISPLAY and WAYLAND_DISPLAY are kept; setting them to \"\" in env gives them empty values. Precedence: step env \u003e sandbox \u003e pass_env \u003e host; composes with clear_env."
+    },
+    {
+      "key": "sandbox_home",
+      "scope": "service",
+      "kind": "boolean",
+      "meaning": "Give the service the same isolated home a run step's sandbox_home does, in the directory it runs from (the scenario workdir, or the suite directory for a suite service)."
     },
     {
       "key": "scenario",
@@ -2801,13 +2819,13 @@
       "key": "send",
       "scope": "pty.session",
       "kind": "object|string",
-      "meaning": "Writes to the terminal: a string verbatim (\"\" sends EOF/^D; `${name}` expansion applies), `{key: \u003cname\u003e}` for a named key — `enter`, `tab`, `shift-tab`, `esc`, arrows, `insert`, `f1`-`f12`, `ctrl-a`..`ctrl-z`, `alt-a`..`alt-z`, modified arrows such as `ctrl-left` and `shift-up`, `ctrl-space`/`ctrl-@`, `ctrl-[`, `ctrl-\\`, `ctrl-]`, `ctrl-^`, `ctrl-_`, `ctrl-hyphen`/`ctrl-minus` — or `{paste: \u003ctext\u003e}` to deliver the text as a bracketed paste."
+      "meaning": "Writes to the terminal: a string verbatim (`${name}` expansion applies; the empty string \"\" sends Ctrl-D and is deprecated since v0.33.0 in favor of `{key: ctrl-d}`, which sends the same byte, and keeps working until at least v1.0.0), `{key: \u003cname\u003e}` for a named key — `enter`, `tab`, `shift-tab`, `esc`, arrows, `insert`, `f1`-`f12`, `ctrl-a`..`ctrl-z`, `alt-a`..`alt-z`, modified arrows such as `ctrl-left` and `shift-up`, `ctrl-space`/`ctrl-@`, `ctrl-[`, `ctrl-\\`, `ctrl-]`, `ctrl-^`, `ctrl-_`, `ctrl-hyphen`/`ctrl-minus` — or `{paste: \u003ctext\u003e}` to deliver the text as a bracketed paste."
     },
     {
       "key": "send",
       "scope": "pty.session.repeat.steps",
       "kind": "object|string",
-      "meaning": "Writes to the terminal: a string verbatim (\"\" sends EOF/^D; `${name}` expansion applies), `{key: \u003cname\u003e}` for a named key — `enter`, `tab`, `shift-tab`, `esc`, arrows, `insert`, `f1`-`f12`, `ctrl-a`..`ctrl-z`, `alt-a`..`alt-z`, modified arrows such as `ctrl-left` and `shift-up`, `ctrl-space`/`ctrl-@`, `ctrl-[`, `ctrl-\\`, `ctrl-]`, `ctrl-^`, `ctrl-_`, `ctrl-hyphen`/`ctrl-minus` — or `{paste: \u003ctext\u003e}` to deliver the text as a bracketed paste."
+      "meaning": "Writes to the terminal: a string verbatim (`${name}` expansion applies; the empty string \"\" sends Ctrl-D and is deprecated since v0.33.0 in favor of `{key: ctrl-d}`, which sends the same byte, and keeps working until at least v1.0.0), `{key: \u003cname\u003e}` for a named key — `enter`, `tab`, `shift-tab`, `esc`, arrows, `insert`, `f1`-`f12`, `ctrl-a`..`ctrl-z`, `alt-a`..`alt-z`, modified arrows such as `ctrl-left` and `shift-up`, `ctrl-space`/`ctrl-@`, `ctrl-[`, `ctrl-\\`, `ctrl-]`, `ctrl-^`, `ctrl-_`, `ctrl-hyphen`/`ctrl-minus` — or `{paste: \u003ctext\u003e}` to deliver the text as a bracketed paste."
     },
     {
       "key": "send_keys",
@@ -3029,7 +3047,7 @@
       "key": "stdout",
       "scope": "store.from",
       "kind": "object",
-      "meaning": "Extracts from the preceding step's stdout via a `json` path or `matches` regex, or captures the whole stream with `trim`."
+      "meaning": "Extracts from the preceding step's stdout via a `json` path or `matches` regex, or captures the whole stream with `trim`. The assertion matchers a stream accepts select nothing here, and the loader warns (ATG2112) where one is written."
     },
     {
       "key": "stdout_to",
@@ -3149,7 +3167,7 @@
       "key": "text",
       "scope": "pdf",
       "kind": "object",
-      "meaning": "Applies the stream matchers to the text extracted from the PDF's content streams. `text` is the extracted PDF text here; on a cdp action it captures an element's text, and on a store file it captures the whole file."
+      "meaning": "Applies the stream matchers to the text extracted from the PDF's content streams: the strings the text-showing operators (Tj, TJ, ', \") draw, from uncompressed and FlateDecode content. A content stream in another encoding fails the check, naming the filter. `text` is the extracted PDF text here; on a cdp action it captures an element's text, and on a store file it captures the whole file."
     },
     {
       "key": "text",
@@ -3162,6 +3180,12 @@
       "scope": "storeFile",
       "kind": "boolean",
       "meaning": "Store-only (#158): capture the whole file content verbatim instead of extracting a value via a json path."
+    },
+    {
+      "key": "timed_out",
+      "scope": "assert",
+      "kind": "boolean",
+      "meaning": "Whether the preceding run or pty step was killed by its timeout. A kill fails the step unless an assert about it says `timed_out: true`; reading the killed result (its stdout, `exit_code: {not: 0}`) does not accept it. `timed_out: true` also states the outcome, so the step need not exit 0; `timed_out: false` fails on a kill."
     },
     {
       "key": "timeout",
@@ -3491,7 +3515,7 @@
       "key": "wait",
       "scope": "signal",
       "kind": "object",
-      "meaning": "Block until the signaled process exits; a still-running process fails the step."
+      "meaning": "Block until the signaled service exits: every process of its process group, not only the one atago started. A still-running process fails the step, and so does an exit status `exit_code` does not accept."
     },
     {
       "key": "wait_hidden",
