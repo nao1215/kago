@@ -11,6 +11,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -221,10 +222,12 @@ func atagoVocabulary(ctx context.Context, version string) error {
 
 // scanShots reports uniform approved images under e2e, which usually mean an
 // image approved before the window painted, unless the shot declares
-// allow_blank: true in a spec beside the __screens__ directory.
+// allow_blank: true in a spec beside the __screens__ directory. It warns,
+// without failing, about the shots hygiene.IdenticalShots finds.
 func scanShots() error {
 	count, offenders := 0, 0
 	allowed := map[string]map[string]bool{}
+	specDirs := map[string]bool{}
 	err := filepath.WalkDir("e2e", func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -233,6 +236,7 @@ func scanShots() error {
 		if entry.IsDir() || !ok || filepath.Ext(path) != ".png" {
 			return nil
 		}
+		specDirs[specDir] = true
 		// #nosec G304 -- The scanner opens baseline paths beneath its fixed repository root.
 		file, err := os.OpenInRoot(".", path)
 		if err != nil {
@@ -267,11 +271,31 @@ func scanShots() error {
 	if err != nil {
 		return err
 	}
+	if err := warnIdenticalShots(specDirs); err != nil {
+		return err
+	}
 	if offenders > 0 {
 		return fmt.Errorf("%d suspicious images among %d approved PNGs", offenders, count)
 	}
 	_, err = fmt.Fprintf(os.Stdout, "No suspicious images among %d approved PNGs\n", count)
 	return err
+}
+
+// warnIdenticalShots prints a K035 warning for each pair of approved images
+// hygiene.IdenticalShots finds in the spec directories.
+func warnIdenticalShots(specDirs map[string]bool) error {
+	for _, dir := range slices.Sorted(maps.Keys(specDirs)) {
+		found, err := hygiene.IdenticalShots(dir)
+		if err != nil {
+			return err
+		}
+		for _, line := range found {
+			if _, err := fmt.Fprintln(os.Stdout, "warning: K035 identical-shots: "+line); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // blankApproved collects hygiene.BlankApproved over the specs of dir.
