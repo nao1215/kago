@@ -40,15 +40,21 @@ func (s *session) Capture(ctx context.Context) (frame *image.RGBA, err error) {
 }
 
 // composite renders target and then, bottom to top, the shown windows above
-// it in z order that overlap it.
+// it in z order that overlap it. A window above it that closed or hid
+// meanwhile is left out.
 func composite(ctx context.Context, target appWindow, windows []appWindow) (*image.RGBA, error) {
 	if err := driver.CheckSize(target.client.Dx(), target.client.Dy()); err != nil {
 		return nil, fmt.Errorf("window %#x client area: %w", target.hwnd, err)
 	}
 	frame := image.NewRGBA(image.Rectangle{Max: target.client.Size()})
-	for _, w := range stack(target, windows) {
+	for i, w := range stack(target, windows) {
 		img, err := render(ctx, w)
-		if err != nil {
+		switch {
+		case err == nil:
+		case i > 0 && ctx.Err() == nil && !win.IsWindowVisible(w.hwnd):
+			// A window above the target closed or hid after the listing.
+			continue
+		default:
 			return nil, err
 		}
 		draw.Draw(frame, w.client.Sub(target.client.Min), img, image.Point{}, draw.Src)
