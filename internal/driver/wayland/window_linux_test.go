@@ -298,3 +298,53 @@ func TestApplicationEnvironmentHidesSwayIPC(t *testing.T) {
 		}
 	}
 }
+
+// Every window on the private sway is the application's, as every client
+// of the X11 driver's display is: a window of a process outside the
+// application's process group, such as one a launcher started with setsid,
+// becomes the subject, and window: active selects such a dialog.
+func TestWindowOutsideTheProcessGroupIsTheApplication(t *testing.T) {
+	app := startProcess(t, "sleep", "60")
+	detached := startProcess(t, "sleep", "60")
+	sway := &swayState{}
+	main := window(10, detached.PID(), "main", false, 0, 0, 640, 400)
+	dialog := window(11, detached.PID(), "dialog", true, 100, 100, 200, 100)
+	sway.set(main, dialog)
+	s := fakeSession(t, sway, app, 2*time.Second)
+	if s.windows.subject != main.ID {
+		t.Fatalf("subject = %d, want the detached process's window %d", s.windows.subject, main.ID)
+	}
+	ctx := context.Background()
+	if err := s.SelectWindow(ctx, driver.Active); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.target(ctx); err != nil || got != clientOf(dialog) {
+		t.Fatalf("window: active addressed %+v, %v; want the dialog %+v", got, err, clientOf(dialog))
+	}
+}
+
+// Stop sends the close request only to the windows of the application's
+// process group, the processes it then signals.
+func TestStopClosesOnlyTheProcessGroupsWindows(t *testing.T) {
+	app := startProcess(t, "sleep", "60")
+	detached := startProcess(t, "sleep", "60")
+	sway := &swayState{}
+	sway.set(window(10, app.PID(), "main", true, 0, 0, 640, 400), window(11, detached.PID(), "helper", false, 0, 0, 640, 400))
+	s := fakeSession(t, sway, app, 3*time.Second)
+	exit, err := s.Stop(context.Background(), 0)
+	if err != nil || exit.Unrequested || exit.Request != closeRequest {
+		t.Fatalf("Stop returned %+v, %v; want a close request", exit, err)
+	}
+	var kills []string
+	for _, command := range sway.sent() {
+		if strings.HasSuffix(command, " kill") {
+			kills = append(kills, command)
+		}
+	}
+	if !slices.Equal(kills, []string{"[con_id=10] kill"}) {
+		t.Fatalf("close requests %q, want only container 10", kills)
+	}
+	if !detached.Running() {
+		t.Fatal("Stop signaled a process outside the application's group")
+	}
+}

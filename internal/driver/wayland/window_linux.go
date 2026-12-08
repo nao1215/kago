@@ -77,23 +77,33 @@ func (w *windows) addressed() int64 {
 	return w.subject
 }
 
-// applicationViews returns the windows of the application's processes.
+// applicationViews returns every window in sway's tree, none before
+// Launch. The private sway shows only the application, so each window is
+// the application's, also one a launcher that left the process group or a
+// D-Bus activated process opened, as every client of the X11 driver's
+// display is. It reads only the tree: the subject's identity rests on
+// container ids, so no window lookup reads /proc.
 func (s *session) applicationViews(ctx context.Context) ([]node, error) {
 	root, err := s.ipc.tree(ctx)
 	if err != nil || s.app == nil {
+		return nil, err
+	}
+	return root.views(), nil
+}
+
+// groupViews returns the windows of the application's process group, the
+// ones Stop asks to close; a process that left the group is signaled by
+// no one, so its windows get no close request either.
+func (s *session) groupViews(ctx context.Context) ([]node, error) {
+	views, err := s.applicationViews(ctx)
+	if err != nil || len(views) == 0 {
 		return nil, err
 	}
 	members, err := linuxhost.GroupMembers(ctx, "/proc", s.app.PID())
 	if err != nil {
 		return nil, err
 	}
-	var views []node
-	for _, v := range root.views() {
-		if slices.Contains(members, v.PID) {
-			views = append(views, v)
-		}
-	}
-	return views, nil
+	return slices.DeleteFunc(views, func(v node) bool { return !slices.Contains(members, v.PID) }), nil
 }
 
 // applicationEnvironment is the session environment with the application's
@@ -304,12 +314,13 @@ func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, er
 	return linuxhost.Stop(ctx, s.app, quit, closeRequest, func() (int, error) { return s.closeWindows(ctx) })
 }
 
-// closeWindows sends the close request to the application's windows and
-// returns how many accepted it. A window can close between the tree and its
-// request; sway then reports no matching node, and the others still count.
+// closeWindows sends the close request to the windows of the application's
+// process group and returns how many accepted it. A window can close
+// between the tree and its request; sway then reports no matching node, and
+// the others still count.
 func (s *session) closeWindows(ctx context.Context) (sent int, err error) {
 	err = s.bounded(ctx, func(ctx context.Context) error {
-		views, err := s.applicationViews(ctx)
+		views, err := s.groupViews(ctx)
 		if err != nil {
 			return err
 		}
