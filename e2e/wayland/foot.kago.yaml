@@ -1,0 +1,48 @@
+# Development smoke for the native Wayland driver (kago run --display wayland).
+# foot is a native Wayland terminal; the spec types, clicks, scrolls and opens
+# a second window, so every driver operation runs once under sway.
+version: '1'
+suite:
+  name: wayland-foot-smoke
+app:
+  command: foot --config ${workdir}/foot.ini --working-directory ${workdir}
+  size:
+  - 640
+  - 400
+  env:
+    HOME: '${workdir}'
+    XDG_CONFIG_HOME: '${workdir}/config'
+    LANG: C.UTF-8
+    LC_ALL: C.UTF-8
+    PS1: '$ '
+    SHELL: /bin/sh
+  fixtures:
+  - path: foot.ini
+    content: |
+      shell=/bin/sh
+      font=monospace:size=11
+      [cursor]
+      blink=no
+  timeout: 30s
+settling:
+  stable_for: 300ms
+  timeout: 10s
+scenarios:
+- name: foot-basics
+  steps:
+  - shot: started
+  - type: echo kago-wayland
+  - shot: typed
+  - key: enter
+  - shot: ran
+  - type: printf '%s\n' café 日本語
+  - key: enter
+  - shot: unicode
+  - click:
+    - 100
+    - 100
+  - wheel:
+    - 100
+    - 100
+    - -2
+  - shot: scrolled
