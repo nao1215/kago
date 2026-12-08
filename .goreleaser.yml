@@ -61,7 +61,9 @@ release:
     sends input to its window, compares screenshots at checkpoints with
     approved ones, and records latency and memory.
 
-    Linux (X11 applications under a headless labwc and Xwayland) only.
+    Linux only: X11 applications under a headless labwc and Xwayland, or,
+    with --display wayland, native Wayland applications under a headless
+    sway.
 
     Every artifact is signed and ships with an SBOM and build provenance:
     checksums.txt is signed with cosign (checksums.txt.sigstore.json), each

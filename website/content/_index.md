@@ -4,7 +4,7 @@ title: kago
 
 kago tests desktop GUI applications from plain YAML. It launches your real application in a headless compositor, sends keys, text, clicks, drags and wheel scrolls, and compares the window with approved screenshots. Tests never take over your desktop, and scenarios run in parallel.
 
-kago is the GUI counterpart of [atago](https://nao1215.github.io/atago/), which tests command-line programs, and shares its spec vocabulary. It runs on Linux and drives applications through X11 (Xwayland). Native Wayland clients, Windows and macOS are not supported yet.
+kago is the GUI counterpart of [atago](https://nao1215.github.io/atago/), which tests command-line programs, and shares its spec vocabulary. It runs on Linux: X11 applications under Xwayland by default, and native Wayland applications under sway with [`--display wayland`](/install/#native-wayland). Windows and macOS are not supported yet.
 
 ![kago running 16 rosier scenarios four at a time, next to the four displays it drives](/img/demo.webp)
 
