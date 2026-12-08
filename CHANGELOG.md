@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- On Linux, the presses of a `click` with `times` reach the X server 30 ms apart however slowly the machine answers. kago waited for the server to acknowledge each press and release before sending the next press, so on a loaded machine the presses could drift beyond the toolkit's double-click interval and a double-click in a Swing text field only placed the caret.
+
 ## [0.2.0] - 2026-12-08
 
 ### Changed

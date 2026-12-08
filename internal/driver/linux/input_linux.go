@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jezek/xgb/xproto"
+	"github.com/jezek/xgb/xtest"
 	"github.com/nao1215/kago/internal/driver"
 )
 
@@ -247,19 +248,51 @@ func (s *session) clicks(ctx context.Context, in driver.Input) error {
 			button = 4
 		}
 	}
-	for i := range count {
-		if err := ctx.Err(); err != nil {
-			return err
+	if button > 3 {
+		for range count {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := s.hold(ctx, button, 0, func() error { return nil }); err != nil {
+				return err
+			}
 		}
+		return nil
+	}
+	return s.multiClick(ctx, button, count)
+}
+
+// multiClick clicks button count times. The presses and releases before the
+// last press are queued with it, without waiting for the server, so the
+// presses reach the server clickGap apart. Waiting for each press and release
+// to be acknowledged spaced them by client round trips, which on a loaded
+// machine exceeded the toolkit's multi-click interval (Swing then saw two
+// single clicks). Every queued press is followed by its release, and the last
+// press is held as hold describes, so the button is released also when a
+// request fails.
+func (s *session) multiClick(ctx context.Context, button byte, count int) (err error) {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	queued := make([]xtest.FakeInputCookie, 0, 2*(count-1))
+	for i := range count - 1 {
 		var delay uint32
-		if i > 0 && button <= 3 {
+		if i > 0 {
 			delay = clickGap
 		}
-		if err := s.hold(ctx, button, delay, func() error { return nil }); err != nil {
-			return err
-		}
+		queued = append(queued,
+			xtest.FakeInputChecked(s.conn, xproto.ButtonPress, button, delay, s.root, 0, 0, 0),
+			xtest.FakeInputChecked(s.conn, xproto.ButtonRelease, button, 0, s.root, 0, 0, 0))
 	}
-	return nil
+	var delay uint32
+	if count > 1 {
+		delay = clickGap
+	}
+	err = s.hold(ctx, button, delay, func() error { return nil })
+	for _, cookie := range queued {
+		err = errors.Join(err, cookie.Check())
+	}
+	return err
 }
 
 // prepareInput runs within the deadline Input sets.
