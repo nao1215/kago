@@ -217,23 +217,23 @@ func watchParent(watcher *fsnotify.Watcher, path string) error {
 	}
 }
 
-// awaitReady holds a shot until app.ready holds again, so an application that
-// reports readiness is never captured while it reports being busy. The file
+// awaitIdle holds a shot until app.idle holds again, so an application that
+// reports being idle is never captured while it reports being busy. The file
 // must hold for its stable_for, and when it did not hold or was written while
 // kago watched, the screen settles and the file is checked again, so the
 // capture follows the repaint that ended the busy period. Earlier input is
 // already read and settled, so a value left from before the input is the
 // application's current state; input sent without settling is fenced first.
-// The whole wait is bounded by app.ready's timeout.
-func (e *execution) awaitReady(ctx context.Context, t *Trace) error {
-	if e.ready == nil {
+// The whole wait is bounded by app.idle's timeout.
+func (e *execution) awaitIdle(ctx context.Context, t *Trace) error {
+	if e.idle == nil {
 		return nil
 	}
-	p, err := e.resolveProbe(*e.ready)
+	p, err := e.resolveProbe(*e.idle)
 	if err != nil {
 		return err
 	}
-	t.Reason = "app.ready"
+	t.Reason = "app.idle"
 	ctx, cancel := context.WithTimeout(ctx, p.Timeout)
 	defer cancel()
 	if err := e.fenceInput(ctx, p.Timeout); err != nil {
@@ -262,19 +262,19 @@ func (e *execution) awaitReady(ctx context.Context, t *Trace) error {
 	}
 }
 
-// readyForInput holds an input until app.ready holds, because an application
+// idleForInput holds an input until app.idle holds, because an application
 // that reports being busy may drop the input or apply it to the state it is
 // leaving. A file that holds and was last written at least stable_for ago has
 // held that long, so the input goes at once and keys pressed in a row cost a
 // file read each. Shots do not take this shortcut: their approved images were
 // taken after the full hold, and tooltips that appear a moment after the
 // pointer rests depend on that timing. Input sent before without settling is
-// fenced first, so the file answers it. The wait is bounded by app.ready's timeout.
-func (e *execution) readyForInput(ctx context.Context) error {
-	if e.ready == nil {
+// fenced first, so the file answers it. The wait is bounded by app.idle's timeout.
+func (e *execution) idleForInput(ctx context.Context) error {
+	if e.idle == nil {
 		return nil
 	}
-	p, err := e.resolveProbe(*e.ready)
+	p, err := e.resolveProbe(*e.idle)
 	if err != nil {
 		return err
 	}

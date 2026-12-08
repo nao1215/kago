@@ -3,5 +3,5 @@ app: {command: app, size: [320, 240]}
 scenarios:
   - name: s
     steps:
-      - {key: x, measure: op, window: active}
-      - wait: {stable_for: 1s}
+      - shot: a
+      - wait: {screen: a, masks: [[0, 0, 1, 1]]}

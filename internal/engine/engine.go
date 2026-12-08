@@ -41,7 +41,7 @@ type execution struct {
 	scenario  spec.Scenario
 	app       spec.App
 	settling  spec.Settle
-	ready     *spec.Probe
+	idle      *spec.Probe
 	options   Options
 	device    driver.Driver
 	work      *workdir
@@ -69,7 +69,7 @@ func Run(ctx context.Context, suite *spec.Spec, scenario spec.Scenario, factory 
 		result.Duration = time.Since(start)
 	}()
 	plan := suite.Resolve(scenario)
-	e := execution{suite: suite, scenario: scenario, app: plan.App, settling: plan.Settling, ready: plan.Probe, options: options, seen: map[string]bool{}, approved: map[string]bool{}}
+	e := execution{suite: suite, scenario: scenario, app: plan.App, settling: plan.Settling, idle: plan.Probe, options: options, seen: map[string]bool{}, approved: map[string]bool{}}
 	defer func() { result.SnapshotsUpdated = e.updated }()
 	defer func() {
 		if e.work != nil {
@@ -155,12 +155,12 @@ func (o outcome) apply(result *Result) {
 }
 
 func (e *execution) steps(ctx context.Context, steps []spec.Step, result *Result) error {
-	for _, pair := range measuredPairs(spec.ExpandRepeats(steps)) {
+	for _, s := range spec.ExpandRepeats(steps) {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		trace, err := e.step(ctx, len(result.Steps), pair)
-		result.Steps = append(result.Steps, pair.traces(trace)...)
+		trace, err := e.step(ctx, len(result.Steps), s)
+		result.Steps = append(result.Steps, trace)
 		if err != nil {
 			return err
 		}
@@ -168,46 +168,8 @@ func (e *execution) steps(ctx context.Context, steps []spec.Step, result *Result
 	return nil
 }
 
-// measuredPair is one expanded step to run. For a measured input that the
-// following condition wait completes, completion is that wait's trace: the
-// wait runs inside the input step and is reported as a step of its own.
-type measuredPair struct {
-	input      spec.Step
-	completion *Trace
-}
-
-// measuredPairs lists the expanded steps in order, pairing each measured
-// input with the condition wait that follows it.
-func measuredPairs(steps []spec.Step) []measuredPair {
-	pairs := make([]measuredPair, 0, len(steps))
-	for i := 0; i < len(steps); i++ {
-		pair := measuredPair{input: steps[i]}
-		if steps[i].Measure != "" && spec.FollowingWait(steps, i) != nil {
-			i++
-			pair.completion = &Trace{Step: steps[i]}
-		}
-		pairs = append(pairs, pair)
-	}
-	return pairs
-}
-
-// traces returns the input's trace, followed by the completion's once the
-// completion ran: it takes the wait time and the frames of the input's trace
-// and shares its error.
-func (p measuredPair) traces(input Trace) []Trace {
-	if p.completion == nil || p.completion.Reason == "" {
-		return []Trace{input}
-	}
-	completion := *p.completion
-	input.Duration -= completion.Duration
-	input.WaitDuration = 0
-	completion.Before, completion.After, completion.Error = input.Before, input.After, input.Error
-	return []Trace{input, completion}
-}
-
-func (e *execution) step(ctx context.Context, index int, pair measuredPair) (trace Trace, err error) {
+func (e *execution) step(ctx context.Context, index int, s spec.Step) (trace Trace, err error) {
 	start := time.Now()
-	s := pair.input
 	trace.Step = s
 	defer func() {
 		trace.Duration = time.Since(start)
@@ -230,7 +192,7 @@ func (e *execution) step(ctx context.Context, index int, pair measuredPair) (tra
 	if err := e.traceFrame(ctx, index, "before", &trace); err != nil {
 		return trace, err
 	}
-	err = e.action(ctx, pair, &trace)
+	err = e.action(ctx, s, &trace)
 	if captureErr := e.traceFrame(ctx, index, "after", &trace); captureErr != nil {
 		if err != nil {
 			return trace, fmt.Errorf("trace capture: %w (step error: %w)", captureErr, err)
@@ -243,15 +205,14 @@ func (e *execution) step(ctx context.Context, index int, pair measuredPair) (tra
 	}
 	return trace, err
 }
-func (e *execution) action(ctx context.Context, pair measuredPair, t *Trace) error {
-	s := pair.input
+func (e *execution) action(ctx context.Context, s spec.Step, t *Trace) error {
 	if s.Input().Kind != "" {
-		if err := e.readyForInput(ctx); err != nil {
+		if err := e.idleForInput(ctx); err != nil {
 			return err
 		}
 	}
-	if s.Measure != "" {
-		return e.measuredInput(ctx, pair, t)
+	if s.Record != nil {
+		return e.recordedInput(ctx, s, t)
 	}
 	if s.Input().Kind != "" {
 		if _, err := e.deliver(ctx, s, t); err != nil {
@@ -274,7 +235,7 @@ func (e *execution) action(ctx context.Context, pair measuredPair, t *Trace) err
 		return err
 	case s.Shot != nil:
 		start := time.Now()
-		err := e.awaitReady(ctx, t)
+		err := e.awaitIdle(ctx, t)
 		t.WaitDuration = time.Since(start)
 		if err != nil {
 			return err

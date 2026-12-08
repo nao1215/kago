@@ -273,6 +273,7 @@ scenarios:
   steps:
   - shot: feature-splash
   - wait:
+      pixels: unchanged
       stable_for: 2s
       timeout: 8s
   - shot: after-splash
@@ -343,6 +344,7 @@ scenarios:
     - 28
     after_input: false
   - wait:
+      pixels: unchanged
       stable_for: 600ms
       timeout: 8s
   - shot: feature-menu
@@ -355,6 +357,7 @@ scenarios:
     - 484
     after_input: false
   - wait:
+      pixels: unchanged
       stable_for: 600ms
       timeout: 8s
   - shot: feature-second-window

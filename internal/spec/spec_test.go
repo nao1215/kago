@@ -87,15 +87,6 @@ func TestWaitChoiceLocation(t *testing.T) {
 	}
 }
 
-// dur parses a test duration literal.
-func dur(text string) Duration {
-	d, err := parseDuration(text)
-	if err != nil {
-		panic(err)
-	}
-	return d
-}
-
 func TestLoadLines(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "a.kago.yaml")
 	source := minimalSpec + "  - {name: flow, steps: [{shot: second}]}\n"

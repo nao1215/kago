@@ -35,7 +35,7 @@ These survive and were judged equivalent or not worth a test:
 - In `shot`, a comparison can match only when the baseline loaded and `Compare` returned no error, so joining the first two conditions with `||` is the same check.
 - `All` in `internal/diag` sorts unique codes, so `<` and `<=` order them alike.
 - `walkSteps` divides the expansion limit by the repeat count only to stop early; the running total catches the same specs.
-- The measure count in `validateScenarioSteps` adds the runs of one measure name, but a name may appear on one authored step only, so `=` gives the same count.
+- The record count in `validateScenarioSteps` adds the runs of one record name, but a name may appear on one authored step only, so `=` gives the same count.
 - A scenario's own `app` error carries the location of the inner key, so the scenario-level fallback location is not reached by the tests.
 - `kago fmt` quotes a string when a character needs it and then checks that YAML reads it back unchanged. The second check catches what the first misses, so weakening either keeps the output valid.
 - The JSON Schema bounds in the kind table are compared with `schema/kago.schema.json` by the hygiene tests in `internal/dev`, which this run leaves out.
@@ -43,9 +43,9 @@ These survive and were judged equivalent or not worth a test:
 - `version` reads the module version from build information, which `go test` does not set.
 - `colorOn` returns false for a non-terminal whether or not `NO_COLOR` is set.
 - The paint and settling waits in `launch` and `step` return on their own timeout without an error, so skipping or adding a wait changes only the time a test takes. The same holds for resetting the window selection after a step and for the error filter of `awaitPaint`.
-- `launch` waits for `app.ready`, and the first shot or input waits for it again, so a mutant that skips the launch wait still captures the ready frame.
-- `ready.go` settles and checks `app.ready` again after the file changed during a wait. A mutant that returns after the first round survives; killing it needs an application that turns busy again while kago settles, which no test models yet. The message that tells a file that never changed from one that changed to the wrong value is not checked either.
-- The `>=` against `ready.stable_for` in `ready.go` differs from `>` only when the file is exactly as old as the hold.
+- `launch` waits for `app.idle`, and the first shot or input waits for it again, so a mutant that skips the launch wait still captures the idle frame.
+- `idle.go` settles and checks `app.idle` again after the file changed during a wait. A mutant that returns after the first round survives; killing it needs an application that turns busy again while kago settles, which no test models yet. The message that tells a file that never changed from one that changed to the wrong value is not checked either.
+- The `>=` against `idle.stable_for` in `idle.go` differs from `>` only when the file is exactly as old as the hold.
 - `CaptureDuration` adds the time of each capture in a step; tests do not take two captures in one traced phase.
 - Error branches for `filepath.Abs` and for closing a file watcher, which tests cannot make fail.
 - `internal/spec/decode.go` and the quote scanner in `variables.go` keep a few survivors in parser paths that the format and fuzz tests reach without checking the branch.

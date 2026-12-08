@@ -68,7 +68,10 @@ func CheckVocabulary(words []spec.Word, kinds []spec.Kind) map[string][]string {
 }
 
 // singleValues lists keys whose kind accepts one value, and why.
-var singleValues = map[string]string{"version": "the schema version gains a value with each new version"}
+var singleValues = map[string]string{
+	"version": "the schema version gains a value with each new version",
+	"pixels":  "pixels selects the visual condition beside file and screen, and its value names the predicate, so stable_for only says how long it holds",
+}
 
 // CheckSingleValue rejects a key whose schema accepts exactly one value, a
 // const or a one-element enum: a condition is chosen by a key, not by a flag

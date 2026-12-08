@@ -133,8 +133,8 @@ func (e *execution) wait(ctx context.Context, w spec.Wait, t *Trace) error {
 	c := w.Condition()
 	t.Reason = reason(c)
 	switch c {
-	case spec.ConditionStable:
-		return e.stable(ctx, w.Settle())
+	case spec.ConditionPixels:
+		return e.stable(ctx, w.Settle(e.settling))
 	case spec.ConditionFile:
 		p, err := e.resolveProbe(w.Probe())
 		if err != nil {
@@ -149,7 +149,8 @@ func (e *execution) wait(ctx context.Context, w spec.Wait, t *Trace) error {
 		if rule, ok := e.approvalSettle(w); ok {
 			return e.settleForApproval(ctx, rule)
 		}
-		return e.awaitScreen(ctx, w, nil)
+		_, err := e.awaitScreen(ctx, w, nil)
+		return err
 	default:
 		return waitDuration(ctx, w.Delay.Or(0))
 	}

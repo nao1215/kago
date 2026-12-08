@@ -8,7 +8,7 @@ app:
   env: {KAGO_READY: '${workdir}/ready', KAGO_QUIT: '${workdir}/quit', KAGO_ANIMATE_MARKER: '1'}
   cwd: ${workdir}
   size: [320, 240]
-  ready: {file: ready, equals: idle, stable_for: 20ms, timeout: 3s}
+  idle: {file: ready, equals: idle, stable_for: 20ms, timeout: 3s}
   quit: {file: quit, timeout: 5s}
   fixtures:
     - {path: notes.txt, content: fixture}
@@ -21,7 +21,7 @@ settling:
 threshold: {channel: 40, percent: 0.05}
 scenarios:
   - name: vocabulary
-    assert: {rss_growth: {measure: repeated, at_most: 1.5}}
+    assert: {rss_growth: {record: repeated, lte: 1.5}}
     steps:
       - key: x
         window: subject
@@ -36,13 +36,22 @@ scenarios:
       - drag: [30, 80, 120, 100]
       - wheel: [80, 80, 1]
       - wait: {delay: 1ms}
-      - wait: {stable_for: 60ms, timeout: 2s, masks: [[290, 210, 30, 30]]}
+      - wait: {pixels: unchanged, stable_for: 60ms, timeout: 2s, masks: [[290, 210, 30, 30]]}
       - shot: {name: state, allow_blank: false, masks: [[290, 210, 30, 30]], threshold: {channel: 0, percent: 0}}
-      - wait: {screen: state, timeout: 1s, masks: [[290, 210, 30, 30]]}
+      - wait: {screen: state, stable_for: 20ms, timeout: 1s}
       - wait: {file: ready, equals: idle, stable_for: 20ms, timeout: 3s}
       - repeat:
           count: 3
           steps:
             - key: r
             - key: x
-              measure: repeated
+              record: repeated
+      - key: d
+        record:
+          name: delayed
+          until: {file: ready, equals: idle, stable_for: 20ms, timeout: 3s}
+  - name: ungated
+    app: {idle: false, quit: false, env: {KAGO_ANIMATE_MARKER: '0'}}
+    steps:
+      - key: x
+      - shot: ungated

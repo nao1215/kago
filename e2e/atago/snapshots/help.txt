@@ -3,7 +3,9 @@ Usage: kago <command> [arguments]
 Commands:
   run [paths]                 Run *.kago.yaml and *.kago.yml files (directories searched recursively)
   snapshot update [paths]     Run and approve captured checkpoints
-  fmt [paths]                 Print canonical specs (directories searched recursively)
+  fmt [--resolved] [paths]    Print canonical specs (directories searched recursively);
+                              --resolved prints each scenario's merged app and settling
+                              with the defaults written out
   explain CODE                Describe a diagnostic and its fix
   version                     Print version
   help                        Show help

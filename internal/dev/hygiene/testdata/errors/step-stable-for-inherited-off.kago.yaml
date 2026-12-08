@@ -1,0 +1,7 @@
+version: '1'
+app: {command: app, size: [320, 240]}
+settling: {after_input: false}
+scenarios:
+  - name: s
+    steps:
+      - {key: x, stable_for: 1s}

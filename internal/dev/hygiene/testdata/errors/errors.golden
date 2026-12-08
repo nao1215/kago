@@ -4,27 +4,35 @@ channel-range.kago.yaml KGO2002: channel-range.kago.yaml:6: channel: must be in 
 command-metacharacter.kago.yaml KGO2002: command-metacharacter.kago.yaml:2: s: app.command contains the shell metacharacter "|" but shell is not enabled; set shell: true to run it through a shell
 command-missing.kago.yaml KGO2002: command-missing.kago.yaml:2: s: app.command is required
 coordinate-outside.kago.yaml KGO2002: coordinate-outside.kago.yaml:6: s: input coordinate outside client area
-delay-timeout.kago.yaml KGO2002: delay-timeout.kago.yaml:6: s: wait.delay takes no wait.timeout; a fixed wait cannot time out
+delay-timeout.kago.yaml KGO2002: delay-timeout.kago.yaml:6: s: wait.delay takes no timeout or stable_for; a fixed wait cannot time out or hold
 duplicate-scenario.kago.yaml KGO2002: duplicate-scenario.kago.yaml:6: duplicate scenario name "s"
 duplicate-shot.kago.yaml KGO2002: duplicate-shot.kago.yaml:8: s: duplicate shot a
 equals-without-file.kago.yaml KGO2002: equals-without-file.kago.yaml:6: s: wait.equals requires wait.file
 fixture-from-missing.kago.yaml KGO2002: fixture-from-missing.kago.yaml:6: s: fixtures[].from "missing.txt" beside the spec: no such file or directory
 fixture-two-sources.kago.yaml KGO2002: fixture-two-sources.kago.yaml:6: s: fixture a sets both content and from; set exactly one source
+idle-off-in-suite.kago.yaml KGO2002: idle-off-in-suite.kago.yaml:2: idle: false and quit: false remove the suite's value and belong in a scenario's app
 invalid-name.kago.yaml KGO2002: invalid-name.kago.yaml:6: name: invalid name ".hidden"
 mask-empty.kago.yaml KGO2002: mask-empty.kago.yaml:6: masks: mask requires nonnegative x,y and positive width,height
-masks-on-file.kago.yaml KGO2002: masks-on-file.kago.yaml:6: s: wait.masks require wait.stable_for alone or wait.screen
-measure-window-mismatch.kago.yaml KGO2002: measure-window-mismatch.kago.yaml:6: s: measured input and its completion wait must select the same window
-measure-without-completion.kago.yaml KGO2002: measure-without-completion.kago.yaml:6: s: measure requires a following condition wait or automatic settling
-measure-without-input.kago.yaml KGO2002: measure-without-input.kago.yaml:6: s: measure requires input
+masks-on-file.kago.yaml KGO2002: masks-on-file.kago.yaml:6: s: wait.masks require wait.pixels
+masks-on-screen.kago.yaml KGO2002: masks-on-screen.kago.yaml:7: s: wait.screen a compares with the masks of shot a; write the masks there
+measure-renamed.kago.yaml KGO2002: measure-renamed.kago.yaml:6: measure is record since v0.2.0: write record: NAME to measure through the input's settling, or record: {name: NAME, until: CONDITION}
 mods-on-key.kago.yaml KGO2002: mods-on-key.kago.yaml:6: s: mods require click, move, drag or wheel; hold modifiers of a key in its chord, as in key: ctrl-a
 percent-range.kago.yaml KGO2002: percent-range.kago.yaml:6: percent: must be in 0..100
-rss-growth-once.kago.yaml KGO2002: rss-growth-once.kago.yaml:5: s: rss_growth.measure must name a measure that runs at least twice
+ready-renamed.kago.yaml KGO2002: ready-renamed.kago.yaml:2: app.ready is app.idle since v0.2.0: it gates the first step, every input and every shot
+record-until-delay.kago.yaml KGO2002: record-until-delay.kago.yaml:6: record.until takes file, screen or pixels; a delay observes no completion
+record-without-input.kago.yaml KGO2002: record-without-input.kago.yaml:6: s: record requires input
+record-without-settling.kago.yaml KGO2002: record-without-settling.kago.yaml:6: s: record: op measures through the input's automatic settling, which after_input: false turns off; add until
+rss-growth-once.kago.yaml KGO2002: rss-growth-once.kago.yaml:5: s: rss_growth.record must name a record that runs at least twice
+rss-growth-until.kago.yaml KGO2002: rss-growth-until.kago.yaml:5: s: rss_growth.record names a record; until belongs on the recorded input
+screen-without-shot.kago.yaml KGO2002: screen-without-shot.kago.yaml:7: s: wait.screen b names no shot of this scenario; a screen wait compares with the approved image, masks and threshold of the shot of that name
 settling-hold.kago.yaml KGO2002: settling-hold.kago.yaml:3: settling.stable_for exceeds settling.timeout
 size-missing.kago.yaml KGO2002: size-missing.kago.yaml:2: s: app.size is required
 size-too-large.kago.yaml KGO2002: size-too-large.kago.yaml:2: size: app.size requires dimensions in 1..8192 and at most 32000000 pixels
 step-stable-for-hold.kago.yaml KGO2002: step-stable-for-hold.kago.yaml:7: s: stable_for on a step exceeds settling.timeout
-step-stable-for-measured.kago.yaml KGO2002: step-stable-for-measured.kago.yaml:6: s: stable_for on a measured input is unused: the following wait completes it
+step-stable-for-inherited-off.kago.yaml KGO2002: step-stable-for-inherited-off.kago.yaml:7: s: stable_for on a step sets the quiet interval of its automatic settling, which after_input: false turns off
+step-stable-for-recorded.kago.yaml KGO2002: step-stable-for-recorded.kago.yaml:6: s: record.until replaces the settling after this input; remove the step's stable_for and after_input
 step-stable-for-without-input.kago.yaml KGO2002: step-stable-for-without-input.kago.yaml:7: s: stable_for on a step requires input
 step-stable-for-without-settling.kago.yaml KGO2002: step-stable-for-without-settling.kago.yaml:6: s: stable_for on a step sets the quiet interval of its automatic settling, which after_input: false turns off
+wait-stable-for-alone.kago.yaml KGO2002: wait-stable-for-alone.kago.yaml:6: wait.stable_for is how long the condition holds and selects none since v0.2.0; for unchanged pixels write pixels: unchanged beside it
 wheel-notches.kago.yaml KGO2002: wheel-notches.kago.yaml:6: wheel: wheel notches exceed 1000
 window-on-repeat.kago.yaml KGO2002: window-on-repeat.kago.yaml:6: s: window belongs on individual repeated steps

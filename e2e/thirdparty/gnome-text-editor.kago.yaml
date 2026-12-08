@@ -210,6 +210,7 @@ scenarios:
   # GTK 4 hides focus rings 3 s after the window's last key press, a moment
   # the chooser round trip straddles; waiting past it always hides the ring.
   - wait:
+      pixels: unchanged
       stable_for: 3500ms
       timeout: 15s
   - shot: feature-dialog-closed

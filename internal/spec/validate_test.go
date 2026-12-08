@@ -5,28 +5,37 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nao1215/kago/internal/driver"
 	"pgregory.net/rapid"
 )
 
-// TestWaitConditions pins which keys select a wait's condition and which qualify it.
+// TestWaitConditions pins which keys select a wait's condition and which
+// qualify it: stable_for qualifies every condition but delay and selects none.
 func TestWaitConditions(t *testing.T) {
 	for wait, want := range map[string]string{
 		"{file: busy}": "",
-		"{file: busy, equals: idle, stable_for: 1s}": "",
-		"{stable_for: 1s, masks: [[0, 0, 1, 1]]}":    "",
-		"{screen: initial, masks: [[0, 0, 1, 1]]}":   "",
-		"{delay: 1s}":                               "",
-		"{equals: idle}":                            "exactly one",
-		"{stable_for: 1s, equals: idle}":            "wait.equals requires wait.file",
-		"{file: busy, masks: [[0, 0, 1, 1]]}":       "wait.masks require",
-		"{file: busy, screen: initial}":             "exactly one",
-		"{delay: 1s, stable_for: 1s}":               "exactly one",
-		"{delay: 1s, timeout: 2s}":                  "wait.delay takes no wait.timeout",
-		"{file: busy, stable_for: 2s, timeout: 1s}": "wait.stable_for exceeds wait.timeout",
-		"{stable_for: 2s, timeout: 1s}":             "wait.stable_for exceeds wait.timeout",
-		"{file: busy, stable_for: 6s}":              "wait.stable_for exceeds wait.timeout",
-		"{timeout: 1s}":                             "exactly one",
+		"{file: busy, equals: idle, stable_for: 1s}":                 "",
+		"{file: busy, equals: ''}":                                   "",
+		"{pixels: unchanged}":                                        "",
+		"{pixels: unchanged, stable_for: 1s, masks: [[0, 0, 1, 1]]}": "",
+		"{screen: initial}":                                          "",
+		"{screen: initial, stable_for: 1s, timeout: 2s}":             "",
+		"{delay: 1s}":                                                "",
+		"{stable_for: 1s, masks: [[0, 0, 1, 1]]}":                    "write pixels: unchanged beside it",
+		"{pixels: changed}":                                          "expected unchanged",
+		"{screen: initial, masks: [[0, 0, 1, 1]]}":                   "compares with the masks of shot initial",
+		"{screen: other}":                                            "wait.screen other names no shot of this scenario",
+		"{equals: idle}":                                             "exactly one",
+		"{pixels: unchanged, equals: idle}":                          "wait.equals requires wait.file",
+		"{file: busy, masks: [[0, 0, 1, 1]]}":                        "wait.masks require wait.pixels",
+		"{file: busy, screen: initial}":                              "exactly one",
+		"{pixels: unchanged, screen: initial}":                       "exactly one",
+		"{delay: 1s, stable_for: 1s}":                                "wait.delay takes no timeout or stable_for",
+		"{delay: 1s, timeout: 2s}":                                   "wait.delay takes no timeout or stable_for",
+		"{file: busy, stable_for: 2s, timeout: 1s}":                  "wait.stable_for exceeds wait.timeout",
+		"{pixels: unchanged, stable_for: 2s, timeout: 1s}":           "wait.stable_for exceeds wait.timeout",
+		"{screen: initial, stable_for: 11s}":                         "wait.stable_for exceeds wait.timeout",
+		"{file: busy, stable_for: 6s}":                               "wait.stable_for exceeds wait.timeout",
+		"{timeout: 1s}":                                              "exactly one",
 	} {
 		source := strings.Replace(minimalSpec, "- shot: initial", "- shot: initial\n      - wait: "+wait, 1)
 		_, err := Parse("wait.kago.yaml", []byte(source))
@@ -42,13 +51,15 @@ func TestMeasurementVocabulary(t *testing.T) {
 		"repeat: {count: 1001, steps: [{key: x}]}",
 		"repeat: {count: 2, steps: []}",
 		"repeat: {count: 2, steps: [{key: x}]}, window: active",
-		"repeat: {count: 2, steps: [{key: x}]}, measure: bad",
-		"shot: initial, measure: bad",
-		"key: x, measure: ''",
-		"key: x, measure: Upper",
-		"key: x, measure: op, after_input: false",
-		"key: x, measure: rss_end",
-		"repeat: {count: 2, steps: [{key: x, measure: op}, {key: r, measure: op.rss}]}",
+		"repeat: {count: 2, steps: [{key: x}]}, record: bad",
+		"shot: initial, record: bad",
+		"key: x, record: ''",
+		"key: x, record: 'a b'",
+		"key: x, record: {name: op, until: {delay: 1s}}",
+		"key: x, record: {name: op, until: {pixels: unchanged}}, after_input: true",
+		"key: x, record: op, after_input: false",
+		"key: x, record: rss_end",
+		"repeat: {count: 2, steps: [{key: x, record: op}, {key: r, record: op.rss}]}",
 	} {
 		source := strings.Replace(minimalSpec, "shot: initial", "{"+step+"}", 1)
 		if _, err := Parse("bad.kago.yaml", []byte(source)); err == nil {
@@ -63,8 +74,8 @@ func TestMeasurementVocabulary(t *testing.T) {
 		}
 		key := "x"
 		suite.Scenarios[0].Name = "Mixed.Case-1"
-		suite.Scenarios[0].Steps = []Step{{Repeat: &Repeat{Count: n, Steps: []Step{{Key: &key, Measure: "op"}}}}}
-		suite.Scenarios[0].Assert = &Assert{RSSGrowth: &RSSGrowth{Measure: "op", AtMost: 1.5}}
+		suite.Scenarios[0].Steps = []Step{{Repeat: &Repeat{Count: n, Steps: []Step{{Key: &key, Record: &Record{Name: "op"}}}}}}
+		suite.Scenarios[0].Assert = &Assert{RSSGrowth: &RSSGrowth{Record: &Record{Name: "op"}, Lte: 1.5}}
 		data, err := Format(suite)
 		if err != nil {
 			t.Fatal(err)
@@ -83,7 +94,7 @@ func TestMeasurementVocabulary(t *testing.T) {
 func TestRepeatAndExpectationValidation(t *testing.T) {
 	for _, body := range []string{
 		"repeat: {count: 1000, steps: [{repeat: {count: 1000, steps: [{key: x}]}}]}",
-		"repeat: {count: 2, steps: [{key: x, measure: op}, {key: r, measure: op}]}",
+		"repeat: {count: 2, steps: [{key: x, record: op}, {key: r, record: op}]}",
 		"click: [1, 1], times: 0",
 		"click: [1, 1], times: 3",
 	} {
@@ -98,14 +109,14 @@ func TestRepeatAndExpectationValidation(t *testing.T) {
 	}
 	key := "x"
 	disabled := false
-	suite.Scenarios[0].Steps = []Step{{Repeat: &Repeat{Count: 2, Steps: []Step{{Key: &key, Measure: "op"}}}}}
-	suite.Scenarios[0].Assert = &Assert{RSSGrowth: &RSSGrowth{Measure: "missing", AtMost: 1.5}}
+	suite.Scenarios[0].Steps = []Step{{Repeat: &Repeat{Count: 2, Steps: []Step{{Key: &key, Record: &Record{Name: "op"}}}}}}
+	suite.Scenarios[0].Assert = &Assert{RSSGrowth: &RSSGrowth{Record: &Record{Name: "missing"}, Lte: 1.5}}
 	if err := suite.validate(); err == nil {
 		t.Fatal("unrepeated measurement accepted")
 	}
 	for _, ratio := range []string{"0", ".inf"} {
-		source := strings.Replace(minimalSpec, "  - name: test\n", "  - name: test\n    assert: {rss_growth: {measure: op, at_most: "+ratio+"}}\n", 1)
-		source = strings.Replace(source, "shot: initial", "repeat: {count: 2, steps: [{key: x, measure: op}]}", 1)
+		source := strings.Replace(minimalSpec, "  - name: test\n", "  - name: test\n    assert: {rss_growth: {record: op, lte: "+ratio+"}}\n", 1)
+		source = strings.Replace(source, "shot: initial", "repeat: {count: 2, steps: [{key: x, record: op}]}", 1)
 		if _, err := Parse("growth.kago.yaml", []byte(source)); err == nil {
 			t.Fatal(ratio, err)
 		}
@@ -118,18 +129,6 @@ func TestRepeatAndExpectationValidation(t *testing.T) {
 	suite.Scenarios[0].Steps[0].Repeat.Steps[0].AfterInput = new(true)
 	if err := suite.validate(); err != nil {
 		t.Fatal("step override rejected", err)
-	}
-}
-
-func TestMeasurementWindowSelection(t *testing.T) {
-	key := "x"
-	for _, windows := range [][2]driver.Window{{"", "subject"}, {"active", "active"}, {"active", ""}, {"", "active"}} {
-		steps := []Step{{Key: &key, Window: windows[0], Measure: "input"}, {Wait: &Wait{StableFor: dur("1ms")}, Window: windows[1]}}
-		err := validateMeasurementWaits(steps, Settling{}.Settle())
-		wantError := (windows[0] == "active") != (windows[1] == "active")
-		if (err != nil) != wantError {
-			t.Fatalf("windows %v: %v", windows, err)
-		}
 	}
 }
 
@@ -172,13 +171,13 @@ func TestStepLimits(t *testing.T) {
 		nested(9): "repeat requires depth <= 8",
 		"repeat: {count: 1000, steps: [{repeat: {count: 100, steps: [{key: x}]}}]}":           "",
 		"repeat: {count: 1000, steps: [{key: x}, {repeat: {count: 100, steps: [{key: x}]}}]}": "expanded steps",
-		"wait: {stable_for: 1s, timeout: 1s}":                                                 "",
-		"wait: {stable_for: 1s, masks: [[0, 0, 1, 1]]}":                                       "",
-		"wait: {stable_for: 1s, masks: [[0, 0, 0, 1]]}":                                       "positive width,height",
-		"wait: {stable_for: 1s, masks: [[0, 0, 1, 0]]}":                                       "positive width,height",
-		"wait: {stable_for: 1s, masks: [[-1, 0, 1, 1]]}":                                      "nonnegative x,y",
-		"wait: {stable_for: 1s, masks: [[0, -1, 1, 1]]}":                                      "nonnegative x,y",
-		"wait: {stable_for: 1s, masks: [[0, 0, 1]]}":                                          "positive width,height",
+		"wait: {pixels: unchanged, stable_for: 1s, timeout: 1s}":                              "",
+		"wait: {pixels: unchanged, stable_for: 1s, masks: [[0, 0, 1, 1]]}":                    "",
+		"wait: {pixels: unchanged, stable_for: 1s, masks: [[0, 0, 0, 1]]}":                    "positive width,height",
+		"wait: {pixels: unchanged, stable_for: 1s, masks: [[0, 0, 1, 0]]}":                    "positive width,height",
+		"wait: {pixels: unchanged, stable_for: 1s, masks: [[-1, 0, 1, 1]]}":                   "nonnegative x,y",
+		"wait: {pixels: unchanged, stable_for: 1s, masks: [[0, -1, 1, 1]]}":                   "nonnegative x,y",
+		"wait: {pixels: unchanged, stable_for: 1s, masks: [[0, 0, 1]]}":                       "positive width,height",
 	} {
 		source := strings.Replace(minimalSpec, "shot: initial", "{"+body+"}", 1)
 		_, err := Parse("limits.kago.yaml", []byte(source))
@@ -192,12 +191,12 @@ func TestStepLimits(t *testing.T) {
 // ones pass, and that a scenario's own settling is named in its error.
 func TestAppLimits(t *testing.T) {
 	for app, want := range map[string]string{
-		"ready: {file: busy, stable_for: 5s}":                             "",
-		"ready: {file: busy, stable_for: 6s}":                             "app.ready.stable_for exceeds app.ready.timeout",
-		"fixtures: [{path: a, content: x}]":                               "",
-		"fixtures: [{path: a, from: b}]":                                  "",
-		"fixtures: [{path: a, content: x, from: b}]":                      "sets both content and from",
-		"ready: {file: busy}, fixtures: [{path: a, content: x, from: b}]": "sets both content and from",
+		"idle: {file: busy, stable_for: 5s}":                             "",
+		"idle: {file: busy, stable_for: 6s}":                             "app.idle.stable_for exceeds app.idle.timeout",
+		"fixtures: [{path: a, content: x}]":                              "",
+		"fixtures: [{path: a, from: b}]":                                 "",
+		"fixtures: [{path: a, content: x, from: b}]":                     "sets both content and from",
+		"idle: {file: busy}, fixtures: [{path: a, content: x, from: b}]": "sets both content and from",
 	} {
 		source := strings.Replace(minimalSpec, "size: [320, 240]}", "size: [320, 240], "+app+"}", 1)
 		_, err := Parse("app.kago.yaml", []byte(source))
@@ -209,12 +208,54 @@ func TestAppLimits(t *testing.T) {
 	if _, err := Parse("settling.kago.yaml", []byte(source)); err == nil || !strings.Contains(err.Error(), "settling.kago.yaml:5: test: settling.stable_for exceeds settling.timeout") {
 		t.Errorf("scenario settling: %v", err)
 	}
-	source = strings.Replace(minimalSpec, "  - name: test\n", "  - name: test\n    app: {ready: {file: busy, stable_for: 6s}}\n", 1)
-	if _, err := Parse("app.kago.yaml", []byte(source)); err == nil || !strings.Contains(err.Error(), "app.kago.yaml:5: test: app.ready.stable_for exceeds") {
+	source = strings.Replace(minimalSpec, "  - name: test\n", "  - name: test\n    app: {idle: {file: busy, stable_for: 6s}}\n", 1)
+	if _, err := Parse("app.kago.yaml", []byte(source)); err == nil || !strings.Contains(err.Error(), "app.kago.yaml:5: test: app.idle.stable_for exceeds") {
 		t.Errorf("scenario app: %v", err)
 	}
-	source = strings.Replace(minimalSpec, "- shot: initial", "- {key: x, measure: op, stable_for: 1s}\n      - wait: {stable_for: 1s}", 1)
-	if _, err := Parse("measure.kago.yaml", []byte(source)); err == nil || !strings.Contains(err.Error(), "stable_for on a measured input is unused") {
-		t.Errorf("measured stable_for: %v", err)
+	source = strings.Replace(minimalSpec, "- shot: initial", "- {key: x, record: {name: op, until: {pixels: unchanged}}, stable_for: 1s}", 1)
+	if _, err := Parse("record.kago.yaml", []byte(source)); err == nil || !strings.Contains(err.Error(), "record.until replaces the settling after this input") {
+		t.Errorf("recorded stable_for: %v", err)
+	}
+}
+
+// TestRetiredKeys names the v0.2.0 replacement of every removed key.
+func TestRetiredKeys(t *testing.T) {
+	for step, want := range map[string]string{
+		"{key: x, measure: op}":    "measure is record since v0.2.0",
+		"{wait: {stable_for: 1s}}": "write pixels: unchanged beside it",
+	} {
+		source := strings.Replace(minimalSpec, "- shot: initial", "- "+step, 1)
+		if _, err := Parse("retired.kago.yaml", []byte(source)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: want %q, got %v", step, want, err)
+		}
+	}
+	for growth, want := range map[string]string{
+		"{measure: op, lte: 1.5}":                                    "rss_growth.measure is rss_growth.record since v0.2.0",
+		"{record: op, at_most: 1.5}":                                 "rss_growth.at_most is rss_growth.lte since v0.2.0",
+		"{record: {name: op, until: {pixels: unchanged}}, lte: 1.5}": "until belongs on the recorded input",
+	} {
+		source := strings.Replace(minimalSpec, "  - name: test\n", "  - name: test\n    assert: {rss_growth: "+growth+"}\n", 1)
+		source = strings.Replace(source, "shot: initial", "repeat: {count: 2, steps: [{key: x, record: op}]}", 1)
+		if _, err := Parse("retired.kago.yaml", []byte(source)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: want %q, got %v", growth, want, err)
+		}
+	}
+}
+
+// TestRecordNamesReadInLowercase reads a record's name in lowercase, so
+// rss_growth finds it whatever its case and two spellings collide.
+func TestRecordNamesReadInLowercase(t *testing.T) {
+	source := strings.Replace(minimalSpec, "  - name: test\n", "  - name: test\n    assert: {rss_growth: {record: Op, lte: 1.5}}\n", 1)
+	source = strings.Replace(source, "shot: initial", "repeat: {count: 2, steps: [{key: x, record: op}]}", 1)
+	suite, err := Parse("case.kago.yaml", []byte(source))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if names, err := MetricNames(suite.Scenarios[0]); err != nil || names[1] != "test.op" {
+		t.Fatal(names, err)
+	}
+	source = strings.Replace(minimalSpec, "shot: initial", "{key: x, record: Op}\n      - {key: x, record: op}", 1)
+	if _, err := Parse("collision.kago.yaml", []byte(source)); err == nil {
+		t.Fatal("records spelled Op and op were accepted as two metrics")
 	}
 }

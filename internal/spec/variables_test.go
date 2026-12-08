@@ -152,8 +152,8 @@ func TestUnknownVariablesRejectedWhileParsing(t *testing.T) {
 		"command: app, fixtures: [{path: '${nope}'}]",
 		"command: app, fixtures: [{path: a, content: '${nope}'}]",
 		"command: app, fixtures: [{path: a, from: '${nope}'}]",
-		"command: app, ready: {file: '${nope}'}",
-		"command: app, ready: {file: r, equals: '${nope}'}",
+		"command: app, idle: {file: '${nope}'}",
+		"command: app, idle: {file: r, equals: '${nope}'}",
 		"command: app, quit: {file: '${nope}'}",
 	} {
 		source := strings.Replace(minimalSpec, "command: app", patch, 1)

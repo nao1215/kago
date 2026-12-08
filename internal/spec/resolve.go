@@ -14,7 +14,7 @@ const (
 	defaultTimeout       = driver.DefaultOperationTimeout
 	defaultSettleTimeout = 10 * time.Second
 	defaultStableFor     = 100 * time.Millisecond
-	defaultReadyTimeout  = 5 * time.Second
+	defaultIdleTimeout   = 5 * time.Second
 	defaultQuitTimeout   = 10 * time.Second
 	defaultChannel       = 40
 	defaultPercent       = 0.05
@@ -23,7 +23,7 @@ const (
 // defaults lists the schema default of each omitted key by scope.
 var defaults = map[string]map[string]any{
 	"App":       {"timeout": defaultTimeout, "shell": false},
-	"Ready":     {"timeout": defaultReadyTimeout},
+	"Idle":      {"timeout": defaultIdleTimeout},
 	"Quit":      {"timeout": defaultQuitTimeout},
 	"Settling":  {"stable_for": defaultStableFor, "timeout": defaultSettleTimeout, "after_input": true},
 	"Threshold": {"channel": defaultChannel, "percent": defaultPercent},
@@ -38,6 +38,24 @@ func Defaults() map[string]map[string]any {
 		out[scope] = maps.Clone(keys)
 	}
 	return out
+}
+
+// PrivateHome lists the environment entries that point into the scenario
+// workdir unless app.env sets them, and the directories kago creates for
+// them, so the application neither reads nor changes the user's settings and
+// parallel scenarios do not share state. The XDG directories take the places
+// XDG gives them under HOME, so applications that ignore the variables agree.
+var PrivateHome = []struct {
+	// Key is the environment entry.
+	Key string
+	// Dir is its directory, relative to the scenario workdir.
+	Dir string
+}{
+	{"HOME", "home"},
+	{"XDG_CONFIG_HOME", "home/.config"},
+	{"XDG_DATA_HOME", "home/.local/share"},
+	{"XDG_CACHE_HOME", "home/.cache"},
+	{"XDG_STATE_HOME", "home/.local/state"},
 }
 
 // Settle is automatic settling with every default applied.
@@ -71,15 +89,19 @@ func (s Settle) Of(step Step) Settle {
 	return s
 }
 
-// Settle is the visual condition of a stable wait.
-func (w Wait) Settle() Settle {
-	return Settle{Quiet: w.StableFor.Or(defaultStableFor), Timeout: w.Timeout.Or(defaultSettleTimeout), Masks: w.Masks}
+// Settle is the visual condition of a pixels wait: without stable_for it
+// holds for the quiet interval of the scenario's settling.
+func (w Wait) Settle(settling Settle) Settle {
+	return Settle{Quiet: w.StableFor.Or(settling.Quiet), Timeout: w.Timeout.Or(defaultSettleTimeout), Masks: w.Masks}
 }
 
-// Probe is a file condition with every default applied: app.ready or a file
+// Hold is how long a file or screen wait's condition must hold.
+func (w Wait) Hold() time.Duration { return w.StableFor.Or(0) }
+
+// Probe is a file condition with every default applied: app.idle or a file
 // wait. An omitted equals accepts any non-empty content.
 type Probe struct {
-	// Scope names the key that declared the probe, app.ready or wait, for messages.
+	// Scope names the key that declared the probe, app.idle or wait, for messages.
 	Scope string
 	// Path is the file the probe reads.
 	Path string
@@ -91,14 +113,14 @@ type Probe struct {
 	Timeout time.Duration
 }
 
-// Probe is the file condition of app.ready.
-func (r Ready) Probe() Probe {
-	return Probe{Scope: "app.ready", Path: r.File, Equals: r.Equals, Hold: r.StableFor.Or(0), Timeout: r.Timeout.Or(defaultReadyTimeout)}
+// Probe is the file condition of app.idle.
+func (i Idle) Probe() Probe {
+	return Probe{Scope: "app.idle", Path: i.File, Equals: i.Equals, Hold: i.StableFor.Or(0), Timeout: i.Timeout.Or(defaultIdleTimeout)}
 }
 
 // Probe is the file condition of a file wait.
 func (w Wait) Probe() Probe {
-	return Probe{Scope: "wait", Path: w.File, Equals: w.Equals, Hold: w.StableFor.Or(0), Timeout: w.Timeout.Or(defaultReadyTimeout)}
+	return Probe{Scope: "wait", Path: w.File, Equals: w.Equals, Hold: w.Hold(), Timeout: w.Timeout.Or(defaultIdleTimeout)}
 }
 
 // Holds reports whether content satisfies the probe: equal to equals with
@@ -120,7 +142,7 @@ type Resolved struct {
 	Timeout time.Duration
 	// Settling is the scenario's automatic settling.
 	Settling Settle
-	// Probe is app.ready, or nil without it.
+	// Probe is app.idle, or nil without it.
 	Probe *Probe
 }
 
@@ -134,18 +156,25 @@ func (q Quit) Deadline() time.Duration { return q.Timeout.Or(defaultQuitTimeout)
 // app with a command and a size.
 func (s *Spec) Resolve(scenario Scenario) Resolved {
 	r := Resolved{App: overlay(s.App, scenario.App), Settling: overlay(s.Settling, scenario.Settling).Settle()}
+	if r.App.Idle != nil && r.App.Idle.off {
+		r.App.Idle = nil
+	}
+	if r.App.Quit != nil && r.App.Quit.off {
+		r.App.Quit = nil
+	}
 	r.Timeout = r.App.Timeout.Or(defaultTimeout)
-	if r.App.Ready != nil {
-		p := r.App.Ready.Probe()
+	if r.App.Idle != nil {
+		p := r.App.Idle.Probe()
 		r.Probe = &p
 	}
 	return r
 }
 
-// overlay returns base with every key the override wrote replaced; a written
-// list, map or object replaces the suite's whole value. Every overridable
-// scalar is a pointer or a Duration, which cannot be written as zero, so a
-// written empty string replaces the suite's value too.
+// overlay returns base with every key the override wrote replaced: a written
+// map merges over the suite's key by key, and a written list or object
+// replaces the suite's whole value. Every overridable scalar is a pointer or
+// a Duration, which cannot be written as zero, so a written empty string
+// replaces the suite's value too.
 func overlay[object App | Settling](base object, override *object) object {
 	if override == nil {
 		return base
@@ -153,9 +182,20 @@ func overlay[object App | Settling](base object, override *object) object {
 	out := reflect.ValueOf(&base).Elem()
 	over := reflect.ValueOf(override).Elem()
 	for i := range over.NumField() {
-		if !over.Field(i).IsZero() {
-			out.Field(i).Set(over.Field(i))
+		field := over.Field(i)
+		if field.IsZero() {
+			continue
 		}
+		if field.Kind() == reflect.Map && !out.Field(i).IsNil() {
+			merged := reflect.MakeMap(field.Type())
+			for _, m := range []reflect.Value{out.Field(i), field} {
+				for it := m.MapRange(); it.Next(); {
+					merged.SetMapIndex(it.Key(), it.Value())
+				}
+			}
+			field = merged
+		}
+		out.Field(i).Set(field)
 	}
 	return base
 }

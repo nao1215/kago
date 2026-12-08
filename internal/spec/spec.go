@@ -61,18 +61,18 @@ type App struct {
 	Cwd *string
 	// Size is the logical client width and height.
 	Size []int
-	// Ready is an optional readiness probe before steps begin.
-	Ready *Ready
+	// Idle is an optional probe on a file the application writes while it
+	// is idle; it gates the first step, every input and every shot.
+	Idle *Idle
 	// Quit asks the application to exit cleanly when the scenario ends.
 	Quit *Quit
 	// Fixtures are written into the scenario workdir before launch.
 	Fixtures []Fixture
 }
 
-// Ready is atago's service readiness probe on a file: ready once the file
-// exists and is non-empty, or holds Equals when written, for StableFor
-// without interruption.
-type Ready struct {
+// Idle is a probe on a file: idle once the file exists and is non-empty, or
+// holds Equals when written, for StableFor without interruption.
+type Idle struct {
 	// File is relative to the scenario workdir.
 	File string
 	// Equals is compared with CRLF read as LF and one trailing newline
@@ -83,6 +83,8 @@ type Ready struct {
 	StableFor Duration
 	// Timeout bounds the wait.
 	Timeout Duration
+	// off marks a scenario's idle: false, which drops the suite's probe.
+	off bool
 }
 
 // Quit is a clean exit protocol: kago creates File and waits up to Timeout
@@ -92,7 +94,15 @@ type Quit struct {
 	File string
 	// Timeout bounds the wait for the exit.
 	Timeout Duration
+	// off marks a scenario's quit: false, which drops the suite's protocol.
+	off bool
 }
+
+// Off reports a scenario's idle: false.
+func (i Idle) Off() bool { return i.off }
+
+// Off reports a scenario's quit: false.
+func (q Quit) Off() bool { return q.off }
 
 // Fixture is atago's fixture: a file written into the scenario workdir from
 // inline Content or copied From a file beside the spec.
@@ -141,11 +151,25 @@ type Assert struct {
 
 // RSSGrowth bounds relative resident memory growth.
 type RSSGrowth struct {
-	// Measure names the repeated measurement whose memory samples are compared.
-	Measure string
-	// AtMost is the maximum last-to-first RSS ratio.
-	AtMost float64
+	// Record names the repeated record whose memory samples are compared; it
+	// carries a name only.
+	Record *Record
+	// Lte is the largest last-to-first RSS ratio accepted.
+	Lte float64
 }
+
+// Record names the latency and resident-memory sample of one input and the
+// condition that completes it.
+type Record struct {
+	// Name is the scenario-local metric label.
+	Name string `json:"name"`
+	// Until is the condition that ends the measurement; nil measures through
+	// the input's automatic settling.
+	Until *Until `json:"until,omitempty"`
+}
+
+// Until is a wait condition other than delay that ends a record.
+type Until Wait
 
 // Scenario runs its steps in a fresh work directory and display.
 type Scenario struct {
@@ -165,8 +189,8 @@ type Scenario struct {
 type Step struct {
 	// Window selects subject or active for this step; omission always returns to the subject.
 	Window driver.Window `json:"window,omitempty"`
-	// Measure names input completion latency and resident-memory samples.
-	Measure string `json:"measure,omitempty"`
+	// Record measures this input's latency and resident memory.
+	Record *Record `json:"record,omitempty"`
 	// Repeat executes a nested sequence a bounded number of times.
 	Repeat *Repeat `json:"repeat,omitempty"`
 	// AfterInput overrides automatic stabilization for this input action.
@@ -214,7 +238,9 @@ type Shot struct {
 type Wait struct {
 	// Delay holds for an explicit positive duration.
 	Delay Duration `json:"delay,omitzero"`
-	// StableFor requests an interval without unmasked changes, or beside File how long the file must hold.
+	// Pixels selects visual stability; its only value is unchanged.
+	Pixels Pixels `json:"pixels,omitempty"`
+	// StableFor is how long the selected condition must hold without interruption.
 	StableFor Duration `json:"stable_for,omitzero"`
 	// Screen selects an approved checkpoint to wait for.
 	Screen string `json:"screen,omitempty"`
@@ -225,9 +251,18 @@ type Wait struct {
 	Equals *string `json:"equals,omitempty"`
 	// Timeout bounds the selected condition.
 	Timeout Duration `json:"timeout,omitzero"`
-	// Masks excludes client rectangles from visual waiting.
+	// Masks excludes client rectangles from a pixels wait.
 	Masks [][]int `json:"masks,omitempty"`
 }
+
+// Pixels names the visual condition of a wait.
+type Pixels string
+
+// Unchanged waits until the unmasked pixels stay unchanged for stable_for.
+const Unchanged Pixels = "unchanged"
+
+// pixelConditions lists the values of pixels.
+var pixelConditions = []Pixels{Unchanged}
 
 var safeName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
 

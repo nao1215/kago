@@ -3,9 +3,11 @@ package spec
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/goccy/go-yaml"
 )
@@ -19,7 +21,64 @@ func Format(spec *Spec) ([]byte, error) {
 	return yaml.Marshal(value)
 }
 
+// FormatResolved prints the spec as each scenario runs: every scenario
+// carries its merged app and settling with the defaults written out, the
+// private HOME and XDG directories in its env, and the suite threshold with
+// its defaults. The output parses to the same behavior.
+func FormatResolved(spec *Spec) ([]byte, error) {
+	out := *spec
+	out.App, out.Settling = App{}, Settling{}
+	channel, percent := Thresholds(spec.Threshold, Threshold{})
+	out.Threshold = Threshold{Channel: &channel, Percent: &percent}
+	out.Scenarios = make([]Scenario, len(spec.Scenarios))
+	for i, scenario := range spec.Scenarios {
+		r := spec.Resolve(scenario)
+		app := resolvedApp(r)
+		settling := Settling{Masks: r.Settling.Masks, StableFor: written(r.Settling.Quiet), Timeout: written(r.Settling.Timeout), AfterInput: &r.Settling.AfterInput}
+		scenario.App, scenario.Settling = &app, &settling
+		out.Scenarios[i] = scenario
+	}
+	return Format(&out)
+}
+
+// resolvedApp is the resolved app with its defaults written out.
+func resolvedApp(r Resolved) App {
+	app := r.App
+	app.Timeout = written(r.Timeout)
+	shell := app.RunsInShell()
+	app.Shell = &shell
+	app.Env = maps.Clone(app.Env)
+	if app.Env == nil {
+		app.Env = map[string]string{}
+	}
+	for _, entry := range PrivateHome {
+		if _, ok := app.Env[entry.Key]; !ok {
+			app.Env[entry.Key] = "${workdir}/" + entry.Dir
+		}
+	}
+	if app.Idle != nil {
+		idle := *app.Idle
+		idle.Timeout = written(r.Probe.Timeout)
+		app.Idle = &idle
+	}
+	if app.Quit != nil {
+		quit := *app.Quit
+		quit.Timeout = written(quit.Deadline())
+		app.Quit = &quit
+	}
+	return app
+}
+
+// written is a default duration as a spec would spell it.
+func written(d time.Duration) Duration { return Duration{text: d.String(), value: d} }
+
 func canonical(value reflect.Value) (any, error) {
+	if off, ok := value.Interface().(interface {
+		// Off reports a scenario's false that removes the suite's value.
+		Off() bool
+	}); ok && off.Off() {
+		return false, nil
+	}
 	if value.Kind() == reflect.Pointer {
 		return canonical(value.Elem())
 	}

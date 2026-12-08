@@ -24,3 +24,4 @@ scenarios:
   - wait:
       timeout: 1s
       stable_for: 20ms
+      pixels: unchanged

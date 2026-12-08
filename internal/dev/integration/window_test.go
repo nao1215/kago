@@ -262,7 +262,7 @@ scenarios:
       # Select the dialog without settling first: window: active must wait for activation.
       - key: f6
         after_input: false
-      - wait: {stable_for: 300ms, timeout: 10s}
+      - wait: {pixels: unchanged, stable_for: 300ms, timeout: 10s}
         window: active
       - shot: dialog
         window: active

@@ -66,9 +66,9 @@ var bindingScopes = map[string]func(t *bindingTemplate, key, value string) locat
 		t.app = t.app.set(key, value)
 		return func(s *spec.Spec) reflect.Value { return reflect.ValueOf(&s.App).Elem() }
 	},
-	"Ready": func(t *bindingTemplate, key, value string) locator {
-		t.app = t.app.set("ready", pairs{{"file", "ready"}, {"timeout", "1h"}, {"stable_for", "1ns"}}.set(key, value).String())
-		return func(s *spec.Spec) reflect.Value { return reflect.ValueOf(s.App.Ready).Elem() }
+	"Idle": func(t *bindingTemplate, key, value string) locator {
+		t.app = t.app.set("idle", pairs{{"file", "idle"}, {"timeout", "1h"}, {"stable_for", "1ns"}}.set(key, value).String())
+		return func(s *spec.Spec) reflect.Value { return reflect.ValueOf(s.App.Idle).Elem() }
 	},
 	"Quit": func(t *bindingTemplate, key, value string) locator {
 		t.app = t.app.set("quit", pairs{{"file", "quit"}}.set(key, value).String())
@@ -93,21 +93,41 @@ var bindingScopes = map[string]func(t *bindingTemplate, key, value string) locat
 		return firstStep
 	},
 	"RSSGrowth": func(t *bindingTemplate, key, value string) locator {
-		t.scenario = t.scenario.set("assert", pairs{{"rss_growth", pairs{{"at_most", "1.5"}}.set(key, value).String()}}.String())
-		t.step = pairs{{"repeat", pairs{{"count", "2"}, {"steps", "[" + pairs{{"key", "x"}, {"measure", value}}.String() + "]"}}.String()}}.String()
+		t.scenario = t.scenario.set("assert", pairs{{"rss_growth", pairs{{"lte", "1.5"}, {"record", "r"}}.set(key, value).String()}}.String())
+		record := "r"
+		if key == "record" {
+			record = value
+		}
+		t.step = pairs{{"repeat", pairs{{"count", "2"}, {"steps", "[" + pairs{{"key", "x"}, {"record", record}}.String() + "]"}}.String()}}.String()
 		return func(s *spec.Spec) reflect.Value { return reflect.ValueOf(s.Scenarios[0].Assert.RSSGrowth).Elem() }
+	},
+	"Record": func(t *bindingTemplate, key, value string) locator {
+		t.top = t.top.set("settling", pairs{{"timeout", "1h"}, {"stable_for", "1ns"}}.String())
+		t.step = pairs{{"click", "[1, 1]"}, {"record", pairs{{"name", "r"}}.set(key, value).String()}}.String()
+		return func(s *spec.Spec) reflect.Value { return firstStep(s).FieldByName("Record").Elem() }
 	},
 	"Repeat": func(t *bindingTemplate, key, value string) locator {
 		t.step = pairs{{"repeat", pairs{{"count", "1"}, {"steps", "[{key: x}]"}}.set(key, value).String()}}.String()
 		return func(s *spec.Spec) reflect.Value { return firstStep(s).FieldByName("Repeat").Elem() }
 	},
 	"Wait": func(t *bindingTemplate, key, value string) locator {
-		wait := pairs{{"stable_for", "1ns"}, {"timeout", "1h"}}
-		if key == "equals" {
-			wait = wait.set("file", "ready")
+		wait := pairs{{"pixels", "unchanged"}, {"stable_for", "1ns"}, {"timeout", "1h"}}
+		if key == "equals" || key == "file" {
+			wait = pairs{{"file", "ready"}, {"stable_for", "1ns"}, {"timeout", "1h"}}
 		}
 		t.step = pairs{{"wait", wait.set(key, value).String()}}.String()
 		return func(s *spec.Spec) reflect.Value { return firstStep(s).FieldByName("Wait").Elem() }
+	},
+	"Until": func(t *bindingTemplate, key, value string) locator {
+		until := pairs{{"pixels", "unchanged"}, {"stable_for", "1ns"}, {"timeout", "1h"}}
+		if key == "equals" || key == "file" {
+			until = pairs{{"file", "ready"}, {"stable_for", "1ns"}, {"timeout", "1h"}}
+		}
+		t.top = t.top.set("settling", pairs{{"timeout", "1h"}, {"stable_for", "1ns"}}.String())
+		t.step = pairs{{"click", "[1, 1]"}, {"record", pairs{{"name", "r"}, {"until", until.set(key, value).String()}}.String()}}.String()
+		return func(s *spec.Spec) reflect.Value {
+			return firstStep(s).FieldByName("Record").Elem().FieldByName("Until").Elem()
+		}
 	},
 	"Shot": func(t *bindingTemplate, key, value string) locator {
 		t.step = pairs{{"shot", pairs{{"name", "initial"}}.set(key, value).String()}}.String()

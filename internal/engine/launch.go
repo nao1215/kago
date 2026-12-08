@@ -20,9 +20,9 @@ func (e *execution) prepare() error {
 	}
 	e.work = work
 	e.vars = spec.NewVariables(work.dir, e.suite.Path, e.scenario.Name)
-	for _, entry := range privateHome {
-		if err := work.root.MkdirAll(entry.dir, 0700); err != nil {
-			return fmt.Errorf("private %s: %w", entry.key, err)
+	for _, entry := range spec.PrivateHome {
+		if err := work.root.MkdirAll(entry.Dir, 0700); err != nil {
+			return fmt.Errorf("private %s: %w", entry.Key, err)
 		}
 	}
 	e.baselines, e.screens, e.artifacts = scenarioLayout(e.suite.Path, e.options.Artifacts, e.options.Platform, e.app.Size, e.scenario.Name)
@@ -58,23 +58,10 @@ func (e *execution) fixture(f spec.Fixture) error {
 	return nil
 }
 
-// privateHome lists the environment entries that point into the scenario
-// workdir unless app.env sets them, and the directories kago creates for
-// them, so the application neither reads nor changes the user's settings and
-// parallel scenarios do not share state. The XDG directories take the places
-// XDG gives them under HOME, so applications that ignore the variables agree.
-var privateHome = []struct{ key, dir string }{
-	{"HOME", "home"},
-	{"XDG_CONFIG_HOME", "home/.config"},
-	{"XDG_DATA_HOME", "home/.local/share"},
-	{"XDG_CACHE_HOME", "home/.cache"},
-	{"XDG_STATE_HOME", "home/.local/state"},
-}
-
 func (e *execution) launch(ctx context.Context) error {
 	env := map[string]string{}
-	for _, entry := range privateHome {
-		env[entry.key] = filepath.Join(e.work.dir, entry.dir)
+	for _, entry := range spec.PrivateHome {
+		env[entry.Key] = filepath.Join(e.work.dir, entry.Dir)
 	}
 	for k, v := range e.app.Env {
 		env[k] = e.expandField("env", v)
@@ -98,12 +85,12 @@ func (e *execution) launch(ctx context.Context) error {
 	if err := e.device.Launch(ctx, app); err != nil {
 		return err
 	}
-	if e.ready != nil {
-		ready, err := e.resolveProbe(*e.ready)
+	if e.idle != nil {
+		idle, err := e.resolveProbe(*e.idle)
 		if err != nil {
 			return err
 		}
-		if _, err := waitFile(ctx, e.work, ready); err != nil {
+		if _, err := waitFile(ctx, e.work, idle); err != nil {
 			return err
 		}
 	}

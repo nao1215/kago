@@ -3,12 +3,12 @@ app: {command: kago-testapp, size: [320, 240]}
 settling: {stable_for: 400ms, timeout: 15s}
 scenarios:
   - name: measurement
-    assert: {rss_growth: {measure: delayed, at_most: 1.5}}
+    assert: {rss_growth: {record: delayed, lte: 1.5}}
     steps:
       - repeat:
           count: 3
           steps:
             - key: r
             - key: d
-              measure: delayed
+              record: delayed
       - shot: final

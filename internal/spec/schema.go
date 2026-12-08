@@ -17,13 +17,7 @@ func VocabularyReference() []byte {
 			scopes = append(scopes, s)
 		}
 		sort.Strings(scopes)
-		var qualifies []string
-		for _, s := range scopes {
-			if q := w.Qualifies[s]; q != "" {
-				qualifies = append(qualifies, s+"."+q)
-			}
-		}
-		fmt.Fprintf(&b, "%s | %s | %s | required: %s | choice: %s | qualifies: %s | %s\n", w.Key, strings.Join(scopes, ", "), w.Kind, strings.Join(w.Required, ", "), strings.Join(w.Choice, ", "), strings.Join(qualifies, ", "), w.meaning())
+		fmt.Fprintf(&b, "%s | %s | %s | required: %s | choice: %s | %s\n", w.Key, strings.Join(scopes, ", "), w.Kind, strings.Join(w.Required, ", "), strings.Join(w.Choice, ", "), w.meaning())
 	}
 	return []byte(b.String())
 }
@@ -71,11 +65,7 @@ func schemaObject(scope string) map[string]any {
 	if len(choices) > 0 {
 		alternatives := []any{}
 		for _, w := range choices {
-			alternative := map[string]any{"required": []string{w.Key}}
-			if q := w.Qualifies[scope]; q != "" {
-				alternative["not"] = map[string]any{"required": []string{q}}
-			}
-			alternatives = append(alternatives, alternative)
+			alternatives = append(alternatives, map[string]any{"required": []string{w.Key}})
 		}
 		object["oneOf"] = alternatives
 	}

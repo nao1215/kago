@@ -104,9 +104,9 @@ func TestNormalizedMetricCollisions(t *testing.T) {
 app: {command: app, size: [8, 8]}
 scenarios:
   - name: Case
-    steps: [{key: x, measure: op}]
+    steps: [{key: x, record: op}]
   - name: case
-    steps: [{key: x, measure: other}]
+    steps: [{key: x, record: other}]
 `
 	path := filepath.Join(dir, "case.kago.yaml")
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {

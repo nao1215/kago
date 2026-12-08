@@ -108,7 +108,7 @@ func (d decoder) object(node ast.Node, dst reflect.Value) error {
 		}
 		word, ok := fields[key.Value]
 		if !ok {
-			return nodeError(key, "unknown key %q in %s", key.Value, scope)
+			return unknownKey(key, scope)
 		}
 		if seen[key.Value] {
 			return nodeError(key, "duplicate key %q", key.Value)
@@ -116,6 +116,12 @@ func (d decoder) object(node ast.Node, dst reflect.Value) error {
 		seen[key.Value] = true
 		values[key.Value] = it.Value()
 		field := dst.FieldByName(word.Bindings[scope])
+		if off, ok := offValues[word.Kind]; ok && it.Value().Type() == ast.BoolType {
+			if err := switchOff(word.Key, it.Value(), field, off); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := d.node(it.Value(), field); err != nil {
 			return err
 		}
@@ -163,6 +169,38 @@ func checkExpansions(scope string, dst reflect.Value, values map[string]ast.Node
 	return nil
 }
 
+// unknownKey rejects a key the scope does not bind, naming its replacement
+// when v0.2.0 renamed it and the reason when a related scope binds it.
+func unknownKey(key *ast.StringNode, scope string) error {
+	if replaced := deprecatedKeys[scope][key.Value]; replaced != "" {
+		return nodeError(key, "%s", replaced)
+	}
+	if reason := excluded[scope][key.Value]; reason != "" {
+		return nodeError(key, "%s", reason)
+	}
+	return nodeError(key, "unknown key %q in %s", key.Value, scope)
+}
+
+// excluded names, by scope, a key of a related scope that does not apply
+// there and why.
+var excluded = map[string]map[string]string{
+	"Until": {"delay": "record.until takes file, screen or pixels; a delay observes no completion"},
+}
+
+// switchOff decodes a removable object written as a boolean: false removes
+// the suite's value and true is rejected.
+func switchOff(key string, node ast.Node, field reflect.Value, off func() reflect.Value) error {
+	var written bool
+	if err := decodeScalar(node, reflect.ValueOf(&written).Elem()); err != nil {
+		return err
+	}
+	if written {
+		return nodeError(node, "%s: true is not a value; write the object, or false to remove the suite's", key)
+	}
+	field.Set(off())
+	return nil
+}
+
 // checkPresence enforces required keys and the single choice of an action or condition.
 func checkPresence(node ast.Node, scope string, seen map[string]bool) error {
 	choices, selected := 0, 0
@@ -172,10 +210,13 @@ func checkPresence(node ast.Node, scope string, seen map[string]bool) error {
 		}
 		if in(w.Choice, scope) {
 			choices++
-			if seen[w.Key] && !seen[w.Qualifies[scope]] {
+			if seen[w.Key] {
 				selected++
 			}
 		}
+	}
+	if choices > 0 && selected == 0 && scope == "Wait" && seen["stable_for"] {
+		return nodeError(node, "wait.stable_for is how long the condition holds and selects none since v0.2.0; for unchanged pixels write pixels: unchanged beside it")
 	}
 	if choices > 0 && selected != 1 {
 		return nodeError(node, "%s requires exactly one action or condition", scope)

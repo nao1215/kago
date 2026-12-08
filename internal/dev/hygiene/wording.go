@@ -18,21 +18,21 @@ import (
 )
 
 // retiredText matches, as whole words, spellings kago used before release:
-// the keys signal, until, app_ready, copy_files, args and files (as keys),
-// and the variable {{work}}.
-var retiredText = regexp.MustCompile(`(?i)(^|[^a-z0-9_.])(signal|until|app_ready|copy_files)([^a-z0-9_]|$)|\b(args|files):|\{\{work\}\}`)
+// the keys signal, app_ready, copy_files, args and files (as keys), and the
+// variable {{work}}. until returned in v0.2.0 as the condition ending a record.
+var retiredText = regexp.MustCompile(`(?i)(^|[^a-z0-9_.])(signal|app_ready|copy_files)([^a-z0-9_]|$)|\b(args|files):|\{\{work\}\}`)
 
 // retiredIdentifier matches the words of a declared engine or diag identifier
 // that name a key dropped before release.
-var retiredIdentifier = regexp.MustCompile(`(?i)signal|until|appready`)
+var retiredIdentifier = regexp.MustCompile(`(?i)signal|appready`)
 
 // migrationIdentifier matches the words of an identifier that maps old
 // spellings to new ones.
 var migrationIdentifier = regexp.MustCompile(`(?i)removed|retired|legacy|deprecated|renamed|migrat`)
 
 // deprecationFile is the one file that may map a key renamed after release to
-// its new spelling, so a spec written for a released kago keeps loading with a
-// warning while users migrate. Keys dropped before release stay rejected there.
+// its new spelling, so a spec written for a released kago is rejected with a
+// message naming the replacement. Keys dropped before release stay unnamed there.
 const deprecationFile = "internal/spec/deprecated.go"
 
 // retiredPackages are the packages whose identifiers and strings users read in messages.
@@ -111,7 +111,7 @@ func CheckRetiredDocuments(repo fs.FS) []string {
 	return issues
 }
 
-// keyReference matches a dotted key path such as app.ready.file or fixtures[].path.
+// keyReference matches a dotted key path such as app.idle.file or fixtures[].path.
 var keyReference = regexp.MustCompile(`[a-z_]+(\[\])?(\.[a-z_]+(\[\])?)+`)
 
 // CheckKeyReferences requires every dotted key path in texts that starts with
@@ -177,7 +177,8 @@ func scanKeyReferences(root string) []string {
 		paths = append(paths, matches...)
 	}
 	for _, path := range paths {
-		if strings.HasSuffix(path, "_test.go") {
+		// The deprecation table names the keys it replaces on purpose.
+		if strings.HasSuffix(path, "_test.go") || strings.HasSuffix(filepath.ToSlash(path), deprecationFile) {
 			continue
 		}
 		// #nosec G304 -- The glob enumerates the repository's spec and engine sources.

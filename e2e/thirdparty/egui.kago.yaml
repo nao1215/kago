@@ -218,6 +218,7 @@ scenarios:
   steps:
   - shot: feature-splash
   - wait:
+      pixels: unchanged
       stable_for: 2s
       timeout: 8s
   - shot: after-splash
