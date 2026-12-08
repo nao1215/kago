@@ -12,12 +12,15 @@ import (
 	"net"
 	"path/filepath"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
 
-// fakeSway serves one IPC connection: it answers each request with the
-// reply reply returns for it, after first sending the events in before.
+// fakeSway serves IPC connections: it answers each request with the reply
+// reply returns for it, after first sending the events in before. It
+// accepts the connection a request dials again after a failure.
 func fakeSway(t *testing.T, reply func(kind uint32, payload string) (uint32, string), before ...uint32) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "ipc.sock")
@@ -25,30 +28,64 @@ func fakeSway(t *testing.T, reply func(kind uint32, payload string) (uint32, str
 	if err != nil {
 		t.Fatal(err)
 	}
-	closing(t, listener.Close)
-	background(t, func() (err error) {
-		c, err := listener.Accept()
-		if err != nil {
-			return err
-		}
-		defer func() { err = errors.Join(err, ignoreClosed(c.Close())) }()
-		for {
-			kind, payload, err := readIPC(c)
-			if err != nil {
-				return err
-			}
-			for _, event := range before {
-				if err := writeIPC(c, event, []byte(`{}`)); err != nil {
+	background(t, func() error {
+		return serve(listener, func(c net.Conn) error {
+			for {
+				kind, payload, err := readIPC(c)
+				if err != nil {
+					return err
+				}
+				for _, event := range before {
+					if err := writeIPC(c, event, []byte(`{}`)); err != nil {
+						return err
+					}
+				}
+				gotKind, body := reply(kind, string(payload))
+				if err := writeIPC(c, gotKind, []byte(body)); err != nil {
 					return err
 				}
 			}
-			gotKind, body := reply(kind, string(payload))
-			if err := writeIPC(c, gotKind, []byte(body)); err != nil {
-				return err
-			}
-		}
+		})
 	})
+	// Registered after background, so the listener closes before the test
+	// waits for it.
+	closing(t, listener.Close)
 	return path
+}
+
+// serve runs handle on every connection listener accepts, each on its own
+// goroutine, until the listener closes. It then waits for the handlers and
+// returns their errors, leaving out the ones of a peer that closed its end,
+// and closes the connections.
+func serve(listener net.Listener, handle func(net.Conn) error) error {
+	var (
+		served   sync.WaitGroup
+		mu       sync.Mutex
+		failures []error
+	)
+	for {
+		c, err := listener.Accept()
+		if err != nil {
+			served.Wait()
+			return errors.Join(append(failures, ignoreClosed(err))...)
+		}
+		served.Add(1)
+		go func() {
+			defer served.Done()
+			err := errors.Join(peerGone(handle(c)), ignoreClosed(c.Close()))
+			mu.Lock()
+			defer mu.Unlock()
+			failures = append(failures, err)
+		}()
+	}
+}
+
+// peerGone drops the error of using a connection whose peer closed it.
+func peerGone(err error) error {
+	if errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) || errors.Is(err, syscall.EPIPE) || errors.Is(err, syscall.ECONNRESET) {
+		return nil
+	}
+	return err
 }
 
 func TestIPC_FrameRoundTrip(t *testing.T) {
@@ -197,11 +234,13 @@ func TestIPC_SubscribeSignalsWindowEvents(t *testing.T) {
 		)
 	})
 	events := make(chan struct{}, 1)
-	sub, done, err := subscribe(path, events)
+	sub, listen, err := subscribe(context.Background(), path, events)
 	if err != nil {
 		t.Fatal(err)
 	}
 	closing(t, sub.close)
+	done := make(chan error, 1)
+	go func() { done <- listen() }()
 	select {
 	case <-events:
 	case <-time.After(5 * time.Second):
@@ -214,5 +253,55 @@ func TestIPC_SubscribeSignalsWindowEvents(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("subscription did not end with the connection")
+	}
+}
+
+// A reply that arrives after its request gave up never answers a later
+// request: each request gets the reply to its own payload.
+func TestIPCRequestAfterDeadlineGetsItsOwnReply(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ipc.sock")
+	listener, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := make(chan struct{})
+	var first sync.Once
+	background(t, func() error {
+		return serve(listener, func(c net.Conn) error {
+			hold := false
+			first.Do(func() { hold = true })
+			for {
+				kind, payload, err := readIPC(c)
+				if err != nil {
+					return err
+				}
+				if hold {
+					<-release
+					hold = false
+				}
+				// Echo the payload, so a reply names its request.
+				if err := writeIPC(c, kind, payload); err != nil {
+					return err
+				}
+			}
+		})
+	})
+	closing(t, listener.Close)
+	c, err := dialIPC(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	closing(t, c.close)
+	late, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := c.request(late, ipcRunCommand, "first"); err == nil {
+		t.Fatal("the held request succeeded")
+	}
+	close(release)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	reply, err := c.request(ctx, ipcRunCommand, "second")
+	if err != nil || string(reply) != "second" {
+		t.Fatalf("the next request got %q, %v; want its own reply", reply, err)
 	}
 }

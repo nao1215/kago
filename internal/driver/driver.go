@@ -230,12 +230,22 @@ type Driver interface {
 	ActiveClient() uint64
 	// SelectWindow selects subject (also the empty default) or the currently
 	// active application client for one step, without changing the
-	// scenario subject.
+	// scenario subject. Selecting the subject does not wait for it to map;
+	// selecting the active client waits for one other than the subject.
+	//
+	// The subject keeps its identity while it exists: a subject that is
+	// only hidden, such as a main window a wizard replaces for a while, is
+	// not replaced, and operations that need it wait for it to map again.
+	// Only a subject that is gone is replaced, by an application client
+	// whose title matches App.WindowTitle. A selected client that is gone
+	// returns the step to the subject.
 	SelectWindow(context.Context, Window) error
 	// Capture returns owned RGBA pixels within the client bounds, including
-	// owned overlapping windows. It waits for the selected client to map,
-	// unless the context comes from WithoutWindowWait: then a client that is
-	// not mapped returns ErrWindowUnavailable at once.
+	// owned overlapping windows. It addresses the client SelectWindow chose,
+	// or the subject once that client is gone. It waits for the client to
+	// map, unless the context comes from WithoutWindowWait: then a client
+	// that is not mapped returns ErrWindowUnavailable at once. It fails once
+	// the application exited without the client.
 	Capture(context.Context) (*image.RGBA, error)
 	// Changes signals that pixels may have changed; closure means the driver stopped.
 	Changes() <-chan struct{}

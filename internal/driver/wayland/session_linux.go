@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,14 +57,18 @@ type session struct {
 	app        *process.Child
 	ipc        *ipc
 	events     *ipc
-	eventsDone <-chan error
 	wl         *client
 	dev        *devices
 	damage     *watcher
 	changes    chan struct{}
-	windows    windows
-	closeOnce  sync.Once
-	closeErr   error
+	// loops counts the running loops of watch.
+	loops sync.WaitGroup
+	// endMu guards ended, the reason the first loop of watch ended.
+	endMu     sync.Mutex
+	ended     error
+	windows   windows
+	closeOnce sync.Once
+	closeErr  error
 }
 
 // New starts a private headless sway session with one output of the given size.
@@ -93,15 +98,56 @@ func checkDependencies(find func(string) error) error {
 	return nil
 }
 
-// bounded runs one driver operation within the operation timeout. Every
-// Wayland and IPC read takes its deadline from ctx, so no operation waits
-// past it.
+// bounded runs one driver operation within the operation timeout. The
+// Wayland and sway IPC reads and writes of the operation fail once its
+// context ends, by its deadline or by cancellation, so no operation waits
+// past either. The sock_diag query of AwaitInputRead is answered by the
+// kernel and has no deadline.
 func (s *session) bounded(ctx context.Context, op func(context.Context) error) error {
+	if err := s.endedError(); err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return op(ctx)
+	wl, sway := s.wl, s.ipc
+	if wl != nil {
+		// A write keeps the deadline of the last read; set this operation's.
+		if err := armDeadline(ctx, wl.c.socket); err != nil {
+			return err
+		}
+	}
+	var interrupted error
+	woken := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(woken)
+		if wl != nil {
+			interrupted = ignoreClosed(wl.c.socket.SetDeadline(time.Now()))
+		}
+		if sway != nil {
+			interrupted = errors.Join(interrupted, sway.interrupt())
+		}
+	})
+	err := op(ctx)
+	if stop() || err == nil {
+		return err
+	}
+	// The operation failed after its context ended; a socket that could
+	// not be woken is part of why.
+	<-woken
+	return errors.Join(err, interrupted)
+}
+
+// armDeadline gives socket the deadline of ctx, none without one. It fails
+// when ctx already ended, so a deadline the ending context set is never
+// replaced by a later one.
+func armDeadline(ctx context.Context, socket net.Conn) error {
+	deadline, _ := ctx.Deadline()
+	if err := socket.SetDeadline(deadline); err != nil {
+		return err
+	}
+	return ctx.Err()
 }
 
 // start runs sway, whose lifetime is ctx, and connects to it within timeout.
@@ -128,7 +174,8 @@ func (s *session) start(ctx, timeout context.Context) error {
 	if s.ipc, err = dialIPC(ipcPath); err != nil {
 		return err
 	}
-	if s.events, s.eventsDone, err = subscribe(ipcPath, s.changes); err != nil {
+	var listen func() error
+	if s.events, listen, err = subscribe(timeout, ipcPath, s.changes); err != nil {
 		return err
 	}
 	if s.wl, err = connect(timeout, s.runtime, display); err != nil {
@@ -140,8 +187,44 @@ func (s *session) start(ctx, timeout context.Context) error {
 	if err := s.awaitOutput(timeout); err != nil {
 		return err
 	}
-	s.damage, err = watchDamage(timeout, s.runtime, display, s.changes)
-	return err
+	if s.damage, err = watchDamage(timeout, s.runtime, display); err != nil {
+		return err
+	}
+	s.watch(listen, func() error { return s.damage.run(s.changes) })
+	return nil
+}
+
+// watch runs the loops that signal Changes: sway's window events and the
+// output's damage. Changes closes once every loop ended, and the first loop
+// to end makes every later operation fail with its reason, as the session
+// can no longer tell when the application paints.
+func (s *session) watch(loops ...func() error) {
+	for _, loop := range loops {
+		s.loops.Add(1)
+		go func() {
+			defer s.loops.Done()
+			err := loop()
+			s.endMu.Lock()
+			defer s.endMu.Unlock()
+			if s.ended == nil {
+				s.ended = err
+			}
+		}()
+	}
+	go func() {
+		s.loops.Wait()
+		close(s.changes)
+	}()
+}
+
+// endedError reports why a loop of watch ended, nil while all run.
+func (s *session) endedError() error {
+	s.endMu.Lock()
+	defer s.endMu.Unlock()
+	if s.ended == nil {
+		return nil
+	}
+	return fmt.Errorf("the sway session stopped: %w", s.ended)
 }
 
 // ipcSocket is the name of sway's IPC socket in the runtime directory;
@@ -194,7 +277,8 @@ func (s *session) awaitOutput(ctx context.Context) error {
 // Changes reports pixel damage on the output and window changes.
 func (s *session) Changes() <-chan struct{} { return s.changes }
 
-// Close stops owned children and the compositor.
+// Close stops owned children and the compositor. Changes is closed when it
+// returns, unless New failed before the session watched it.
 func (s *session) Close() error {
 	s.closeOnce.Do(func() {
 		var failures []error
@@ -213,6 +297,8 @@ func (s *session) Close() error {
 		if s.wl != nil {
 			failures = append(failures, ignoreClosed(s.wl.close()))
 		}
+		// The closed connections end the loops of watch.
+		s.loops.Wait()
 		if s.compositor != nil {
 			_, _, err := s.compositor.Stop()
 			failures = append(failures, err)
@@ -238,7 +324,7 @@ func (s *session) Memory(ctx context.Context) (rss uint64, err error) {
 // Inspect reports the session's windows, selection and output.
 func (s *session) Inspect(ctx context.Context) (state map[string]any, err error) {
 	err = s.bounded(ctx, func(ctx context.Context) error {
-		state = map[string]any{"application_log": s.appLog.String(), "runtime_directory": s.runtime, "size": []int{s.width, s.height}, "subject": s.windows.subject, "selected": s.windows.selected, "damage_events": s.damage.count()}
+		state = map[string]any{"application_log": s.appLog.String(), "runtime_directory": s.runtime, "size": []int{s.width, s.height}, "subject": s.windows.subject, "selected": s.windows.addressed(), "damage_events": s.damage.count()}
 		root, err := s.ipc.tree(ctx)
 		if err != nil {
 			return err

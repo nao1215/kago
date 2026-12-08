@@ -32,7 +32,7 @@ func (s *session) input(ctx context.Context, in driver.Input) (err error) {
 		return err
 	}
 	if in.Kind == driver.Key || in.Kind == driver.Type {
-		if err := s.ipc.command(ctx, fmt.Sprintf("[con_id=%d] focus", s.windows.selected)); err != nil {
+		if err := s.ipc.command(ctx, fmt.Sprintf("[con_id=%d] focus", s.windows.addressed())); err != nil {
 			return err
 		}
 	}
@@ -205,18 +205,10 @@ func (s *session) awaitRead(ctx context.Context) error {
 }
 
 // Capture returns the selected window's client area as the output shows
-// it, with every window above it.
+// it, with every window above it. It waits for the window as target does.
 func (s *session) Capture(ctx context.Context) (img *image.RGBA, err error) {
 	err = s.bounded(ctx, func(ctx context.Context) error {
-		var client rect
-		err := linuxhost.Poll(ctx, socketPoll, func() (bool, error) {
-			var err error
-			client, err = s.target(ctx)
-			if errors.Is(err, driver.ErrWindowUnavailable) && driver.WaitsForWindow(ctx) {
-				return false, nil
-			}
-			return err == nil, err
-		}, nil)
+		client, err := s.target(ctx)
 		if err != nil {
 			return err
 		}

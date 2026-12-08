@@ -1,6 +1,7 @@
 # Development smoke for the native Wayland driver (kago run --display wayland).
 # foot is a native Wayland terminal; the spec types (with shift and characters
-# outside the US layout), clicks, scrolls and opens a second window under sway.
+# outside the US layout), selects text with the pointer, scrolls back and
+# opens a second window under sway.
 version: '1'
 suite:
   name: wayland-foot-smoke
@@ -49,13 +50,29 @@ scenarios:
   - type: printf '%s\n' café Ω ñ ü →
   - key: enter
   - shot: unicode
+  # Pointer input must change the screen, or the shots do not check it.
+  # A drag across the second row selects part of "kago-wayland"; foot
+  # draws the selection inverted.
+  - drag:
+    - 2
+    - 26
+    - 60
+    - 26
+  - shot: dragged
+  # A double click on "echo" in the first row selects the word.
   - click:
-    - 100
-    - 100
+    - 30
+    - 6
+    times: 2
+  - shot: word
+  # More rows than the window holds, so the wheel has scrollback to show.
+  - type: seq 1 60
+  - key: enter
+  - shot: overflowed
   - wheel:
     - 100
     - 100
-    - -2
+    - -3
   - shot: scrolled
 # foot's spawn-terminal binding opens a second window from a child process;
 # window: active addresses it while the first window stays the subject.
