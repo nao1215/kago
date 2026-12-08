@@ -106,20 +106,21 @@ e2e-wayland: build
 # slashes, which the specs and Go read alike. The driver's package tests and
 # the integration tests that hold on Windows run against the test
 # application's Win32 client; e2e/driver.kago.yaml is approved and compared
-# again with every frame kept, as evidence of what real input did.
+# again with every frame kept, as evidence of what real input did. The tests
+# run verbose, so the log shows which ran and which skipped.
 WINDOWS_ROOT ?= $(shell cygpath -m '$(CURDIR)' 2>/dev/null || echo '$(CURDIR)')
 WINDOWS_ARTIFACTS ?= $(WINDOWS_ROOT)/plan/verify/windows-artifacts
 WINDOWS_E2E = ^(TestWindows.*|TestHeadless(Contracts|AnimationAfterInput|ApplicationExit|Stop|DoubleClickGap|Measurements|MeasuredAnimation|NoVisibleChangeMeasurement|BusyApplicationReadsInputLate|WindowLifecycle|SubjectWindow|ActiveWhileSubjectHidden|InputThatHidesTheSubject))$$
 e2e-windows:
 	$(GO) build $(BUILD_FLAGS) -o bin/kago.exe ./cmd/kago
 	$(GO) build -ldflags=-H=windowsgui -o bin/kago-testapp.exe ./internal/dev/testapp
-	KAGO_TESTAPP=$(WINDOWS_ROOT)/bin/kago-testapp.exe $(GO) test -count=1 $(E2E_TEST_FLAGS) ./internal/driver/windows $(E2E_TEST_ARGS)
+	KAGO_TESTAPP=$(WINDOWS_ROOT)/bin/kago-testapp.exe $(GO) test -v -count=1 $(E2E_TEST_FLAGS) ./internal/driver/windows $(E2E_TEST_ARGS)
 	$(GO) test -count=1 -run 'Windows' $(E2E_TEST_FLAGS) ./internal/cli ./internal/process $(E2E_TEST_ARGS)
 	rm -rf '$(WINDOWS_ARTIFACTS)/driver' && mkdir -p '$(WINDOWS_ARTIFACTS)/driver'
 	sed 's|command: kago-testapp|command: $(WINDOWS_ROOT)/bin/kago-testapp.exe|' e2e/driver.kago.yaml > '$(WINDOWS_ARTIFACTS)/driver/driver.kago.yaml'
 	bin/kago.exe snapshot update --debug-steps --keep-shots --artifacts-dir '$(WINDOWS_ARTIFACTS)/driver/approve' '$(WINDOWS_ARTIFACTS)/driver/driver.kago.yaml'
 	bin/kago.exe run --debug-steps --keep-shots --artifacts-dir '$(WINDOWS_ARTIFACTS)/driver/run' '$(WINDOWS_ARTIFACTS)/driver/driver.kago.yaml'
-	KAGO_E2E_ARTIFACTS=$(WINDOWS_ARTIFACTS)/integration KAGO_BIN=$(WINDOWS_ROOT)/bin/kago.exe KAGO_TESTAPP=$(WINDOWS_ROOT)/bin/kago-testapp.exe $(GO) test -tags=e2e -count=1 -timeout=12m -run '$(WINDOWS_E2E)' $(E2E_TEST_FLAGS) ./internal/dev/integration $(E2E_TEST_ARGS)
+	KAGO_E2E_ARTIFACTS=$(WINDOWS_ARTIFACTS)/integration KAGO_BIN=$(WINDOWS_ROOT)/bin/kago.exe KAGO_TESTAPP=$(WINDOWS_ROOT)/bin/kago-testapp.exe $(GO) test -v -tags=e2e -count=1 -timeout=12m -run '$(WINDOWS_E2E)' $(E2E_TEST_FLAGS) ./internal/dev/integration $(E2E_TEST_ARGS)
 
 e2e-cli: e2e-cli-core
 	$(GO) build -o bin/kago-testapp ./internal/dev/testapp
