@@ -46,8 +46,9 @@ Run options: --parallel N --keep-shots --debug-steps
                wayland: native Wayland under sway, approved images in linux-wayland-*)
              --block-input (Windows, elevated kago only: keep the keyboard and
                mouse from every application while scenarios run)
-             On Windows kago sends real input to the desktop, so scenarios run
-             one at a time; --parallel above 1 is refused, split specs over CI jobs.
+             On Windows and macOS kago sends real input to the desktop, so scenarios
+             run one at a time; --parallel above 1 is refused, split specs over CI jobs.
+Options may come before or after the paths; -- ends the options.
 Exit codes: 0 passed, 1 assertion failure, 2 spec error, 3 configuration error,
             4 execution error, 5 internal error.
 `
@@ -129,6 +130,10 @@ func dispatch(ctx context.Context, args []string, out, stderr *output) int {
 	case "explain":
 		return explain(args[1:], out, stderr)
 	case "snapshot":
+		if len(args) == 2 && (args[1] == "--help" || args[1] == "-h" || args[1] == "help") {
+			out.print(help)
+			return 0
+		}
 		if len(args) < 2 || args[1] != "update" {
 			return emit(stderr, diag.Invocation.Errorf("usage: kago snapshot update [paths]"))
 		}
@@ -160,7 +165,8 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	report := flags.String("report", string(formatConsole), "report format written to stdout")
 	display := flags.String("display", displayX11, "Linux display server: x11 or wayland")
 	block := flags.Bool("block-input", false, "block the keyboard and mouse while scenarios run (Windows, elevated)")
-	if err := flags.Parse(args); err != nil {
+	paths, err := parseAnywhere(flags, args)
+	if err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			out.print(help)
 			return 0
@@ -168,7 +174,7 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 		return emit(stderr, diag.Invocation.Errorf("%w", err))
 	}
 	if *parallel < 1 {
-		return emit(stderr, diag.Invocation.Errorf("parallel must be positive"))
+		return emit(stderr, diag.Invocation.Errorf("--parallel must be positive"))
 	}
 	format, err := parseFormat(*report)
 	if err != nil {
@@ -186,7 +192,7 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	if selected.serial && *parallel > 1 {
 		return emit(stderr, diag.Invocation.Errorf("--parallel %d: this driver sends real input to the one interactive desktop, so it runs one scenario at a time; run specs in parallel as separate CI jobs, such as a job matrix", *parallel))
 	}
-	jobs, err := loadJobs(flags.Args(), selected.display)
+	jobs, err := loadJobs(paths, selected.display)
 	if err != nil {
 		return emit(stderr, diag.Ensure(err, diag.Selection))
 	}
@@ -420,50 +426,4 @@ func emit(w *output, err error) int {
 		return diag.Internal.ExitCode()
 	}
 	return code.ExitCode()
-}
-func explain(args []string, out, stderr *output) int {
-	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
-		out.print(help)
-		return 0
-	}
-	if len(args) == 0 {
-		for _, entry := range diag.All() {
-			out.printf("%s %s\n", entry.Code, entry.Summary)
-		}
-		return 0
-	}
-	if len(args) != 1 {
-		return emit(stderr, diag.Invocation.Errorf("usage: kago explain CODE"))
-	}
-	entry, ok := diag.Lookup(args[0])
-	if !ok {
-		return emit(stderr, diag.Invocation.Errorf("unknown diagnostic %q", args[0]))
-	}
-	out.printf("%s: %s\n\n%s\n\nFix: %s\n", entry.Code, entry.Summary, entry.Detail, entry.Fix)
-	return 0
-}
-
-func format(args []string, out, stderr *output) int {
-	print := spec.Format
-	if len(args) > 0 && args[0] == "--resolved" {
-		print, args = spec.FormatResolved, args[1:]
-	}
-	files, err := specTargets(args)
-	if err != nil {
-		return emit(stderr, diag.Ensure(err, diag.Selection))
-	}
-	for _, path := range files {
-		suite, err := spec.Load(path)
-		if err != nil {
-			return emit(stderr, diag.Ensure(err, diag.Selection))
-		}
-		data, err := print(suite)
-		if err != nil {
-			return emit(stderr, diag.Output.Errorf("%w", err))
-		}
-		if _, err := out.Write(data); err != nil {
-			return emit(stderr, diag.Output.Errorf("%w", err))
-		}
-	}
-	return 0
 }
