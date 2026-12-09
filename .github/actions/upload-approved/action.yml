@@ -24,7 +24,8 @@ runs:
         # --modified also names deleted files; those go to deleted-files.txt.
         git ls-files -z --modified --others --exclude-standard -- "$APPROVED" |
           while IFS= read -r -d '' file; do
-            if [ -e "$file" ]; then cp --parents -- "$file" "$out"; fi
+            # mkdir and cp instead of GNU cp --parents, which macOS lacks.
+            if [ -e "$file" ]; then mkdir -p "$out/$(dirname "$file")" && cp -- "$file" "$out/$file"; fi
           done
         git ls-files --deleted -- "$APPROVED" > "$out/deleted-files.txt"
         [ -s "$out/deleted-files.txt" ] || rm "$out/deleted-files.txt"
