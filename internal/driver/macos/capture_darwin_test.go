@@ -6,10 +6,12 @@ import (
 	"context"
 	"image/color"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/process"
 )
 
 func TestRGBAConvertsEachAlphaLayout(t *testing.T) {
@@ -97,5 +99,52 @@ func TestScreencaptureMatchesTheCopy(t *testing.T) {
 	}
 	if differing > 0 {
 		t.Fatalf("%d pixels differ between screencapture and the window server's copy", differing)
+	}
+}
+
+// TestClientTicks runs the test client without kago for 1.5 s, then for
+// 1.5 s while its window is copied every 20 ms as the sampling does, and
+// reports the late ticks of each phase: it tells a client that stalls by
+// itself from one that stalls while its window is copied.
+func TestClientTicks(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Skip("KAGO_TESTAPP names no test application; make e2e-macos sets it")
+	}
+	if err := loadSystem(); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	log := process.NewLog()
+	child, err := process.Start(ctx, app, nil, os.Environ(), "", log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if _, _, err := child.Stop(); err != nil {
+			t.Error(err)
+		}
+	}()
+	<-time.After(1500 * time.Millisecond)
+	alone := strings.Count(log.String(), " late")
+	windows := systemWindows([]int{child.PID()}, true)
+	copies, failures := 0, 0
+	tick := time.NewTicker(20 * time.Millisecond)
+	defer tick.Stop()
+	for end := time.After(1500 * time.Millisecond); ; {
+		select {
+		case <-end:
+			copied := strings.Count(log.String(), " late") - alone
+			t.Errorf("experiment: %d late ticks alone, %d while %d copies of %d windows were taken (%d failed): %s", alone, copied, copies, len(windows), failures, log.String())
+			return
+		case <-tick.C:
+			for _, w := range windows {
+				copies++
+				if withWindowImage(w.id, func(copiedImage, []byte) {}) != nil {
+					failures++
+				}
+			}
+		}
 	}
 }
