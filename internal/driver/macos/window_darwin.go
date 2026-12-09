@@ -174,10 +174,12 @@ func nextSubject(subject uint32, windows []appWindow, title *regexp.Regexp) uint
 }
 
 // observe applies the identity rule to the listed windows. A selected
-// window that is gone gives the step back to the subject.
+// window that is gone or no longer shown gives the step back to the
+// subject: the window list keeps a closed window that its application
+// still holds, off screen like a hidden one, so the two look alike.
 func (s *session) observe(windows []appWindow) {
 	s.sel.subject = nextSubject(s.sel.subject, windows, s.sel.title)
-	if s.sel.selected != 0 && !slices.ContainsFunc(windows, func(w appWindow) bool { return w.id == s.sel.selected }) {
+	if s.sel.selected != 0 && !slices.ContainsFunc(windows, func(w appWindow) bool { return w.id == s.sel.selected && w.shown }) {
 		s.sel.selected = 0
 	}
 }

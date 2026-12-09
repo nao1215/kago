@@ -51,3 +51,16 @@ func TestEnvironmentReplacesOverriddenKeys(t *testing.T) {
 		t.Fatalf("environment %v", env)
 	}
 }
+
+func TestObserveGivesAHiddenSelectedWindowBackToTheSubject(t *testing.T) {
+	s := &session{sel: selection{subject: 1, selected: 2}}
+	s.observe([]appWindow{{id: 2, shown: true}, {id: 1, shown: true}})
+	if s.addressed() != 2 {
+		t.Fatalf("addressed %d, want the shown selected window 2", s.addressed())
+	}
+	// A closed window its application still holds stays listed, off screen.
+	s.observe([]appWindow{{id: 1, shown: true}, {id: 2}})
+	if s.addressed() != 1 {
+		t.Fatalf("addressed %d, want the subject 1 once the selected window is off screen", s.addressed())
+	}
+}
