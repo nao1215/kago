@@ -747,7 +747,7 @@ func TestHeadlessStop(t *testing.T) {
 	}{
 		"delete":      {app: "env: {}"},
 		"ignored":     {app: "env: {KAGO_DELETE: ignore}", forced: "did not exit within 1s after " + closeRequest + "; kago sent " + terminated},
-		"unsupported": {app: "env: {KAGO_DELETE: none}", forced: "no application window accepts WM_DELETE_WINDOW; kago sent " + terminated},
+		"unsupported": {app: "env: {KAGO_DELETE: none}", forced: "no application window accepts " + closeRequest + "; kago sent " + terminated},
 		"quit":        {app: "env: {KAGO_DELETE: none, KAGO_QUIT: '${workdir}/busy.quit'}, quit: {file: busy.quit, timeout: 5s}"},
 		"quit-missed": {app: "env: {KAGO_DELETE: none}, quit: {file: busy.quit, timeout: 500ms}", forced: "did not exit within 500ms after kago created", code: 4},
 	} {
