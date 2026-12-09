@@ -20,7 +20,7 @@
 
 kago tests desktop GUI applications from plain YAML. It launches your real application in a headless compositor, sends keys, text, clicks, drags and wheel scrolls, and compares the window with approved screenshots.
 
-Tests never take over your desktop, and scenarios run in parallel. kago is the GUI counterpart of [atago](https://github.com/nao1215/atago) and shares its spec vocabulary. It runs on Linux: X11 applications under Xwayland by default, and native Wayland applications under sway with `--display wayland`. Windows and macOS are not supported yet.
+Tests never take over your desktop, and scenarios run in parallel. kago is the GUI counterpart of [atago](https://github.com/nao1215/atago) and shares its spec vocabulary. It runs on Linux: X11 applications under Xwayland by default, and native Wayland applications under sway with `--display wayland`. On Windows it drives the interactive desktop with real input, one scenario at a time ([details](https://nao1215.github.io/kago/install/#windows)). macOS is not supported yet.
 
 Documentation: https://nao1215.github.io/kago/
 
@@ -101,6 +101,19 @@ In GitHub Actions, [setup-kago](https://github.com/nao1215/setup-kago) installs 
 ## Waiting for your application
 
 GUI applications draw asynchronously, so kago waits after launch and after every input until the window stops changing. An application that can say when it is busy, as rosier does with its busy file, tells kago more precisely through `app.idle`. `quit` asks the application to exit cleanly when the scenario ends, which keeps coverage data and saved state; without it kago closes the windows, then sends SIGTERM, then SIGKILL, and reports the forced stop.
+
+## Positions that differ by display
+
+When the application's content sits at another position on one display, for example because sway draws the window frame that the application draws itself under X11, define the offset once in `vars` (or in a file shared by `vars_from`) and use it in `click`, `move`, `drag`, `wheel` and `masks`:
+
+```yaml
+vars:
+  top: {x11: 36, wayland: 0, windows: 0}
+steps:
+  - click: [640, "${top} + 12"]
+```
+
+`kago run --display wayland` uses the `wayland` values, and fails before the first scenario when a var has no value for that display.
 
 ## Tested applications
 
