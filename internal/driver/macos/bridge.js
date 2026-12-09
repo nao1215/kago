@@ -179,14 +179,18 @@ var mouseTypes = {
 };
 var buttonNumbers = { left: 0, right: 1, middle: 2 };
 
+// utf16LittleEndian is NSUTF16LittleEndianStringEncoding.
+var utf16LittleEndian = 0x94000100;
+
 // textEvent is a key event that types e.text whatever the keyboard layout.
-// The text goes as an NSString, which JXA hands over as the UTF-16 buffer
-// CGEventKeyboardSetUnicodeString reads; a JS string or array arrives
-// truncated, and an NSEvent built with the text carries none.
+// CGEventKeyboardSetUnicodeString reads UTF-16 code units from a buffer,
+// which JXA hands over as the bytes of an NSData; a JS string, a JS array
+// or an NSString does not arrive as that buffer, and an NSEvent built with
+// the text carries none.
 function textEvent(e) {
   var event = $.CGEventCreateKeyboardEvent(null, e.code, e.down);
-  var text = $(e.text);
-  $.CGEventKeyboardSetUnicodeString(event, Number(text.length), text);
+  var units = $(e.text).dataUsingEncoding(utf16LittleEndian);
+  $.CGEventKeyboardSetUnicodeString(event, Number(units.length) / 2, units.bytes);
   return event;
 }
 
