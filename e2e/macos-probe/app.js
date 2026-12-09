@@ -4,8 +4,7 @@
 ObjC.import('Cocoa');
 
 function log(text) {
-  var line = $.NSString.alloc.initWithUTF8String(text + '\n');
-  $.NSFileHandle.fileHandleWithStandardError.writeData(line.dataUsingEncoding($.NSUTF8StringEncoding));
+  $.NSFileHandle.fileHandleWithStandardError.writeData($(text + '\n').dataUsingEncoding($.NSUTF8StringEncoding));
 }
 
 ObjC.registerSubclass({
@@ -36,7 +35,7 @@ ObjC.registerSubclass({
     'keyDown:': {
       types: ['void', ['id']],
       implementation: function (e) {
-        log('key ' + e.keyCode + ' chars=' + e.characters.js + ' mods=' + e.modifierFlags);
+        var c = e.characters.js, codes = []; for (var i = 0; i < c.length; i++) { codes.push(c.charCodeAt(i).toString(16)); } log('key ' + e.keyCode + ' chars=' + codes.join(',') + ' mods=' + e.modifierFlags);
         this.window.backgroundColor = $.NSColor.blueColor;
       }
     }
