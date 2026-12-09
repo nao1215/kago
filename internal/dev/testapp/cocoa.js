@@ -1,8 +1,11 @@
 // The Cocoa window of the macOS test client, run by osascript as JXA. The
 // Go test client paints; this script shows its frames and reports input.
-// It reads one JSON command per line on stdin (draw a PNG, set the title)
-// and writes one JSON event per line on stdout after a record separator
-// and "kago ". It ends when stdin closes.
+// It reads one JSON command per line on stdin (draw a PNG, set the title,
+// toggle the popup, quit) and writes one JSON event per line on stdout
+// after a record separator and "kago ". After each input event it waits
+// for the Go client to write a line to the acknowledgement FIFO, so the
+// main thread stays busy while the client handles the input, as a
+// single-threaded application's would. It ends when stdin closes.
 ObjC.import('Cocoa');
 ObjC.import('stdlib');
 
@@ -12,6 +15,7 @@ var app = $.NSApplication.sharedApplication;
 var win, view, popup = null;
 var buffer = '';
 var lastWidth = 0, lastHeight = 0;
+var acks = null;
 
 function emit(value) {
   var text = '\u001ekago ' + JSON.stringify(value) + '\n';
@@ -35,10 +39,20 @@ function point(e) {
   return { x: Math.floor(p.x), y: Math.floor(height - p.y) };
 }
 
+// input emits an input event and waits until the Go client handled it.
+function input(value) {
+  emit(value);
+  for (;;) {
+    var data = acks.availableData;
+    if (Number(data.length) === 0) { $.exit(0); }
+    if ($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js.indexOf('\n') >= 0) { return; }
+  }
+}
+
 function pointer(kind, button) {
   return function (e) {
     var p = point(e);
-    emit({ kind: kind, button: button, x: p.x, y: p.y, clicks: Number(e.clickCount), mods: mods(e), time: Math.round(e.timestamp * 1000) });
+    input({ kind: kind, button: button, x: p.x, y: p.y, clicks: Number(e.clickCount), mods: mods(e), time: Math.round(e.timestamp * 1000) });
   };
 }
 
@@ -61,16 +75,16 @@ ObjC.registerSubclass({
     'mouseDragged:': method(pointer('motion', 'left')),
     'scrollWheel:': method(function (e) {
       var p = point(e);
-      emit({ kind: 'wheel', x: p.x, y: p.y, delta: Number(e.deltaY), mods: mods(e) });
+      input({ kind: 'wheel', x: p.x, y: p.y, delta: Number(e.deltaY), mods: mods(e) });
     }),
     'keyDown:': method(function (e) {
-      emit({ kind: 'key', down: true, code: Number(e.keyCode), chars: e.characters.js, mods: mods(e) });
+      input({ kind: 'key', down: true, code: Number(e.keyCode), chars: e.characters.js, mods: mods(e) });
     }),
     'keyUp:': method(function (e) {
-      emit({ kind: 'key', down: false, code: Number(e.keyCode), chars: '', mods: mods(e) });
+      input({ kind: 'key', down: false, code: Number(e.keyCode), chars: '', mods: mods(e) });
     }),
     'flagsChanged:': method(function (e) {
-      emit({ kind: 'flags', code: Number(e.keyCode), mods: mods(e) });
+      input({ kind: 'flags', code: Number(e.keyCode), mods: mods(e) });
     })
   }
 });
@@ -121,6 +135,8 @@ function command(c) {
     case 'popup':
       togglePopup();
       break;
+    case 'quit':
+      $.exit(0);
   }
 }
 
@@ -145,9 +161,11 @@ function togglePopup() {
 
 function run(argv) {
   var width = parseInt(argv[0], 10), height = parseInt(argv[1], 10), title = argv[2];
+  acks = $.NSFileHandle.fileHandleForReadingAtPath(argv[3]);
+  // Titled, closable unless the client has no close request, miniaturizable and resizable.
+  var style = argv[4] === 'closable' ? 1 | 2 | 4 | 8 : 1 | 4 | 8;
   app.setActivationPolicy($.NSApplicationActivationPolicyRegular);
-  // Titled, closable, miniaturizable and resizable.
-  win = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer($.NSMakeRect(200, 200, width, height), 1 | 2 | 4 | 8, $.NSBackingStoreBuffered, false);
+  win = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer($.NSMakeRect(200, 200, width, height), style, $.NSBackingStoreBuffered, false);
   win.title = title;
   view = $.KagoTestView.alloc.initWithFrame($.NSMakeRect(0, 0, width, height));
   view.wantsLayer = true;

@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/nao1215/kago/internal/process"
@@ -44,6 +45,7 @@ type cocoaApp struct {
 	dir             string
 	frames          int
 	window          *os.File
+	acks            *os.File
 	changes         chan uint32
 }
 
@@ -102,6 +104,10 @@ func runCocoa() (err error) {
 		}
 		a.state = uint32(n)
 	}
+	fifo := filepath.Join(dir, "acks")
+	if err := syscall.Mkfifo(fifo, 0600); err != nil {
+		return err
+	}
 	read, write, err := os.Pipe()
 	if err != nil {
 		return err
@@ -109,17 +115,27 @@ func runCocoa() (err error) {
 	a.window = write
 	events := make(chan cocoaEvent, 64)
 	output, sink := io.Pipe()
-	child, err := process.Start(context.Background(), "/usr/bin/osascript", []string{"-l", "JavaScript", script, strconv.Itoa(a.width), strconv.Itoa(a.height), "kago main"}, os.Environ(), dir, sink, process.Options{Stdin: read})
+	closable := "closable"
+	if os.Getenv("KAGO_DELETE") == "none" {
+		closable = "fixed"
+	}
+	child, err := process.Start(context.Background(), "/usr/bin/osascript", []string{"-l", "JavaScript", script, strconv.Itoa(a.width), strconv.Itoa(a.height), "kago main", fifo, closable}, os.Environ(), dir, sink, process.Options{Stdin: read})
 	err = errors.Join(err, read.Close())
 	if err != nil {
 		return errors.Join(err, write.Close(), sink.Close())
 	}
 	go readEvents(output, events)
+	// Opening a FIFO waits for its reader, which the window opens first thing.
+	// #nosec G304 -- The FIFO is inside the client's private directory.
+	if a.acks, err = os.OpenFile(fifo, os.O_WRONLY, 0); err != nil {
+		return errors.Join(err, write.Close(), sink.Close())
+	}
 	defer func() {
-		// Closing the window's input ends the child; Stop reaps it.
-		closeErr := write.Close()
+		// The window exits on quit; closing its input ends it too, and Stop reaps it.
+		quitErr := a.send(map[string]string{"op": "quit"})
+		closeErr := errors.Join(write.Close(), a.acks.Close())
 		_, _, stopErr := child.Stop()
-		err = errors.Join(err, closeErr, stopErr, sink.Close())
+		err = errors.Join(err, quitErr, closeErr, stopErr, sink.Close())
 	}()
 	ticker := time.NewTicker(30 * time.Millisecond)
 	defer ticker.Stop()
@@ -127,6 +143,9 @@ func runCocoa() (err error) {
 		select {
 		case e := <-events:
 			if err := a.event(e); err != nil {
+				return err
+			}
+			if err := a.acknowledge(e); err != nil {
 				return err
 			}
 		case state := <-a.changes:
@@ -153,6 +172,16 @@ func exitStatus(child *process.Child) error {
 		return err
 	}
 	return errors.New("exit status 0")
+}
+
+// acknowledge lets the window go on after an input event it waits on.
+func (a *cocoaApp) acknowledge(e cocoaEvent) error {
+	switch e.Kind {
+	case "key", "flags", "press", "release", "motion", "wheel":
+		_, err := a.acks.Write([]byte("\n"))
+		return err
+	}
+	return nil
 }
 
 // send writes one command to the window process.

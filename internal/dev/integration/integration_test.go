@@ -41,7 +41,7 @@ var display = func() string {
 var screens = map[string]string{"": "linux-x11-320x240", "wayland": "linux-wayland-320x240", "windows": "windows-320x240", "macos": "macos-320x240"}[display]
 
 // closeRequest is the close request the driver of display sends.
-var closeRequest = map[string]string{"": "WM_DELETE_WINDOW", "wayland": "xdg_toplevel.close", "windows": "WM_CLOSE", "macos": "AXPress on each window's close button"}[display]
+var closeRequest = map[string]string{"": "WM_DELETE_WINDOW", "wayland": "xdg_toplevel.close", "windows": "WM_CLOSE", "macos": "AXPress of the close button"}[display]
 
 // terminated names how the driver of display ends an application that
 // outlived its close request.

@@ -48,12 +48,15 @@ type session struct {
 	// sampling goroutine reads it too.
 	group atomic.Int64
 	// insets caches the title bar inset of each window kago measured.
-	insetsMu  sync.Mutex
-	insets    map[uint32]int
-	changes   chan struct{}
-	stopWatch context.CancelFunc
-	watched   chan struct{}
-	closed    chan struct{}
+	insetsMu sync.Mutex
+	insets   map[uint32]int
+	// slowCapture is set once the bridge could not copy a window, so
+	// captures and samples go through screencapture.
+	slowCapture atomic.Bool
+	changes     chan struct{}
+	stopWatch   context.CancelFunc
+	watched     chan struct{}
+	closed      chan struct{}
 }
 
 // New prepares a session whose application client area is width by height:
@@ -139,7 +142,7 @@ func (s *session) Memory(ctx context.Context) (rss uint64, err error) {
 }
 
 // closeRequest names the close request in macOS terms.
-const closeRequest = "AXPress on each window's close button"
+const closeRequest = "AXPress of the close button"
 
 // closeGrace is how long Stop waits after the close request.
 const closeGrace = time.Second

@@ -198,7 +198,7 @@ func TestHeadlessNoVisibleChangeMeasurement(t *testing.T) {
 // 80 ms on the runner, so a change made during a capture is stamped after a
 // second one (measured 60 to 125 ms over the application's span). The
 // bound stays below the 400 ms quiet interval the measurement must not hold.
-var latencySlack = map[string]time.Duration{"": 100 * time.Millisecond, "wayland": 100 * time.Millisecond, "windows": 250 * time.Millisecond}[display]
+var latencySlack = map[string]time.Duration{"": 100 * time.Millisecond, "wayland": 100 * time.Millisecond, "windows": 250 * time.Millisecond, "macos": 250 * time.Millisecond}[display]
 
 func validateMetricsFile(t *testing.T, path string) {
 	t.Helper()

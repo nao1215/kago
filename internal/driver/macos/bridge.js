@@ -137,6 +137,12 @@ function focused(req) {
   return at === null ? null : rect(at);
 }
 
+// enabled reports whether an accessibility element takes presses.
+function enabled(element) {
+  var value = attribute(element, 'AXEnabled');
+  return value === null || value.boolValue;
+}
+
 // cannotComplete is the accessibility error of a request the application
 // did not answer in time.
 var cannotComplete = -25204;
@@ -164,7 +170,7 @@ function close(req) {
     var array = list;
     for (var i = 0; i < array.count; i++) {
       var button = attribute(array.objectAtIndex(i), 'AXCloseButton');
-      if (button === null) { continue; }
+      if (button === null || !enabled(button)) { continue; }
       var result = $.AXUIElementPerformAction(button, $('AXPress'));
       if (result === 0 || result === cannotComplete) { pressed++; }
     }
@@ -228,6 +234,53 @@ function post(req) {
   return true;
 }
 
+// Window image options: the one window named, its bounds without the shadow.
+var includingWindow = 8, ignoreFraming = 1;
+
+// windowImage returns the window server's copy of window id, or null. The
+// function is deprecated since macOS 14 yet answers within about 10 ms, ten
+// times faster than screencapture; the driver falls back to screencapture
+// when it fails.
+function windowImage(id) {
+  var image = $.CGWindowListCreateImage($.CGRectNull, includingWindow, id, ignoreFraming);
+  return image ? image : null;
+}
+
+function imageBytes(image) {
+  return ObjC.castRefToObject($.CGDataProviderCopyData($.CGImageGetDataProvider(image)));
+}
+
+// shoot returns the pixels of window id and how to read them.
+function shoot(req) {
+  var image = windowImage(req.id);
+  if (image === null) { throw new Error('CGWindowListCreateImage returned no image of window ' + req.id); }
+  return {
+    w: Number($.CGImageGetWidth(image)), h: Number($.CGImageGetHeight(image)), stride: Number($.CGImageGetBytesPerRow(image)),
+    bits: Number($.CGImageGetBitsPerPixel(image)), info: Number($.CGImageGetBitmapInfo(image)),
+    data: imageBytes(image).base64EncodedStringWithOptions(0).js
+  };
+}
+
+// samples holds the last pixels of each sampled window.
+var samples = {};
+
+// sample reports whether the pixels of a window in ids differ from its last
+// sample, or the window is new; a window that gives no image counts as
+// changed.
+function sample(req) {
+  var changed = false, seen = {};
+  req.ids.forEach(function (id) {
+    seen[id] = true;
+    var image = windowImage(id);
+    if (image === null) { changed = true; return; }
+    var bytes = imageBytes(image);
+    if (samples[id] === undefined || !bytes.isEqualToData(samples[id])) { changed = true; }
+    samples[id] = bytes;
+  });
+  Object.keys(samples).forEach(function (id) { if (!seen[id]) { delete samples[id]; } });
+  return changed;
+}
+
 // cursor returns where the pointer is.
 function cursor() {
   var at = $.CGEventGetLocation($.CGEventCreate(null));
@@ -244,7 +297,7 @@ function display() {
 var operations = {
   windows: function (req) { return windows(req.pids); },
   inset: inset, place: place, front: front, frontmost: frontmost, focused: focused, ping: ping,
-  close: close, post: post, cursor: cursor, display: display
+  close: close, post: post, cursor: cursor, display: display, shoot: shoot, sample: sample
 };
 
 function run() {
