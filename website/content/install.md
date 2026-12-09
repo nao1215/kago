@@ -32,7 +32,7 @@ Check that it runs:
 kago version
 ```
 
-kago builds on macOS and Windows, but `kago run` stops there with [KGO3003](/diagnostics/#kgo3003).
+kago builds on macOS, but `kago run` stops there with [KGO3003](/diagnostics/#kgo3003). For Windows, see [Windows](#windows) below.
 
 Fonts change how text renders, and with it every screenshot. Install the same fonts on every machine that approves or compares screenshots, for example `fonts-noto-cjk` when your application shows Japanese text.
 
@@ -51,3 +51,14 @@ The Wayland driver has three known limits:
 - An application whose minimum size is larger than `app.size` fails with [KGO4005](/diagnostics/#kgo4005) only after `app.timeout`, and the message does not give its minimum size.
 - sway gives a window that is shown again a new identity, so a window that opens while the main window is hidden becomes the scenario's window.
 - kago can tell that the application has read a key but not that it has handled it, so it does not wait for a key the application handles slowly after reading it.
+
+## Windows
+
+On Windows, install kago with `go install` as above; the release page has Linux binaries only. There is no private display on Windows, so kago drives the interactive desktop of the logged-in user:
+
+- It sends real keyboard and mouse input and brings the application's window to the front, so run it where nobody uses the desktop: a CI runner such as `windows-2025`, a virtual machine or Windows Sandbox.
+- A run uses one scenario at a time. `--parallel` above 1 is refused; run specs in parallel as separate CI jobs.
+- Input that kago did not send, such as a mouse you moved, stops the scenario with [KGO4006](/diagnostics/#kgo4006). An elevated kago can keep the keyboard and mouse away from every application during the run with `--block-input`.
+- The window must be at 100% scale (96 DPI).
+
+The approved images of a Windows run are under `__screens__/windows-<width>x<height>/`.

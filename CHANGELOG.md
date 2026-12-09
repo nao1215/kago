@@ -7,6 +7,24 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-09
+
+### Added
+
+- A Windows driver. On Windows, `kago run` and `kago snapshot update` drive the application on the interactive desktop with real keyboard and mouse input (`SendInput`), capture each window with `PrintWindow`, and own the application's processes in a job object. Build kago with `go install`; the release page still has Linux binaries only.
+  - Approved images are under `__screens__/windows-<width>x<height>/`.
+  - The desktop is shared, so a run uses one scenario at a time; `--parallel` above 1 is refused with the reason. Run specs in parallel as separate CI jobs instead.
+  - Keyboard or mouse input that kago did not send stops the scenario with the new KGO4006, after kago releases the keys and buttons it held. An elevated kago can keep the keyboard and mouse away from every application during the run with `--block-input`.
+  - The window must be at 100% scale (96 DPI); another scale is refused.
+- Coordinates that differ by display. The new top-level `vars` maps names to an integer, the same on every display, or to integers by display (`x11`, `wayland`, `windows`), and `vars_from` names a file of the same mapping, resolved beside the spec, so several specs share one definition. Every value of `click`, `move`, `drag`, `wheel` and `masks` may be a string of integers and `${name}` vars joined by `+` and `-`, such as `click: [640, "${top} + 12"]`; plain integers work as before.
+  - Loading checks the expression syntax and that every name is defined, and names the defined vars otherwise. `kago run` and `kago snapshot update` evaluate every expression for the display they drive before any scenario starts, and fail with KGO2002, naming the file, line, var and display, when a var has no value for that display or a value moves a coordinate out of range.
+  - `kago fmt` and `kago fmt --resolved` write `vars`, `vars_from` and the expressions back as written. A var named in text such as `type` or `app.command` is still rejected, now with a message that vars are integers for coordinates and do not expand in text.
+
+### Fixed
+
+- On Linux under X11, a window that never appeared on the private display no longer fails the run with `not active and focused`. Xwayland can send a window's first frame before labwc has matched it to the X11 window, and wlroots 0.19.2 then never shows the window. kago mapped such a window again only once and gave up when that attempt lost the same race; it now maps it again up to four times, one second apart.
+- An application that exits cleanly before its window appears is reported with `exit status 0` instead of `%!w(<nil>)`.
+
 ## [0.3.0] - 2026-12-08
 
 ### Added
@@ -119,7 +137,8 @@ Initial release.
 - Runs on Linux only: X11 applications under a headless labwc and Xwayland. kago builds on macOS and Windows, but `kago run` stops there with KGO3003.
 - Release archives for Linux amd64 and arm64 and a .deb package, with a cosign-signed `checksums.txt`, an SPDX SBOM per archive and SLSA build provenance.
 
-[Unreleased]: https://github.com/nao1215/kago/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/nao1215/kago/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/nao1215/kago/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/nao1215/kago/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/nao1215/kago/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/nao1215/kago/compare/v0.1.0...v0.1.1
