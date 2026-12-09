@@ -113,6 +113,47 @@ function raise(pid) {
   return { frontmost: r1, raise: r2, main: r3 };
 }
 
+function focused() {
+  var sys = $.AXUIElementCreateSystemWide();
+  var app = attr(sys, 'AXFocusedApplication');
+  if (app.err !== undefined) { return app; }
+  var pid = Ref();
+  $.AXUIElementGetPid(app, pid);
+  return pid[0];
+}
+
+function sysFront(pid) {
+  var se = Application('System Events');
+  var p = se.processes.whose({ unixId: pid })()[0];
+  p.frontmost = true;
+  return p.frontmost();
+}
+
+function displays() {
+  var id = $.CGMainDisplayID();
+  var out = { main: id, w: $.CGDisplayPixelsWide(id), h: $.CGDisplayPixelsHigh(id) };
+  var modes = ObjC.castRefToObject($.CGDisplayCopyAllDisplayModes(id, null));
+  out.modes = [];
+  for (var i = 0; i < modes.count; i++) {
+    var m = modes.objectAtIndex(i);
+    out.modes.push($.CGDisplayModeGetWidth(m) + 'x' + $.CGDisplayModeGetHeight(m) + '/' + $.CGDisplayModeGetPixelWidth(m));
+  }
+  out.titlebar = $.NSWindow.frameRectForContentRectStyleMask($.NSMakeRect(0, 0, 100, 100), 15).size.height - 100;
+  return out;
+}
+
+function setMode(w, h) {
+  var id = $.CGMainDisplayID();
+  var modes = ObjC.castRefToObject($.CGDisplayCopyAllDisplayModes(id, null));
+  for (var i = 0; i < modes.count; i++) {
+    var m = modes.objectAtIndex(i);
+    if ($.CGDisplayModeGetWidth(m) === w && $.CGDisplayModeGetHeight(m) === h) {
+      return $.CGDisplaySetDisplayMode(id, m, null);
+    }
+  }
+  return 'no mode';
+}
+
 function idle() {
   return { hid: $.CGEventSourceSecondsSinceLastEventType(1, 0xFFFFFFFF), session: $.CGEventSourceSecondsSinceLastEventType(0, 0xFFFFFFFF) };
 }
@@ -144,6 +185,15 @@ function handle(req) {
     case 'pclick': return privateClick(req.x, req.y);
     case 'raise': return raise(req.pid);
     case 'idle': return idle();
+    case 'focused': return focused();
+    case 'sysfront': return sysFront(req.pid);
+    case 'displays': return displays();
+    case 'mode': return setMode(req.w, req.h);
+    case 'key':
+      var d = $.CGEventCreateKeyboardEvent(null, req.code, true);
+      $.CGEventPost(0, d);
+      $.CGEventPost(0, $.CGEventCreateKeyboardEvent(null, req.code, false));
+      return 'ok';
     case 'front': return $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
     case 'activate':
       return $.NSRunningApplication.runningApplicationWithProcessIdentifier(req.pid).activateWithOptions(2);

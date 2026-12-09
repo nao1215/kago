@@ -19,51 +19,36 @@ te=$(pgrep -x TextEdit)
 calc=$(pgrep -x Calculator)
 echo "TextEdit $te Calculator $calc"
 {
-  echo "{\"op\":\"ax\",\"pid\":$te}"
-  sleep 1
-  echo "{\"op\":\"ax\",\"pid\":$calc}"
-  sleep 1
-  echo "{\"op\":\"windows\",\"pid\":$te}"
-  sleep 0.3
-  echo "{\"op\":\"windows\",\"pid\":$std}"
-  sleep 0.3
-  echo "{\"op\":\"windows\",\"pid\":$full}"
-  sleep 0.3
-  echo "{\"op\":\"ax\",\"pid\":$std}"
+  echo "{\"op\":\"displays\"}"
   sleep 0.5
-  echo "{\"op\":\"ax\",\"pid\":$full}"
-  sleep 0.5
-  # The title bar strip, away from the buttons, and the middle of the content.
-  echo "{\"op\":\"hit\",\"pid\":$std,\"x\":360,\"y\":305}"
-  sleep 0.3
-  echo "{\"op\":\"hit\",\"pid\":$full,\"x\":760,\"y\":333}"
-  sleep 0.3
-  echo "{\"op\":\"hit\",\"pid\":$std,\"x\":360,\"y\":420}"
-  sleep 0.3
-  echo "{\"op\":\"hit\",\"pid\":$full,\"x\":760,\"y\":420}"
-  sleep 0.3
-  echo "{\"op\":\"place\",\"pid\":$std,\"x\":40,\"y\":60,\"w\":400,\"h\":328}"
-  sleep 1
-  echo "{\"op\":\"windows\",\"pid\":$std}"
-  sleep 0.3
-  echo "{\"op\":\"front\"}"
+  echo "{\"op\":\"focused\"}"
   sleep 0.3
   echo "{\"op\":\"raise\",\"pid\":$std}"
   sleep 0.5
-  echo "{\"op\":\"front\"}"
+  echo "{\"op\":\"focused\"}"
+  echo "{\"op\":\"key\",\"code\":1}"
+  sleep 0.5
+  echo "{\"op\":\"sysfront\",\"pid\":$full}"
+  sleep 0.5
+  echo "{\"op\":\"focused\"}"
+  echo "{\"op\":\"key\",\"code\":2}"
+  sleep 0.5
+  echo "{\"op\":\"sysfront\",\"pid\":$std}"
+  sleep 0.5
+  echo "{\"op\":\"focused\"}"
+  echo "{\"op\":\"key\",\"code\":3}"
+  sleep 0.5
+  echo "{\"op\":\"place\",\"pid\":$full,\"x\":0,\"y\":40,\"w\":1280,\"h\":800}"
+  sleep 1
+  echo "{\"op\":\"windows\",\"pid\":$full}"
   sleep 0.3
-  echo "{\"op\":\"idle\"}"
-  sleep 1.5
-  echo "{\"op\":\"idle\"}"
-  echo "{\"op\":\"pclick\",\"x\":200,\"y\":250}"
+  echo "{\"op\":\"mode\",\"w\":1920,\"h\":1080}"
+  sleep 2
+  echo "{\"op\":\"displays\"}"
   sleep 0.5
-  echo "{\"op\":\"idle\"}"
-  sleep 1.5
-  echo "{\"op\":\"idle\"}"
-  echo "{\"op\":\"click\",\"x\":210,\"y\":260}"
-  sleep 0.5
-  echo "{\"op\":\"idle\"}"
-  echo "{\"op\":\"front\"}"
+  echo "{\"op\":\"place\",\"pid\":$full,\"x\":0,\"y\":40,\"w\":1280,\"h\":800}"
+  sleep 1
+  echo "{\"op\":\"windows\",\"pid\":$full}"
   sleep 0.3
 } | osascript -l JavaScript "$here/bridge.js" >"$out/bridge.out" 2>"$out/bridge.err"
 echo "--- bridge"
