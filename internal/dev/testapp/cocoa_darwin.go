@@ -340,6 +340,8 @@ func (a *cocoaApp) command(r rune) error {
 		a.state = 0
 	case 't':
 		return a.send(map[string]string{"op": "title", "text": "kago retitled"})
+	case 'p':
+		return a.send(map[string]string{"op": "popup"})
 	case 'l':
 		ballast := make([]byte, ballastSize)
 		for i := 0; i < len(ballast); i += os.Getpagesize() {

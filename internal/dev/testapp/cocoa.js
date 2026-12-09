@@ -9,7 +9,7 @@ ObjC.import('stdlib');
 var stdin = $.NSFileHandle.fileHandleWithStandardInput;
 var stdout = $.NSFileHandle.fileHandleWithStandardOutput;
 var app = $.NSApplication.sharedApplication;
-var win, view;
+var win, view, popup = null;
 var buffer = '';
 var lastWidth = 0, lastHeight = 0;
 
@@ -118,7 +118,29 @@ function command(c) {
     case 'title':
       win.title = c.text;
       break;
+    case 'popup':
+      togglePopup();
+      break;
   }
+}
+
+// togglePopup opens a green borderless 80x60 window over the client area
+// at (80, 80), as the other clients open their popup, or closes it.
+function togglePopup() {
+  if (popup !== null) {
+    win.removeChildWindow(popup);
+    popup.orderOut(null);
+    popup = null;
+    return;
+  }
+  var content = win.contentRectForFrameRect(win.frame);
+  var top = content.origin.y + content.size.height;
+  popup = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer($.NSMakeRect(content.origin.x + 80, top - 80 - 60, 80, 60), 0, $.NSBackingStoreBuffered, false);
+  popup.releasedWhenClosed = false;
+  popup.hasShadow = false;
+  popup.backgroundColor = $.NSColor.colorWithSRGBRedGreenBlueAlpha(0x27 / 255, 0xae / 255, 0x60 / 255, 1);
+  // A child window stays above its parent and moves with it.
+  win.addChildWindowOrdered(popup, 1);
 }
 
 function run(argv) {
