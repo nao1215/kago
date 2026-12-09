@@ -102,7 +102,7 @@ func keyLog(t *testing.T, lines []string) (presses [][2]uint64, released bool) {
 
 // TestWaylandKeys checks every character of the US layout, shifted ones
 // with shift held, more characters outside it than kago has spare keys,
-// and a chord: the client sees each keysym with the right modifiers, and
+// the key names of shifted characters and a chord: the client sees each keysym with the right modifiers, and
 // no modifier stays held.
 func TestWaylandKeys(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -116,7 +116,13 @@ func TestWaylandKeys(t *testing.T) {
 	}
 	// Fifteen characters outside the layout, three more than the spare keys.
 	text := us.String() + "あいうえおかきくけこさしすせそ" + "あ"
-	input(t, ctx, session, driver.Input{Kind: driver.Type, Text: text}, driver.Input{Kind: driver.Key, Text: "ctrl-shift-n"})
+	// Key names of shifted characters, as rosier's help key question.
+	named := []string{"question", "plus", "less", "greater"}
+	inputs := []driver.Input{{Kind: driver.Type, Text: text}}
+	for _, name := range named {
+		inputs = append(inputs, driver.Input{Kind: driver.Key, Text: name})
+	}
+	input(t, ctx, session, append(inputs, driver.Input{Kind: driver.Key, Text: "ctrl-shift-n"})...)
 	awaitLog(t, ctx, log, func(line string) bool { return line == "key 0x4e released mods=5" })
 	lines := awaitLog(t, ctx, log, func(line string) bool { return line == "key 0xffe3 released mods=4" })
 	// #nosec G304 -- The receipt is written inside the test-owned directory.
@@ -136,7 +142,7 @@ func TestWaylandKeys(t *testing.T) {
 		}
 		want = append(want, [2]uint64{sym, mods})
 	}
-	want = append(want, [2]uint64{'N', 5})
+	want = append(want, [2]uint64{'?', 1}, [2]uint64{'+', 1}, [2]uint64{'<', 1}, [2]uint64{'>', 1}, [2]uint64{'N', 5})
 	if fmt.Sprint(presses) != fmt.Sprint(want) {
 		t.Fatalf("key presses\n got %v\nwant %v", presses, want)
 	}
@@ -163,7 +169,7 @@ func readPointerLog(lines []string) pointerLog {
 			motion = nil
 		case "motion":
 			motion = append(motion, strings.Join(fields[1:], " "))
-		case "axis", "discrete":
+		case "axis", "discrete", "frame":
 			p.scrolls = append(p.scrolls, line)
 		}
 	}
@@ -198,8 +204,10 @@ func TestWaylandPointer(t *testing.T) {
 		driver.Input{Kind: driver.Drag, Points: []int{20, 30, 120, 130}},
 		driver.Input{Kind: driver.Wheel, Points: []int{80, 80, -2}},
 		driver.Input{Kind: driver.Wheel, Points: []int{80, 80, 3}},
+		// The client logs this motion after every scroll before it.
+		driver.Input{Kind: driver.Move, Points: []int{81, 81}},
 	)
-	lines := awaitLog(t, ctx, log, func(line string) bool { return strings.HasPrefix(line, "discrete 0 3") })
+	lines := awaitLog(t, ctx, log, func(line string) bool { return line == "motion 81 81" })
 	p := readPointerLog(lines)
 	want := []string{"272 press 50 60", "272 release 50 60", "273 press 51 61", "273 release 51 61", "274 press 52 62", "274 release 52 62", "272 press 70 80", "272 release 70 80", "272 press 70 80", "272 release 70 80", "272 press 20 30", "272 release 120 130"}
 	if len(p.buttons) != len(want) {
@@ -217,8 +225,11 @@ func TestWaylandPointer(t *testing.T) {
 		t.Fatalf("drag motions %q, want five or more ending at 120 130", drag)
 	}
 	scrolls := strings.Join(p.scrolls, ";")
-	if scrolls != "discrete 0 -2;axis 0 -30 mods=0;discrete 0 3;axis 0 45 mods=0" {
-		t.Fatalf("scroll events %q, want up two notches then down three", p.scrolls)
+	// One frame per notch, as a mouse wheel sends them: a client that
+	// makes one scroll event of a frame sees every notch.
+	up, down := "discrete 0 -1;axis 0 -15 mods=0;frame", "discrete 0 1;axis 0 15 mods=0;frame"
+	if want := strings.Join([]string{up, up, down, down, down}, ";"); scrolls != want {
+		t.Fatalf("scroll events %q, want up two notches then down three, a frame each", p.scrolls)
 	}
 }
 
@@ -242,11 +253,54 @@ func TestWaylandModifiedPointerToAnUnfocusedWindow(t *testing.T) {
 	input(t, ctx, session, driver.Input{Kind: driver.Click, Points: []int{300, 220}, Modifiers: []driver.Modifier{"ctrl"}})
 	lines := awaitLog(t, ctx, log, func(line string) bool { return strings.HasPrefix(line, "button 272 release") })
 	p := readPointerLog(lines)
-	if len(p.scrolls) != 2 || p.scrolls[1] != "axis 0 15 mods=4" {
+	if len(p.scrolls) != 3 || p.scrolls[1] != "axis 0 15 mods=4" {
 		t.Fatalf("scroll events %q, want a notch down with ctrl (mask 4)", p.scrolls)
 	}
 	if len(p.buttons) != 2 || !strings.HasPrefix(p.buttons[0], "button 272 press 300 220 mods=4 ") {
 		t.Fatalf("button events %q, want a press at 300 220 with ctrl (mask 4)", p.buttons)
+	}
+}
+
+// TestWaylandPointerEntersWithMotion checks that a click on a window the
+// pointer was not over reaches it with a motion to the clicked point, as a
+// mouse moved there does: a toolkit such as gpui shows hover feedback on
+// motion only, not on wl_pointer.enter. The pointer moves from the main
+// window to the second one and back.
+func TestWaylandPointerEntersWithMotion(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	log := filepath.Join(t.TempDir(), "input")
+	session := waylandSession(t, ctx, map[string]string{"KAGO_INPUT_LOG": log})
+	input(t, ctx, session, driver.Input{Kind: driver.Click, Points: []int{10, 10}}, driver.Input{Kind: driver.Key, Text: "f7"})
+	if err := session.SelectWindow(ctx, driver.Active); err != nil {
+		t.Fatal(err)
+	}
+	input(t, ctx, session, driver.Input{Kind: driver.Click, Points: []int{40, 30}})
+	if err := session.SelectWindow(ctx, driver.Subject); err != nil {
+		t.Fatal(err)
+	}
+	input(t, ctx, session, driver.Input{Kind: driver.Click, Points: []int{300, 220}})
+	lines := awaitLog(t, ctx, log, func(line string) bool { return strings.HasPrefix(line, "button 272 press 300 220 ") })
+	// A press on an unfocused window moves the keyboard focus first, so
+	// keyboard lines can come between the motion and the press.
+	var presses int
+	last := ""
+	for _, line := range lines {
+		var x, y int
+		if strings.HasPrefix(line, "motion ") {
+			last = line
+		}
+		if _, err := fmt.Sscanf(line, "button 272 press %d %d", &x, &y); err != nil {
+			continue
+		}
+		presses++
+		if want := fmt.Sprintf("motion %d %d", x, y); last != want {
+			t.Errorf("%q follows %q, want %q", line, last, want)
+		}
+		last = ""
+	}
+	if presses != 3 {
+		t.Fatalf("%d presses in %q, want 3", presses, lines)
 	}
 }
 
