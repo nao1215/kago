@@ -141,7 +141,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: rosier-build
-          path: ${{ runner.workspace }}/../rosier/rosier
+          path: ${{ github.workspace }}/../../rosier/rosier
       # rosier's run-time libraries: libmpv2 plays and thumbnails the video,
       # Noto CJK draws the language menu and the Japanese screen.
       - uses: $/.github/actions/setup-kago
@@ -169,8 +169,8 @@ jobs:
       # finds rosier through ROSIER_BIN.
       - name: Run the spec
         env:
-          ROSIER_BIN: ${{ runner.workspace }}/../rosier/rosier/target/release/rosier
-          SPECS: ${{ runner.workspace }}/../rosier/rosier/tests/screens
+          ROSIER_BIN: ${{ github.workspace }}/../../rosier/rosier/target/release/rosier
+          SPECS: ${{ github.workspace }}/../../rosier/rosier/tests/screens
         run: |
           chmod +x "$ROSIER_BIN"
           spec="$(realpath "$SPECS")/$SPEC.kago.yaml"
