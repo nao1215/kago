@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"os/signal"
 	"strconv"
+	"syscall"
 	"time"
 
 	"github.com/ebitengine/purego/objc"
@@ -20,6 +22,8 @@ import (
 // handles input, and the window changes the handling makes reach the
 // window server before the method returns.
 type cocoaApp struct {
+	// stderrGone is set once stderr took no more writes.
+	stderrGone      bool
 	state           uint32
 	marker          bool
 	markerAnimation bool
@@ -78,6 +82,9 @@ const (
 )
 
 func runCocoa() error {
+	// A write to a closed stderr, such as a launcher's that exited, then
+	// fails instead of ending the process.
+	signal.Ignore(syscall.SIGPIPE)
 	if err := loadFrameworks(); err != nil {
 		return err
 	}
@@ -145,23 +152,45 @@ func (a *cocoaApp) open() error {
 // autorelease pool, as [NSApp run] does.
 func (a *cocoaApp) loop() error {
 	next := time.Now().Add(tickInterval)
+	var spent [4]time.Duration // dispatch, size check, tick, flush
 	for a.err == nil {
 		pool := class("NSAutoreleasePool").Send(sel("alloc")).Send(sel("init"))
+		started := time.Now()
 		a.dispatch(min(max(time.Until(next), 0), sizeInterval))
+		spent[0] += time.Since(started)
+		started = time.Now()
 		a.checkSize()
+		spent[1] += time.Since(started)
 		if late := time.Since(next); a.err == nil && late >= 0 {
 			if late > lateTick {
-				// The application log shows a pause that a settling check can take for stillness.
-				_, err := fmt.Fprintf(os.Stderr, "tick %v late\n", late.Round(time.Millisecond))
-				a.fail(err)
+				a.reportLate(late, spent)
 			}
+			spent = [4]time.Duration{}
 			next = time.Now().Add(tickInterval)
+			started = time.Now()
 			a.fail(a.tick())
+			spent[2] = time.Since(started)
+			started = time.Now()
 			flush()
+			spent[3] = time.Since(started)
 		}
 		pool.Send(sel("drain"))
 	}
 	return a.err
+}
+
+// reportLate writes a late tick and where the time since the last one
+// went to stderr, which the application log shows: a pause that a
+// settling check can take for stillness. A closed stderr, such as a
+// launcher's that exited, ends the reports, not the client.
+func (a *cocoaApp) reportLate(late time.Duration, spent [4]time.Duration) {
+	if a.stderrGone {
+		return
+	}
+	r := func(d time.Duration) time.Duration { return d.Round(time.Millisecond) }
+	if _, err := fmt.Fprintf(os.Stderr, "tick %v late: dispatch %v, size %v, tick %v, flush %v\n", r(late), r(spent[0]), r(spent[1]), r(spent[2]), r(spent[3])); err != nil {
+		a.stderrGone = true
+	}
 }
 
 // dispatch waits up to wait for an event and sends it to its window. The
