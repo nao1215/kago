@@ -1,7 +1,7 @@
 // The Cocoa windows of the macOS test client, run by osascript as JXA. The
 // Go test client paints; this script shows its frames and reports input.
 // It reads one JSON command per line on stdin (draw a PNG, set the title,
-// show the main window again, replace it, quit) and writes one JSON event
+// show the main window again, quit) and writes one JSON event
 // per line on stdout after a record separator and "kago ". After each
 // input event it waits for the Go client to write a line to the
 // acknowledgement FIFO, so the main thread stays busy while the client
@@ -193,9 +193,6 @@ function command(c) {
     case 'show':
       win.makeKeyAndOrderFront(null);
       break;
-    case 'replace':
-      replaceMain();
-      break;
     case 'quit':
       $.exit(0);
   }
@@ -223,15 +220,17 @@ function openMain(x, y, width, height, style) {
   win.makeFirstResponder(view);
 }
 
-// replaceMain closes the main window and opens a new one in its place,
-// like an application whose splash window gives way to its main window.
-function replaceMain() {
-  var old = win, content = win.contentRectForFrameRect(win.frame);
-  openMain(content.origin.x, content.origin.y, content.size.width, content.size.height, Number(old.styleMask));
-  old.delegate = null;
-  old.orderOut(null);
-  old.close;
-  $.CATransaction.flush;
+// splash shows a plain window titled like the main window until the
+// process exits after 450 ms, as a splash window gives way to the main one.
+function splash(width, height, title) {
+  var w = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer($.NSMakeRect(200, 200, width, height), 1, $.NSBackingStoreBuffered, false);
+  w.releasedWhenClosed = false;
+  w.title = title;
+  w.backgroundColor = $.NSColor.colorWithSRGBRedGreenBlueAlpha(0x18 / 255, 0x30 / 255, 0x46 / 255, 1);
+  w.makeKeyAndOrderFront(null);
+  app.activateIgnoringOtherApps(true);
+  $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.45));
+  $.exit(0);
 }
 
 // openSecond opens a 160x120 window showing the PNG at path, its client
@@ -275,6 +274,7 @@ function togglePopup() {
 
 function run(argv) {
   var width = parseInt(argv[0], 10), height = parseInt(argv[1], 10), title = argv[2];
+  if (argv[3] === 'splash') { splash(width, height, title); }
   acks = $.NSFileHandle.fileHandleForReadingAtPath(argv[3]);
   // Titled, closable unless the client has no close request, miniaturizable and resizable.
   var style = argv[4] === 'closable' ? 1 | 2 | 4 | 8 : 1 | 4 | 8;

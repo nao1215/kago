@@ -4,8 +4,10 @@ package macos
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image"
+	"slices"
 
 	"github.com/nao1215/kago/internal/driver"
 )
@@ -26,7 +28,8 @@ type display struct {
 
 // fit places w so its client area has the session's size, and waits until
 // it does. The frame gets the title bar inset on top of the size. It returns
-// the window as listed once it holds the size.
+// the window as listed once it holds the size, and errLeftScreen once w is
+// gone or off screen, such as a splash window that gave way.
 func (s *session) fit(ctx context.Context, w appWindow) (appWindow, error) {
 	var screen display
 	if err := s.bridge.call(ctx, "display", nil, &screen); err != nil {
@@ -47,11 +50,11 @@ func (s *session) fit(ctx context.Context, w appWindow) (appWindow, error) {
 		if err != nil {
 			return false, err
 		}
-		for _, listed := range windows {
-			if listed.id == w.id {
-				w = listed
-			}
+		i := slices.IndexFunc(windows, func(l appWindow) bool { return l.id == w.id })
+		if i < 0 || !windows[i].shown {
+			return false, errLeftScreen
 		}
+		w = windows[i]
 		if w.frame == want {
 			return true, nil
 		}
@@ -65,11 +68,17 @@ func (s *session) fit(ctx context.Context, w appWindow) (appWindow, error) {
 		var placed bool
 		return false, s.bridge.call(ctx, "place", map[string]any{"pid": w.pid, "from": frameJSON(from), "to": frameJSON(want)}, &placed)
 	}, nil)
+	if errors.Is(err, errLeftScreen) {
+		return w, err
+	}
 	if err != nil {
 		return w, &driver.SizeError{Requested: [2]int{s.width, s.height}, Observed: [2]int{w.client.Dx(), w.client.Dy()}, Err: err}
 	}
 	return w, nil
 }
+
+// errLeftScreen reports that the window fit was sizing is gone or off screen.
+var errLeftScreen = errors.New("the window left the screen while kago sized it")
 
 // frameJSON is r as the bridge takes a frame.
 func frameJSON(r image.Rectangle) map[string]int {

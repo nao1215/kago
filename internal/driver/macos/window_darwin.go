@@ -223,8 +223,19 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 // target returns the window the step addresses once it is shown. It fails
 // once the application exited, and under driver.WithoutWindowWait returns
 // driver.ErrWindowUnavailable at once instead of waiting. A subject kago has
-// not sized yet is placed and sized first.
+// not sized yet is placed and sized first; one that leaves the screen
+// meanwhile is looked for again.
 func (s *session) target(ctx context.Context) (appWindow, error) {
+	for {
+		w, err := s.shownTarget(ctx)
+		if !errors.Is(err, errLeftScreen) {
+			return w, err
+		}
+	}
+}
+
+// shownTarget is one search of target.
+func (s *session) shownTarget(ctx context.Context) (appWindow, error) {
 	var found appWindow
 	var windows []appWindow
 	err := poll(ctx, func() (bool, error) {

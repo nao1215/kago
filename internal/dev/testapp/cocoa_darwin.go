@@ -55,9 +55,6 @@ type cocoaApp struct {
 	secondColor uint32
 	// hidden is whether the main window is hidden.
 	hidden bool
-	// splashTicks counts down the ticks until the splash window gives way
-	// to the main window.
-	splashTicks int
 }
 
 // cocoaEvent is one event cocoa.js reports.
@@ -118,7 +115,11 @@ func runCocoa() (err error) {
 		a.state = uint32(n)
 	}
 	if os.Getenv("KAGO_SPLASH") == "1" {
-		a.splashTicks = 15
+		// A splash window of its own process, gone with it, gives way to the main window.
+		if err := showSplash(script, a.width, a.height); err != nil {
+			return err
+		}
+		a.state = 7
 	}
 	fifo := filepath.Join(dir, "acks")
 	if err := syscall.Mkfifo(fifo, 0600); err != nil {
@@ -180,6 +181,16 @@ func runCocoa() (err error) {
 			return fmt.Errorf("the window process exited: %w", child.Exit())
 		}
 	}
+}
+
+// showSplash runs cocoa.js to show a splash window until it exits.
+func showSplash(script string, width, height int) error {
+	child, err := process.Start(context.Background(), "/usr/bin/osascript", []string{"-l", "JavaScript", script, strconv.Itoa(width), strconv.Itoa(height), "kago main", "splash"}, os.Environ(), filepath.Dir(script), os.Stderr)
+	if err != nil {
+		return err
+	}
+	<-child.Done()
+	return child.Exit()
 }
 
 // acknowledge lets the window go on after an input event it waits on.
@@ -440,18 +451,6 @@ func (a *cocoaApp) changeState(state uint32) error {
 }
 
 func (a *cocoaApp) tick() error {
-	if a.splashTicks > 0 {
-		if a.splashTicks--; a.splashTicks == 0 {
-			// The splash window gives way to the main window.
-			a.state = 7
-			if err := a.send(map[string]string{"op": "replace"}); err != nil {
-				return err
-			}
-			if err := a.draw(); err != nil {
-				return err
-			}
-		}
-	}
 	if a.markerAnimation {
 		a.marker = !a.marker
 		if err := a.draw(); err != nil {
