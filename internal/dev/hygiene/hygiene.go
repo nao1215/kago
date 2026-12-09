@@ -27,6 +27,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 var Decisions = []Decision{
 	{"K035", "identical-shots", "Two shots of a scenario with input between them whose approved images hold the same pixels do not check that input, as the foot spec's click and wheel once did not; scan-shots warns about each such pair", "Make the input change what the second shot shows, or drop the shot that repeats the first", "TestInputBetweenShots/TestIdenticalShotsGuard"},
 	{"K034", "driver-parity", "Every driver stops an application and reports its end the same way, so the close grace, the signals and the exit status are handled once, in driver.Stop and process.Child.Ended", "Pass the driver's close request to driver.Stop and return its driver.Exit", "TestDriverParity/TestDriverParityGuard"},
+	{"K036", "inspect-keys", "Every driver's state for --debug-steps and the flight recording names the same things with the same keys, so a trace reads alike on every system", "Add the key to the driver's Inspect, or to inspectKeys in internal/dev/hygiene/inspect.go when every driver gains it", "TestInspectKeys/TestInspectKeysGuard"},
 	{"K033", "platform-terms", "The spec, engine and diagnostics hold for every driver, so their messages, meanings and repairs do not name one driver's display stack", "Let the driver report the detail, as driver.Exit names the close request and a driver's error names its missing programs, and word the shared text without it", "TestPlatformTerms/TestPlatformTermsGuard"},
 	{"K032", "driver-methods", "Every method of the driver contract is called by the engine, so a new driver implements nothing unused", "Call the method from the engine, or remove it from the interface and keep it private to the driver that needs it", "TestDriverMethods/TestDriverMethodsGuard"},
 	{"K031", "file-size", "A file holds one responsibility; past 500 lines every file in kago held several, and past 800 lines a test file did", "Split the file by responsibility, moving declarations without changing them, and move their tests along", "TestFileSize/TestFileSizeGuard"},
@@ -236,6 +237,9 @@ func Scan(root string) (map[string][]string, error) {
 			all["K002"] = append(all["K002"], issues...)
 			all["K025"] = append(all["K025"], issues...)
 		}
+	}
+	if issues := CheckInspectKeys(os.DirFS(root)); len(issues) > 0 {
+		all["K036"] = issues
 	}
 	if issues := scanKeyReferences(root); len(issues) > 0 {
 		all["K027"] = issues

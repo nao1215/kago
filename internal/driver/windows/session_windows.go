@@ -217,7 +217,7 @@ func (s *session) inspect(windows []appWindow) map[string]any {
 		state["human_input"] = err.Error()
 	}
 	if ids, err := s.job.processes(); err == nil {
-		state["job_processes"] = ids
+		state["processes"] = ids
 	}
 	var origin point
 	for _, w := range windows {

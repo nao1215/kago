@@ -333,19 +333,24 @@ func (s *session) Inspect(ctx context.Context) (state map[string]any, err error)
 		state = map[string]any{"application_log": s.appLog.String()}
 	}
 	state["display_server_log"] = linuxhost.LogTail(s.log.String())
+	if s.app != nil {
+		if pids, groupErr := linuxhost.GroupMembers(ctx, "/proc", s.app.PID()); groupErr == nil {
+			state["processes"] = pids
+		}
+	}
 	return state, err
 }
 
 func (s *session) inspect(views []node) map[string]any {
 	addressed := s.windows.addressed()
-	state := map[string]any{"application_log": s.appLog.String(), "runtime_directory": s.runtime, "size": []int{s.width, s.height}, "subject_window": s.windows.subject, "window": addressed, "window_exists": false, "input_focus": int64(0), "damage_events": s.damage.count()}
+	state := map[string]any{"application_log": s.appLog.String(), "runtime_directory": s.runtime, "size": []int{s.width, s.height}, "subject_window": s.windows.subject, "window": addressed, "captured_window": addressed, "capture_rule": "addressed window as the output shows it, clipped to the output", "window_exists": false, "input_focus": int64(0), "active_window": int64(0), "damage_events": s.damage.count()}
 	windows := make([]map[string]any, 0, len(views))
 	var origin image.Point
 	for _, v := range views {
 		r := v.client()
 		windows = append(windows, map[string]any{"id": v.ID, "app_id": v.AppID, "title": v.Name, "pid": v.PID, "focused": v.Focused, "client": []int{r.X, r.Y, r.Width, r.Height}})
 		if v.Focused {
-			state["input_focus"] = v.ID
+			state["input_focus"], state["active_window"] = v.ID, v.ID
 		}
 		if addressed != 0 && v.ID == addressed {
 			origin = image.Pt(r.X, r.Y)
