@@ -309,7 +309,7 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input, fla
 		if len(p) != 3 {
 			return fmt.Errorf("wheel needs three values")
 		}
-		return s.scroll(ctx, wheelEvents(p[2], flags))
+		return s.scroll(ctx, start, wheelEvents(p[2], flags))
 	case driver.Click:
 		return s.post(ctx, clickEvents(start, in.Button, in.Count, flags))
 	default:
@@ -336,14 +336,22 @@ func clickEvents(at image.Point, b driver.Button, count int, flags uint64) []eve
 	return events
 }
 
-// scroll posts wheel notches one at a time, each after the application read
-// the one before. macOS joins scroll events an application has not read
-// yet into one, and an application that counts events, such as one that
-// zooms a step per event, would see fewer notches than the spec sent.
-func (s *session) scroll(ctx context.Context, notches []event) error {
+// scroll posts wheel notches one at a time at the point. macOS joins a
+// scroll event the application has not read yet with the next one, and an
+// application that counts events, such as one that zooms a step per event,
+// would see fewer notches than the spec sent. Waiting for the application
+// to answer an accessibility request between notches is not enough: the
+// answer does not pass through the event queue, so the first notch can
+// still be queued (CI saw 2 joined notches in 40 runs). A pointer move to
+// the point between two notches keeps them apart in the queue; the pointer
+// is already there, so the application sees no motion.
+func (s *session) scroll(ctx context.Context, at image.Point, notches []event) error {
 	for i, notch := range notches {
 		if i > 0 {
 			if err := s.fence(ctx); err != nil {
+				return err
+			}
+			if err := s.post(ctx, []event{{Kind: "move", X: at.X, Y: at.Y, Flags: notch.Flags}}); err != nil {
 				return err
 			}
 		}

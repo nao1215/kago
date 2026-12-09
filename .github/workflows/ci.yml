@@ -145,7 +145,7 @@ jobs:
         run: |
           go build -o bin/kago ./cmd/kago
           go build -o bin/kago-testapp ./internal/dev/testapp
-          KAGO_BIN=$PWD/bin/kago KAGO_TESTAPP=$PWD/bin/kago-testapp go test -tags=e2e -count=40 -timeout=15m -run '^TestMacOSPointer$' -v ./internal/dev/integration > "$RUNNER_TEMP/probe.log" 2>&1 || true
+          KAGO_BIN=$PWD/bin/kago KAGO_TESTAPP=$PWD/bin/kago-testapp go test -tags=e2e -count=200 -timeout=25m -run '^TestMacOSPointer$' -v ./internal/dev/integration > "$RUNNER_TEMP/probe.log" 2>&1 || true
           echo "pass: $(grep -c -- '--- PASS: TestMacOSPointer' "$RUNNER_TEMP/probe.log") fail: $(grep -c -- '--- FAIL: TestMacOSPointer' "$RUNNER_TEMP/probe.log")"
           grep -o 'read [0-9]* wheel events with ctrl' "$RUNNER_TEMP/probe.log" | sort | uniq -c || true
       - name: make e2e-macos
