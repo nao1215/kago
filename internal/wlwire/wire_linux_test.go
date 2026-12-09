@@ -233,6 +233,56 @@ func TestConnReadClosesReceivedDescriptors(t *testing.T) {
 	}
 }
 
+// With KeepFDs a received descriptor stays open until TakeFD hands it over,
+// and a descriptor that did not arrive is an error.
+func TestConnKeepsDescriptorsUntilTaken(t *testing.T) {
+	c, peer := socketPair(t)
+	c.KeepFDs()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	closing(t, r.Close)
+	if _, _, err := peer.WriteMsgUnix(frame(5, 0, nil), unix.UnixRights(int(w.Fd())), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Read(); err != nil {
+		t.Fatal(err)
+	}
+	fd, err := c.TakeFD()
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := os.NewFile(uintptr(fd), "kept")
+	closing(t, kept.Close)
+	if _, err := kept.WriteString("x"); err != nil {
+		t.Fatal(err)
+	}
+	got := make([]byte, 1)
+	if _, err := io.ReadFull(r, got); err != nil || got[0] != 'x' {
+		t.Fatalf("the kept descriptor does not reach the pipe: %q %v", got, err)
+	}
+	if _, err := c.TakeFD(); err == nil {
+		t.Fatal("TakeFD returned a descriptor that did not arrive")
+	}
+}
+
+func TestReaderDecodesSignedAndFixedArguments(t *testing.T) {
+	r := Reader{B: (&Args{}).Int(-5).Int(FixedFrom(-1.5)).Int(FixedFrom(2.25)).Bytes()}
+	if got := r.Int(); got != -5 {
+		t.Fatalf("Int = %d, want -5", got)
+	}
+	if a, b := r.Fixed(), r.Fixed(); a != -1.5 || b != 2.25 || r.Err != nil {
+		t.Fatalf("Fixed = %g, %g (%v), want -1.5, 2.25", a, b, r.Err)
+	}
+	if got := r.Fixed(); got != 0 || r.Err == nil {
+		t.Fatalf("Fixed past the arguments = %g (%v), want an error", got, r.Err)
+	}
+}
+
 func TestReaderRejectsTruncatedArguments(t *testing.T) {
 	for name, body := range map[string][]byte{
 		"short uint":            {1, 2},
