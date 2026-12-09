@@ -126,6 +126,15 @@ type dibHeader struct {
 	colors               [1]uint32
 }
 
+// w32 calls proc. Like LazyProc.Call, it moves what its pointer arguments
+// point to onto the heap: the window procedure runs inside GetMessageW for
+// a message another thread sends, such as kago's PrintWindow, and when it
+// grows the goroutine's stack, a MSG left on the old stack received the
+// next message while the loop dispatched the previous one again. A click's
+// release then arrived as a second press, or a key's release as a second
+// character.
+//
+//go:uintptrescapes
 func w32(proc *win.LazyProc, args ...uintptr) uintptr {
 	r, _, _ := proc.Call(args...)
 	return r
