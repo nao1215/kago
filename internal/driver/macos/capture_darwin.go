@@ -242,7 +242,13 @@ func (s *session) watch(ctx context.Context) {
 			// Wake a waiting engine; its next operation reports the input.
 			s.notify()
 		}
+		started := time.Now()
 		sum, err := s.sample(ctx)
+		took := int64(time.Since(started))
+		s.lastSample.Store(took)
+		if took > s.longestSample.Load() {
+			s.longestSample.Store(took)
+		}
 		if err != nil || sum != last {
 			last = sum
 			s.notify()

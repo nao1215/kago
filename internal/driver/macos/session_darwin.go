@@ -59,6 +59,9 @@ type session struct {
 	// CGWindowListCreateImage, so captures and samples go through
 	// screencapture.
 	slowCapture atomic.Bool
+	// lastSample and longestSample are the durations of the sampling's
+	// last and longest pass, which bound how soon Changes reports a change.
+	lastSample, longestSample atomic.Int64
 	// hidBaseline holds the HID system's counters when the session
 	// started; human holds the KGO4006 error once they moved.
 	hidBaseline hidCounts
@@ -252,6 +255,7 @@ func (s *session) Inspect(ctx context.Context) (state map[string]any, err error)
 			state["human_input"] = (*human).Error()
 		}
 		state["frontmost_process"] = axFrontmost()
+		state["sample_ms"] = []float64{float64(s.lastSample.Load()) / 1e6, float64(s.longestSample.Load()) / 1e6}
 		var origin image.Point
 		for _, w := range windows {
 			if w.id == addressed {
