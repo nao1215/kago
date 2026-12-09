@@ -136,10 +136,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # rosier's own checkout path on its runners: the remove spec's dialog
+      # shows the library's absolute path, so the images match only there.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: rosier-build
-          path: ${{ runner.temp }}/rosier
+          path: ${{ runner.workspace }}/../rosier/rosier
       # rosier's run-time libraries: libmpv2 plays and thumbnails the video,
       # Noto CJK draws the language menu and the Japanese screen.
       - uses: $/.github/actions/setup-kago
@@ -167,10 +169,11 @@ jobs:
       # finds rosier through ROSIER_BIN.
       - name: Run the spec
         env:
-          ROSIER_BIN: ${{ runner.temp }}/rosier/target/release/rosier
+          ROSIER_BIN: ${{ runner.workspace }}/../rosier/rosier/target/release/rosier
+          SPECS: ${{ runner.workspace }}/../rosier/rosier/tests/screens
         run: |
           chmod +x "$ROSIER_BIN"
-          spec="$RUNNER_TEMP/rosier/tests/screens/$SPEC.kago.yaml"
+          spec="$SPECS/$SPEC.kago.yaml"
           # One scenario at a time, as rosier runs them: the timed steps
           # (tooltips, the controls fading) do not share the CPU.
           args=(--parallel 1 --artifacts-dir "$RUNNER_TEMP/kago")
