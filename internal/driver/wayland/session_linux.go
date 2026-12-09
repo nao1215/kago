@@ -366,3 +366,6 @@ func (s *session) inspect(views []node) map[string]any {
 	}
 	return state
 }
+
+// Output returns the application's output and its change notifications.
+func (s *session) Output() (string, <-chan struct{}) { return s.appLog.String(), s.appLog.Changed }

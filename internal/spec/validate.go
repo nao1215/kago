@@ -194,6 +194,10 @@ func validateWait(scope string, w Wait, settling Settle) error {
 		return checkHold(scope, p.Hold, p.Timeout)
 	case ConditionScreen:
 		return checkHold(scope, w.Hold(), w.ScreenDeadline())
+	case ConditionOutput:
+		if !w.StableFor.IsZero() {
+			return fmt.Errorf("%s.output takes no stable_for; output that appeared stays written", scope)
+		}
 	case ConditionPixels:
 		r := w.Settle(settling)
 		return checkHold(scope, r.Quiet, r.Timeout)
@@ -325,13 +329,21 @@ const (
 	ConditionScreen Condition = "screen"
 	// ConditionFile waits for a workdir file to hold.
 	ConditionFile Condition = "file"
+	// ConditionOutput waits for the application's output to match.
+	ConditionOutput Condition = "output"
 )
+
+// OutputTimeout bounds an output wait without a timeout, as a file wait's
+// default does.
+const OutputTimeout = 5 * time.Second
 
 // Condition returns the condition the wait selects; decoding guarantees exactly one.
 func (w Wait) Condition() Condition {
 	switch {
 	case w.File != "":
 		return ConditionFile
+	case w.Output != "":
+		return ConditionOutput
 	case w.Screen != "":
 		return ConditionScreen
 	case !w.Delay.IsZero():

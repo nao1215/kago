@@ -35,6 +35,7 @@ func (d *stillDriver) Capture(context.Context) (*image.RGBA, error) {
 }
 func (d *stillDriver) Changes() <-chan struct{}               { return d.changes }
 func (d *stillDriver) Memory(context.Context) (uint64, error) { return 1, nil }
+func (d *stillDriver) Output() (string, <-chan struct{})      { return "", nil }
 func (d *stillDriver) Stop(context.Context, time.Duration) (driver.Exit, error) {
 	return driver.Exit{}, nil
 }

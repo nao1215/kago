@@ -18,6 +18,7 @@ import (
 
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/process"
 )
 
 type fakeDriver struct {
@@ -28,6 +29,8 @@ type fakeDriver struct {
 	captureErr error
 	launched   driver.App
 	launchHook func(driver.App)
+	// output is what the application wrote.
+	output *process.Log
 }
 
 func (f *fakeDriver) Launch(_ context.Context, a driver.App) error {
@@ -50,7 +53,13 @@ func (f *fakeDriver) Input(_ context.Context, in driver.Input) error {
 func (f *fakeDriver) Capture(context.Context) (*image.RGBA, error) { return f.frame, f.captureErr }
 func (f *fakeDriver) Changes() <-chan struct{}                     { return f.changes }
 func (f *fakeDriver) Memory(context.Context) (uint64, error)       { return 4096, nil }
-func (f *fakeDriver) Close() error                                 { f.closed = true; return nil }
+func (f *fakeDriver) Output() (string, <-chan struct{}) {
+	if f.output == nil {
+		f.output = process.NewLog()
+	}
+	return f.output.String(), f.output.Changed
+}
+func (f *fakeDriver) Close() error { f.closed = true; return nil }
 
 // AwaitInputRead returns at once: the fake applies input when it receives it.
 func (f *fakeDriver) AwaitInputRead(context.Context) error { return nil }

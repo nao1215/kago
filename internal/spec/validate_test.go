@@ -260,3 +260,23 @@ func TestRecordNamesReadInLowercase(t *testing.T) {
 		t.Fatal("records spelled Op and op were accepted as two metrics")
 	}
 }
+
+func TestOutputWait(t *testing.T) {
+	head := "version: '1'\napp: {command: x, size: [10, 10]}\nscenarios:\n  - name: a\n    steps:\n"
+	spec, err := Parse("a.kago.yaml", []byte(head+"      - wait: {output: 'saved [0-9]+', timeout: 1s}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := spec.Scenarios[0].Steps[0].Wait; w.Condition() != ConditionOutput || w.Output != "saved [0-9]+" {
+		t.Fatalf("wait %+v", w)
+	}
+	for step, want := range map[string]string{
+		"      - wait: {output: '('}":                      "output",
+		"      - wait: {output: a, file: b}":               "exactly one",
+		"      - wait: {output: a, masks: [[0, 0, 1, 1]]}": "masks require",
+	} {
+		if _, err := Parse("a.kago.yaml", []byte(head+step+"\n")); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: error %v, want %q", strings.TrimSpace(step), err, want)
+		}
+	}
+}

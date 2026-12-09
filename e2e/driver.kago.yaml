@@ -106,6 +106,8 @@ scenarios:
   steps:
   - shot: initial
   - key: x
+  # With KAGO_TRACE_INPUTS every client prints the state a key left.
+  - wait: {output: 'state=1 marker', timeout: 5s}
   - restart: {}
   - wait: {screen: initial, timeout: 5s}
 settling:

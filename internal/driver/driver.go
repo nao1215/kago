@@ -271,6 +271,10 @@ type Driver interface {
 	Changes() <-chan struct{}
 	// Memory returns resident bytes for the launched process tree, excluding the compositor.
 	Memory(context.Context) (uint64, error)
+	// Output returns what the application wrote to its standard output and
+	// error since the session started, and a channel that receives a value
+	// after it writes more.
+	Output() (string, <-chan struct{})
 	// Stop ends the application before Close, so it can exit cleanly. It
 	// waits for the application's processes to exit: the launched process
 	// and the processes the driver owns with it, so a launcher that exited
