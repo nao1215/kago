@@ -35,9 +35,9 @@ on:
         type: string
         default: ""
       display:
-        description: Linux display server kago drives rosier on (kago run --display).
+        description: Where kago drives rosier, x11 or wayland (kago run --display on Linux) or macos (the macOS driver on a macOS runner).
         type: choice
-        options: [x11, wayland]
+        options: [x11, wayland, macos]
         default: x11
       debug:
         description: Keep before/after frames and the driver's window state for every step (kago --debug-steps).
@@ -59,7 +59,7 @@ env:
 jobs:
   build:
     name: build rosier
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.display == 'macos' && 'macos-15' || 'ubuntu-latest' }}
     timeout-minutes: 30
     outputs:
       specs: ${{ steps.list.outputs.specs }}
@@ -72,7 +72,7 @@ jobs:
         env:
           ONLY: ${{ inputs.spec }}
         run: |
-          specs=$(find e2e/rosier -maxdepth 1 -name '*.kago.yaml' -printf '%f\n' | sed 's/\.kago\.yaml$//' | sort)
+          specs=$(find e2e/rosier -maxdepth 1 -name '*.kago.yaml' -exec basename {} .kago.yaml \; | sort)
           if [ -n "$ONLY" ]; then
             grep -qx -- "$ONLY" <<< "$specs" || { echo "::error::no spec named $ONLY"; exit 1; }
             specs=$ONLY
@@ -88,10 +88,22 @@ jobs:
       # Without the vendored-turbojpeg feature rosier links the system
       # libturbojpeg, so its -dev package replaces cmake and nasm.
       - name: Install the build dependencies
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libxkbcommon-dev libxkbcommon-x11-dev \
             libwayland-dev libvulkan-dev libfontconfig-dev libfreetype-dev libx11-xcb-dev libturbojpeg0-dev
+      # gpui compiles its Metal shaders at build time, and recent Xcode
+      # releases ship the Metal compiler as a separate download. NASM and
+      # cmake build the vendored libjpeg-turbo, as rosier's own macOS build does.
+      - name: Install the build dependencies (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install nasm
+          command -v cmake >/dev/null || brew install cmake
+          if ! xcrun -sdk macosx metal --version >/dev/null 2>&1; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
       # Only the toolchain rust-toolchain.toml names stays installed, so the
       # cache key does not change with the image's other toolchains.
       - name: Install Rust from rust-toolchain.toml
@@ -108,7 +120,9 @@ jobs:
           workspaces: rosier
       - name: Build
         working-directory: rosier
-        run: cargo build --release --locked --features devtools
+        env:
+          FEATURES: ${{ runner.os == 'macOS' && 'devtools,vendored-turbojpeg' || 'devtools' }}
+        run: cargo build --release --locked --features "$FEATURES"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rosier-build
@@ -121,8 +135,8 @@ jobs:
   spec:
     name: ${{ matrix.spec }}
     needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    runs-on: ${{ inputs.display == 'macos' && 'macos-15' || 'ubuntu-latest' }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -143,8 +157,16 @@ jobs:
       # Noto CJK draws the language menu and the Japanese screen.
       - uses: $/.github/actions/setup-kago
         with:
-          gui: "true"
+          gui: ${{ runner.os == 'Linux' }}
           packages: libmpv2 libturbojpeg0 libxkbcommon-x11-0 libvulkan1 libfontconfig1 fonts-noto-cjk ${{ inputs.display == 'wayland' && 'sway' || '' }}
+      # On macOS kago drives the runner's desktop: the 1280x800 window and
+      # its title bar do not fit the 1024x768 display the runner starts
+      # with, and mpv plays the video.
+      - name: Prepare the macOS desktop
+        if: runner.os == 'macOS'
+        run: |
+          brew install mpv
+          osascript -l JavaScript -e 'ObjC.import("CoreGraphics"); var id = $.CGMainDisplayID(); var modes = ObjC.castRefToObject($.CGDisplayCopyAllDisplayModes(id, null)); var set = -1; for (var i = 0; i < modes.count; i++) { var m = modes.objectAtIndex(i); if (Number($.CGDisplayModeGetWidth(m)) === 1920 && Number($.CGDisplayModeGetHeight(m)) === 1080) { set = $.CGDisplaySetDisplayMode(id, m, null); } } if (set !== 0) { throw new Error("no 1920x1080 mode: " + set); } "1920x1080"' 
       # A cover build: every kago run writes coverage data that coverage.yml
       # merges into the reported number.
       - name: Build kago with coverage
@@ -157,12 +179,16 @@ jobs:
       - name: Compare with the approved images
         if: ${{ !inputs.approve }}
         run: |
-          args=(--display "$DISPLAY_SERVER" --keep-shots)
+          args=(--keep-shots)
+          if [ "$RUNNER_OS" = Linux ]; then args+=(--display "$DISPLAY_SERVER"); fi
           if [ -n "$DEBUG_STEPS" ]; then args+=("$DEBUG_STEPS"); fi
           bin/kago run "${args[@]}" --artifacts-dir "$RUNNER_TEMP/kago" "e2e/rosier/$SPEC.kago.yaml"
       - name: Approve new images
         if: ${{ inputs.approve }}
-        run: bin/kago snapshot update --display "$DISPLAY_SERVER" --artifacts-dir "$RUNNER_TEMP/kago" "e2e/rosier/$SPEC.kago.yaml"
+        run: |
+          args=()
+          if [ "$RUNNER_OS" = Linux ]; then args+=(--display "$DISPLAY_SERVER"); fi
+          bin/kago snapshot update "${args[@]}" --artifacts-dir "$RUNNER_TEMP/kago" "e2e/rosier/$SPEC.kago.yaml"
       - name: Upload the approved images
         if: ${{ inputs.approve }}
         uses: $/.github/actions/upload-approved
