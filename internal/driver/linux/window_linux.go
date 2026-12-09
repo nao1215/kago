@@ -158,7 +158,7 @@ func (s *session) refreshTarget(ctx context.Context) error {
 			return false, err
 		}
 		if !mapped && linuxhost.Gone(s.app) {
-			return false, fmt.Errorf("application exited without a mapped client window: %w", s.app.Wait())
+			return false, fmt.Errorf("application exited without a mapped client window: %w", s.app.Exit())
 		}
 		if !mapped && !driver.WaitsForWindow(ctx) {
 			return false, driver.ErrWindowUnavailable
@@ -244,7 +244,7 @@ func (s *session) selectWindow(ctx context.Context, target driver.Window) error 
 			return true, err
 		}
 		if err == nil && linuxhost.Gone(s.app) {
-			err = fmt.Errorf("application exited without a mapped client window: %w", s.app.Wait())
+			err = fmt.Errorf("application exited without a mapped client window: %w", s.app.Exit())
 		}
 		return false, err
 	}, func(err error) error {
@@ -257,8 +257,13 @@ func (s *session) selectWindow(ctx context.Context, target driver.Window) error 
 }
 
 // remapAfter is how long a viewable client may stay unmapped by the
-// compositor before kago maps it again, and how long kago then waits for it.
+// compositor before kago maps it again, and how long kago waits after each
+// remap before the next one.
 const remapAfter = time.Second
+
+// remapAttempts is how many times kago maps a client the compositor does not
+// list again before it leaves the client as it is.
+const remapAttempts = 4
 
 // awaitShown waits until the compositor has mapped every viewable managed client, which
 // wlroots lists in _NET_CLIENT_LIST. Xwayland can commit a client's first
@@ -267,38 +272,77 @@ const remapAfter = time.Second
 // commit). wlroots 0.19 maps a paired surface only on a later commit, and
 // Xwayland sends none while it waits for a frame callback an unmapped surface
 // never gets, so the client stays viewable on the X side but is never shown,
-// raised or activated. A client still unlisted after remapAfter is unmapped
-// and mapped again once, which gives it a new wl_surface and a new pairing; a
-// client the compositor does not list after that is left as it is.
+// raised or activated (wlroots fixed the race after 0.19). Unmapping and
+// mapping the client again gives it a new wl_surface and a new pairing, which
+// can lose the same race independently of the earlier one: on CI about one
+// remap in 50 did, one in 10 with the CPU busy, while a won pairing was listed
+// within 10 ms. A subject whose first frame and only remap both lost it never
+// received a key. So a client still unlisted after remapAfter is mapped again
+// after every further remapAfter, up to remapAttempts times, and one the
+// compositor does not list after that is left as it is so that a client that
+// never draws cannot stall later steps.
 func (s *session) awaitShown(ctx context.Context) error {
-	start := time.Now()
-	return linuxhost.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
+	return awaitListed(ctx, remapAfter, func() ([]xproto.Window, error) {
 		if err := s.currentLifetimes(ctx); err != nil {
-			return false, err
+			return nil, err
 		}
-		hidden, err := s.unshownClients()
-		if err != nil || len(hidden) == 0 {
+		return s.unshownClients()
+	}, s.remap, s.abandon)
+}
+
+// awaitListed polls hidden until it reports no client. A client it reports
+// for interval is passed to remap, and again each time it is still reported
+// interval after its last remap, up to remapAttempts times; one still
+// reported interval after its last remap is passed to abandon, which must
+// keep hidden from reporting it again. A deadline of ctx ends the wait
+// without an error: the operation that needs the client reports it.
+func awaitListed(ctx context.Context, interval time.Duration, hidden func() ([]xproto.Window, error), remap, abandon func(xproto.Window) error) error {
+	type pending struct {
+		// since is when the client was first reported or last remapped.
+		since  time.Time
+		remaps int
+	}
+	seen := map[xproto.Window]*pending{}
+	return linuxhost.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
+		windows, err := hidden()
+		if err != nil || len(windows) == 0 {
 			return true, err
 		}
-		elapsed := time.Since(start)
-		if elapsed >= 2*remapAfter {
-			for _, window := range hidden {
-				if err := s.track(window); err != nil && !vanishedWindow(err) {
+		waiting := false
+		for _, window := range windows {
+			client := seen[window]
+			if client == nil {
+				client = &pending{since: time.Now()}
+				seen[window] = client
+			}
+			if time.Since(client.since) < interval {
+				waiting = true
+				continue
+			}
+			if client.remaps == remapAttempts {
+				if err := abandon(window); err != nil {
 					return false, err
 				}
-				s.abandoned[window] = true
+				continue
 			}
-			return true, nil
-		}
-		if elapsed >= remapAfter {
-			for _, window := range hidden {
-				if err := s.remap(window); err != nil {
-					return false, err
-				}
+			waiting = true
+			if err := remap(window); err != nil {
+				return false, err
 			}
+			client.remaps++
+			client.since = time.Now()
 		}
-		return false, nil
+		return !waiting, nil
 	}, func(error) error { return nil })
+}
+
+// abandon stops waiting for the compositor to list window.
+func (s *session) abandon(window xproto.Window) error {
+	if err := s.track(window); err != nil && !vanishedWindow(err) {
+		return err
+	}
+	s.abandoned[window] = true
+	return nil
 }
 
 // unshownClients returns the viewable managed clients missing from
@@ -328,11 +372,8 @@ func (s *session) unshownClients() ([]xproto.Window, error) {
 	return hidden, nil
 }
 
-// remap unmaps window and asks for it to be mapped again, once per window.
+// remap unmaps window and asks for it to be mapped again.
 func (s *session) remap(window xproto.Window) error {
-	if s.remapped[window] {
-		return nil
-	}
 	if err := s.track(window); err != nil {
 		return ignoreVanished(err)
 	}

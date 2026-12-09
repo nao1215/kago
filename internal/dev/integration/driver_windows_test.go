@@ -17,6 +17,7 @@ import (
 
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/windows"
+	"github.com/nao1215/kago/internal/process"
 )
 
 // windowsSession starts the Windows driver at 320x240 and launches the
@@ -146,6 +147,51 @@ func TestWindowsKeys(t *testing.T) {
 	}
 	if human, ok := state["human_input"]; ok {
 		t.Fatalf("injected input was taken for human input: %v", human)
+	}
+}
+
+// TestWindowsChordsFromNewProcess checks chords sent by a kago process
+// that has not sent input before, as every kago run is: it runs the built
+// kago, since this test process has sent input in earlier tests. Its fence
+// attached the input thread to the application's thread while the chord
+// was still unread; AttachThreadInput resets the key state, so the
+// application read ctrl-shift-n without ctrl and typed a for A.
+func TestWindowsChordsFromNewProcess(t *testing.T) {
+	app, binary := os.Getenv("KAGO_TESTAPP"), os.Getenv("KAGO_BIN")
+	if app == "" || binary == "" {
+		t.Fatal("KAGO_TESTAPP and KAGO_BIN must identify built executables")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "chords.kago.yaml")
+	// The log lives in the test directory: the scenario workdir is removed
+	// when the run ends.
+	log := filepath.ToSlash(filepath.Join(dir, "input"))
+	source := "version: '1'\napp:\n  command: " + app + "\n  size: [320, 240]\n  env: {KAGO_INPUT_LOG: '" + log + "', KAGO_RECORD_ONLY: '1'}\nscenarios:\n  - name: chords\n    steps:\n      - key: ctrl-shift-n\n      - key: A\n"
+	// #nosec G703 -- The spec is written inside the test-owned temporary directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	output := process.NewLog()
+	child, err := process.Start(ctx, binary, []string{"run", "--parallel", "1", "--artifacts-dir", filepath.Join(dir, "trace"), path}, os.Environ(), "", output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := child.Wait(); err != nil {
+		t.Fatalf("kago run: %v\n%s", err, output.String())
+	}
+	// #nosec G304 -- The log is written inside the test-owned directory.
+	data, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	for _, want := range []string{"key 0x11 pressed mods=ctrl", "key 0x4e pressed mods=shift+ctrl", "key 0x41 pressed mods=shift", "char U+0041 mods=shift"} {
+		if !slices.Contains(lines, want) {
+			t.Errorf("the client never logged %q: %q", want, lines)
+		}
 	}
 }
 
