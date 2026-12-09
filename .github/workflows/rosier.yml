@@ -129,6 +129,7 @@ jobs:
           path: |
             rosier/target/release/rosier
             rosier/tests/screens/library
+            rosier/tests/fixtures
           if-no-files-found: error
           retention-days: 3
 
