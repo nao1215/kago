@@ -13,6 +13,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
@@ -55,13 +56,12 @@ func (s *session) composite(ctx context.Context, target appWindow, windows []app
 	frame := image.NewRGBA(image.Rectangle{Max: target.client.Size()})
 	for i, w := range stack(target, windows) {
 		img, err := s.shoot(ctx, w)
-		switch {
-		case err == nil:
-		case i > 0 && ctx.Err() == nil:
+		if err != nil {
+			if i == 0 || ctx.Err() != nil || s.stillShown(ctx, w) {
+				return nil, err
+			}
 			// A window above the target closed after the listing.
 			continue
-		default:
-			return nil, err
 		}
 		op := draw.Over
 		if i == 0 {
@@ -73,6 +73,12 @@ func (s *session) composite(ctx context.Context, target appWindow, windows []app
 		frame.Pix[i] = 0xff
 	}
 	return frame, nil
+}
+
+// stillShown reports whether w is listed and shown, or cannot be told.
+func (s *session) stillShown(ctx context.Context, w appWindow) bool {
+	windows, err := s.listWindows(ctx)
+	return err != nil || slices.ContainsFunc(windows, func(l appWindow) bool { return l.id == w.id && l.shown })
 }
 
 // stack returns target and then, bottom to top, the shown windows above it,
@@ -93,18 +99,23 @@ func stack(target appWindow, windows []appWindow) []appWindow {
 
 // shoot captures the frame of w, without its shadow, as RGBA of the
 // frame's size in points: a display at another scale was refused by fit.
-// The bridge copies the window from the window server; once that fails,
-// every later capture goes through screencapture.
+// The bridge copies the window from the window server; on a system
+// without CGWindowListCreateImage every capture goes through screencapture
+// instead. Any other failure is the capture's.
 func (s *session) shoot(ctx context.Context, w appWindow) (*image.RGBA, error) {
 	if !s.slowCapture.Load() {
 		img, err := s.copyWindow(ctx, w)
-		if err == nil || ctx.Err() != nil {
+		if err == nil || !strings.Contains(err.Error(), noWindowImage) {
 			return img, err
 		}
 		s.slowCapture.Store(true)
 	}
 	return s.screencapture(ctx, w)
 }
+
+// noWindowImage is what the bridge says when the system has no
+// CGWindowListCreateImage, as bridge.js words it.
+const noWindowImage = "CGWindowListCreateImage is unavailable"
 
 // copiedImage is a window image as the bridge copies it.
 type copiedImage struct {

@@ -262,8 +262,11 @@ var includingWindow = 8, ignoreFraming = 1;
 // windowImage returns the window server's copy of window id, or null. The
 // function is deprecated since macOS 14 yet answers within about 10 ms, ten
 // times faster than screencapture; the driver falls back to screencapture
-// when it fails.
+// only on a system without it.
 function windowImage(id) {
+  if (typeof $.CGWindowListCreateImage !== 'function') {
+    throw new Error('CGWindowListCreateImage is unavailable');
+  }
   var image = $.CGWindowListCreateImage($.CGRectNull, includingWindow, id, ignoreFraming);
   return image ? image : null;
 }
