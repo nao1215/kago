@@ -93,12 +93,6 @@ func (s *session) press(ctx context.Context, names []string) (err error) {
 	return nil
 }
 
-// shifted reports whether name is a character on the US layout's shifted level.
-func shifted(name string) bool {
-	runes := []rune(name)
-	return len(runes) == 1 && usKeys[runes[0]].shift
-}
-
 func (s *session) releaseKeys(keys []key) error {
 	var failures []error
 	for i := len(keys) - 1; i >= 0; i-- {
@@ -117,6 +111,9 @@ func (s *session) pointer(client rect, in driver.Input) error {
 			return fmt.Errorf("pointer (%d, %d) is outside the selected window %dx%d", x, y, client.Width, client.Height)
 		}
 		return s.dev.moveTo(client.X+x, client.Y+y, s.width, s.height)
+	}
+	if err := s.enter(client, p[0], p[1], moveTo); err != nil {
+		return err
 	}
 	if err := moveTo(p[0], p[1]); err != nil {
 		return err
@@ -146,6 +143,40 @@ func (s *session) pointer(client rect, in driver.Input) error {
 	default:
 		return fmt.Errorf("unknown input %q", in.Kind)
 	}
+}
+
+// enter moves the pointer into the addressed window next to (x, y) when
+// the last pointer action left it over another window or none. sway reports
+// the point a pointer enters a surface at with wl_pointer.enter alone, and
+// a toolkit such as gpui hovers only on wl_pointer.motion; the move from the
+// neighbour gives the window the motion to (x, y) a mouse moved there gives.
+func (s *session) enter(client rect, x, y int, moveTo func(x, y int) error) error {
+	id := s.windows.addressed()
+	if s.pointerOver == id {
+		return nil
+	}
+	if x < 0 || y < 0 || x >= client.Width || y >= client.Height {
+		return nil
+	}
+	if n, ok := entry(client, x, y); ok {
+		if err := moveTo(n.X, n.Y); err != nil {
+			return err
+		}
+	}
+	s.pointerOver = id
+	return nil
+}
+
+// entry returns a point of the client area beside (x, y); ok is false
+// when the area is that one pixel.
+func entry(client rect, x, y int) (image.Point, bool) {
+	for _, d := range []image.Point{{X: -1}, {X: 1}, {Y: -1}, {Y: 1}} {
+		n := image.Pt(x+d.X, y+d.Y)
+		if n.X >= 0 && n.Y >= 0 && n.X < client.Width && n.Y < client.Height {
+			return n, true
+		}
+	}
+	return image.Point{}, false
 }
 
 func (s *session) clicks(in driver.Input) error {

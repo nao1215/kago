@@ -88,6 +88,30 @@ func TestKeymapSparesTakenThenReleased(t *testing.T) {
 	}
 }
 
+// A key name for a character on the shifted level presses shift as the
+// character itself does: question reaches the client as ?, not /.
+func TestShiftedNamedKeys(t *testing.T) {
+	for name, want := range map[string]bool{
+		"question": true, "plus": true, "less": true, "greater": true, "Question": true,
+		"?": true, "+": true, "A": true,
+		"minus": false, "hyphen": false, "comma": false, "period": false, "bracketleft": false, "ctrl": false, "shift": false,
+		"/": false, "a": false, "日": false, "notakey": false,
+	} {
+		if got := shifted(name); got != want {
+			t.Errorf("shifted(%q) = %t, want %t", name, got, want)
+		}
+	}
+	for _, name := range driver.NamedKeys {
+		k, _, err := (&keymap{}).lookup(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if shifted(name) != k.shift {
+			t.Errorf("%s: shifted %t, but its key is %+v", name, shifted(name), k)
+		}
+	}
+}
+
 func TestKeymapTextWithoutSpares(t *testing.T) {
 	var m keymap
 	if text := m.text(); strings.Contains(text, "override") {

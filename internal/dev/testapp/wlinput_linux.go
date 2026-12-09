@@ -30,6 +30,7 @@ const (
 	pointerEventMotion       = 2
 	pointerEventButton       = 3
 	pointerEventAxis         = 4
+	pointerEventFrame        = 5
 	pointerEventAxisDiscrete = 8
 
 	btnLeft   = 0x110
@@ -172,7 +173,16 @@ func (a *wlApp) onPointer(msg wlwire.Message) error {
 		if r.Err != nil {
 			return r.Err
 		}
+		a.scrolled = true
 		return receipt("KAGO_INPUT_LOG", fmt.Sprintf("discrete %d %d", axis, steps))
+	case pointerEventFrame:
+		// A toolkit turns the scroll events of one frame into one scroll
+		// event, as gpui does; the log marks where each ends.
+		if !a.scrolled {
+			return nil
+		}
+		a.scrolled = false
+		return receipt("KAGO_INPUT_LOG", "frame")
 	}
 	return r.Err
 }
@@ -212,6 +222,7 @@ func (a *wlApp) button(at, button uint32, down bool) error {
 // axis logs a scroll; on the vertical axis, scrolling up paints state 4
 // and down state 5, as the X11 client does for buttons 4 and 5.
 func (a *wlApp) axis(axis uint32, value float64) error {
+	a.scrolled = true
 	if err := receipt("KAGO_INPUT_LOG", fmt.Sprintf("axis %d %g mods=%d", axis, value, a.modifiers)); err != nil {
 		return err
 	}

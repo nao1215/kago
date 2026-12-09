@@ -39,6 +39,9 @@ type wlApp struct {
 	changes                        chan uint32
 	ballast                        [][]byte
 	idle                           *wlwire.Conn
+	// scrolled is true between a scroll event and the pointer frame that
+	// closes it.
+	scrolled bool
 }
 
 // runWayland runs the client on the Wayland display of WAYLAND_DISPLAY.

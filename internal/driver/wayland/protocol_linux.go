@@ -201,18 +201,29 @@ func (d *devices) button(code, state uint32) error {
 	return d.frame()
 }
 
-// wheel scrolls notches on the vertical axis; positive is down.
+// wheel scrolls notches on the vertical axis; positive is down. Each notch
+// is a pointer frame of its own, as a mouse wheel sends it and as the X11
+// and Windows drivers send one wheel event per notch: a client turns one
+// frame into one scroll event, so notches sent in one frame would reach an
+// application that steps once per event as a single notch.
 func (d *devices) wheel(notches int) error {
-	if err := d.w.C.Send(d.pointer, pointerAxisSource, (&wlwire.Args{}).Uint(axisSourceWheel)); err != nil {
-		return err
+	step := int32(1)
+	if notches < 0 {
+		step, notches = -1, -notches
 	}
-	// #nosec G115 -- A spec scrolls a handful of notches; fixedFrom clamps the distance.
-	discrete := int32(notches)
-	a := (&wlwire.Args{}).Uint(d.now()).Uint(axisVertical).Int(wlwire.FixedFrom(float64(notches * wheelStep))).Int(discrete)
-	if err := d.w.C.Send(d.pointer, pointerAxisDiscrete, a); err != nil {
-		return err
+	for range notches {
+		if err := d.w.C.Send(d.pointer, pointerAxisSource, (&wlwire.Args{}).Uint(axisSourceWheel)); err != nil {
+			return err
+		}
+		a := (&wlwire.Args{}).Uint(d.now()).Uint(axisVertical).Int(wlwire.FixedFrom(float64(step * wheelStep))).Int(step)
+		if err := d.w.C.Send(d.pointer, pointerAxisDiscrete, a); err != nil {
+			return err
+		}
+		if err := d.frame(); err != nil {
+			return err
+		}
 	}
-	return d.frame()
+	return nil
 }
 
 func (d *devices) frame() error { return d.w.C.Send(d.pointer, pointerFrame, nil) }
