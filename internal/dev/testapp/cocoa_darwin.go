@@ -150,13 +150,20 @@ func (a *cocoaApp) open() error {
 	return nil
 }
 
-// startTimer fires tick: every tickInterval in the default and the common
-// run loop modes, so it keeps firing while a window is dragged or resized.
+// startTimer paces the ticks with a Go ticker that asks the main thread
+// to run each one. An NSTimer of 30 ms fired up to 100 ms late on a CI
+// runner, even without tolerance, while a Go ticker kept its pace; the JXA
+// client took its frames from a Go process's ticker too.
 func (a *cocoaApp) startTimer() {
-	timer := class("NSTimer").Send(sel("scheduledTimerWithTimeInterval:target:selector:userInfo:repeats:"), tickInterval.Seconds(), a.controller, sel("tick:"), objc.ID(0), true)
-	timer.Send(sel("setTolerance:"), 0.0)
-	// The value of NSRunLoopCommonModes.
-	class("NSRunLoop").Send(sel("mainRunLoop")).Send(sel("addTimer:forMode:"), timer, nsString("kCFRunLoopCommonModes"))
+	tickSel := sel("tick:")
+	go func() {
+		ticker := time.NewTicker(tickInterval)
+		defer ticker.Stop()
+		for range ticker.C {
+			// performSelectorOnMainThread:withObject:waitUntilDone: may be sent from any thread.
+			a.controller.Send(a.perform, tickSel, objc.ID(0), false)
+		}
+	}()
 }
 
 // timerFired runs one tick: the size check, the tick itself and the commit
