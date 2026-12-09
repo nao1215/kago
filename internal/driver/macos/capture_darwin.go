@@ -4,6 +4,7 @@ package macos
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"hash/fnv"
@@ -35,7 +36,7 @@ func (s *session) Capture(ctx context.Context) (frame *image.RGBA, err error) {
 			if err != nil {
 				return false, err
 			}
-			s.sel.captured = w.id
+			s.sel.captured.Store(w.id)
 			windows, err := s.listWindows(ctx)
 			if err != nil {
 				return false, err
@@ -230,7 +231,8 @@ const slowSampleInterval = 150 * time.Millisecond
 // until ctx ends; then it closes Changes.
 func (s *session) watch(ctx context.Context) {
 	defer close(s.changes)
-	var seen sampler
+	// seen watches every shown window, frame the captured stack alone.
+	var seen, frame sampler
 	var sampled time.Time
 	err := poll(ctx, func() (bool, error) {
 		if s.slowCapture.Load() && time.Since(sampled) < slowSampleInterval {
@@ -243,7 +245,7 @@ func (s *session) watch(ctx context.Context) {
 			s.notify()
 		}
 		started := time.Now()
-		sum, err := s.sample(ctx)
+		sum, framed, err := s.sample(ctx)
 		took := int64(time.Since(started))
 		s.lastSample.Store(took)
 		if took > s.longestSample.Load() {
@@ -254,10 +256,14 @@ func (s *session) watch(ctx context.Context) {
 			gap = 0
 		}
 		changed := seen.changed(sum, started, gap) || err != nil
+		moved := err == nil && frame.changed(framed, started, gap)
+		if moved {
+			s.frameChanges.Add(1)
+		}
 		if changed {
 			s.notify()
 		}
-		s.Event("sample", map[string]any{"ms": float64(took) / 1e6, "changed": changed})
+		s.Event("sample", map[string]any{"ms": float64(took) / 1e6, "changed": changed, "frame_changed": moved})
 		return false, nil
 	}, nil)
 	if !errors.Is(err, context.Canceled) {
@@ -267,10 +273,10 @@ func (s *session) watch(ctx context.Context) {
 
 // sampleGap is the longest time between the starts of two samples that
 // still counts as watching the windows. A frame shown for less than the gap
-// can come and go between two samples, so a longer gap counts as a change
-// and the engine starts its stable time again: a test client animating
-// every 30 ms showed the same frame to two samples about 60 ms apart, and
-// the engine took the animation for finished.
+// can come and go between two samples, so a longer gap counts as a change,
+// to Changes and FrameChanges, and the engine starts its stable time again:
+// a test client animating every 30 ms showed the same frame to two samples
+// about 60 ms apart, and the engine took the animation for finished.
 const sampleGap = 50 * time.Millisecond
 
 // sampler remembers the last sample of the watch.
@@ -289,33 +295,75 @@ func (p *sampler) changed(sum uint64, started time.Time, gap time.Duration) bool
 	return changed
 }
 
+// FrameChanges counts the samples whose captured stack, the window the
+// last capture addressed and the shown windows above it that overlap it,
+// differed from the sample before, or followed it by more than sampleGap.
+// Before the first capture every shown window counts.
+func (s *session) FrameChanges() (uint64, bool) { return s.frameChanges.Load(), true }
+
 // sample hashes the application's shown windows, their frames and their
-// pixels. A window without an image, hidden or closed since it was listed,
-// counts by its frame alone.
-func (s *session) sample(ctx context.Context) (uint64, error) {
+// pixels, and apart the captured stack, as FrameChanges defines it. A
+// window without an image, hidden or closed since it was listed, counts by
+// its frame alone.
+func (s *session) sample(ctx context.Context) (all, framed uint64, err error) {
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 	windows, err := s.listed(true)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	h := fnv.New64a()
+	sums := map[uint32]uint64{}
+	var shown []appWindow
 	for _, w := range windows {
 		if !w.shown {
 			continue
 		}
-		h.Write(fmt.Appendf(nil, "%d %v;", w.id, w.frame))
-		var img *image.RGBA
-		if s.slowCapture.Load() {
-			if img, err = s.screencapture(ctx, w); err != nil {
-				return 0, fmt.Errorf("sampling window %d: %w", w.id, err)
-			}
-		} else if withWindowImage(w.id, func(_ copiedImage, pixels []byte) { h.Write(pixels) }) == nil {
-			continue
+		sum, err := s.windowSum(ctx, w)
+		if err != nil {
+			return 0, 0, fmt.Errorf("sampling window %d: %w", w.id, err)
 		}
-		if img != nil {
-			h.Write(img.Pix)
+		sums[w.id] = sum
+		shown = append(shown, w)
+	}
+	return combine(shown, sums), combine(capturedStack(shown, s.sel.captured.Load()), sums), nil
+}
+
+// capturedStack returns, of the shown windows listed frontmost first,
+// window id and the windows above it that overlap its frame, or all of
+// them when id is not among them. The listing has no client areas, so the
+// whole frame stands for the captured area.
+func capturedStack(shown []appWindow, id uint32) []appWindow {
+	i := slices.IndexFunc(shown, func(w appWindow) bool { return w.id == id })
+	if i < 0 {
+		return shown
+	}
+	target := shown[i]
+	target.client = target.frame
+	return stack(target, shown)
+}
+
+// windowSum hashes w's id, frame and pixels; a window without an image
+// counts by its id and frame alone.
+func (s *session) windowSum(ctx context.Context, w appWindow) (uint64, error) {
+	h := fnv.New64a()
+	h.Write(fmt.Appendf(nil, "%d %v;", w.id, w.frame))
+	if s.slowCapture.Load() {
+		img, err := s.screencapture(ctx, w)
+		if err != nil {
+			return 0, err
 		}
+		h.Write(img.Pix)
+	} else if err := withWindowImage(w.id, func(_ copiedImage, pixels []byte) { h.Write(pixels) }); err != nil && !errors.Is(err, errNoImage) {
+		return 0, err
 	}
 	return h.Sum64(), nil
+}
+
+// combine hashes the sums of windows in their order.
+func combine(windows []appWindow, sums map[uint32]uint64) uint64 {
+	h := fnv.New64a()
+	for _, w := range windows {
+		h.Write(binary.LittleEndian.AppendUint64(nil, sums[w.id]))
+	}
+	return h.Sum64()
 }

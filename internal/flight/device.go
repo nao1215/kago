@@ -130,6 +130,14 @@ func (d *device) Stop(ctx context.Context, quit time.Duration) (driver.Exit, err
 	return exit, err
 }
 
+// FrameChanges returns the driver's count of frame changes when it keeps one.
+func (d *device) FrameChanges() (uint64, bool) {
+	if w, ok := d.Driver.(driver.FrameWatcher); ok {
+		return w.FrameChanges()
+	}
+	return 0, false
+}
+
 // Inspect returns the driver's state when the driver offers it.
 func (d *device) Inspect(ctx context.Context) (map[string]any, error) {
 	if inspector, ok := d.Driver.(driver.Inspector); ok {

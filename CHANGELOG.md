@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- On macOS, settling no longer ends in the middle of an animation that alternates between two frames: two captures could show the same frame with a change and its reversal between them, and the shot then showed a frame of the animation. Without masks, a change the driver's samples saw between two captures now starts the stable time again.
+
 ## [0.6.0] - 2026-12-09
 
 ### Added
