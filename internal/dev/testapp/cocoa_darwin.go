@@ -174,9 +174,10 @@ func (a *cocoaApp) timerFired() {
 	a.lastTick = now
 	a.checkSize()
 	if a.err == nil {
+		// The run loop commits the frame; a flush every tick stalled the
+		// main thread for tens of milliseconds on a CI runner.
 		a.fail(a.tick())
 	}
-	flush()
 }
 
 // reportLate writes a late tick and the time since the last one to
