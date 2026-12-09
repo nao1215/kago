@@ -107,6 +107,17 @@ func (m *keymap) lookup(name string) (key, bool, error) {
 	return spare(i), true, nil
 }
 
+// shifted reports whether name is a named key or a character on the US
+// layout's shifted level, such as question or "?": its press needs shift
+// held, or the client reads the unshifted character of the same key.
+func shifted(name string) bool {
+	if k, ok := namedCodes[strings.ToLower(name)]; ok {
+		return k.shift
+	}
+	runes := []rune(name)
+	return len(runes) == 1 && usKeys[runes[0]].shift
+}
+
 // release frees every spare key. The caller has fenced the input sent with
 // the current bindings, so no client still decodes an event with them.
 func (m *keymap) release() { m.spares = [spareKeys]rune{} }

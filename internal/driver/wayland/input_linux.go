@@ -93,12 +93,6 @@ func (s *session) press(ctx context.Context, names []string) (err error) {
 	return nil
 }
 
-// shifted reports whether name is a character on the US layout's shifted level.
-func shifted(name string) bool {
-	runes := []rune(name)
-	return len(runes) == 1 && usKeys[runes[0]].shift
-}
-
 func (s *session) releaseKeys(keys []key) error {
 	var failures []error
 	for i := len(keys) - 1; i >= 0; i-- {
