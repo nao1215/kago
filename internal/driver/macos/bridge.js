@@ -202,15 +202,35 @@ function textEvent(e) {
   return event;
 }
 
+// sessionTap is where kago posts its events: after the HID system, so the
+// HID event counters count only what devices and people send, which is how
+// the driver notices human input.
+var sessionTap = 1;
+
+// hidState is the event source state of the HID system.
+var hidState = 1;
+
+// humanCounts returns how many events of each kind the HID system has seen.
+function humanCounts() {
+  function count(type) { return Number($.CGEventSourceCounterForEventType(hidState, type)); }
+  return {
+    total: count(0xFFFFFFFF), keys: count(10), moves: count(5) + count(6) + count(7) + count(27),
+    buttons: count(1) + count(3) + count(25), wheel: count(22)
+  };
+}
+
 // post sends events in order: pointer moves, button presses and releases,
 // keys and wheel notches. Every event carries the flags of the modifiers
 // held, so the application reads them whatever the system's own state.
+// Events posted after the HID system do not move the cursor, so a move
+// warps it first.
 function post(req) {
   req.events.forEach(function (e) {
     var event;
     var at = $.CGPointMake(e.x || 0, e.y || 0);
     switch (e.kind) {
       case 'move':
+        $.CGWarpMouseCursorPosition(at);
         event = $.CGEventCreateMouseEvent(null, e.button ? mouseTypes[e.button].drag : mouseMoved, at, buttonNumbers[e.button || 'left']);
         break;
       case 'down':
@@ -228,7 +248,7 @@ function post(req) {
         throw new Error('unknown event ' + e.kind);
     }
     $.CGEventSetFlags(event, e.flags || 0);
-    $.CGEventPost(0, event);
+    $.CGEventPost(sessionTap, event);
     if (e.pause) { delay(e.pause / 1000); }
   });
   return true;
@@ -297,7 +317,7 @@ function display() {
 var operations = {
   windows: function (req) { return windows(req.pids); },
   inset: inset, place: place, front: front, frontmost: frontmost, focused: focused, ping: ping,
-  close: close, post: post, cursor: cursor, display: display, shoot: shoot, sample: sample
+  close: close, post: post, cursor: cursor, display: display, shoot: shoot, sample: sample, human: humanCounts
 };
 
 function run() {

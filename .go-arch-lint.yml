@@ -36,6 +36,6 @@ deps:
   linuxhost: {mayDependOn: [driver, process, diag]}
   wayland: {mayDependOn: [driver, linuxhost, process, diag, wlwire]}
   windows: {mayDependOn: [driver, process, diag]}
-  macos: {mayDependOn: [driver, process]}
+  macos: {mayDependOn: [driver, process, diag]}
   hygiene: {mayDependOn: [spec, driver, process, diag, cli]}
   testapp: {mayDependOn: [process, wlwire]}

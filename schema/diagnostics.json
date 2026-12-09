@@ -81,7 +81,7 @@
     "exit_code": 4,
     "summary": "Input that kago did not send interrupted the run",
     "detail": "On a desktop that people or other programs can use, kago sends real keyboard and mouse input and watches every input event. An event that a device or person made, not kago, reached the desktop during the scenario, so kago stopped it: the application may have received that input, and the result would not show what the spec asked for. kago released the keys and buttons it held before stopping. The error names the device and the event.",
-    "fix": "Leave the keyboard and mouse alone while kago runs, or run it where nobody uses the desktop: a CI runner, a virtual machine or Windows Sandbox. With an elevated kago, --block-input keeps the keyboard and mouse away from every application during the run."
+    "fix": "Leave the keyboard and mouse alone while kago runs, or run it where nobody uses the desktop: a CI runner or a virtual machine, or Windows Sandbox. On Windows, an elevated kago with --block-input keeps the keyboard and mouse away from every application during the run."
   },
   {
     "code": "KGO5001",

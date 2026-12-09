@@ -16,8 +16,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/macos"
+	"github.com/nao1215/kago/internal/process"
 )
 
 // macosSession starts the macOS driver at 320x240 and launches the test
@@ -259,5 +261,26 @@ func TestMacOSStop(t *testing.T) {
 				t.Fatalf("exit %+v, want the close request answered with signal %q", exit, test.signal)
 			}
 		})
+	}
+}
+
+// TestMacOSHumanInputStops posts a pointer move through the HID system, as
+// a mouse would, and checks that the next operation fails with KGO4006 and
+// that Stop still ends the application.
+func TestMacOSHumanInputStops(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	session := macosSession(t, ctx, nil)
+	input(t, ctx, session, driver.Input{Kind: driver.Key, Text: "x"})
+	script := `ObjC.import("CoreGraphics"); $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 5, $.CGPointMake(600, 500), 0)); "posted"`
+	if out, err := process.Run(ctx, "", nil, "/usr/bin/osascript", "-l", "JavaScript", "-e", script); err != nil {
+		t.Fatalf("posting the human move: %v: %s", err, out)
+	}
+	err := session.Input(ctx, driver.Input{Kind: driver.Key, Text: "r"})
+	if err == nil || !strings.HasPrefix(err.Error(), diag.HumanInput.String()) {
+		t.Fatalf("input after a human move: %v, want %s", err, diag.HumanInput)
+	}
+	if _, err := session.Stop(ctx, 0); err != nil {
+		t.Fatalf("stop after human input: %v", err)
 	}
 }

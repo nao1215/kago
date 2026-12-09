@@ -53,6 +53,10 @@ type session struct {
 	// slowCapture is set once the bridge could not copy a window, so
 	// captures and samples go through screencapture.
 	slowCapture atomic.Bool
+	// hidBaseline holds the HID system's counters when the session
+	// started; human holds the KGO4006 error once they moved.
+	hidBaseline hidCounts
+	human       atomic.Pointer[error]
 	changes     chan struct{}
 	stopWatch   context.CancelFunc
 	watched     chan struct{}
@@ -70,6 +74,9 @@ func New(ctx context.Context, width, height int) (driver.Driver, error) {
 		return nil, err
 	}
 	s := &session{width: width, height: height, timeout: driver.OperationTimeout(ctx), bridge: b, appLog: process.NewLog(), insets: map[uint32]int{}, changes: make(chan struct{}, 1), closed: make(chan struct{})}
+	if s.hidBaseline, err = s.readHID(ctx); err != nil {
+		return nil, errors.Join(err, b.close())
+	}
 	watch, stop := context.WithCancel(context.WithoutCancel(ctx))
 	s.stopWatch, s.watched = stop, make(chan struct{})
 	go func() {
@@ -79,11 +86,23 @@ func New(ctx context.Context, width, height int) (driver.Driver, error) {
 	return s, nil
 }
 
-// bounded runs one driver operation within the operation timeout.
+// bounded runs one driver operation within the operation timeout, unless
+// human input stopped the session. Human input during a failed operation
+// replaces its error; after one that succeeded, the next operation reports
+// it.
 func (s *session) bounded(ctx context.Context, op func(context.Context) error) error {
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
-	return op(ctx)
+	if err := s.humanInput(ctx); err != nil {
+		return err
+	}
+	err := op(ctx)
+	if err != nil && s.humanInput(context.WithoutCancel(ctx)) != nil {
+		if human := s.human.Load(); human != nil {
+			return *human
+		}
+	}
+	return err
 }
 
 // Changes reports changed window lists and changed pixels of the
@@ -216,6 +235,9 @@ func (s *session) Inspect(ctx context.Context) (state map[string]any, err error)
 		}
 		if pids, err := s.processes(); err == nil {
 			state["group_processes"] = pids
+		}
+		if human := s.human.Load(); human != nil {
+			state["human_input"] = (*human).Error()
 		}
 		var front int
 		if s.bridge.call(ctx, "frontmost", nil, &front) == nil {

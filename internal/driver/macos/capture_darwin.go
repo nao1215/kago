@@ -205,6 +205,11 @@ func (s *session) watch(ctx context.Context) {
 			return false, nil
 		}
 		sampled = time.Now()
+		known := s.human.Load() != nil
+		if s.humanInput(ctx) != nil && !known {
+			// Wake a waiting engine; its next operation reports the input.
+			s.notify()
+		}
 		sum, changed, err := s.sample(ctx)
 		if err != nil || changed || sum != last {
 			last = sum
