@@ -237,7 +237,7 @@ func verifyTrace(t *testing.T, dir string) {
 	if err := json.Unmarshal(data, &results); err != nil {
 		t.Fatal(err)
 	}
-	if len(results) != 4 || len(results[0].Steps) < 20 {
+	if len(results) != 5 || len(results[0].Steps) < 20 {
 		t.Fatal("incomplete trace")
 	}
 	for _, r := range results {

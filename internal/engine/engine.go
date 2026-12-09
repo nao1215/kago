@@ -247,6 +247,12 @@ func (e *execution) action(ctx context.Context, s spec.Step, t *Trace) error {
 		return nil
 	}
 	switch {
+	case s.Restart != nil:
+		t.Reason = "restart"
+		start := time.Now()
+		err := e.restart(ctx)
+		t.WaitDuration = time.Since(start)
+		return err
 	case s.Exec != nil:
 		t.Reason = "exec"
 		start := time.Now()

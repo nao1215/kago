@@ -101,6 +101,13 @@ scenarios:
   - shot: open
   - key: p
   - wait: {screen: initial, timeout: 1s}
+# The restarted application starts from its first state again.
+- name: restart
+  steps:
+  - shot: initial
+  - key: x
+  - restart: {}
+  - wait: {screen: initial, timeout: 5s}
 settling:
   stable_for: 60ms
   timeout: 15s

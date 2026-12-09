@@ -596,6 +596,11 @@
         },
         {
           "required": [
+            "restart"
+          ]
+        },
+        {
+          "required": [
             "shot"
           ]
         }
@@ -732,6 +737,10 @@
         "repeat": {
           "$ref": "#/$defs/Repeat",
           "description": "Repeated action sequence."
+        },
+        "restart": {
+          "$ref": "#/$defs/Restart",
+          "description": "Ends the application as kago does when the scenario ends, through app.quit or the close request, and starts it again in the same workdir, so a scenario can check what the application keeps across a restart: its saved state, its session, its database. kago removes the files of app.quit and app.idle first and waits for the restarted application as for the first launch. Write restart: {}."
         },
         "shot": {
           "$ref": "#/$defs/Shot",
