@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- On Linux under X11, a window that labwc never showed is mapped again up to four times, a second apart, instead of once. When Xwayland sends a window's first frame before labwc has paired its surface with the X11 window, labwc never shows, raises or activates it; mapping it again pairs a new surface, but that can lose the same race (on CI about one remap in 50, one in 10 with the CPU busy). A window whose first frame and only remap both lost it was left alone, and its next `key` failed with KGO4002 after waiting the whole step (`not active and focused (active=0 focus=1)`). A window that never draws is still given up on, now after five seconds instead of two.
+
 ## [0.3.0] - 2026-12-08
 
 ### Added
