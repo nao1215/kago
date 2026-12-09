@@ -54,7 +54,10 @@ func TestHeadlessMeasurements(t *testing.T) {
 	for _, step := range results[0].Steps {
 		if m := step.Measurement; m != nil {
 			samples = append(samples, m.Duration)
-			if step.WaitDuration-m.Duration < 350*time.Millisecond {
+			// The latency starts when the input is sent and the wait once it
+			// was delivered, so the wait covers the quiet period only with
+			// the delivery time added, as below.
+			if step.WaitDuration+step.InputDuration-m.Duration < 350*time.Millisecond {
 				t.Fatal("quiet period missing from wait")
 			}
 			if m.RSS == 0 {

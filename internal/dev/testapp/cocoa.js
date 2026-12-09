@@ -8,6 +8,7 @@
 // single-threaded application's would. It ends when stdin closes.
 ObjC.import('Cocoa');
 ObjC.import('stdlib');
+ObjC.import('QuartzCore');
 
 var stdin = $.NSFileHandle.fileHandleWithStandardInput;
 var stdout = $.NSFileHandle.fileHandleWithStandardOutput;
@@ -150,6 +151,7 @@ function togglePopup() {
     win.removeChildWindow(popup);
     popup.orderOut(null);
     popup = null;
+    $.CATransaction.flush;
     return;
   }
   var content = win.contentRectForFrameRect(win.frame);
@@ -161,6 +163,9 @@ function togglePopup() {
   // A child window stays above its parent and moves with it.
   win.addChildWindowOrdered(popup, 1);
   popup.display;
+  // Commit the new window to the window server now, not at the end of the
+  // run loop pass, so it shows before the key's handling ends.
+  $.CATransaction.flush;
 }
 
 function run(argv) {
