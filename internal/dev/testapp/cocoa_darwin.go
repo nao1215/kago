@@ -4,6 +4,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"os"
 	"strconv"
@@ -69,6 +70,9 @@ var errQuit = errors.New("quit file found")
 const (
 	// tickInterval paces the quit check, the animations and the splash.
 	tickInterval = 30 * time.Millisecond
+	// lateTick is how late a tick is reported on stderr: 50 ms after the
+	// last, against tickInterval.
+	lateTick = 20 * time.Millisecond
 	// sizeInterval is the longest the main view's size goes unread.
 	sizeInterval = 20 * time.Millisecond
 )
@@ -128,6 +132,11 @@ func (a *cocoaApp) open() error {
 	a.openMain(nsRect{X: 200, Y: 200, Width: float64(a.width), Height: float64(a.height)})
 	a.app.Send(sel("finishLaunching"))
 	a.app.Send(sel("activateIgnoringOtherApps:"), true)
+	// The system may delay the timers and waits of an application it deems
+	// idle (App Nap, timer coalescing); the client's frames keep their pace,
+	// as an application's animation does. The activity lives as long as the
+	// process.
+	class("NSProcessInfo").Send(sel("processInfo")).Send(sel("beginActivityWithOptions:reason:"), uint64(activityUserInitiated|activityLatencyCritical), nsString("kago test client frames"))
 	return nil
 }
 
@@ -140,7 +149,12 @@ func (a *cocoaApp) loop() error {
 		pool := class("NSAutoreleasePool").Send(sel("alloc")).Send(sel("init"))
 		a.dispatch(min(max(time.Until(next), 0), sizeInterval))
 		a.checkSize()
-		if a.err == nil && !time.Now().Before(next) {
+		if late := time.Since(next); a.err == nil && late >= 0 {
+			if late > lateTick {
+				// The application log shows a pause that a settling check can take for stillness.
+				_, err := fmt.Fprintf(os.Stderr, "tick %v late\n", late.Round(time.Millisecond))
+				a.fail(err)
+			}
 			next = time.Now().Add(tickInterval)
 			a.fail(a.tick())
 			flush()
@@ -295,3 +309,9 @@ func (a *cocoaApp) tick() error {
 	flush()
 	return a.signal("idle")
 }
+
+// NSActivityOptions of beginActivityWithOptions:reason:.
+const (
+	activityUserInitiated   = 0x00FFFFFF
+	activityLatencyCritical = 0xFF00000000
+)
