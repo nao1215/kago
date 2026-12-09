@@ -1,6 +1,6 @@
 # Toolkit: Electron
 # Install: sudo apt install code (Microsoft apt repository)
-# Approved-with: code 1.149.1-1796404682
+# Approved-with: code 1.150.0-1796795979
 # Covers: code-document, code-animation, code-delayed-redraw, code-cursor, code-child-process
 # Failures are kago's to fix here; nothing is reported upstream.
 # Host approval and five checks are required; no sandbox GUI result is claimed.
