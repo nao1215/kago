@@ -285,12 +285,13 @@ func (a *cocoaApp) tick() error {
 	}
 	a.animation--
 	a.state = uint32(a.animation%2) + 8
-	if a.animation == 0 {
-		a.state = 7
-		if err := a.signal("idle"); err != nil {
-			return err
-		}
+	if a.animation > 0 {
+		a.draw()
+		return nil
 	}
+	// The application is idle once the last frame reached the window server.
+	a.state = 7
 	a.draw()
-	return nil
+	flush()
+	return a.signal("idle")
 }

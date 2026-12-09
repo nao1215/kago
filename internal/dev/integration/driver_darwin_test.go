@@ -299,7 +299,8 @@ func TestMacOSHumanInputStops(t *testing.T) {
 }
 
 // postHIDMove posts a pointer move at the HID event tap, where a mouse's
-// events enter, so the HID system counts it as a device's.
+// events enter, and waits until the HID system counted it as a device's:
+// the counter follows the post a moment later.
 func postHIDMove(t *testing.T, x, y float64) {
 	t.Helper()
 	cg, err := purego.Dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", purego.RTLD_NOW)
@@ -309,8 +310,21 @@ func postHIDMove(t *testing.T, x, y float64) {
 	type cgPoint struct{ X, Y float64 }
 	var create func(source uintptr, kind uint32, at cgPoint, button uint32) uintptr
 	var post func(tap uint32, event uintptr)
+	var counter func(state, kind uint32) uint32
 	purego.RegisterLibFunc(&create, cg, "CGEventCreateMouseEvent")
 	purego.RegisterLibFunc(&post, cg, "CGEventPost")
-	const hidEventTap, mouseMoved = 0, 5
+	purego.RegisterLibFunc(&counter, cg, "CGEventSourceCounterForEventType")
+	const hidEventTap, hidState, mouseMoved = 0, 1, 5
+	before := counter(hidState, mouseMoved)
 	post(hidEventTap, create(0, mouseMoved, cgPoint{X: x, Y: y}, 0))
+	tick := time.NewTicker(10 * time.Millisecond)
+	defer tick.Stop()
+	deadline := time.After(2 * time.Second)
+	for counter(hidState, mouseMoved) == before {
+		select {
+		case <-deadline:
+			t.Fatal("the HID system did not count the posted move")
+		case <-tick.C:
+		}
+	}
 }
