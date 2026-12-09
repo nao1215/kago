@@ -166,10 +166,9 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           brew install mpv
-          # A mode set with CGDisplaySetDisplayMode reverts when osascript
-          # exits; a permanent configuration stays.
-          osascript -l JavaScript -e 'ObjC.import("CoreGraphics"); var id = $.CGMainDisplayID(); var modes = ObjC.castRefToObject($.CGDisplayCopyAllDisplayModes(id, null)); var mode = null; for (var i = 0; i < modes.count; i++) { var m = modes.objectAtIndex(i); if (Number($.CGDisplayModeGetWidth(m)) === 1920 && Number($.CGDisplayModeGetHeight(m)) === 1080) { mode = m; } } if (mode === null) { throw new Error("no 1920x1080 mode"); } var config = Ref(); $.CGBeginDisplayConfiguration(config); $.CGConfigureDisplayWithDisplayMode(config[0], id, mode, null); var done = $.CGCompleteDisplayConfiguration(config[0], 2); if (done !== 0) { throw new Error("display configuration failed: " + done); } "set"'
-          osascript -l JavaScript -e 'ObjC.import("CoreGraphics"); var id = $.CGMainDisplayID(); var w = Number($.CGDisplayPixelsWide(id)), h = Number($.CGDisplayPixelsHigh(id)); if (w !== 1920 || h !== 1080) { throw new Error("display is " + w + "x" + h); } w + "x" + h'
+          # A mode set only for a process reverts when it exits;
+          # displaymode configures it for good and checks the result.
+          go run ./internal/dev/displaymode 1920 1080
       # A cover build: every kago run writes coverage data that coverage.yml
       # merges into the reported number.
       - name: Build kago with coverage

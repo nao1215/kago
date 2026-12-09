@@ -125,8 +125,9 @@ jobs:
           path: ${{ runner.temp }}/coverage-windows
           retention-days: 7
 
-  # The macOS driver sends real input to the runner's desktop, where bash
-  # and osascript hold the Accessibility and Screen Recording permissions.
+  # The macOS driver sends real input to the runner's desktop, where the
+  # programs the runner's shell starts hold the Accessibility, Screen
+  # Recording and Automation permissions.
   # One desktop takes one scenario at a time. Every captured frame, the
   # approved images of e2e/driver.kago.yaml and the failed tests'
   # directories are kept as evidence; the coverage data joins

@@ -25,6 +25,7 @@ components:
   process: {in: internal/process/**}
   hygiene: {in: internal/dev/hygiene/**}
   testapp: {in: internal/dev/testapp/**}
+  displaymode: {in: internal/dev/displaymode/**}
   integration: {in: internal/dev/integration/**}
 deps:
   cmd: {mayDependOn: [cli]}
