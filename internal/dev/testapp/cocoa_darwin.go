@@ -199,8 +199,10 @@ func showSplash(script string, width, height int) error {
 	if err != nil {
 		return err
 	}
-	<-child.Done()
-	return child.Exit()
+	if code, signal := child.Status(); code != 0 || signal != 0 {
+		return fmt.Errorf("the splash window process ended with status %d, signal %v", code, signal)
+	}
+	return nil
 }
 
 // acknowledge lets the window go on after an input event it waits on.
