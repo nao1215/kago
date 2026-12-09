@@ -70,6 +70,8 @@ type junitTestcase struct {
 	Failure *junitMessage `xml:"failure,omitempty"`
 	// Error describes an execution error.
 	Error *junitMessage `xml:"error,omitempty"`
+	// FlakyFailure describes a flaky scenario that --allow-flaky accepted.
+	FlakyFailure *junitMessage `xml:"flakyFailure,omitempty"`
 	// SystemErr reports a forced stop that did not change the verdict.
 	SystemErr string `xml:"system-err,omitempty"`
 }
@@ -84,7 +86,7 @@ type junitMessage struct {
 
 // buildJUnit makes one testsuite per spec file, named by suite.name or, without
 // one, by the spec path, and one testcase per scenario.
-func buildJUnit(suites []suiteResult, dir string) junitTestsuites {
+func buildJUnit(suites []suiteResult, dir string, allowFlaky bool) junitTestsuites {
 	var root junitTestsuites
 	for _, s := range suites {
 		ts := junitTestsuite{Name: s.label, Time: junitSeconds(s.duration().Seconds())}
@@ -100,6 +102,15 @@ func buildJUnit(suites []suiteResult, dir string) junitTestsuites {
 			case errored:
 				tc.Error = &junitMessage{Message: firstLine(r.Error), Body: detailText(r, dir)}
 				ts.Errors++
+			case flaky:
+				message := &junitMessage{Message: "flaky: " + flakyMessage(r, allowFlaky), Body: detailText(r, dir)}
+				// A run that fails on a flaky scenario fails its test case too.
+				if allowFlaky {
+					tc.FlakyFailure = message
+					break
+				}
+				tc.Failure = message
+				ts.Failures++
 			case passed:
 				if r.Forced != "" {
 					tc.SystemErr = "forced stop (the verdict is decided by the steps alone): " + r.Forced

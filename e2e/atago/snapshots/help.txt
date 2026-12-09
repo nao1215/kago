@@ -15,6 +15,12 @@ Run options: --parallel N --keep-shots --debug-steps
                DIR/__screens__/<platform>-<width>x<height>/<scenario>/<shot>.png,
                the layout of approved images)
              --metrics-out FILE (himorime-metrics/1; forces serial execution)
+             --retry-failed N (run a failed scenario up to N more times; one that
+               then passes is flaky, and each earlier run's trace stays in
+               <scenario>.attempt-N)
+             --repeat N (run every scenario N times; one that both fails and passes
+               is flaky)
+             --allow-flaky (a flaky scenario does not fail the run)
              --display x11|wayland (Linux; default x11: XWayland under labwc;
                wayland: native Wayland under sway, approved images in linux-wayland-*)
              --block-input (Windows, elevated kago only: keep the keyboard and

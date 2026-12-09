@@ -71,6 +71,16 @@ type Result struct {
 	Duration time.Duration `json:"duration_ns"`
 	// Forced says how kago had to signal an application that did not exit when asked.
 	Forced string `json:"forced_stop,omitempty"`
+	// Attempts counts the runs of the scenario: more than 1 after
+	// --retry-failed ran it again or with --repeat.
+	Attempts int `json:"attempts,omitempty"`
+	// Passes counts the runs that passed.
+	Passes int `json:"passes,omitempty"`
+	// Flaky reports a scenario that failed in some runs and passed in others.
+	Flaky bool `json:"flaky,omitempty"`
+	// EarlierRuns locates the trace directories of the runs before the
+	// reported one, the last, relative to the artifacts directory.
+	EarlierRuns []string `json:"earlier_runs,omitempty"`
 	// SnapshotsUpdated counts the approved images kago snapshot update wrote.
 	SnapshotsUpdated int `json:"snapshots_updated,omitempty"`
 }

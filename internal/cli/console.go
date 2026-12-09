@@ -39,10 +39,13 @@ const (
 	passed status = iota
 	failed
 	errored
+	flaky
 )
 
 func statusOf(r engine.Result) status {
 	switch {
+	case r.Flaky:
+		return flaky
 	case r.Error == "":
 		return passed
 	case r.Execution:
@@ -101,6 +104,8 @@ func (p *progress) scenario(r engine.Result) {
 		marker = colorize(p.color, cRed, "F")
 	case errored:
 		marker = colorize(p.color, cBold+cRed, "E")
+	case flaky:
+		marker = colorize(p.color, cYellow, "f")
 	}
 	p.w.print(marker)
 }
@@ -120,6 +125,8 @@ type summary struct {
 	dir     string
 	elapsed time.Duration
 	color   bool
+	// allowFlaky is --allow-flaky: a flaky scenario does not fail the run.
+	allowFlaky bool
 }
 
 // writeReport writes a block for every failed, errored or forcibly stopped
@@ -152,6 +159,15 @@ func writeDetail(b *strings.Builder, s summary, suite *spec.Spec, r engine.Resul
 		header("FAILED:", cRed)
 	case errored:
 		header("ERROR:", cRed)
+	case flaky:
+		header("FLAKY:", cYellow)
+		_, _ = fmt.Fprintln(b, indent(flakyMessage(r, s.allowFlaky)))
+		for _, run := range r.EarlierRuns {
+			_, _ = fmt.Fprintf(b, "  earlier run: %s\n", filepath.Join(s.dir, run))
+		}
+		if r.Error == "" {
+			return
+		}
 	}
 	step, index := failingStep(r)
 	message := r.Error
@@ -159,6 +175,12 @@ func writeDetail(b *strings.Builder, s summary, suite *spec.Spec, r engine.Resul
 		message = fmt.Sprintf("step %d (%s): %s", index+1, stepKind(step.Step), message)
 	}
 	_, _ = fmt.Fprintln(b, indent(message))
+	if r.Attempts > 1 && statusOf(r) != flaky {
+		_, _ = fmt.Fprintf(b, "  failed all %d runs\n", r.Attempts)
+		for _, run := range r.EarlierRuns {
+			_, _ = fmt.Fprintf(b, "  earlier run: %s\n", filepath.Join(s.dir, run))
+		}
+	}
 	if r.Forced != "" {
 		_, _ = fmt.Fprintf(b, "  forced stop: %s\n", r.Forced)
 	}
@@ -209,23 +231,23 @@ func stepKind(s spec.Step) string {
 // writeSummary prints atago's tally line. kago has no skip condition, so the
 // skipped column is always 0; it stays so the line reads as atago's does.
 func writeSummary(b *strings.Builder, s summary, results []engine.Result) {
-	var counts [3]int
+	var counts [4]int
 	updated := 0
 	for _, r := range results {
 		counts[statusOf(r)]++
 		updated += r.SnapshotsUpdated
 	}
 	verdict, code := "PASSED", cGreen
-	if counts[failed] > 0 || counts[errored] > 0 {
+	if counts[failed] > 0 || counts[errored] > 0 || counts[flaky] > 0 && !s.allowFlaky {
 		verdict, code = "FAILED", cRed
 	}
 	noun := "scenarios"
 	if len(results) == 1 {
 		noun = "scenario"
 	}
-	_, _ = fmt.Fprintf(b, "\n%s  %d %s: %d passed, %d failed, %d errored, 0 skipped%s (%s)\n",
+	_, _ = fmt.Fprintf(b, "\n%s  %d %s: %d passed, %d failed, %d errored, 0 skipped%s%s (%s)\n",
 		colorize(s.color, code+cBold, verdict), len(results), noun,
-		counts[passed], counts[failed], counts[errored], snapshotSuffix(updated), s.elapsed.Round(time.Millisecond))
+		counts[passed], counts[failed], counts[errored], flakyCount(counts[flaky]), snapshotSuffix(updated), s.elapsed.Round(time.Millisecond))
 }
 
 // snapshotSuffix names the approved images a snapshot update wrote, in atago's words.
@@ -246,4 +268,14 @@ func indent(s string) string {
 		lines[i] = "  " + l
 	}
 	return strings.Join(lines, "\n")
+}
+
+// flakyMessage says how a flaky scenario's runs ended and whether that fails
+// the run.
+func flakyMessage(r engine.Result, allowFlaky bool) string {
+	message := fmt.Sprintf("passed %d of %d runs", r.Passes, r.Attempts)
+	if !allowFlaky {
+		message += "; a flaky scenario fails the run unless --allow-flaky"
+	}
+	return message
 }
