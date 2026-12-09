@@ -1,11 +1,12 @@
-// The Cocoa window of the macOS test client, run by osascript as JXA. The
+// The Cocoa windows of the macOS test client, run by osascript as JXA. The
 // Go test client paints; this script shows its frames and reports input.
 // It reads one JSON command per line on stdin (draw a PNG, set the title,
-// quit) and writes one JSON event per line on stdout
-// after a record separator and "kago ". After each input event it waits
-// for the Go client to write a line to the acknowledgement FIFO, so the
-// main thread stays busy while the client handles the input, as a
-// single-threaded application's would. It ends when stdin closes.
+// show the main window again, replace it, quit) and writes one JSON event
+// per line on stdout after a record separator and "kago ". After each
+// input event it waits for the Go client to write a line to the
+// acknowledgement FIFO, so the main thread stays busy while the client
+// handles the input, as a single-threaded application's would. It ends
+// when stdin closes.
 ObjC.import('Cocoa');
 ObjC.import('stdlib');
 ObjC.import('QuartzCore');
@@ -13,7 +14,7 @@ ObjC.import('QuartzCore');
 var stdin = $.NSFileHandle.fileHandleWithStandardInput;
 var stdout = $.NSFileHandle.fileHandleWithStandardOutput;
 var app = $.NSApplication.sharedApplication;
-var win, view, popup = null;
+var win, view, popup = null, second = null, secondView = null, controller = null;
 var buffer = '';
 var lastWidth = 0, lastHeight = 0;
 var acks = null;
@@ -45,11 +46,12 @@ function point(e) {
   return { x: Math.floor(p.x), y: Math.floor(height - p.y) };
 }
 
-// input emits an input event and waits until the Go client handled it.
-// The acknowledgement is a line that may name a change of the windows the
-// handling made, which the window applies before it returns, as a
+// input emits an input event of e and waits until the Go client handled
+// it. The acknowledgement is a line that may name changes of the windows
+// the handling made, which the window applies before it returns, as a
 // single-threaded application shows a popup while it handles the key.
-function input(value) {
+function input(value, e) {
+  value.win = second !== null && Number(e.window.windowNumber) === Number(second.windowNumber) ? 'second' : 'main';
   emit(value);
   var line = '';
   for (;;) {
@@ -58,20 +60,53 @@ function input(value) {
     line += $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js;
     if (line.indexOf('\n') >= 0) { break; }
   }
-  if (line.trim() === 'popup') {
+  line.trim().split(' ').forEach(function (change) {
+    if (change === '') { return; }
     try {
+      apply(change);
+    } catch (err) {
+      trace(change + ' failed: ' + err);
+    }
+  });
+}
+
+// apply makes one change an acknowledgement names: toggle the popup, open
+// the second window or paint it from a PNG, close it, hide or show the
+// main window. Each reaches the window server before the input returns.
+function apply(change) {
+  var colon = change.indexOf(':');
+  var op = colon < 0 ? change : change.slice(0, colon), path = colon < 0 ? '' : change.slice(colon + 1);
+  switch (op) {
+    case 'popup':
       togglePopup();
       trace('popup ' + (popup === null ? 'closed' : 'shown as window ' + popup.windowNumber));
-    } catch (e) {
-      trace('popup failed: ' + e);
-    }
+      break;
+    case 'second':
+      openSecond(path);
+      break;
+    case 'paint':
+      show(secondView, path);
+      break;
+    case 'close':
+      second.orderOut(null);
+      second.close;
+      second = null;
+      secondView = null;
+      break;
+    case 'hide':
+      win.orderOut(null);
+      break;
+    case 'show':
+      win.makeKeyAndOrderFront(null);
+      break;
   }
+  $.CATransaction.flush;
 }
 
 function pointer(kind, button) {
   return function (e) {
     var p = point(e);
-    input({ kind: kind, button: button, x: p.x, y: p.y, clicks: Number(e.clickCount), mods: mods(e), time: Math.round(e.timestamp * 1000) });
+    input({ kind: kind, button: button, x: p.x, y: p.y, clicks: Number(e.clickCount), mods: mods(e), time: Math.round(e.timestamp * 1000) }, e);
   };
 }
 
@@ -94,16 +129,16 @@ ObjC.registerSubclass({
     'mouseDragged:': method(pointer('motion', 'left')),
     'scrollWheel:': method(function (e) {
       var p = point(e);
-      input({ kind: 'wheel', x: p.x, y: p.y, delta: Number(e.deltaY), mods: mods(e) });
+      input({ kind: 'wheel', x: p.x, y: p.y, delta: Number(e.deltaY), mods: mods(e) }, e);
     }),
     'keyDown:': method(function (e) {
-      input({ kind: 'key', down: true, code: Number(e.keyCode), chars: e.characters.js, mods: mods(e) });
+      input({ kind: 'key', down: true, code: Number(e.keyCode), chars: e.characters.js, mods: mods(e) }, e);
     }),
     'keyUp:': method(function (e) {
-      input({ kind: 'key', down: false, code: Number(e.keyCode), chars: '', mods: mods(e) });
+      input({ kind: 'key', down: false, code: Number(e.keyCode), chars: '', mods: mods(e) }, e);
     }),
     'flagsChanged:': method(function (e) {
-      input({ kind: 'flags', code: Number(e.keyCode), mods: mods(e) });
+      input({ kind: 'flags', code: Number(e.keyCode), mods: mods(e) }, e);
     })
   }
 });
@@ -141,19 +176,77 @@ ObjC.registerSubclass({
   }
 });
 
+// show makes the PNG at path the contents of a view.
+function show(target, path) {
+  target.layer.contents = $.NSImage.alloc.initWithContentsOfFile(path);
+  target.layer.contentsScale = 1;
+}
+
 function command(c) {
   switch (c.op) {
     case 'draw':
-      var image = $.NSImage.alloc.initWithContentsOfFile(c.path);
-      view.layer.contents = image;
-      view.layer.contentsScale = 1;
+      show(view, c.path);
       break;
     case 'title':
       win.title = c.text;
       break;
+    case 'show':
+      win.makeKeyAndOrderFront(null);
+      break;
+    case 'replace':
+      replaceMain();
+      break;
     case 'quit':
       $.exit(0);
   }
+}
+
+// newView returns a test view of the size that shows its layer's contents
+// from the top left.
+function newView(width, height) {
+  var v = $.KagoTestView.alloc.initWithFrame($.NSMakeRect(0, 0, width, height));
+  v.wantsLayer = true;
+  v.layer.contentsGravity = $('topLeft');
+  return v;
+}
+
+// openMain opens the main window with its client area at x, y, the
+// bottom-left corner in Cocoa's coordinates, and makes it key.
+function openMain(x, y, width, height, style) {
+  win = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer($.NSMakeRect(x, y, width, height), style, $.NSBackingStoreBuffered, false);
+  win.releasedWhenClosed = false;
+  win.title = 'kago main';
+  view = newView(width, height);
+  win.contentView = view;
+  win.delegate = controller;
+  win.makeKeyAndOrderFront(null);
+  win.makeFirstResponder(view);
+}
+
+// replaceMain closes the main window and opens a new one in its place,
+// like an application whose splash window gives way to its main window.
+function replaceMain() {
+  var old = win, content = win.contentRectForFrameRect(win.frame);
+  openMain(content.origin.x, content.origin.y, content.size.width, content.size.height, Number(old.styleMask));
+  old.delegate = null;
+  old.orderOut(null);
+  old.close;
+  $.CATransaction.flush;
+}
+
+// openSecond opens a 160x120 window showing the PNG at path, its client
+// area 40 points in from the main window's, and makes it key.
+function openSecond(path) {
+  var content = win.contentRectForFrameRect(win.frame);
+  var top = content.origin.y + content.size.height;
+  second = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer($.NSMakeRect(content.origin.x + 40, top - 40 - 120, 160, 120), 1 | 2, $.NSBackingStoreBuffered, false);
+  second.releasedWhenClosed = false;
+  second.title = 'kago secondary';
+  secondView = newView(160, 120);
+  second.contentView = secondView;
+  show(secondView, path);
+  second.makeKeyAndOrderFront(null);
+  second.makeFirstResponder(secondView);
 }
 
 // togglePopup opens a green borderless 80x60 window over the client area
@@ -186,19 +279,12 @@ function run(argv) {
   // Titled, closable unless the client has no close request, miniaturizable and resizable.
   var style = argv[4] === 'closable' ? 1 | 2 | 4 | 8 : 1 | 4 | 8;
   app.setActivationPolicy($.NSApplicationActivationPolicyRegular);
-  win = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer($.NSMakeRect(200, 200, width, height), style, $.NSBackingStoreBuffered, false);
+  controller = $.KagoTestController.alloc.init;
+  openMain(200, 200, width, height, style);
   win.title = title;
-  view = $.KagoTestView.alloc.initWithFrame($.NSMakeRect(0, 0, width, height));
-  view.wantsLayer = true;
-  view.layer.contentsGravity = $('topLeft');
-  win.contentView = view;
-  var controller = $.KagoTestController.alloc.init;
-  win.delegate = controller;
   $.NSNotificationCenter.defaultCenter.addObserverSelectorNameObject(controller, 'read:', $.NSFileHandleReadCompletionNotification, stdin);
   stdin.readInBackgroundAndNotify;
   $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(0.02, controller, 'tick:', null, true);
-  win.makeKeyAndOrderFront(null);
-  win.makeFirstResponder(view);
   app.activateIgnoringOtherApps(true);
   emit({ kind: 'ready', pid: Number($.NSProcessInfo.processInfo.processIdentifier) });
   app.run;

@@ -49,6 +49,15 @@ type cocoaApp struct {
 	// reply is what the acknowledgement of the input in hand names.
 	reply   string
 	changes chan uint32
+	// second is whether the 160x120 second window is open, and
+	// secondColor its colour.
+	second      bool
+	secondColor uint32
+	// hidden is whether the main window is hidden.
+	hidden bool
+	// splashTicks counts down the ticks until the splash window gives way
+	// to the main window.
+	splashTicks int
 }
 
 // cocoaEvent is one event cocoa.js reports.
@@ -66,6 +75,8 @@ type cocoaEvent struct {
 	Chars  string  `json:"chars"`
 	W      int     `json:"w"`
 	H      int     `json:"h"`
+	// Win names the window that received input: main or second.
+	Win string `json:"win"`
 }
 
 // eventMark starts each event line cocoa.js writes.
@@ -105,6 +116,9 @@ func runCocoa() (err error) {
 			return err
 		}
 		a.state = uint32(n)
+	}
+	if os.Getenv("KAGO_SPLASH") == "1" {
+		a.splashTicks = 15
 	}
 	fifo := filepath.Join(dir, "acks")
 	if err := syscall.Mkfifo(fifo, 0600); err != nil {
@@ -151,7 +165,7 @@ func runCocoa() (err error) {
 				return err
 			}
 		case state := <-a.changes:
-			if err := a.change(state); err != nil {
+			if err := a.changeState(state); err != nil {
 				return err
 			}
 		case <-ticker.C:
@@ -190,30 +204,36 @@ func (a *cocoaApp) send(command map[string]string) error {
 	return err
 }
 
-// draw paints the state into a PNG the window shows; two files alternate,
-// so the window never reads one being written.
+// draw paints the state into a PNG the main window shows.
 func (a *cocoaApp) draw() error {
 	if a.width <= 0 || a.height <= 0 {
 		return nil
 	}
 	pixels := make([]byte, a.width*a.height*4)
 	paintState(pixels, a.width, a.height, a.width*4, a.state, false, a.marker)
-	img := image.NewRGBA(image.Rect(0, 0, a.width, a.height))
-	for i := 0; i < len(pixels); i += 4 {
-		// paintState writes blue, green, red and an unused byte.
-		img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = pixels[i+2], pixels[i+1], pixels[i], 0xff
-	}
-	a.frames++
-	path := filepath.Join(a.dir, fmt.Sprintf("frame-%d.png", a.frames%2))
-	// #nosec G304 -- The frame is written inside the client's private directory.
-	f, err := os.Create(path)
+	path, err := a.frame("frame", pixels, a.width, a.height)
 	if err != nil {
 		return err
 	}
-	if err := errors.Join(png.Encode(f, img), f.Close()); err != nil {
-		return err
-	}
 	return a.send(map[string]string{"op": "draw", "path": path})
+}
+
+// frame writes pixels as painted, blue, green, red and an unused byte
+// each, to a PNG and returns its path. Two files of each name alternate,
+// so the window never reads one being written.
+func (a *cocoaApp) frame(name string, pixels []byte, width, height int) (string, error) {
+	img := image.NewRGBA(image.Rect(0, 0, width, height))
+	for i := 0; i < len(pixels); i += 4 {
+		img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = pixels[i+2], pixels[i+1], pixels[i], 0xff
+	}
+	a.frames++
+	path := filepath.Join(a.dir, fmt.Sprintf("%s-%d.png", name, a.frames%2))
+	// #nosec G304 -- The frame is written inside the client's private directory.
+	f, err := os.Create(path)
+	if err != nil {
+		return "", err
+	}
+	return path, errors.Join(png.Encode(f, img), f.Close())
 }
 
 func (a *cocoaApp) signal(value string) error {
@@ -285,12 +305,14 @@ func (a *cocoaApp) key(e cocoaEvent) error {
 	if err := receipt("KAGO_EVENT_LOG", "key"); err != nil {
 		return err
 	}
+	if handled, err := a.windowKey(e); handled || err != nil {
+		return err
+	}
 	for _, r := range e.Chars {
 		if err := receipt("KAGO_INPUT_LOG", fmt.Sprintf("char %U mods=%s", r, e.Mods)); err != nil {
 			return err
 		}
-		// Control characters and the function keys' private-use characters type nothing.
-		if r < 0x20 || r == 0x7f || r >= 0xF700 && r <= 0xF8FF {
+		if !typed(r) {
 			continue
 		}
 		a.text += string(r)
@@ -311,6 +333,12 @@ func (a *cocoaApp) key(e cocoaEvent) error {
 		}
 	}
 	return nil
+}
+
+// typed reports whether r types text: control characters and the
+// function keys' private-use characters type nothing.
+func typed(r rune) bool {
+	return r >= 0x20 && r != 0x7f && (r < 0xF700 || r > 0xF8FF)
 }
 
 // button logs a press or release; a left press paints state 2 and a right
@@ -373,7 +401,7 @@ func (a *cocoaApp) command(r rune) error {
 		return a.send(map[string]string{"op": "title", "text": "kago retitled"})
 	case 'p':
 		// The window toggles its popup when the key's acknowledgement names it.
-		a.reply = "popup"
+		a.change("popup")
 		return nil
 	case 'l':
 		ballast := make([]byte, ballastSize)
@@ -388,8 +416,15 @@ func (a *cocoaApp) command(r rune) error {
 	return a.draw()
 }
 
-// change paints a state that a delayed key asked for.
-func (a *cocoaApp) change(state uint32) error {
+// changeState shows a hidden main window again and paints a state that a
+// delayed key asked for.
+func (a *cocoaApp) changeState(state uint32) error {
+	if a.hidden {
+		a.hidden = false
+		if err := a.send(map[string]string{"op": "show"}); err != nil {
+			return err
+		}
+	}
 	a.state = state
 	if err := a.signal("idle"); err != nil {
 		return err
@@ -404,6 +439,18 @@ func (a *cocoaApp) change(state uint32) error {
 }
 
 func (a *cocoaApp) tick() error {
+	if a.splashTicks > 0 {
+		if a.splashTicks--; a.splashTicks == 0 {
+			// The splash window gives way to the main window.
+			a.state = 7
+			if err := a.send(map[string]string{"op": "replace"}); err != nil {
+				return err
+			}
+			if err := a.draw(); err != nil {
+				return err
+			}
+		}
+	}
 	if a.markerAnimation {
 		a.marker = !a.marker
 		if err := a.draw(); err != nil {

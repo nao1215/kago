@@ -1,5 +1,3 @@
-//go:build !darwin
-
 package main
 
 // paintDialog draws a second window in bg with a white marker in its

@@ -137,7 +137,7 @@ e2e-windows:
 # real input did. The tests run verbose, so the log shows which ran and
 # which skipped.
 MACOS_ARTIFACTS ?= $(CURDIR)/plan/verify/macos-artifacts
-MACOS_E2E = ^(TestMacOS.*|TestHeadless(Contracts|AnimationAfterInput|ApplicationExit|Stop|DoubleClickGap|Measurements|MeasuredAnimation|NoVisibleChangeMeasurement|BusyApplicationReadsInputLate))$$
+MACOS_E2E = ^(TestMacOS.*|TestHeadless(Contracts|AnimationAfterInput|ApplicationExit|Stop|DoubleClickGap|Measurements|MeasuredAnimation|NoVisibleChangeMeasurement|BusyApplicationReadsInputLate|WindowLifecycle|SubjectWindow|ActiveWhileSubjectHidden|InputThatHidesTheSubject))$$
 e2e-macos:
 	$(GO) build $(BUILD_FLAGS) -o bin/kago ./cmd/kago
 	$(GO) build -o bin/kago-testapp ./internal/dev/testapp

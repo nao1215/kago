@@ -452,6 +452,7 @@ func TestHeadlessWindowLifecycle(t *testing.T) {
 			if mode == "KAGO_NO_PID" || mode == "KAGO_CHILD_FOCUS" {
 				skipOn(t, "wayland", "X11 window properties and child windows")
 				skipOn(t, "windows", "X11 window properties and child windows")
+				skipOn(t, "macos", "X11 window properties and child windows")
 			}
 			dir := t.TempDir()
 			retainFailure(t, dir)
