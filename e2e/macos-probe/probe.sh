@@ -46,12 +46,23 @@ echo "TextEdit $te Calculator $calc"
   sleep 1
   echo "{\"op\":\"windows\",\"pid\":$std}"
   sleep 0.3
-  echo "{\"op\":\"activate\",\"pid\":$std}"
+  echo "{\"op\":\"front\"}"
+  sleep 0.3
+  echo "{\"op\":\"raise\",\"pid\":$std}"
   sleep 0.5
   echo "{\"op\":\"front\"}"
   sleep 0.3
-  echo "{\"op\":\"click\",\"x\":200,\"y\":250}"
+  echo "{\"op\":\"idle\"}"
+  sleep 1.5
+  echo "{\"op\":\"idle\"}"
+  echo "{\"op\":\"pclick\",\"x\":200,\"y\":250}"
   sleep 0.5
+  echo "{\"op\":\"idle\"}"
+  sleep 1.5
+  echo "{\"op\":\"idle\"}"
+  echo "{\"op\":\"click\",\"x\":210,\"y\":260}"
+  sleep 0.5
+  echo "{\"op\":\"idle\"}"
   echo "{\"op\":\"front\"}"
   sleep 0.3
 } | osascript -l JavaScript "$here/bridge.js" >"$out/bridge.out" 2>"$out/bridge.err"

@@ -55,6 +55,16 @@ function ax(pid) {
       var v = attr(w, n);
       item[n] = v.err !== undefined ? 'err ' + v.err : describe(v);
     });
+    var sections = attr(w, 'AXSections');
+    if (sections.err === undefined) {
+      var sa = ObjC.castRefToObject(sections);
+      item.sectionFrames = [];
+      for (var si = 0; si < sa.count; si++) {
+        var sec = sa.objectAtIndex(si);
+        var obj = sec.objectForKey($('SectionObject'));
+        item.sectionFrames.push({ id: describe(sec.objectForKey($('SectionUniqueID'))), role: describe(attr(obj, 'AXRole')), frame: describe(attr(obj, 'AXFrame')) });
+      }
+    }
     var kids = attr(w, 'AXChildren');
     item.children = [];
     if (kids.err === undefined) {
@@ -90,6 +100,32 @@ function place(pid, x, y, w, h) {
   return { position: win.position(), size: win.size() };
 }
 
+function raise(pid) {
+  var app = $.AXUIElementCreateApplication(pid);
+  var r1 = $.AXUIElementSetAttributeValue(app, $('AXFrontmost'), $.kCFBooleanTrue);
+  var wins = attr(app, 'AXWindows');
+  var r2 = 'none', r3 = 'none';
+  if (wins.err === undefined) {
+    var w = ObjC.castRefToObject(wins).objectAtIndex(0);
+    r2 = $.AXUIElementPerformAction(w, $('AXRaise'));
+    r3 = $.AXUIElementSetAttributeValue(w, $('AXMain'), $.kCFBooleanTrue);
+  }
+  return { frontmost: r1, raise: r2, main: r3 };
+}
+
+function idle() {
+  return { hid: $.CGEventSourceSecondsSinceLastEventType(1, 0xFFFFFFFF), session: $.CGEventSourceSecondsSinceLastEventType(0, 0xFFFFFFFF) };
+}
+
+function privateClick(x, y) {
+  var src = $.CGEventSourceCreate(-1);
+  var p = $.CGPointMake(x, y);
+  $.CGEventPost(0, $.CGEventCreateMouseEvent(src, 5, p, 0));
+  $.CGEventPost(0, $.CGEventCreateMouseEvent(src, 1, p, 0));
+  $.CGEventPost(0, $.CGEventCreateMouseEvent(src, 2, p, 0));
+  return 'ok';
+}
+
 function click(x, y) {
   var p = $.CGPointMake(x, y);
   $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 5, p, 0));
@@ -105,6 +141,9 @@ function handle(req) {
     case 'hit': return hit(req.pid, req.x, req.y);
     case 'place': return place(req.pid, req.x, req.y, req.w, req.h);
     case 'click': return click(req.x, req.y);
+    case 'pclick': return privateClick(req.x, req.y);
+    case 'raise': return raise(req.pid);
+    case 'idle': return idle();
     case 'front': return $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
     case 'activate':
       return $.NSRunningApplication.runningApplicationWithProcessIdentifier(req.pid).activateWithOptions(2);
