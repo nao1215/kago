@@ -237,3 +237,17 @@ func TestStartedOwnsTheChildBeforeStartReturns(t *testing.T) {
 		t.Fatalf("the child Started refused still runs: %v", err)
 	}
 }
+
+// TestExitDescribesCleanExit checks that Exit names a clean exit, which
+// Wait reports as nil, so an error message never wraps nil.
+func TestExitDescribesCleanExit(t *testing.T) {
+	for script, want := range map[string]string{"exit 0": "exit status 0", "exit 3": "exit status 3"} {
+		child, err := Start(context.Background(), "sh", []string{"-c", script}, os.Environ(), "", io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := child.Exit(); got == nil || got.Error() != want {
+			t.Errorf("%s: Exit() = %v, want %s", script, got, want)
+		}
+	}
+}

@@ -210,6 +210,15 @@ type memoryCounters struct {
 
 // call invokes proc and returns its result and the thread's last error,
 // which means something only when the result reports a failure.
+//
+// call, value and check move what their pointer arguments point to onto
+// the heap, as LazyProc.Call does. A pointer to a stack variable would
+// otherwise stay with the old stack when a window procedure or hook that
+// Windows calls back during the call grows the goroutine's stack: Windows
+// would write into freed memory and the caller would read stale data, such
+// as GetMessageW leaving the previous MSG in place.
+//
+//go:uintptrescapes
 func call(proc *win.LazyProc, args ...uintptr) (uintptr, error) {
 	r, _, err := proc.Call(args...)
 	return r, err
@@ -217,12 +226,16 @@ func call(proc *win.LazyProc, args ...uintptr) (uintptr, error) {
 
 // value invokes proc whose result is its answer, such as a metric, a
 // handle the caller checks or a function documented never to fail.
+//
+//go:uintptrescapes
 func value(proc *win.LazyProc, args ...uintptr) uintptr {
 	r, _, _ := proc.Call(args...)
 	return r
 }
 
 // check returns nil when proc succeeded, reporting a zero result as a failure.
+//
+//go:uintptrescapes
 func check(proc *win.LazyProc, args ...uintptr) error {
 	r, err := call(proc, args...)
 	if r != 0 {
