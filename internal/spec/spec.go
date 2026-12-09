@@ -227,6 +227,8 @@ type Step struct {
 	Shot *Shot `json:"shot,omitempty"`
 	// Exec runs a command on the host while the application keeps running.
 	Exec *Exec `json:"exec,omitempty"`
+	// Restart ends the application and starts it again in the same workdir.
+	Restart *Restart `json:"restart,omitempty"`
 }
 
 // Wait selects one condition and optional bounds.

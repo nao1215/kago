@@ -43,6 +43,7 @@ scenarios:
       - exec: {command: 'cp notes.txt from-exec.txt', shell: true, timeout: 5s}
       - wait: {file: from-exec.txt, equals: fixture, timeout: 1s}
       - exec: rm from-exec.txt
+      - restart: {}
       - repeat:
           count: 3
           steps:
