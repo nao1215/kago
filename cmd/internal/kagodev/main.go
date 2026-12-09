@@ -84,7 +84,7 @@ const deadcodeRoot = "./cmd/kago"
 // when every one of them whose build compiles its file leaves it
 // unreachable, so a Windows driver function counts as well as one shared by
 // both systems that only one of them calls.
-var deadcodeSystems = []string{"linux", "windows"}
+var deadcodeSystems = []string{"linux", "windows", "darwin"}
 
 // deadcode reports functions the kago binary never reaches, tests not
 // counted, unless .deadcode-allow lists them as package.Function with a reason.

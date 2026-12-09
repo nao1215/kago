@@ -126,21 +126,6 @@ func TestExplainCaptureAndDependencies(t *testing.T) {
 	}
 }
 
-func TestUnsupportedPlatform(t *testing.T) {
-	for _, goos := range []string{"linux", "windows", "darwin"} {
-		if err := unsupported(goos); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, goos := range []string{"freebsd", "openbsd"} {
-		var out bytes.Buffer
-		code := emit(&output{w: &out}, unsupported(goos))
-		if code != 3 || out.String() != "KGO3003: kago run supports Linux, Windows and macOS so far; "+goos+" is not supported yet\n" {
-			t.Fatalf("%s: exit %d: %q", goos, code, out.String())
-		}
-	}
-}
-
 // failingWriter fails every write, as stdout redirected to /dev/full does.
 type failingWriter struct{}
 

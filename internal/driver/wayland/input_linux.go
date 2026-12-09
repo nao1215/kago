@@ -230,7 +230,7 @@ func (s *session) awaitRead(ctx context.Context) error {
 	if s.app == nil {
 		return nil
 	}
-	return linuxhost.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
+	return driver.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		queues, err := s.inputQueues(ctx)
 		return err == nil && !unreadInput(queues, s.queuedBefore), err
 	}, func(err error) error { return fmt.Errorf("the application did not read its input: %w", err) })

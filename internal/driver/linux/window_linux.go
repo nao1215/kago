@@ -146,7 +146,7 @@ func (s *session) refreshTarget(ctx context.Context) error {
 	expired := func(err error) error {
 		return fmt.Errorf("waiting for the scenario subject or selected client: %w", err)
 	}
-	return linuxhost.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
+	return driver.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		if err := ctx.Err(); err != nil {
 			return false, expired(err)
 		}
@@ -234,7 +234,7 @@ func (s *session) selectWindow(ctx context.Context, target driver.Window) error 
 	// for it to map. The window manager activates a newly mapped client
 	// asynchronously, so poll until it reports an application client other
 	// than the subject, then wait for that client.
-	err := linuxhost.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
+	err := driver.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		if _, err := s.refreshIdentity(); err != nil {
 			return false, err
 		}
@@ -303,7 +303,7 @@ func awaitListed(ctx context.Context, interval time.Duration, hidden func() ([]x
 		remaps int
 	}
 	seen := map[xproto.Window]*pending{}
-	return linuxhost.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
+	return driver.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		windows, err := hidden()
 		if err != nil || len(windows) == 0 {
 			return true, err

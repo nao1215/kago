@@ -1,4 +1,6 @@
-# Version updates arrive once a month, one pull request per ecosystem.
+# Version updates arrive once a month, one pull request per ecosystem, for
+# releases at least a week old: a release pulled soon after its publication
+# never reaches kago.
 # Each group applies to version updates only. Security updates are switched on
 # in the repository settings, not here; where they are on, Dependabot opens
 # them as advisories appear, outside this schedule and these groups.
@@ -12,6 +14,8 @@ updates:
       - "/tools"
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 10
     groups:
       gomod:
@@ -25,6 +29,8 @@ updates:
       - "/.github/actions/*"
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
     groups:
       github-actions:
         applies-to: version-updates

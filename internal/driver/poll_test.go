@@ -1,6 +1,4 @@
-//go:build linux
-
-package linuxhost
+package driver
 
 import (
 	"context"
@@ -30,5 +28,16 @@ func TestPoll(t *testing.T) {
 	calls = 0
 	if err := Poll(context.Background(), time.Millisecond, func() (bool, error) { calls++; return calls == 3, nil }, nil); err != nil || calls != 3 {
 		t.Fatalf("poll stopped early: err=%v calls=%d", err, calls)
+	}
+}
+
+func TestPause(t *testing.T) {
+	if err := Pause(context.Background(), time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := Pause(canceled, time.Hour); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Pause after the end of ctx: %v", err)
 	}
 }

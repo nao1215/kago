@@ -2,9 +2,13 @@
 
 package cli
 
-import "runtime"
+import (
+	"runtime"
 
-// platformDriver reports that this operating system has no driver yet.
+	"github.com/nao1215/kago/internal/diag"
+)
+
+// platformDriver reports that this operating system has no driver.
 func platformDriver(platformOptions) (platform, error) {
-	return platform{}, unsupported(runtime.GOOS)
+	return platform{}, diag.Platform.Errorf("kago run supports Linux, Windows and macOS so far; %s is not supported yet", runtime.GOOS)
 }

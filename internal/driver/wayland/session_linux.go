@@ -231,7 +231,7 @@ const ipcSocket = "sway-ipc.sock"
 // waitSockets waits for sway's Wayland display and IPC sockets in the
 // private runtime directory.
 func (s *session) waitSockets(ctx context.Context) (display, ipcPath string, err error) {
-	err = linuxhost.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
+	err = driver.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		select {
 		case <-s.compositor.Done():
 			return false, errors.Join(errors.New("sway exited during startup: "+s.log.String()), s.compositor.Wait())
@@ -257,7 +257,7 @@ func (s *session) waitSockets(ctx context.Context) (display, ipcPath string, err
 
 // awaitOutput waits until the output has the size the session asked for.
 func (s *session) awaitOutput(ctx context.Context) error {
-	return linuxhost.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
+	return driver.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		root, err := s.ipc.tree(ctx)
 		if err != nil {
 			return false, err

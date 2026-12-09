@@ -3,8 +3,6 @@
 package cli
 
 import (
-	"runtime"
-
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/linux"
@@ -14,9 +12,6 @@ import (
 // platformDriver returns the baseline namespace and driver of the Linux
 // display server o names.
 func platformDriver(o platformOptions) (platform, error) {
-	if err := unsupported(runtime.GOOS); err != nil {
-		return platform{}, err
-	}
 	if o.blockInput {
 		return platform{}, diag.Invocation.Errorf("--block-input applies to the Windows driver; the Linux drivers run the application on a private display that receives no other input")
 	}
