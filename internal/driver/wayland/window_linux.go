@@ -173,7 +173,7 @@ func (s *session) fit(ctx context.Context, id int64) error {
 	}
 	want := rect{Width: s.width, Height: s.height}
 	var got rect
-	err := linuxhost.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
+	err := driver.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		v, ok, err := s.view(ctx, id)
 		if err != nil || !ok {
 			return false, err
@@ -218,7 +218,7 @@ func (s *session) SelectWindow(ctx context.Context, target driver.Window) error 
 			return fmt.Errorf("unknown window selection %q", target)
 		}
 		var views []node
-		return linuxhost.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
+		return driver.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 			var err error
 			if views, err = s.applicationViews(ctx); err != nil {
 				return false, err
@@ -281,7 +281,7 @@ func (s *session) ActiveClient() uint64 {
 // output first.
 func (s *session) target(ctx context.Context) (rect, error) {
 	var v node
-	err := linuxhost.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
+	err := driver.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		found, ok, err := s.locate(ctx)
 		if err != nil || ok {
 			v = found

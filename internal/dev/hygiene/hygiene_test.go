@@ -51,10 +51,10 @@ func TestSleepGuard(t *testing.T) {
 		guard(t, "K002", "internal/driver/wayland/session_linux.go", "package wayland\nimport \"time\"\nvar _ = time."+timer)
 		guard(t, "K002", "internal/driver/windows/window_windows.go", "package windows\nimport \"time\"\nvar _ = time."+timer)
 	}
-	for _, family := range driverFamilies {
-		if got := Check(t.TempDir(), family.pollFile, []byte("package d\nimport \"time\"\nvar _ = time.NewTicker(1)")); len(got["K002"]) != 0 {
-			t.Fatal("K002 rejected the poll helper", family.pollFile, got["K002"])
-		}
+	guard(t, "K002", "internal/driver/driver.go", "package driver\nimport \"time\"\nvar _ = time.NewTicker(1)")
+	guard(t, "K002", "internal/driver/macos/input_darwin.go", "package macos\nimport \"time\"\nvar _ = time.NewTimer(1)")
+	if got := Check(t.TempDir(), pollFile, []byte("package driver\nimport \"time\"\nvar _ = time.NewTicker(1)")); len(got["K002"]) != 0 {
+		t.Fatal("K002 rejected the poll helper", got["K002"])
 	}
 	for _, wait := range []string{"<-time.After(d)", "t := time.NewTimer(d); <-t.C", "time.AfterFunc(d, func() {})", "for range time.Tick(d) {}"} {
 		guard(t, "K002", "internal/engine/shot.go", "package engine\nimport \"time\"\nfunc (e *execution) shot(d time.Duration) { "+wait+" }")
@@ -68,6 +68,7 @@ func TestSleepGuard(t *testing.T) {
 func TestCGO(t *testing.T) { rule(t, "K004") }
 func TestCGOGuard(t *testing.T) {
 	guard(t, "K004", "internal/engine/engine.go", "package engine\nimport \"C\"")
+	guard(t, "K004", "internal/driver/macos/sys_darwin.go", "package macos\nimport \"C\"")
 }
 func TestComments(t *testing.T) { rule(t, "K005") }
 func TestCommentsGuard(t *testing.T) {

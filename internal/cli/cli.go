@@ -410,15 +410,6 @@ const (
 	displayWayland = "wayland"
 )
 
-// unsupported reports an operating system kago has no driver for; nil on
-// Linux and Windows.
-func unsupported(goos string) error {
-	if goos == "linux" || goos == "windows" || goos == "darwin" {
-		return nil
-	}
-	return diag.Platform.Errorf("kago run supports Linux, Windows and macOS so far; %s is not supported yet", goos)
-}
-
 // emit writes err to w and returns its exit code; an error without a
 // diagnostic is an internal error.
 func emit(w *output, err error) int {

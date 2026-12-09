@@ -57,7 +57,7 @@ lint: arch deadcode complexity
 	$(GOLANGCI_LINT) fmt --diff
 	$(GO) mod tidy -diff
 	$(GO) -C tools mod tidy -diff
-	@if [ -d .github/workflows ]; then actionlint && zizmor --offline .github/workflows; fi
+	@if [ -d .github/workflows ]; then actionlint && zizmor --offline .github; fi
 # go-arch-lint loads the packages of one system, so the levels are checked
 # for the Linux, the Windows and the macOS builds; the tool is built for this
 # machine.

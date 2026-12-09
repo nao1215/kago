@@ -222,7 +222,7 @@ func (s *session) post(ctx context.Context, events []event) error {
 		cgEventPost(sessionTap, created)
 		cfRelease(created)
 		if e.Pause > 0 {
-			if err := pause(ctx, time.Duration(e.Pause)*time.Millisecond); err != nil {
+			if err := driver.Pause(ctx, time.Duration(e.Pause)*time.Millisecond); err != nil {
 				return err
 			}
 		}
