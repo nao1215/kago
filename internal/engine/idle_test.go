@@ -28,6 +28,8 @@ type busyApp struct {
 	idle  bool
 	// busyInputs counts inputs that arrived while the file said busy.
 	busyInputs int
+	// inputs records when each input arrived.
+	inputs []time.Time
 	// writeErr records a failed idle write of the work timer.
 	writeErr error
 }
@@ -45,6 +47,7 @@ func (b *busyApp) Launch(ctx context.Context, a driver.App) error {
 }
 
 func (b *busyApp) Input(_ context.Context, in driver.Input) error {
+	b.inputs = append(b.inputs, time.Now())
 	if state, err := os.ReadFile(b.ready); err != nil || string(state) == "busy" {
 		b.busyInputs++
 	}
@@ -184,12 +187,15 @@ func TestInputWaitsForAppIdle(t *testing.T) {
 			if result.Error != "" {
 				t.Fatal(result.Error)
 			}
-			for _, step := range result.Steps[1:len(test.keys)] {
-				if test.quick && step.Duration >= test.hold {
-					t.Fatalf("key step took %s, at least the %s hold: an input waited although the file had held since its last write", step.Duration, test.hold)
+			// A step's clock starts after the step before it finished, so the
+			// wait shows between the inputs the application received.
+			for i := 1; i < len(device.inputs); i++ {
+				gap := device.inputs[i].Sub(device.inputs[i-1])
+				if test.quick && gap >= test.hold {
+					t.Fatalf("input %d came %s after the one before, at least the %s hold: an input waited although the file had held since its last write", i+1, gap, test.hold)
 				}
-				if !test.quick && step.Duration < work {
-					t.Fatalf("key step took %s, less than the %s the application was busy", step.Duration, work)
+				if !test.quick && gap < work {
+					t.Fatalf("input %d came %s after the one before, less than the %s the application was busy", i+1, gap, work)
 				}
 			}
 		})
