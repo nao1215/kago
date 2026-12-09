@@ -99,3 +99,27 @@ func TestScreencaptureMatchesTheCopy(t *testing.T) {
 		t.Fatalf("%d pixels differ between screencapture and the window server's copy", differing)
 	}
 }
+
+func TestSamplerCountsALongGapAsAChange(t *testing.T) {
+	start := time.Unix(0, 0)
+	var seen sampler
+	steps := []struct {
+		name  string
+		sum   uint64
+		after time.Duration
+		gap   time.Duration
+		want  bool
+	}{
+		{"first sample", 1, 0, sampleGap, true},
+		{"same sum soon after", 1, 20 * time.Millisecond, sampleGap, false},
+		{"same sum at the gap", 1, 70 * time.Millisecond, sampleGap, false},
+		{"same sum after a longer gap", 1, 130 * time.Millisecond, sampleGap, true},
+		{"new sum", 2, 150 * time.Millisecond, sampleGap, true},
+		{"slow capture checks sums alone", 2, time.Second, 0, false},
+	}
+	for _, step := range steps {
+		if got := seen.changed(step.sum, start.Add(step.after), step.gap); got != step.want {
+			t.Errorf("%s: changed = %t, want %t", step.name, got, step.want)
+		}
+	}
+}
