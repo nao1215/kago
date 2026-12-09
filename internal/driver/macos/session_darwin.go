@@ -206,10 +206,10 @@ func (s *session) Inspect(ctx context.Context) (state map[string]any, err error)
 		state = map[string]any{
 			"application_log": s.appLog.String(), "capture_rule": "addressed window with the application's windows above it", "size": []int{s.width, s.height},
 			"subject_window": uint64(s.sel.subject), "window": uint64(addressed), "captured_window": uint64(s.sel.captured),
-			"active_window": s.ActiveClient(), "window_exists": false, "application_windows": describe(windows),
+			"active_window": s.ActiveClient(), "input_focus": s.ActiveClient(), "window_exists": false, "application_windows": describe(windows),
 		}
 		if pids, err := s.processes(); err == nil {
-			state["group_processes"] = pids
+			state["processes"] = pids
 		}
 		if human := s.human.Load(); human != nil {
 			state["human_input"] = (*human).Error()

@@ -382,6 +382,11 @@ func (s *session) Inspect(ctx context.Context) (state map[string]any, err error)
 		state = map[string]any{"application_log": s.appLog.String()}
 	}
 	state["display_server_log"] = linuxhost.LogTail(s.log.String())
+	if s.app != nil {
+		if pids, groupErr := linuxhost.GroupMembers(ctx, "/proc", s.app.PID()); groupErr == nil {
+			state["processes"] = pids
+		}
+	}
 	return state, err
 }
 
