@@ -23,16 +23,7 @@ app:
     ROSIER_NO_BACKDROP: '1'
   fixtures:
   - path: data/session
-    content: |
-      player 1
-      split 1
-      focused 0
-      pane-folder /tmp/kago-rosier/library
-      file /tmp/kago-rosier/library/clip.webm
-      shuffle 0
-      interval 5
-      volume 100
-      speed 1
+    from: /tmp/kago-rosier/clip.session
   - path: cache/.keep
   - path: share/.keep
   - path: config/.keep
