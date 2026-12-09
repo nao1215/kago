@@ -39,40 +39,94 @@ func (s *session) fit(ctx context.Context, h win.HWND) (image.Rectangle, error) 
 	if err := check(procAdjustWindowRectExForDpi, uintptr(unsafe.Pointer(&frame)), style&0xffffffff, hasMenu, exStyle&0xffffffff, dpi); err != nil {
 		return image.Rectangle{}, err
 	}
-	outer := image.Rect(int(frame.Left), int(frame.Top), int(frame.Right), int(frame.Bottom))
-	if err := place(h, outer); err != nil {
+	p := placement{want: want, outer: image.Rect(int(frame.Left), int(frame.Top), int(frame.Right), int(frame.Bottom))}
+	if err := place(h, p.outer); err != nil {
 		return image.Rectangle{}, err
 	}
-	var got, last image.Rectangle
 	err := poll(ctx, func() (bool, error) {
-		var err error
-		if got, err = clientRect(h); err != nil {
+		if steady, err := p.read(h); err != nil || !steady {
 			return false, err
 		}
-		if got == want {
-			return true, nil
+		done, next := p.step()
+		if next == nil {
+			return done, nil
 		}
-		// The window applies a placement on its own thread; correct only a
-		// result that held for one interval.
-		if got == last {
-			outer = image.Rectangle{Min: outer.Min.Add(want.Min.Sub(got.Min)), Max: outer.Max.Add(want.Max.Sub(got.Max))}
-			if err := place(h, outer); err != nil {
-				return false, err
-			}
-		}
-		last = got
-		return false, nil
+		return false, place(h, *next)
 	}, nil)
 	if err != nil {
-		return got, &driver.SizeError{Requested: [2]int{s.width, s.height}, Observed: [2]int{got.Dx(), got.Dy()}, Err: err}
+		return p.client, &driver.SizeError{Requested: [2]int{s.width, s.height}, Observed: [2]int{p.client.Dx(), p.client.Dy()}, Err: err}
 	}
-	return got, nil
+	return p.client, nil
+}
+
+// placement tracks fit's requests. SetWindowPos with SWP_ASYNCWINDOWPOS
+// returns before the window's thread applies the request, and that thread
+// applies its requests in order. Until the window's rectangle is the one
+// last requested, the client area is the one before the request, so fit
+// neither accepts nor corrects it: a correction computed from it would land
+// after the request and move a window that was already in place.
+type placement struct {
+	// want is the client area fit waits for; outer the frame last requested.
+	want, outer image.Rectangle
+	// client and window are the client area and frame of the latest
+	// read, the last ones those of the read before.
+	client, window, lastClient, lastWindow image.Rectangle
+}
+
+// read stores the frame and the client area of h. It reports false when a
+// request landed between the two reads, which then do not belong together.
+func (p *placement) read(h win.HWND) (bool, error) {
+	before, err := windowRect(h)
+	if err != nil {
+		return false, err
+	}
+	if p.client, err = clientRect(h); err != nil {
+		return false, err
+	}
+	if p.window, err = windowRect(h); err != nil {
+		return false, err
+	}
+	return p.window == before, nil
+}
+
+// step decides on what was read: done once the last request landed with
+// the wanted client area; otherwise next is a frame to request, or nil to
+// wait.
+func (p *placement) step() (done bool, next *image.Rectangle) {
+	defer func() { p.lastClient, p.lastWindow = p.client, p.window }()
+	switch {
+	case p.window != p.outer:
+		// The request is on its way, or the application moved the window
+		// afterwards; repeat the same request once the frame held still.
+		if p.window == p.lastWindow {
+			return false, &p.outer
+		}
+	case p.client == p.want:
+		return true, nil
+	case p.client == p.lastClient:
+		// The window drew a frame other than its styles say; shift the
+		// frame by the difference once the client area held for one interval.
+		p.outer = image.Rectangle{Min: p.outer.Min.Add(p.want.Min.Sub(p.client.Min)), Max: p.outer.Max.Add(p.want.Max.Sub(p.client.Max))}
+		return false, &p.outer
+	}
+	return false, nil
 }
 
 // windowLong reads the window value at index, such as its styles.
 func windowLong(h win.HWND, index int) uintptr {
 	// A negative index reaches the function sign-extended, as an int does.
 	return value(procGetWindowLongPtrW, uintptr(h), uintptr(index))
+}
+
+// windowRect returns the frame of h in screen coordinates, in the
+// coordinates SetWindowPos takes.
+func windowRect(h win.HWND) (image.Rectangle, error) {
+	var r win.Rect
+	// #nosec G103 -- GetWindowRect writes the RECT it is given.
+	if err := check(procGetWindowRect, uintptr(h), uintptr(unsafe.Pointer(&r))); err != nil {
+		return image.Rectangle{}, err
+	}
+	return image.Rect(int(r.Left), int(r.Top), int(r.Right), int(r.Bottom)), nil
 }
 
 // place moves and sizes the frame of h without activating it or changing
