@@ -136,7 +136,9 @@ func TestMacOSKeys(t *testing.T) {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("typed text %q, want it to hold %q: %v", data, text, err)
+			// #nosec G304 -- The log is inside the test-owned directory.
+			got, logErr := os.ReadFile(log)
+			t.Fatalf("typed text %q, want it to hold %q: %v; the client's input log (%v):\n%s", data, text, err, logErr, got)
 		}
 		<-time.After(20 * time.Millisecond)
 	}
