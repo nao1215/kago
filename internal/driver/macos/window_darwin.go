@@ -239,7 +239,7 @@ func (s *session) target(ctx context.Context) (appWindow, error) {
 			}
 		}
 		if !s.app.Running() {
-			return false, fmt.Errorf("application exited without a shown window: %w", s.app.Wait())
+			return false, fmt.Errorf("application exited without a shown window: %w", s.app.Exit())
 		}
 		if !driver.WaitsForWindow(ctx) {
 			return false, driver.ErrWindowUnavailable
@@ -291,7 +291,7 @@ func (s *session) SelectWindow(ctx context.Context, target driver.Window) error 
 				return true, nil
 			}
 			if !s.app.Running() {
-				return false, fmt.Errorf("window: %s: application exited without a window other than the subject: %w", driver.Active, s.app.Wait())
+				return false, fmt.Errorf("window: %s: application exited without a window other than the subject: %w", driver.Active, s.app.Exit())
 			}
 			return false, nil
 		}, func(err error) error {

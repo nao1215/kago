@@ -1,7 +1,7 @@
 // The Cocoa window of the macOS test client, run by osascript as JXA. The
 // Go test client paints; this script shows its frames and reports input.
 // It reads one JSON command per line on stdin (draw a PNG, set the title,
-// toggle the popup, quit) and writes one JSON event per line on stdout
+// quit) and writes one JSON event per line on stdout
 // after a record separator and "kago ". After each input event it waits
 // for the Go client to write a line to the acknowledgement FIFO, so the
 // main thread stays busy while the client handles the input, as a
@@ -40,13 +40,19 @@ function point(e) {
 }
 
 // input emits an input event and waits until the Go client handled it.
+// The acknowledgement is a line that may name a change of the windows the
+// handling made, which the window applies before it returns, as a
+// single-threaded application shows a popup while it handles the key.
 function input(value) {
   emit(value);
+  var line = '';
   for (;;) {
     var data = acks.availableData;
     if (Number(data.length) === 0) { $.exit(0); }
-    if ($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js.indexOf('\n') >= 0) { return; }
+    line += $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js;
+    if (line.indexOf('\n') >= 0) { break; }
   }
+  if (line.trim() === 'popup') { togglePopup(); }
 }
 
 function pointer(kind, button) {
@@ -132,9 +138,6 @@ function command(c) {
     case 'title':
       win.title = c.text;
       break;
-    case 'popup':
-      togglePopup();
-      break;
     case 'quit':
       $.exit(0);
   }
@@ -157,6 +160,7 @@ function togglePopup() {
   popup.backgroundColor = $.NSColor.colorWithSRGBRedGreenBlueAlpha(0x27 / 255, 0xae / 255, 0x60 / 255, 1);
   // A child window stays above its parent and moves with it.
   win.addChildWindowOrdered(popup, 1);
+  popup.display;
 }
 
 function run(argv) {

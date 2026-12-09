@@ -130,11 +130,7 @@ func (b *bridge) call(ctx context.Context, op string, req map[string]any, out an
 		case <-ctx.Done():
 			return fmt.Errorf("bridge %s: %w", op, ctx.Err())
 		case <-b.child.Done():
-			status := b.child.Wait()
-			if status == nil {
-				status = errors.New("exit status 0")
-			}
-			return fmt.Errorf("bridge %s: osascript exited: %w; bridge output: %s", op, status, b.out.log())
+			return fmt.Errorf("bridge %s: osascript exited: %w; bridge output: %s", op, b.child.Exit(), b.out.log())
 		}
 	}
 }

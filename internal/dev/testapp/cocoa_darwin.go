@@ -46,7 +46,9 @@ type cocoaApp struct {
 	frames          int
 	window          *os.File
 	acks            *os.File
-	changes         chan uint32
+	// reply is what the acknowledgement of the input in hand names.
+	reply   string
+	changes chan uint32
 }
 
 // cocoaEvent is one event cocoa.js reports.
@@ -161,24 +163,18 @@ func runCocoa() (err error) {
 				return err
 			}
 		case <-child.Done():
-			return fmt.Errorf("the window process exited: %w", exitStatus(child))
+			return fmt.Errorf("the window process exited: %w", child.Exit())
 		}
 	}
-}
-
-// exitStatus describes how child ended: its error, or exit status 0.
-func exitStatus(child *process.Child) error {
-	if err := child.Wait(); err != nil {
-		return err
-	}
-	return errors.New("exit status 0")
 }
 
 // acknowledge lets the window go on after an input event it waits on.
 func (a *cocoaApp) acknowledge(e cocoaEvent) error {
 	switch e.Kind {
 	case "key", "flags", "press", "release", "motion", "wheel":
-		_, err := a.acks.Write([]byte("\n"))
+		reply := a.reply
+		a.reply = ""
+		_, err := a.acks.Write([]byte(reply + "\n"))
 		return err
 	}
 	return nil
@@ -370,7 +366,9 @@ func (a *cocoaApp) command(r rune) error {
 	case 't':
 		return a.send(map[string]string{"op": "title", "text": "kago retitled"})
 	case 'p':
-		return a.send(map[string]string{"op": "popup"})
+		// The window toggles its popup when the key's acknowledgement names it.
+		a.reply = "popup"
+		return nil
 	case 'l':
 		ballast := make([]byte, ballastSize)
 		for i := 0; i < len(ballast); i += os.Getpagesize() {
