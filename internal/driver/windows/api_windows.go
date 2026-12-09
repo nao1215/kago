@@ -34,6 +34,7 @@ var (
 	procGetSystemMetrics              = user32.NewProc("GetSystemMetrics")
 	procGetWindow                     = user32.NewProc("GetWindow")
 	procGetWindowLongPtrW             = user32.NewProc("GetWindowLongPtrW")
+	procGetWindowRect                 = user32.NewProc("GetWindowRect")
 	procInternalGetWindowText         = user32.NewProc("InternalGetWindowText")
 	procIsIconic                      = user32.NewProc("IsIconic")
 	procMapVirtualKeyW                = user32.NewProc("MapVirtualKeyW")
