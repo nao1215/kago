@@ -210,11 +210,13 @@ var sessionTap = 1;
 // hidState is the event source state of the HID system.
 var hidState = 1;
 
-// humanCounts returns how many events of each kind the HID system has seen.
+// humanCounts returns how many key presses, button presses, pointer moves
+// and wheel events the HID system has seen. Other event types are left out:
+// the system posts some of its own, such as when an application activates.
 function humanCounts() {
   function count(type) { return Number($.CGEventSourceCounterForEventType(hidState, type)); }
   return {
-    total: count(0xFFFFFFFF), keys: count(10), moves: count(5) + count(6) + count(7) + count(27),
+    keys: count(10), moves: count(5) + count(6) + count(7) + count(27),
     buttons: count(1) + count(3) + count(25), wheel: count(22)
   };
 }

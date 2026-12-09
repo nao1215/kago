@@ -12,8 +12,6 @@ import (
 // mice and people sent. kago posts its own events after the HID system, so
 // they never count.
 type hidCounts struct {
-	// Total counts every input event.
-	Total uint64 `json:"total"`
 	// Keys counts key presses.
 	Keys uint64 `json:"keys"`
 	// Moves counts pointer moves and drags.
@@ -39,11 +37,11 @@ func (s *session) humanInput(ctx context.Context) error {
 		return *err
 	}
 	now, err := s.readHID(ctx)
-	if err != nil || now.Total == s.hidBaseline.Total {
+	if err != nil || now == s.hidBaseline {
 		return err
 	}
-	human := diag.HumanInput.Errorf("the keyboard or mouse sent %d events kago did not send: %d key presses, %d button presses, %d pointer moves, %d wheel events",
-		now.Total-s.hidBaseline.Total, now.Keys-s.hidBaseline.Keys, now.Buttons-s.hidBaseline.Buttons, now.Moves-s.hidBaseline.Moves, now.Wheel-s.hidBaseline.Wheel)
+	human := diag.HumanInput.Errorf("the keyboard or mouse sent input kago did not send: %d key presses, %d button presses, %d pointer moves, %d wheel events",
+		now.Keys-s.hidBaseline.Keys, now.Buttons-s.hidBaseline.Buttons, now.Moves-s.hidBaseline.Moves, now.Wheel-s.hidBaseline.Wheel)
 	s.human.CompareAndSwap(nil, &human)
 	return *s.human.Load()
 }
