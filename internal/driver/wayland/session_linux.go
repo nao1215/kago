@@ -70,6 +70,9 @@ type session struct {
 	endMu   sync.Mutex
 	ended   error
 	windows windows
+	// pointerOver is the container the last pointer action moved the
+	// pointer into; 0 before the first.
+	pointerOver int64
 	// queuedBefore holds the bytes queued on the application's connections
 	// when the last input began, by socket inode.
 	queuedBefore map[uint32]uint32
