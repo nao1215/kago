@@ -227,7 +227,7 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input, fla
 		if len(p) != 3 {
 			return fmt.Errorf("wheel needs three values")
 		}
-		return s.post(ctx, wheelEvents(p[2], flags))
+		return s.scroll(ctx, wheelEvents(p[2], flags))
 	case driver.Click:
 		return s.post(ctx, clickEvents(start, in.Button, in.Count, flags))
 	default:
@@ -252,6 +252,24 @@ func clickEvents(at image.Point, b driver.Button, count int, flags uint64) []eve
 		}
 	}
 	return events
+}
+
+// scroll posts wheel notches one at a time, each after the application read
+// the one before. macOS joins scroll events an application has not read
+// yet into one, and an application that counts events, such as one that
+// zooms a step per event, would see fewer notches than the spec sent.
+func (s *session) scroll(ctx context.Context, notches []event) error {
+	for i, notch := range notches {
+		if i > 0 {
+			if err := s.fence(ctx); err != nil {
+				return err
+			}
+		}
+		if err := s.post(ctx, []event{notch}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // wheelEvents scrolls notches, one line each: negative ones up, away from
@@ -300,35 +318,38 @@ const (
 // still busy with earlier input answers it only once it is free again. At
 // once when another application is in front.
 func (s *session) AwaitInputRead(ctx context.Context) error {
-	return s.bounded(ctx, func(ctx context.Context) error {
-		var front int
-		if err := s.bridge.call(ctx, "frontmost", nil, &front); err != nil {
-			return err
+	return s.bounded(ctx, s.fence)
+}
+
+// fence is AwaitInputRead within an operation.
+func (s *session) fence(ctx context.Context) error {
+	var front int
+	if err := s.bridge.call(ctx, "frontmost", nil, &front); err != nil {
+		return err
+	}
+	pids, err := s.processes()
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(pids, front) {
+		return nil
+	}
+	return poll(ctx, func() (bool, error) {
+		var code int
+		if err := s.bridge.call(ctx, "ping", map[string]any{"pid": front, "timeout": pingTimeout}, &code); err != nil {
+			return false, err
 		}
-		pids, err := s.processes()
-		if err != nil {
-			return err
+		switch code {
+		case 0:
+			return true, nil
+		case axErrorCannotComplete:
+			return false, nil
+		default:
+			// The application does not take accessibility requests,
+			// such as one that is exiting: nothing to wait for.
+			return true, nil
 		}
-		if !slices.Contains(pids, front) {
-			return nil
-		}
-		return poll(ctx, func() (bool, error) {
-			var code int
-			if err := s.bridge.call(ctx, "ping", map[string]any{"pid": front, "timeout": pingTimeout}, &code); err != nil {
-				return false, err
-			}
-			switch code {
-			case 0:
-				return true, nil
-			case axErrorCannotComplete:
-				return false, nil
-			default:
-				// The application does not take accessibility requests,
-				// such as one that is exiting: nothing to wait for.
-				return true, nil
-			}
-		}, func(err error) error {
-			return fmt.Errorf("process %d did not answer an accessibility request after the input: %w", front, err)
-		})
+	}, func(err error) error {
+		return fmt.Errorf("process %d did not answer an accessibility request after the input: %w", front, err)
 	})
 }

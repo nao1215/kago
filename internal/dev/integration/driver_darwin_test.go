@@ -175,6 +175,11 @@ func TestMacOSPointer(t *testing.T) {
 	if up, down := wheelLines(lines, "mods=ctrl"), wheelLines(lines, "mods=none"); up <= 0 || down >= 0 {
 		t.Errorf("scrolled %g with ctrl and %g without, want up then down", up, down)
 	}
+	// macOS joins scroll events the client has not read; each notch must
+	// still arrive as its own event.
+	if n := wheelEventCount(lines, "mods=ctrl"); n != 2 {
+		t.Errorf("the client read %d wheel events with ctrl, want one per notch, 2: %q", n, lines)
+	}
 	var times []int
 	for _, line := range lines {
 		if at, ok := strings.CutPrefix(line, "button left press 110 120 mods=none time="); ok {
@@ -193,6 +198,17 @@ func TestMacOSPointer(t *testing.T) {
 	if got := frame.RGBAAt(100, 100); got != (color.RGBA{R: 0x16, G: 0xa0, B: 0x85, A: 255}) {
 		t.Fatalf("pixel after the drag %v, want the drag colour", got)
 	}
+}
+
+// wheelEventCount counts the wheel events of the log lines that end with suffix.
+func wheelEventCount(lines []string, suffix string) int {
+	n := 0
+	for _, line := range lines {
+		if strings.HasPrefix(line, "wheel ") && strings.HasSuffix(line, suffix) {
+			n++
+		}
+	}
+	return n
 }
 
 // wheelLines adds the wheel deltas of the log lines that end with suffix.
