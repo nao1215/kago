@@ -19,12 +19,23 @@ function write(value) {
 // Window list options: every window, or only those on screen, without the desktop.
 var listAll = 0, listOnScreen = 1, excludeDesktop = 16;
 
+function windowInfo(option) {
+  return ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(option | excludeDesktop, 0))) || [];
+}
+
 // windows lists the windows of the processes in pids, the frontmost first.
+// Only the on-screen list is ordered front to back: the list of every
+// window can name a window just shown after the windows below it. So the
+// on-screen windows come in their order, then the rest.
 function windows(pids) {
-  var owned = {};
+  var owned = {}, listed = {};
   pids.forEach(function (pid) { owned[pid] = true; });
-  var list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(listAll | excludeDesktop, 0))) || [];
-  return list.filter(function (w) { return owned[w.kCGWindowOwnerPID]; }).map(function (w) {
+  var list = windowInfo(listOnScreen).concat(windowInfo(listAll)).filter(function (w) {
+    if (!owned[w.kCGWindowOwnerPID] || listed[w.kCGWindowNumber]) { return false; }
+    listed[w.kCGWindowNumber] = true;
+    return true;
+  });
+  return list.map(function (w) {
     var b = w.kCGWindowBounds;
     return {
       id: w.kCGWindowNumber, pid: w.kCGWindowOwnerPID, title: w.kCGWindowName || '', layer: w.kCGWindowLayer,
