@@ -106,20 +106,9 @@ func runCocoa() (err error) {
 	if err := os.WriteFile(script, cocoaScript, 0600); err != nil {
 		return err
 	}
-	a := &cocoaApp{width: 320, height: 240, ready: os.Getenv("KAGO_READY"), quit: os.Getenv("KAGO_QUIT"), dir: dir, changes: make(chan uint32, 8), markerAnimation: os.Getenv("KAGO_ANIMATE_MARKER") == "1"}
-	if value := os.Getenv("KAGO_INITIAL_STATE"); value != "" {
-		n, err := strconv.ParseUint(value, 10, 32)
-		if err != nil {
-			return err
-		}
-		a.state = uint32(n)
-	}
-	if os.Getenv("KAGO_SPLASH") == "1" {
-		// A splash window of its own process, gone with it, gives way to the main window.
-		if err := showSplash(script, a.width, a.height); err != nil {
-			return err
-		}
-		a.state = 7
+	a, err := newCocoaApp(dir, script)
+	if err != nil {
+		return err
 	}
 	fifo := filepath.Join(dir, "acks")
 	if err := syscall.Mkfifo(fifo, 0600); err != nil {
@@ -181,6 +170,27 @@ func runCocoa() (err error) {
 			return fmt.Errorf("the window process exited: %w", child.Exit())
 		}
 	}
+}
+
+// newCocoaApp returns the client in the state the environment asks for,
+// after the splash window KAGO_SPLASH asks for.
+func newCocoaApp(dir, script string) (*cocoaApp, error) {
+	a := &cocoaApp{width: 320, height: 240, ready: os.Getenv("KAGO_READY"), quit: os.Getenv("KAGO_QUIT"), dir: dir, changes: make(chan uint32, 8), markerAnimation: os.Getenv("KAGO_ANIMATE_MARKER") == "1"}
+	if value := os.Getenv("KAGO_INITIAL_STATE"); value != "" {
+		n, err := strconv.ParseUint(value, 10, 32)
+		if err != nil {
+			return nil, err
+		}
+		a.state = uint32(n)
+	}
+	if os.Getenv("KAGO_SPLASH") == "1" {
+		// A splash window of its own process, gone with it, gives way to the main window.
+		if err := showSplash(script, a.width, a.height); err != nil {
+			return nil, err
+		}
+		a.state = 7
+	}
+	return a, nil
 }
 
 // showSplash runs cocoa.js to show a splash window until it exits.

@@ -66,7 +66,12 @@ func (s *session) fit(ctx context.Context, w appWindow) (appWindow, error) {
 		}
 		asked, last, from = true, w.frame, w.frame
 		var placed bool
-		return false, s.bridge.call(ctx, "place", map[string]any{"pid": w.pid, "from": frameJSON(from), "to": frameJSON(want)}, &placed)
+		err = s.bridge.call(ctx, "place", map[string]any{"pid": w.pid, "from": frameJSON(from), "to": frameJSON(want)}, &placed)
+		if err != nil && ctx.Err() == nil && !s.stillShown(ctx, w) {
+			// The window, or its process, went away during the request.
+			return false, errLeftScreen
+		}
+		return false, err
 	}, nil)
 	if errors.Is(err, errLeftScreen) {
 		return w, err
