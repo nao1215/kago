@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -157,6 +160,50 @@ func TestInvocationBoundaries(t *testing.T) {
 		var out bytes.Buffer
 		if code := Run(context.Background(), args, &out, &out); code != 3 || !strings.HasPrefix(out.String(), "KGO3002: no *.kago.yaml") {
 			t.Fatalf("%v: exit %d: %q", args, code, out.String())
+		}
+	}
+}
+
+// Every command prints the help for --help and -h and exits 0.
+func TestHelpOfEveryCommand(t *testing.T) {
+	for _, args := range [][]string{{"--help"}, {"run", "--help"}, {"run", "specs", "-h"}, {"snapshot", "--help"}, {"snapshot", "-h"}, {"snapshot", "update", "--help"}, {"fmt", "--help"}, {"fmt", "-h"}, {"explain", "--help"}} {
+		var out bytes.Buffer
+		if code := Run(context.Background(), args, &out, &out); code != 0 || !strings.HasPrefix(out.String(), "kago — GUI regression spec runner") {
+			t.Fatalf("%v: exit %d: %q", args, code, out.String())
+		}
+	}
+}
+
+// An option after the paths is an option, not a path.
+func TestOptionsAfterPaths(t *testing.T) {
+	t.Chdir(t.TempDir())
+	var out bytes.Buffer
+	if code := Run(context.Background(), []string{"run", ".", "--report", "xml"}, &out, &out); code != 3 || !strings.HasPrefix(out.String(), "KGO3001: unknown --report \"xml\"") {
+		t.Fatalf("exit %d: %q", code, out.String())
+	}
+	out.Reset()
+	if code := Run(context.Background(), []string{"fmt", ".", "--bogus"}, &out, &out); code != 3 || !strings.Contains(out.String(), "-bogus") {
+		t.Fatalf("fmt: exit %d: %q", code, out.String())
+	}
+}
+
+func TestParseAnywhere(t *testing.T) {
+	for _, tc := range []struct {
+		args   []string
+		paths  []string
+		report string
+	}{
+		{[]string{"a", "--report", "json", "b"}, []string{"a", "b"}, "json"},
+		{[]string{"--report=tap", "a"}, []string{"a"}, "tap"},
+		{[]string{"a", "--", "--report", "b"}, []string{"a", "--report", "b"}, "console"},
+		{nil, nil, "console"},
+	} {
+		flags := flag.NewFlagSet("t", flag.ContinueOnError)
+		flags.SetOutput(io.Discard)
+		report := flags.String("report", "console", "")
+		paths, err := parseAnywhere(flags, tc.args)
+		if err != nil || !slices.Equal(paths, tc.paths) || *report != tc.report {
+			t.Errorf("%v: paths %q, report %q, err %v; want %q, %q", tc.args, paths, *report, err, tc.paths, tc.report)
 		}
 	}
 }

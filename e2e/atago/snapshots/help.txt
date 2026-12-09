@@ -19,7 +19,8 @@ Run options: --parallel N --keep-shots --debug-steps
                wayland: native Wayland under sway, approved images in linux-wayland-*)
              --block-input (Windows, elevated kago only: keep the keyboard and
                mouse from every application while scenarios run)
-             On Windows kago sends real input to the desktop, so scenarios run
-             one at a time; --parallel above 1 is refused, split specs over CI jobs.
+             On Windows and macOS kago sends real input to the desktop, so scenarios
+             run one at a time; --parallel above 1 is refused, split specs over CI jobs.
+Options may come before or after the paths; -- ends the options.
 Exit codes: 0 passed, 1 assertion failure, 2 spec error, 3 configuration error,
             4 execution error, 5 internal error.
