@@ -32,13 +32,15 @@ function windows(pids) {
   });
 }
 
+// attribute returns the value of an accessibility attribute as an object,
+// which later calls take as an element, or null.
 function attribute(element, name) {
   var ref = Ref();
   if ($.AXUIElementCopyAttributeValue(element, $(name), ref) !== 0) { return null; }
-  return ref[0];
+  return ObjC.castRefToObject(ref[0]);
 }
 
-function describe(value) { return ObjC.castRefToObject(value).description.js; }
+function describe(value) { return value.description.js; }
 
 // rect reads an AXValue holding a point, a size or a rectangle.
 function rect(value) {
@@ -57,7 +59,7 @@ function axWindow(pid, frame) {
   $.AXUIElementSetMessagingTimeout(app, 2);
   var list = attribute(app, 'AXWindows');
   if (list === null) { return null; }
-  var array = ObjC.castRefToObject(list);
+  var array = list;
   for (var i = 0; i < array.count; i++) {
     var w = array.objectAtIndex(i);
     var at = attribute(w, 'AXFrame');
@@ -152,7 +154,7 @@ function close(req) {
     $.AXUIElementSetMessagingTimeout(app, 2);
     var list = attribute(app, 'AXWindows');
     if (list === null) { return; }
-    var array = ObjC.castRefToObject(list);
+    var array = list;
     for (var i = 0; i < array.count; i++) {
       var button = attribute(array.objectAtIndex(i), 'AXCloseButton');
       if (button !== null && $.AXUIElementPerformAction(button, $('AXPress')) === 0) { pressed++; }
