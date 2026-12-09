@@ -135,19 +135,12 @@ jobs:
   e2e-macos:
     name: make e2e-macos (desktop)
     runs-on: macos-15
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup-kago
-      - name: probe wheel notches (temporary)
-        run: |
-          go build -o bin/kago ./cmd/kago
-          go build -o bin/kago-testapp ./internal/dev/testapp
-          KAGO_BIN=$PWD/bin/kago KAGO_TESTAPP=$PWD/bin/kago-testapp go test -tags=e2e -count=200 -timeout=25m -run '^TestMacOSPointer$' -v ./internal/dev/integration > "$RUNNER_TEMP/probe.log" 2>&1 || true
-          echo "pass: $(grep -c -- '--- PASS: TestMacOSPointer' "$RUNNER_TEMP/probe.log") fail: $(grep -c -- '--- FAIL: TestMacOSPointer' "$RUNNER_TEMP/probe.log")"
-          grep -o 'read [0-9]* wheel events with ctrl' "$RUNNER_TEMP/probe.log" | sort | uniq -c || true
       - name: make e2e-macos
         run: |
           mkdir -p "$RUNNER_TEMP/coverage-macos"
