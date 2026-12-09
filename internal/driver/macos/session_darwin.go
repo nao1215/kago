@@ -2,20 +2,24 @@
 
 // Package macos drives applications on the macOS desktop with real input:
 // Quartz events reach the frontmost application as a keyboard and mouse
-// would, screencapture captures each window, and the application runs in a
-// process group kago owns. Everything that needs a system framework goes
-// through one osascript process running bridge.js, so kago needs no cgo.
+// would, the window server's copy of each window makes a capture, and the
+// application runs in a process group kago owns. purego calls the system
+// frameworks, so kago needs no cgo; activating an application goes through
+// System Events, an osascript process each time, which kago can end.
 package macos
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"image"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/process"
 	"golang.org/x/sys/unix"
@@ -40,22 +44,21 @@ func Factory() driver.Factory {
 type session struct {
 	width, height int
 	timeout       time.Duration
-	bridge        *bridge
-	app           *process.Child
-	appLog        *process.Log
-	sel           selection
+	// dir is kago's private directory for screencapture's files.
+	dir    string
+	app    *process.Child
+	appLog *process.Log
+	sel    selection
 	// group is the application's process group, 0 before launch; the
 	// sampling goroutine reads it too.
 	group atomic.Int64
 	// insets caches the title bar inset of each window kago measured.
 	insetsMu sync.Mutex
 	insets   map[uint32]int
-	// slowCapture is set once the bridge could not copy a window, so
-	// captures and samples go through screencapture.
+	// slowCapture is set once the system turned out to lack
+	// CGWindowListCreateImage, so captures and samples go through
+	// screencapture.
 	slowCapture atomic.Bool
-	// placedBy is how the last place request set a frame, as place.js
-	// prints it.
-	placedBy atomic.Pointer[string]
 	// hidBaseline holds the HID system's counters when the session
 	// started; human holds the KGO4006 error once they moved.
 	hidBaseline hidCounts
@@ -66,20 +69,26 @@ type session struct {
 	closed      chan struct{}
 }
 
-// New prepares a session whose application client area is width by height:
-// the bridge, and the sampling that signals Changes.
+// New prepares a session whose application client area is width by height,
+// once the system grants the permissions kago needs, and starts the
+// sampling that signals Changes.
 func New(ctx context.Context, width, height int) (driver.Driver, error) {
 	if err := driver.CheckSize(width, height); err != nil {
 		return nil, err
 	}
-	b, err := startBridge(ctx)
+	if err := loadSystem(); err != nil {
+		return nil, err
+	}
+	dir, err := os.MkdirTemp("", "kago-macos-")
 	if err != nil {
 		return nil, err
 	}
-	s := &session{width: width, height: height, timeout: driver.OperationTimeout(ctx), bridge: b, appLog: process.NewLog(), insets: map[uint32]int{}, changes: make(chan struct{}, 1), closed: make(chan struct{})}
-	if s.hidBaseline, err = s.readHID(ctx); err != nil {
-		return nil, errors.Join(err, b.close())
+	if err := checkPermissions(ctx, dir); err != nil {
+		return nil, errors.Join(err, os.RemoveAll(dir))
 	}
+	s := &session{width: width, height: height, timeout: driver.OperationTimeout(ctx), dir: dir, appLog: process.NewLog(), insets: map[uint32]int{}, changes: make(chan struct{}, 1), closed: make(chan struct{})}
+	s.hidBaseline = readHID()
+	s.slowCapture.Store(!haveCGWindowListCreateImage)
 	watch, stop := context.WithCancel(context.WithoutCancel(ctx))
 	s.stopWatch, s.watched = stop, make(chan struct{})
 	go func() {
@@ -96,11 +105,11 @@ func New(ctx context.Context, width, height int) (driver.Driver, error) {
 func (s *session) bounded(ctx context.Context, op func(context.Context) error) error {
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
-	if err := s.humanInput(ctx); err != nil {
+	if err := s.humanInput(); err != nil {
 		return err
 	}
 	err := op(ctx)
-	if err != nil && s.humanInput(context.WithoutCancel(ctx)) != nil {
+	if err != nil && s.humanInput() != nil {
 		if human := s.human.Load(); human != nil {
 			return *human
 		}
@@ -120,7 +129,7 @@ func (s *session) notify() {
 	}
 }
 
-// Close ends the application's process group and the bridge.
+// Close ends the application's process group and the sampling.
 func (s *session) Close() error {
 	select {
 	case <-s.closed:
@@ -135,7 +144,7 @@ func (s *session) Close() error {
 	}
 	s.stopWatch()
 	<-s.watched
-	return errors.Join(append(failures, s.bridge.close())...)
+	return errors.Join(append(failures, os.RemoveAll(s.dir))...)
 }
 
 // processes returns the processes of the application's group, none before launch.
@@ -180,7 +189,7 @@ func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, er
 	grace := quit
 	if quit == 0 {
 		exit.Request, exit.Grace, grace = closeRequest, closeGrace, closeGrace
-		pressed, err := s.closeWindows(ctx)
+		pressed, err := s.closeWindows()
 		if err != nil {
 			return exit, err
 		}
@@ -209,16 +218,16 @@ func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, er
 
 // closeWindows presses the close button of every window of the group and
 // returns how many it pressed.
-func (s *session) closeWindows(ctx context.Context) (int, error) {
+func (s *session) closeWindows() (int, error) {
 	pids, err := s.processes()
-	if err != nil || len(pids) == 0 {
+	if err != nil {
 		return 0, err
 	}
-	var pressed int
-	ctx, cancel := context.WithTimeout(ctx, s.timeout)
-	defer cancel()
-	err = s.bridge.call(ctx, "close", map[string]any{"pids": pids}, &pressed)
-	return pressed, err
+	pressed := 0
+	for _, pid := range pids {
+		pressed += axPressClose(pid)
+	}
+	return pressed, nil
 }
 
 // Inspect reports the windows, the selection, the addressed window's
@@ -234,7 +243,7 @@ func (s *session) Inspect(ctx context.Context) (state map[string]any, err error)
 		state = map[string]any{
 			"application_log": s.appLog.String(), "capture_rule": "addressed window with the application's windows above it", "size": []int{s.width, s.height},
 			"subject_window": uint64(s.sel.subject), "window": uint64(addressed), "captured_window": uint64(s.sel.captured),
-			"active_window": s.ActiveClient(), "window_exists": false, "application_windows": describe(windows), "bridge_log": s.bridge.out.log(),
+			"active_window": s.ActiveClient(), "window_exists": false, "application_windows": describe(windows),
 		}
 		if pids, err := s.processes(); err == nil {
 			state["group_processes"] = pids
@@ -242,13 +251,7 @@ func (s *session) Inspect(ctx context.Context) (state map[string]any, err error)
 		if human := s.human.Load(); human != nil {
 			state["human_input"] = (*human).Error()
 		}
-		if placed := s.placedBy.Load(); placed != nil {
-			state["placed_by"] = *placed
-		}
-		var front int
-		if s.bridge.call(ctx, "frontmost", nil, &front) == nil {
-			state["frontmost_process"] = front
-		}
+		state["frontmost_process"] = axFrontmost()
 		var origin image.Point
 		for _, w := range windows {
 			if w.id == addressed {
@@ -256,12 +259,10 @@ func (s *session) Inspect(ctx context.Context) (state map[string]any, err error)
 				origin = w.client.Min
 			}
 		}
-		var at point
-		if s.bridge.call(ctx, "cursor", nil, &at) == nil {
-			state["pointer_root"] = []int{at.X, at.Y}
-			if state["window_exists"] == true {
-				state["pointer_client"] = []int{at.X - origin.X, at.Y - origin.Y}
-			}
+		at := cursor()
+		state["pointer_root"] = []int{at.X, at.Y}
+		if state["window_exists"] == true {
+			state["pointer_client"] = []int{at.X - origin.X, at.Y - origin.Y}
 		}
 		return nil
 	})
@@ -282,4 +283,25 @@ func environment(base []string, overrides map[string]string) []string {
 		out = append(out, key+"="+value)
 	}
 	return out
+}
+
+// checkPermissions returns a KGO4007 error naming each permission the
+// system withholds: accessibility, screen recording, and automation of
+// System Events, which only a request shows. CGPreflightScreenCaptureAccess
+// is missing before macOS 10.15, where recording needs no permission.
+func checkPermissions(ctx context.Context, dir string) error {
+	var missing []string
+	if !axIsProcessTrusted() {
+		missing = append(missing, "Accessibility")
+	}
+	if haveCGPreflightScreenCaptureAccess && !cgPreflightScreenCaptureAccess() {
+		missing = append(missing, "Screen & System Audio Recording")
+	}
+	if err := askSystemEvents(ctx, dir, "count processes"); err != nil {
+		missing = append(missing, fmt.Sprintf("Automation for System Events (%v)", err))
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	return diag.Permissions.Errorf("the system withholds %s from the program that started kago", strings.Join(missing, ", "))
 }

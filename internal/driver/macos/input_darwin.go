@@ -8,35 +8,37 @@ import (
 	"fmt"
 	"image"
 	"slices"
+	"time"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/nao1215/kago/internal/driver"
 )
 
-// event is one Quartz event as the bridge posts it.
+// event is one Quartz event post sends.
 type event struct {
 	// Kind is move, down, up, key or wheel.
-	Kind string `json:"kind"`
+	Kind string
 	// X is the pointer's screen position of a pointer event.
-	X int `json:"x,omitempty"`
+	X int
 	// Y is the pointer's screen position of a pointer event.
-	Y int `json:"y,omitempty"`
+	Y int
 	// Button names the button of a press, a release or a drag's move.
-	Button string `json:"button,omitempty"`
+	Button string
 	// Clicks is the click count a press or release carries.
-	Clicks int `json:"clicks,omitempty"`
+	Clicks int
 	// Code is the virtual key of a key event.
-	Code uint16 `json:"code"`
+	Code uint16
 	// Down tells a key press from a release.
-	Down bool `json:"down,omitempty"`
+	Down bool
 	// Text is the text a key event types in place of its key's character.
-	Text string `json:"text,omitempty"`
+	Text string
 	// Lines is the signed line count of a wheel event, positive up.
-	Lines int `json:"lines,omitempty"`
+	Lines int
 	// Flags are the modifier flags the event carries.
-	Flags uint64 `json:"flags,omitempty"`
-	// Pause is how long the bridge waits after the event, in milliseconds.
-	Pause int `json:"pause,omitempty"`
+	Flags uint64
+	// Pause is how long post waits after the event, in milliseconds.
+	Pause int
 }
 
 // keyPress is a key a chord presses: a virtual key, the modifier flag it
@@ -149,6 +151,10 @@ func (s *session) Input(ctx context.Context, in driver.Input) error {
 		if err := s.foreground(ctx, w); err != nil {
 			return err
 		}
+		if w.id == s.sel.subject {
+			// The subject keeps its identity from now on, also off screen.
+			s.sel.committed = true
+		}
 		switch in.Kind {
 		case driver.Key:
 			events, err := chordEvents(in.Text)
@@ -180,9 +186,85 @@ func (s *session) Input(ctx context.Context, in driver.Input) error {
 	})
 }
 
-// post sends events through the bridge.
+// Quartz event types and fields.
+const (
+	mouseMoved      = 5
+	clickStateField = 1
+	scrollByLine    = 1
+)
+
+// mouseTypes are the Quartz event types of each button's press, release
+// and drag.
+var mouseTypes = map[string]struct{ down, up, drag uint32 }{
+	"left": {1, 2, 6}, "right": {3, 4, 7}, "middle": {25, 26, 27},
+}
+
+// buttonNumbers are the Quartz numbers of the buttons.
+var buttonNumbers = map[string]uint32{"left": 0, "right": 1, "middle": 2}
+
+// sessionTap is where kago posts its events: after the HID system, so the
+// HID event counters count only what devices and people send, which is how
+// the driver notices human input.
+const sessionTap = 1
+
+// post sends events in order: pointer moves, button presses and releases,
+// keys and wheel notches. Every event carries the flags of the modifiers
+// held, so the application reads them whatever the system's own state.
+// Events posted after the HID system do not move the cursor, so a move
+// warps it first.
 func (s *session) post(ctx context.Context, events []event) error {
-	return s.bridge.call(ctx, "post", map[string]any{"events": events}, nil)
+	for _, e := range events {
+		created, err := quartzEvent(e)
+		if err != nil {
+			return err
+		}
+		cgEventSetFlags(created, e.Flags)
+		cgEventPost(sessionTap, created)
+		cfRelease(created)
+		if e.Pause > 0 {
+			if err := pause(ctx, time.Duration(e.Pause)*time.Millisecond); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// quartzEvent creates the Quartz event of e, which the caller releases.
+func quartzEvent(e event) (uintptr, error) {
+	at := cgPoint{X: float64(e.X), Y: float64(e.Y)}
+	switch e.Kind {
+	case "move":
+		cgWarpMouseCursorPosition(at)
+		kind := uint32(mouseMoved)
+		if e.Button != "" {
+			kind = mouseTypes[e.Button].drag
+		}
+		return cgEventCreateMouseEvent(0, kind, at, buttonNumbers[e.Button]), nil
+	case "down", "up":
+		types, ok := mouseTypes[e.Button]
+		if !ok {
+			return 0, fmt.Errorf("unknown button %q", e.Button)
+		}
+		kind := types.down
+		if e.Kind == "up" {
+			kind = types.up
+		}
+		created := cgEventCreateMouseEvent(0, kind, at, buttonNumbers[e.Button])
+		cgEventSetIntegerValueField(created, clickStateField, int64(max(e.Clicks, 1)))
+		return created, nil
+	case "key":
+		created := cgEventCreateKeyboardEvent(0, e.Code, e.Down)
+		if e.Text != "" {
+			// The text replaces the key's character whatever the keyboard layout.
+			units := utf16.Encode([]rune(e.Text))
+			cgEventKeyboardSetUnicodeString(created, len(units), &units[0])
+		}
+		return created, nil
+	case "wheel":
+		return cgEventCreateScrollWheelEvent2(0, scrollByLine, 1, int32(e.Lines), 0, 0), nil // #nosec G115 -- one notch.
+	}
+	return 0, fmt.Errorf("unknown event %q", e.Kind)
 }
 
 // clickGap is the time, in milliseconds, between the presses of a
@@ -294,9 +376,7 @@ func (s *session) moveTo(ctx context.Context, to image.Point, button string, fla
 	}
 	var at point
 	return poll(ctx, func() (bool, error) {
-		if err := s.bridge.call(ctx, "cursor", nil, &at); err != nil {
-			return false, err
-		}
+		at = cursor()
 		return at.X == to.X && at.Y == to.Y, nil
 	}, func(err error) error {
 		return fmt.Errorf("pointer did not reach (%d, %d), remained at (%d, %d): %w", to.X, to.Y, at.X, at.Y, err)
@@ -306,11 +386,6 @@ func (s *session) moveTo(ctx context.Context, to image.Point, button string, fla
 // pingTimeout bounds one accessibility request of the fence, in seconds;
 // the fence repeats it until the operation timeout.
 const pingTimeout = 1
-
-// accessibility errors a busy application answers with.
-const (
-	axErrorCannotComplete = -25204
-)
 
 // AwaitInputRead returns once the frontmost application, when it is the
 // application's, answered an accessibility request sent after the input.
@@ -323,10 +398,7 @@ func (s *session) AwaitInputRead(ctx context.Context) error {
 
 // fence is AwaitInputRead within an operation.
 func (s *session) fence(ctx context.Context) error {
-	var front int
-	if err := s.bridge.call(ctx, "frontmost", nil, &front); err != nil {
-		return err
-	}
+	front := axFrontmost()
 	pids, err := s.processes()
 	if err != nil {
 		return err
@@ -335,14 +407,10 @@ func (s *session) fence(ctx context.Context) error {
 		return nil
 	}
 	return poll(ctx, func() (bool, error) {
-		var code int
-		if err := s.bridge.call(ctx, "ping", map[string]any{"pid": front, "timeout": pingTimeout}, &code); err != nil {
-			return false, err
-		}
-		switch code {
-		case 0:
+		switch axPing(front, pingTimeout) {
+		case axSuccess:
 			return true, nil
-		case axErrorCannotComplete:
+		case axCannotComplete:
 			return false, nil
 		default:
 			// The application does not take accessibility requests,

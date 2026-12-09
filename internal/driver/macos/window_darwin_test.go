@@ -10,8 +10,19 @@ import (
 
 func TestNextSubjectKeepsAnExistingSubject(t *testing.T) {
 	windows := []appWindow{{id: 2, shown: true}, {id: 1}}
-	if got := nextSubject(1, windows, nil); got != 1 {
-		t.Fatalf("subject %d, want the hidden subject 1 kept", got)
+	if got := nextSubject(1, windows, nil, true); got != 1 {
+		t.Fatalf("subject %d, want the hidden subject 1 kept once it had input", got)
+	}
+}
+
+func TestNextSubjectReplacesASubjectOffScreenBeforeInput(t *testing.T) {
+	// A splash window closed in its process stays listed off screen.
+	windows := []appWindow{{id: 2, shown: true}, {id: 1}}
+	if got := nextSubject(1, windows, nil, false); got != 2 {
+		t.Fatalf("subject %d, want the shown window 2 before any input", got)
+	}
+	if got := nextSubject(1, []appWindow{{id: 1}}, nil, false); got != 1 {
+		t.Fatalf("subject %d, want 1 kept while no other window qualifies", got)
 	}
 }
 
@@ -22,10 +33,10 @@ func TestNextSubjectTakesTheBottomMostMatchingDocumentWindow(t *testing.T) {
 		{id: 2, shown: true, title: "splash"},
 		{id: 1, title: "kago main"},
 	}
-	if got := nextSubject(9, windows, regexp.MustCompile("main")); got != 4 {
+	if got := nextSubject(9, windows, regexp.MustCompile("main"), false); got != 4 {
 		t.Fatalf("subject %d, want 4: shown, document layer, matching", got)
 	}
-	if got := nextSubject(0, windows, nil); got != 2 {
+	if got := nextSubject(0, windows, nil, false); got != 2 {
 		t.Fatalf("subject %d, want the bottom-most shown document window 2", got)
 	}
 }

@@ -8,8 +8,7 @@ import (
 )
 
 // pollInterval spaces the queries of the driver's polling loop: windows,
-// the frontmost application, the pointer, sizes and the screen. Each query
-// is a round trip to the bridge.
+// the frontmost application, the pointer, sizes and the screen.
 const pollInterval = 20 * time.Millisecond
 
 // poll calls check at once and then every pollInterval until check reports
@@ -32,5 +31,18 @@ func poll(ctx context.Context, check func() (bool, error), expired func(error) e
 			return ctx.Err()
 		case <-ticker.C:
 		}
+	}
+}
+
+// pause waits d, such as the time between the presses of a double click,
+// or until ctx ends.
+func pause(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
 	}
 }

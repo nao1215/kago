@@ -10,7 +10,9 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/process"
@@ -34,102 +36,69 @@ type appWindow struct {
 	// the whole frame for a window that hides its title and draws under a
 	// transparent title bar, as gpui windows do.
 	client image.Rectangle
+	// measured is false for a shown document window whose title bar kago
+	// could not measure yet, because the application does not list it to
+	// accessibility yet: its client is not known.
+	measured bool
 }
 
-// rect is a rectangle as the bridge reports one, in screen points from the
-// top left of the main display.
-type rect struct {
-	// X is the left edge.
-	X int `json:"x"`
-	// Y is the top edge.
-	Y int `json:"y"`
-	// W is the width.
-	W int `json:"w"`
-	// H is the height.
-	H int `json:"h"`
-}
-
-// point is a pointer position as the bridge reports it, in screen points.
+// point is a pointer position in global points.
 type point struct {
 	// X is the horizontal position.
-	X int `json:"x"`
+	X int
 	// Y is the vertical position.
-	Y int `json:"y"`
+	Y int
 }
 
-// rectangle is r as an image.Rectangle.
-func (r rect) rectangle() image.Rectangle { return image.Rect(r.X, r.Y, r.X+r.W, r.Y+r.H) }
-
-// listedWindow is one window as the bridge lists it.
-type listedWindow struct {
-	rect
-	// ID is the window number of the window server.
-	ID uint32 `json:"id"`
-	// PID is the process that owns the window.
-	PID int `json:"pid"`
-	// Title is the window's title, empty when the system withholds it.
-	Title string `json:"title"`
-	// Layer is the window level; normalLayer for document windows.
-	Layer int `json:"layer"`
-	// OnScreen reports a window the window server shows.
-	OnScreen bool `json:"onscreen"`
-	// Alpha is the window's opacity.
-	Alpha float64 `json:"alpha"`
-}
-
-// listWindows returns the windows of the group's processes, the frontmost
-// first, hidden ones included. A window's title bar inset is measured once,
-// when it is first seen on screen.
-func (s *session) listWindows(ctx context.Context) ([]appWindow, error) {
+// listed returns the windows of the group's processes, the frontmost
+// first, hidden ones included, without their client areas.
+func (s *session) listed() ([]appWindow, error) {
 	pids, err := s.processes()
 	if err != nil || len(pids) == 0 {
 		return nil, err
 	}
-	var listed []listedWindow
-	if err := s.bridge.call(ctx, "windows", map[string]any{"pids": pids}, &listed); err != nil {
+	return systemWindows(pids), nil
+}
+
+// listWindows returns the windows of the group's processes, the frontmost
+// first, hidden ones included, with their client areas. A window's title
+// bar inset is measured once, when it is first seen on screen.
+func (s *session) listWindows(ctx context.Context) ([]appWindow, error) {
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	windows := make([]appWindow, 0, len(listed))
-	for _, l := range listed {
-		w := appWindow{id: l.ID, pid: l.PID, title: l.Title, layer: l.Layer, shown: l.OnScreen && l.Alpha > 0, frame: l.rectangle()}
-		inset, err := s.inset(ctx, w)
-		if err != nil {
-			return nil, err
-		}
-		w.client = w.frame
+	windows, err := s.listed()
+	if err != nil {
+		return nil, err
+	}
+	for i := range windows {
+		w := &windows[i]
+		inset, measured := s.inset(*w)
+		w.client, w.measured = w.frame, measured
 		w.client.Min.Y = min(w.frame.Min.Y+inset, w.frame.Max.Y)
-		windows = append(windows, w)
 	}
 	return windows, nil
 }
 
 // inset returns the title bar inset of w, measured once, when w is first
-// seen on screen as a document window; 0 until then.
-func (s *session) inset(ctx context.Context, w appWindow) (int, error) {
+// seen on screen as a document window, and whether it is measured: not
+// while the application does not list w to accessibility yet. Other
+// windows have none.
+func (s *session) inset(w appWindow) (int, bool) {
 	s.insetsMu.Lock()
 	defer s.insetsMu.Unlock()
 	inset, known := s.insets[w.id]
-	if known || !w.shown || w.layer != normalLayer {
-		return inset, nil
+	if known || w.layer != normalLayer {
+		return inset, true
 	}
-	inset, known, err := s.measureInset(ctx, w)
+	if !w.shown {
+		return 0, false
+	}
+	inset, known = axInset(w)
 	if known {
 		s.insets[w.id] = inset
 	}
-	return inset, err
-}
-
-// measureInset asks the bridge how far the content of w starts below its
-// frame; known is false while the window is not accessible yet.
-func (s *session) measureInset(ctx context.Context, w appWindow) (inset int, known bool, err error) {
-	var reply struct {
-		// Found reports that the window was accessible.
-		Found bool `json:"found"`
-		// Inset is the title bar height above the content.
-		Inset int `json:"inset"`
-	}
-	err = s.bridge.call(ctx, "inset", map[string]any{"pid": w.pid, "x": w.frame.Min.X, "y": w.frame.Min.Y, "w": w.frame.Dx(), "h": w.frame.Dy()}, &reply)
-	return reply.Inset, reply.Found, err
+	return inset, known
 }
 
 // describe lists windows for a diagnostic.
@@ -151,17 +120,26 @@ type selection struct {
 	selected uint32
 	// sized records the subjects kago placed and sized.
 	sized map[uint32]bool
+	// committed is whether kago sent the subject input: until then the
+	// subject is the window kago found first, which a splash window gives
+	// up by closing.
+	committed bool
 	// captured is the window the last capture addressed.
 	captured uint32
 }
 
 // nextSubject applies the identity rule of driver.Driver.SelectWindow: a
-// subject that exists keeps its identity, also while it is hidden. Only one
-// that is gone is replaced, by the bottom-most shown document window whose
-// title matches; 0 when there is none. macOS never reuses a window number
-// within a session of the window server.
-func nextSubject(subject uint32, windows []appWindow, title *regexp.Regexp) uint32 {
-	if subject != 0 && slices.ContainsFunc(windows, func(w appWindow) bool { return w.id == subject }) {
+// subject that exists keeps its identity, also while it is hidden. One that
+// is gone is replaced, by the bottom-most shown document window whose title
+// matches; 0 when there is none. The window list keeps a window that its
+// application closed but still holds, off screen like a hidden one, so
+// before kago sent the subject input (committed), a subject off screen is
+// replaced too when another window qualifies: a splash window closed in
+// the process that then shows the main window. macOS never reuses a window
+// number within a session of the window server.
+func nextSubject(subject uint32, windows []appWindow, title *regexp.Regexp, committed bool) uint32 {
+	at := slices.IndexFunc(windows, func(w appWindow) bool { return w.id == subject })
+	if subject != 0 && at >= 0 && (committed || windows[at].shown) {
 		return subject
 	}
 	for i := len(windows) - 1; i >= 0; i-- {
@@ -169,6 +147,9 @@ func nextSubject(subject uint32, windows []appWindow, title *regexp.Regexp) uint
 		if w.shown && w.layer == normalLayer && (title == nil || title.MatchString(w.title)) {
 			return w.id
 		}
+	}
+	if subject != 0 && at >= 0 {
+		return subject
 	}
 	return 0
 }
@@ -178,7 +159,9 @@ func nextSubject(subject uint32, windows []appWindow, title *regexp.Regexp) uint
 // subject: the window list keeps a closed window that its application
 // still holds, off screen like a hidden one, so the two look alike.
 func (s *session) observe(windows []appWindow) {
-	s.sel.subject = nextSubject(s.sel.subject, windows, s.sel.title)
+	if next := nextSubject(s.sel.subject, windows, s.sel.title, s.sel.committed); next != s.sel.subject {
+		s.sel.subject, s.sel.committed = next, false
+	}
 	if s.sel.selected != 0 && !slices.ContainsFunc(windows, func(w appWindow) bool { return w.id == s.sel.selected && w.shown }) {
 		s.sel.selected = 0
 	}
@@ -246,7 +229,8 @@ func (s *session) shownTarget(ctx context.Context) (appWindow, error) {
 		s.observe(windows)
 		id := s.addressed()
 		for _, w := range windows {
-			if id != 0 && w.id == id && w.shown {
+			// A client kago cannot measure yet would size and capture the wrong area.
+			if id != 0 && w.id == id && w.shown && w.measured {
 				found = w
 				return true, nil
 			}
@@ -295,11 +279,7 @@ func (s *session) SelectWindow(ctx context.Context, target driver.Window) error 
 				return false, err
 			}
 			s.observe(windows)
-			active, err := s.active(ctx, windows)
-			if err != nil {
-				return false, err
-			}
-			if active != 0 && active != s.sel.subject {
+			if active := s.active(windows); active != 0 && active != s.sel.subject {
 				s.sel.selected = active
 				return true, nil
 			}
@@ -316,25 +296,22 @@ func (s *session) SelectWindow(ctx context.Context, target driver.Window) error 
 // active returns the focused window of the frontmost application when that
 // application is in the group and the window is listed and shown, 0
 // otherwise.
-func (s *session) active(ctx context.Context, windows []appWindow) (uint32, error) {
-	var front int
-	if err := s.bridge.call(ctx, "frontmost", nil, &front); err != nil {
-		return 0, err
-	}
+func (s *session) active(windows []appWindow) uint32 {
+	front := axFrontmost()
 	if !slices.ContainsFunc(windows, func(w appWindow) bool { return w.pid == front }) {
-		return 0, nil
+		return 0
 	}
-	var frame *rect
-	if err := s.bridge.call(ctx, "focused", map[string]any{"pid": front}, &frame); err != nil || frame == nil {
-		return 0, err
+	number, frame, ok := axFocused(front)
+	if !ok {
+		return 0
 	}
-	want := frame.rectangle()
+	want := rectangleOf(frame)
 	for _, w := range windows {
-		if w.pid == front && w.shown && w.frame == want {
-			return w.id, nil
+		if w.pid == front && w.shown && (w.id == number || number == 0 && w.frame == want) {
+			return w.id
 		}
 	}
-	return 0, nil
+	return 0
 }
 
 // ActiveClient returns the focused window of the frontmost application when
@@ -346,16 +323,13 @@ func (s *session) ActiveClient() uint64 {
 	if err != nil {
 		return 0
 	}
-	active, err := s.active(ctx, windows)
-	if err != nil {
-		return 0
-	}
-	return uint64(active)
+	return uint64(s.active(windows))
 }
 
 // foreground makes w's application frontmost with w focused and waits
 // until the system reports it so. Only System Events may activate another
-// application from a background process; the bridge then raises w.
+// application from a background process; the accessibility API then
+// raises w.
 func (s *session) foreground(ctx context.Context, w appWindow) error {
 	asked := false
 	return poll(ctx, func() (bool, error) {
@@ -363,8 +337,8 @@ func (s *session) foreground(ctx context.Context, w appWindow) error {
 		if err != nil {
 			return false, err
 		}
-		if active, err := s.active(ctx, windows); err != nil || active == w.id {
-			return err == nil, err
+		if s.active(windows) == w.id {
+			return true, nil
 		}
 		if asked {
 			// Activation completes on the window server; ask again only
@@ -373,13 +347,38 @@ func (s *session) foreground(ctx context.Context, w appWindow) error {
 			return false, nil
 		}
 		asked = true
-		var front int
-		return false, s.bridge.call(ctx, "front", map[string]any{"pid": w.pid, "x": w.frame.Min.X, "y": w.frame.Min.Y, "w": w.frame.Dx(), "h": w.frame.Dy()}, &front)
-	}, func(err error) error {
-		var front int
-		if failed := s.bridge.call(context.WithoutCancel(ctx), "frontmost", nil, &front); failed != nil {
-			return fmt.Errorf("window %d of process %d did not come to the front: %w", w.id, w.pid, errors.Join(err, failed))
+		if err := activate(ctx, s.dir, w.pid); err != nil {
+			return false, err
 		}
-		return fmt.Errorf("window %d of process %d did not come to the front; the frontmost process is %d: %w", w.id, w.pid, front, err)
+		return false, axRaise(w)
+	}, func(err error) error {
+		return fmt.Errorf("window %d of process %d did not come to the front; the frontmost process is %d: %w", w.id, w.pid, axFrontmost(), err)
 	})
+}
+
+// osascript runs AppleScript. It ships with macOS, and the system grants
+// the automation permission a GitHub runner has to it as it does to the
+// shell.
+const osascript = "/usr/bin/osascript"
+
+// systemEventsTimeout bounds one System Events request: it answers within
+// a second, unless it holds a request to a process that is exiting, for
+// minutes.
+const systemEventsTimeout = 5 * time.Second
+
+// askSystemEvents runs one AppleScript statement for System Events in an
+// osascript process of its own, which systemEventsTimeout ends.
+func askSystemEvents(ctx context.Context, dir, statement string) error {
+	ctx, cancel := context.WithTimeout(ctx, systemEventsTimeout)
+	defer cancel()
+	out, err := process.Run(ctx, dir, nil, osascript, "-e", `tell application "System Events" to `+statement)
+	if err != nil {
+		return fmt.Errorf("asking System Events to %s: %w: %s", statement, err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// activate makes process pid the frontmost application.
+func activate(ctx context.Context, dir string, pid int) error {
+	return askSystemEvents(ctx, dir, "set frontmost of (first process whose unix id is "+strconv.Itoa(pid)+") to true")
 }

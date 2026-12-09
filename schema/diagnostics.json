@@ -84,6 +84,13 @@
     "fix": "Leave the keyboard and mouse alone while kago runs, or run it where nobody uses the desktop: a CI runner or a virtual machine, or Windows Sandbox. On Windows, an elevated kago with --block-input keeps the keyboard and mouse away from every application during the run."
   },
   {
+    "code": "KGO4007",
+    "exit_code": 4,
+    "summary": "Missing desktop permission",
+    "detail": "On macOS kago reads windows through the accessibility API, copies them as screen recording and activates applications through System Events. The system grants each permission to the program that started kago, such as the terminal, the IDE or the CI agent, and kago checks all three before it launches the application.",
+    "fix": "Open System Settings, Privacy \u0026 Security, and allow the program that runs kago under each permission the error names: Accessibility, Screen \u0026 System Audio Recording, and Automation for System Events. Then start that program again, as the system applies the change to new processes."
+  },
+  {
     "code": "KGO5001",
     "exit_code": 5,
     "summary": "Cannot persist output",

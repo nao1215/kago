@@ -16,10 +16,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ebitengine/purego"
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/macos"
-	"github.com/nao1215/kago/internal/process"
 )
 
 // macosSession starts the macOS driver at 320x240 and launches the test
@@ -100,18 +100,6 @@ func TestMacOSCapturePixels(t *testing.T) {
 	}
 	if mismatch := gridMismatch(frame, func(x, y int) bool { return y == 0 || inCorner(x, y, 320, 240) }); mismatch != "" {
 		t.Fatal(mismatch)
-	}
-	// System Events is the fallback only: it can hold a request for minutes.
-	inspector, ok := session.(driver.Inspector)
-	if !ok {
-		t.Fatal("the macOS driver has no Inspect")
-	}
-	state, err := inspector.Inspect(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if state["placed_by"] != "accessibility" {
-		t.Fatalf("placed_by %q, want the window placed through the accessibility API", state["placed_by"])
 	}
 }
 
@@ -300,10 +288,7 @@ func TestMacOSHumanInputStops(t *testing.T) {
 	defer cancel()
 	session := macosSession(t, ctx, nil)
 	input(t, ctx, session, driver.Input{Kind: driver.Key, Text: "x"})
-	script := `ObjC.import("CoreGraphics"); $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 5, $.CGPointMake(600, 500), 0)); "posted"`
-	if out, err := process.Run(ctx, "", nil, "/usr/bin/osascript", "-l", "JavaScript", "-e", script); err != nil {
-		t.Fatalf("posting the human move: %v: %s", err, out)
-	}
+	postHIDMove(t, 600, 500)
 	err := session.Input(ctx, driver.Input{Kind: driver.Key, Text: "r"})
 	if err == nil || !strings.HasPrefix(err.Error(), diag.HumanInput.String()) {
 		t.Fatalf("input after a human move: %v, want %s", err, diag.HumanInput)
@@ -311,4 +296,21 @@ func TestMacOSHumanInputStops(t *testing.T) {
 	if _, err := session.Stop(ctx, 0); err != nil {
 		t.Fatalf("stop after human input: %v", err)
 	}
+}
+
+// postHIDMove posts a pointer move at the HID event tap, where a mouse's
+// events enter, so the HID system counts it as a device's.
+func postHIDMove(t *testing.T, x, y float64) {
+	t.Helper()
+	cg, err := purego.Dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", purego.RTLD_NOW)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type cgPoint struct{ X, Y float64 }
+	var create func(source uintptr, kind uint32, at cgPoint, button uint32) uintptr
+	var post func(tap uint32, event uintptr)
+	purego.RegisterLibFunc(&create, cg, "CGEventCreateMouseEvent")
+	purego.RegisterLibFunc(&post, cg, "CGEventPost")
+	const hidEventTap, mouseMoved = 0, 5
+	post(hidEventTap, create(0, mouseMoved, cgPoint{X: x, Y: y}, 0))
 }

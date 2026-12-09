@@ -13,7 +13,6 @@ import (
 	"os"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
@@ -31,28 +30,25 @@ const screencapture = "/usr/sbin/screencapture"
 // window hidden or closed after it was found is waited for again.
 func (s *session) Capture(ctx context.Context) (frame *image.RGBA, err error) {
 	err = s.bounded(ctx, func(ctx context.Context) error {
-		for {
+		return poll(ctx, func() (bool, error) {
 			w, err := s.target(ctx)
 			if err != nil {
-				return err
+				return false, err
 			}
 			s.sel.captured = w.id
 			windows, err := s.listWindows(ctx)
 			if err != nil {
-				return err
+				return false, err
 			}
 			frame, err = s.composite(ctx, w, windows)
-			if err == nil || !strings.Contains(err.Error(), noImage) || ctx.Err() != nil || s.stillShown(ctx, w) {
-				return err
+			if errors.Is(err, errWindowGone) && !s.stillShown(ctx, w) {
+				return false, nil
 			}
-		}
+			return err == nil, err
+		}, nil)
 	})
 	return frame, err
 }
-
-// noImage is what the bridge says of a window without an image, as
-// bridge.js words it.
-const noImage = "has no image"
 
 // composite draws target's client area and then, bottom to top, the shown
 // windows above it that overlap it. A window above it that closed meanwhile
@@ -108,41 +104,30 @@ func stack(target appWindow, windows []appWindow) []appWindow {
 
 // shoot captures the frame of w, without its shadow, as RGBA of the
 // frame's size in points: a display at another scale was refused by fit.
-// The bridge copies the window from the window server; on a system
-// without CGWindowListCreateImage every capture goes through screencapture
-// instead. Any other failure is the capture's.
+// The window server's copy makes it; on a system without
+// CGWindowListCreateImage, screencapture does.
 func (s *session) shoot(ctx context.Context, w appWindow) (*image.RGBA, error) {
-	if !s.slowCapture.Load() {
-		img, err := s.copyWindow(ctx, w)
-		if err == nil || !strings.Contains(err.Error(), noWindowImage) {
-			return img, err
-		}
-		s.slowCapture.Store(true)
+	if s.slowCapture.Load() {
+		return s.screencapture(ctx, w)
 	}
-	return s.screencapture(ctx, w)
+	return copyWindow(w)
 }
 
-// noWindowImage is what the bridge says when the system has no
-// CGWindowListCreateImage, as bridge.js words it.
-const noWindowImage = "CGWindowListCreateImage is unavailable"
-
-// copiedImage is a window image as the bridge copies it.
+// copiedImage is the layout of a window image's pixels.
 type copiedImage struct {
 	// W is the width in pixels.
-	W int `json:"w"`
+	W int
 	// H is the height in pixels.
-	H int `json:"h"`
+	H int
 	// Stride is the number of bytes a row takes.
-	Stride int `json:"stride"`
+	Stride int
 	// Bits is the number of bits a pixel takes.
-	Bits int `json:"bits"`
+	Bits int
 	// Info is the CGBitmapInfo of the pixels.
-	Info uint32 `json:"info"`
-	// Data holds the rows, base64 encoded.
-	Data []byte `json:"data"`
+	Info uint32
 }
 
-// The bitmap layout the bridge's copies use: 32-bit pixels, little endian,
+// The bitmap layout of the window server's copies: 32-bit pixels, little endian,
 // alpha first, so the bytes run blue, green, red, alpha.
 const (
 	byteOrderMask           = 0x7000
@@ -153,32 +138,59 @@ const (
 	alphaNoneSkipFirst      = 6
 )
 
-// copyWindow captures w through the bridge.
-func (s *session) copyWindow(ctx context.Context, w appWindow) (*image.RGBA, error) {
-	var c copiedImage
-	if err := s.bridge.call(ctx, "shoot", map[string]any{"window": w.id}, &c); err != nil {
-		return nil, err
+// copyWindow captures w from the window server's copy of it.
+func copyWindow(w appWindow) (*image.RGBA, error) {
+	c, err := copyWindowImage(w.id)
+	if err != nil {
+		return nil, fmt.Errorf("window %d: %w", w.id, err)
 	}
+	if image.Pt(c.W, c.H) != w.frame.Size() {
+		return nil, fmt.Errorf("window %d: copy is %dx%d, the window is %v", w.id, c.W, c.H, w.frame.Size())
+	}
+	img, err := c.rgba(c.data)
+	if err != nil {
+		return nil, fmt.Errorf("window %d: %w", w.id, err)
+	}
+	return img, nil
+}
+
+// rgba converts the copied pixels in data, blue, green, red and alpha each,
+// to premultiplied RGBA. A layout without alpha is opaque; straight alpha
+// is premultiplied.
+func (c copiedImage) rgba(data []byte) (*image.RGBA, error) {
 	alpha := c.Info & alphaInfoMask
 	if c.Bits != 32 || c.Info&byteOrderMask != byteOrder32Little || (alpha != alphaFirst && alpha != alphaPremultipliedFirst && alpha != alphaNoneSkipFirst) {
-		return nil, fmt.Errorf("window %d: unknown pixel layout: %d bits, bitmap info %#x", w.id, c.Bits, c.Info)
+		return nil, fmt.Errorf("unknown pixel layout: %d bits, bitmap info %#x", c.Bits, c.Info)
 	}
-	if image.Pt(c.W, c.H) != w.frame.Size() || c.Stride < 4*c.W || len(c.Data) < c.Stride*(c.H-1)+4*c.W {
-		return nil, fmt.Errorf("window %d: copy is %dx%d with %d bytes a row, the window is %v", w.id, c.W, c.H, c.Stride, w.frame.Size())
+	if c.W <= 0 || c.H <= 0 || c.Stride < 4*c.W || len(data) < c.Stride*(c.H-1)+4*c.W {
+		return nil, fmt.Errorf("copy of %dx%d with %d bytes a row holds %d bytes", c.W, c.H, c.Stride, len(data))
 	}
 	img := image.NewRGBA(image.Rect(0, 0, c.W, c.H))
 	for y := range c.H {
-		row, out := c.Data[y*c.Stride:], img.Pix[y*img.Stride:]
-		for x := range c.W {
-			out[4*x], out[4*x+1], out[4*x+2], out[4*x+3] = row[4*x+2], row[4*x+1], row[4*x], row[4*x+3]
+		row, out := data[y*c.Stride:y*c.Stride+4*c.W], img.Pix[y*img.Stride:y*img.Stride+4*c.W]
+		for x := 0; x+4 <= len(row); x += 4 {
+			b, g, r, a := row[x], row[x+1], row[x+2], row[x+3]
+			switch alpha {
+			case alphaNoneSkipFirst:
+				a = 0xff
+			case alphaFirst:
+				r, g, b = premultiply(r, a), premultiply(g, a), premultiply(b, a)
+			}
+			out[x], out[x+1], out[x+2], out[x+3] = r, g, b, a
 		}
 	}
 	return img, nil
 }
 
+// premultiply scales a straight colour channel by alpha.
+func premultiply(c, a byte) byte {
+	// #nosec G115 -- c*a/255 never exceeds 255.
+	return byte((uint16(c)*uint16(a) + 127) / 255)
+}
+
 // screencapture captures w with the screencapture command.
 func (s *session) screencapture(ctx context.Context, w appWindow) (img *image.RGBA, err error) {
-	f, err := os.CreateTemp(s.bridge.dir, "window-*.png")
+	f, err := os.CreateTemp(s.dir, "window-*.png")
 	if err != nil {
 		return nil, err
 	}
@@ -187,7 +199,7 @@ func (s *session) screencapture(ctx context.Context, w appWindow) (img *image.RG
 	if err := f.Close(); err != nil {
 		return nil, err
 	}
-	if out, err := process.Run(ctx, s.bridge.dir, nil, screencapture, "-x", "-o", "-t", "png", "-l"+strconv.FormatUint(uint64(w.id), 10), path); err != nil {
+	if out, err := process.Run(ctx, s.dir, nil, screencapture, "-x", "-o", "-t", "png", "-l"+strconv.FormatUint(uint64(w.id), 10), path); err != nil {
 		return nil, fmt.Errorf("screencapture of window %d: %w: %s", w.id, err, out)
 	}
 	// #nosec G304 -- The file is the capture kago wrote in its private directory.
@@ -209,7 +221,7 @@ func (s *session) screencapture(ctx context.Context, w appWindow) (img *image.RG
 }
 
 // slowSampleInterval spaces the samples through screencapture, which takes
-// the window server about 0.1 s a window; the bridge's samples follow
+// the window server about 0.1 s a window; copied samples follow
 // pollInterval.
 const slowSampleInterval = 150 * time.Millisecond
 
@@ -226,12 +238,12 @@ func (s *session) watch(ctx context.Context) {
 		}
 		sampled = time.Now()
 		known := s.human.Load() != nil
-		if s.humanInput(ctx) != nil && !known {
+		if s.humanInput() != nil && !known {
 			// Wake a waiting engine; its next operation reports the input.
 			s.notify()
 		}
-		sum, changed, err := s.sample(ctx)
-		if err != nil || changed || sum != last {
+		sum, err := s.sample(ctx)
+		if err != nil || sum != last {
 			last = sum
 			s.notify()
 		}
@@ -242,38 +254,34 @@ func (s *session) watch(ctx context.Context) {
 	}
 }
 
-// sample hashes the application's shown windows and their frames, and
-// reports whether their pixels changed since the last sample: the bridge
-// compares its copies, or, after a failed copy, the hash covers the pixels
-// screencapture captured.
-func (s *session) sample(ctx context.Context) (sum uint64, changed bool, err error) {
+// sample hashes the application's shown windows, their frames and their
+// pixels. A window without an image, hidden or closed since it was listed,
+// counts by its frame alone.
+func (s *session) sample(ctx context.Context) (uint64, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
-	windows, err := s.listWindows(ctx)
+	windows, err := s.listed()
 	if err != nil {
-		return 0, false, err
+		return 0, err
 	}
 	h := fnv.New64a()
-	var ids []uint32
 	for _, w := range windows {
 		if !w.shown {
 			continue
 		}
-		ids = append(ids, w.id)
 		h.Write(fmt.Appendf(nil, "%d %v;", w.id, w.frame))
-		if !s.slowCapture.Load() {
+		var img *image.RGBA
+		if s.slowCapture.Load() {
+			if img, err = s.screencapture(ctx, w); err != nil {
+				return 0, fmt.Errorf("sampling window %d: %w", w.id, err)
+			}
+		} else if c, err := copyWindowImage(w.id); err == nil {
+			h.Write(c.data)
 			continue
 		}
-		img, err := s.screencapture(ctx, w)
-		if err != nil {
-			return 0, false, fmt.Errorf("sampling window %d: %w", w.id, err)
-		}
-		h.Write(img.Pix)
-	}
-	if !s.slowCapture.Load() && len(ids) > 0 {
-		if err := s.bridge.call(ctx, "sample", map[string]any{"ids": ids}, &changed); err != nil {
-			return 0, false, err
+		if img != nil {
+			h.Write(img.Pix)
 		}
 	}
-	return h.Sum64(), changed, nil
+	return h.Sum64(), nil
 }
