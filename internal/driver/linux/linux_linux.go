@@ -176,6 +176,9 @@ func (s *session) connect(timeout context.Context) error {
 	if err := xtest.FakeInputChecked(s.conn, xproto.MotionNotify, 0, 0, s.root, position.RootX, position.RootY, 0).Check(); err != nil {
 		return err
 	}
+	if err := s.park(timeout); err != nil {
+		return err
+	}
 	if err := s.decorate(); err != nil {
 		return err
 	}
@@ -197,6 +200,19 @@ func (s *session) connect(timeout context.Context) error {
 	s.eventsDone = make(chan struct{})
 	go s.events()
 	return nil
+}
+
+// park moves the pointer to the bottom-right corner of the display before
+// the application starts. The X server starts it at the centre, where an
+// application then shows a hover nobody asked for until it repaints after
+// the first pointer input; gpui kept such a hover through kago's first moves.
+func (s *session) park(ctx context.Context) error {
+	// #nosec G115 -- CheckSize bounds the display size far inside int16.
+	x, y := int16(s.width-1), int16(s.height-1)
+	if err := xproto.WarpPointerChecked(s.conn, 0, s.root, 0, 0, 0, 0, x, y).Check(); err != nil {
+		return err
+	}
+	return awaitPointer(ctx, x, y, func() (*xproto.QueryPointerReply, error) { return xproto.QueryPointer(s.conn, s.root).Reply() })
 }
 
 // atom interns name once per display; atoms never change for a server's lifetime.

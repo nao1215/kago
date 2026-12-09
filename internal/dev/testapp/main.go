@@ -307,7 +307,14 @@ func (a *application) event(event xgb.Event) error {
 			return err
 		}
 		a.pressed = false
+	case xproto.EnterNotifyEvent:
+		if e.Event == a.window {
+			return receipt("KAGO_MOTION_LOG", fmt.Sprintf("enter %d %d", e.EventX, e.EventY))
+		}
 	case xproto.MotionNotifyEvent:
+		if err := receipt("KAGO_MOTION_LOG", fmt.Sprintf("motion %d %d", e.EventX, e.EventY)); err != nil {
+			return err
+		}
 		if a.pressed {
 			a.state = 6
 			return a.draw()
@@ -390,7 +397,8 @@ func init() { xgb.Logger.SetOutput(io.Discard) }
 // which keymap changes, key presses and button presses (with their server
 // time) reach the client; KAGO_TIMELINE when a delayed redraw key was read
 // and when its idle signal and redraw happened, in Unix nanoseconds, so a
-// test can compare kago's measured latency with the application's own.
+// test can compare kago's measured latency with the application's own;
+// KAGO_MOTION_LOG where the pointer entered and moved in the main window.
 func receipt(variable, line string) error {
 	path := os.Getenv(variable)
 	if path == "" {

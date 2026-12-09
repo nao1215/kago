@@ -27,7 +27,7 @@ func (a *application) create() error {
 		return err
 	}
 	mask := uint32(xproto.CwBackPixel | xproto.CwBorderPixel | xproto.CwEventMask | xproto.CwColormap)
-	events := uint32(xproto.EventMaskExposure | xproto.EventMaskKeyPress | xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease | xproto.EventMaskPointerMotion | xproto.EventMaskStructureNotify | xproto.EventMaskFocusChange)
+	events := uint32(xproto.EventMaskExposure | xproto.EventMaskKeyPress | xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease | xproto.EventMaskPointerMotion | xproto.EventMaskEnterWindow | xproto.EventMaskStructureNotify | xproto.EventMaskFocusChange)
 	if err := xproto.CreateWindowChecked(a.c, a.depth, window, screen.Root, 0, 0, a.width, a.height, 0, xproto.WindowClassInputOutput, visual, mask, []uint32{0, 0, events, uint32(colormap)}).Check(); err != nil {
 		return err
 	}
