@@ -22,6 +22,8 @@ import (
 // handles input, and the window changes the handling makes reach the
 // window server before the method returns.
 type cocoaApp struct {
+	// activity is the retained token of the latency-critical activity.
+	activity objc.ID
 	// stderrGone is set once stderr took no more writes.
 	stderrGone      bool
 	state           uint32
@@ -142,9 +144,9 @@ func (a *cocoaApp) open() error {
 	a.startTimer()
 	// The system may delay the timers and waits of an application it deems
 	// idle (App Nap, timer coalescing); the client's frames keep their pace,
-	// as an application's animation does. The activity lives as long as the
-	// process.
-	class("NSProcessInfo").Send(sel("processInfo")).Send(sel("beginActivityWithOptions:reason:"), uint64(activityUserInitiated|activityLatencyCritical), nsString("kago test client frames"))
+	// as an application's animation does. The activity lasts while its
+	// token lives: the client retains it for the life of the process.
+	a.activity = class("NSProcessInfo").Send(sel("processInfo")).Send(sel("beginActivityWithOptions:reason:"), uint64(activityUserInitiated|activityLatencyCritical), nsString("kago test client frames")).Send(sel("retain"))
 	return nil
 }
 
