@@ -29,3 +29,6 @@ func (s *session) memory(ctx context.Context) (uint64, error) {
 	// The selected client belongs to the exclusively owned display, including detached launchers.
 	return linuxhost.Resident(ctx, int(pid))
 }
+
+// Output returns the application's output and its change notifications.
+func (s *session) Output() (string, <-chan struct{}) { return s.appLog.String(), s.appLog.Changed }

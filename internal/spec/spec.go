@@ -250,6 +250,8 @@ type Wait struct {
 	Timeout Duration `json:"timeout,omitzero"`
 	// Masks excludes client rectangles from a pixels wait.
 	Masks Rectangles `json:"masks,omitempty"`
+	// Output is a Go regular expression the application's output must match.
+	Output string `json:"output,omitempty"`
 }
 
 // Pixels names the visual condition of a wait.

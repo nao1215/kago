@@ -17,6 +17,7 @@ masks-on-file.kago.yaml KGO2002: masks-on-file.kago.yaml:6: s: wait.masks requir
 masks-on-screen.kago.yaml KGO2002: masks-on-screen.kago.yaml:7: s: wait.screen a compares with the masks of shot a; write the masks there
 measure-renamed.kago.yaml KGO2002: measure-renamed.kago.yaml:6: measure is record since v0.2.0: write record: NAME to measure through the input's settling, or record: {name: NAME, until: CONDITION}
 mods-on-key.kago.yaml KGO2002: mods-on-key.kago.yaml:6: s: mods require click, move, drag or wheel; hold modifiers of a key in its chord, as in key: ctrl-a
+output-hold.kago.yaml KGO2002: output-hold.kago.yaml:6: s: wait.output takes no stable_for; output that appeared stays written
 percent-range.kago.yaml KGO2002: percent-range.kago.yaml:6: percent: must be in 0..100
 ready-renamed.kago.yaml KGO2002: ready-renamed.kago.yaml:2: app.ready is app.idle since v0.2.0: it gates the first step, every input and every shot
 record-until-delay.kago.yaml KGO2002: record-until-delay.kago.yaml:6: record.until takes file, screen or pixels; a delay observes no completion

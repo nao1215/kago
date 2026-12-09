@@ -150,6 +150,8 @@ func (e *execution) wait(ctx context.Context, w spec.Wait, t *Trace) error {
 		}
 		_, err = waitFile(ctx, e.work, p)
 		return err
+	case spec.ConditionOutput:
+		return e.waitOutput(ctx, w)
 	case spec.ConditionScreen:
 		if rule, ok := e.approvalSettle(w); ok {
 			return e.settleForApproval(ctx, rule)
@@ -183,6 +185,8 @@ func reason(c spec.Condition) string {
 		return "approved image"
 	case spec.ConditionDelay:
 		return "explicit wait"
+	case spec.ConditionOutput:
+		return "application output"
 	default:
 		return "stable"
 	}

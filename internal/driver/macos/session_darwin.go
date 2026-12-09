@@ -253,3 +253,6 @@ func checkPermissions(ctx context.Context, dir string) error {
 	}
 	return diag.Permissions.Errorf("the system withholds %s from the program that started kago", strings.Join(missing, ", "))
 }
+
+// Output returns the application's output and its change notifications.
+func (s *session) Output() (string, <-chan struct{}) { return s.appLog.String(), s.appLog.Changed }

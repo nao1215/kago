@@ -74,7 +74,7 @@
         },
         "timeout": {
           "default": "30s",
-          "description": "Maximum time allowed for the condition, the application's exit, each driver operation, or an exec command; does not limit the application lifetime. A wait defaults to 10s for pixels and screen and to 5s for file; delay takes none; exec defaults to 10s.",
+          "description": "Maximum time allowed for the condition, the application's exit, each driver operation, or an exec command; does not limit the application lifetime. A wait defaults to 10s for pixels and screen and to 5s for file and output; delay takes none; exec defaults to 10s.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -116,7 +116,7 @@
               "type": "boolean"
             },
             "timeout": {
-              "description": "Maximum time allowed for the condition, the application's exit, each driver operation, or an exec command; does not limit the application lifetime. A wait defaults to 10s for pixels and screen and to 5s for file; delay takes none; exec defaults to 10s.",
+              "description": "Maximum time allowed for the condition, the application's exit, each driver operation, or an exec command; does not limit the application lifetime. A wait defaults to 10s for pixels and screen and to 5s for file and output; delay takes none; exec defaults to 10s.",
               "not": {
                 "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
               },
@@ -176,7 +176,7 @@
         },
         "timeout": {
           "default": "5s",
-          "description": "Maximum time allowed for the condition, the application's exit, each driver operation, or an exec command; does not limit the application lifetime. A wait defaults to 10s for pixels and screen and to 5s for file; delay takes none; exec defaults to 10s.",
+          "description": "Maximum time allowed for the condition, the application's exit, each driver operation, or an exec command; does not limit the application lifetime. A wait defaults to 10s for pixels and screen and to 5s for file and output; delay takes none; exec defaults to 10s.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -198,7 +198,7 @@
         },
         "timeout": {
           "default": "10s",
-          "description": "Maximum time allowed for the condition, the application's exit, each driver operation, or an exec command; does not limit the application lifetime. A wait defaults to 10s for pixels and screen and to 5s for file; delay takes none; exec defaults to 10s.",
+          "description": "Maximum time allowed for the condition, the application's exit, each driver operation, or an exec command; does not limit the application lifetime. A wait defaults to 10s for pixels and screen and to 5s for file and output; delay takes none; exec defaults to 10s.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -372,7 +372,7 @@
         },
         "timeout": {
           "default": "10s",
-          "description": "Maximum time allowed for the condition, the application's exit, each driver operation, or an exec command; does not limit the application lifetime. A wait defaults to 10s for pixels and screen and to 5s for file; delay takes none; exec defaults to 10s.",
+          "description": "Maximum time allowed for the condition, the application's exit, each driver operation, or an exec command; does not limit the application lifetime. A wait defaults to 10s for pixels and screen and to 5s for file and output; delay takes none; exec defaults to 10s.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -767,7 +767,7 @@
         },
         "wait": {
           "$ref": "#/$defs/Wait",
-          "description": "One waiting condition: delay, pixels, screen or file; all but delay take timeout and stable_for."
+          "description": "One waiting condition: delay, pixels, screen, file or output; all but delay take timeout, and pixels, screen and file also stable_for."
         },
         "wheel": {
           "description": "Client coordinates and signed wheel notches [x,y,notches].",
@@ -930,7 +930,7 @@
           "type": "string"
         },
         "timeout": {
-          "description": "Maximum time allowed for the condition, the application's exit, each driver operation, or an exec command; does not limit the application lifetime. A wait defaults to 10s for pixels and screen and to 5s for file; delay takes none; exec defaults to 10s.",
+          "description": "Maximum time allowed for the condition, the application's exit, each driver operation, or an exec command; does not limit the application lifetime. A wait defaults to 10s for pixels and screen and to 5s for file and output; delay takes none; exec defaults to 10s.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
@@ -951,6 +951,11 @@
         {
           "required": [
             "pixels"
+          ]
+        },
+        {
+          "required": [
+            "output"
           ]
         },
         {
@@ -1019,6 +1024,11 @@
           },
           "type": "array"
         },
+        "output": {
+          "description": "Go regular expression the application's standard output and error, written since the scenario started, must match; the wait ends when they do, or fails at timeout (default 5s) and quotes the end of the output. Use it for what the application reports only in its output, such as a save that failed.",
+          "format": "regex",
+          "type": "string"
+        },
         "pixels": {
           "description": "Visual condition: unchanged waits until the unmasked pixels stay unchanged for stable_for.",
           "enum": [
@@ -1039,7 +1049,7 @@
           "type": "string"
         },
         "timeout": {
-          "description": "Maximum time allowed for the condition, the application's exit, each driver operation, or an exec command; does not limit the application lifetime. A wait defaults to 10s for pixels and screen and to 5s for file; delay takes none; exec defaults to 10s.",
+          "description": "Maximum time allowed for the condition, the application's exit, each driver operation, or an exec command; does not limit the application lifetime. A wait defaults to 10s for pixels and screen and to 5s for file and output; delay takes none; exec defaults to 10s.",
           "not": {
             "pattern": "^\\+?(([0]+(\\.[0]*)?|\\.[0]+)(ns|us|µs|μs|ms|s|m|h))+$"
           },
