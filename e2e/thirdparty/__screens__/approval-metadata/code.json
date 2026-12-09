@@ -5,7 +5,7 @@
   "locale": "C.UTF-8",
   "gtk_theme": "Adwaita:light",
   "qt_style": "Fusion",
-  "package": "code 1.149.1-1796404682",
-  "spec_sha256": "456738a53c02be46b395097348d825c39137d2ff909a5e7f389c56cef788c2f6",
+  "package": "code 1.150.0-1796795979",
+  "spec_sha256": "f6d3db9497bb56aa3418bf0ccadc18ad45207793cf3f694377a2c997914738b3",
   "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlabwc 0.9.3-1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nxwayland 2:24.1.10-1ubuntu0.1"
 }
