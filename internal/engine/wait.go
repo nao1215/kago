@@ -7,6 +7,7 @@ import (
 	"image"
 	"time"
 
+	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -81,10 +82,22 @@ func watchFrames(ctx context.Context, w frameWatch) error {
 // last changed. With previous, the frame captured before an input delivered at
 // last, it first waits, until the timeout, for a frame that differs from it:
 // a quiet interval before the application's first reaction to the input does
-// not end the wait.
-func settle(ctx context.Context, changes <-chan struct{}, capture func(context.Context) (*image.RGBA, error), masks [][]int, quiet, timeout time.Duration, previous *image.RGBA, last time.Time) (time.Time, error) {
+// not end the wait. watched, when not nil, is the driver's
+// driver.FrameWatcher count: without masks, a frame equal to the one before
+// it still counts as changed when the driver's samples saw a change since
+// that frame, because the frame can change and change back between two
+// captures; it is not taken for the first reaction to the input. Masks
+// leave it unused: the driver's samples cover the masked areas too.
+func settle(ctx context.Context, changes <-chan struct{}, capture func(context.Context) (*image.RGBA, error), watched func() (uint64, bool), masks [][]int, quiet, timeout time.Duration, previous *image.RGBA, last time.Time) (time.Time, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	if len(masks) > 0 {
+		watched = nil
+	}
+	sampled := sampledChanges(watched)
+	if previous != nil {
+		sampled()
+	}
 	quietClock := time.NewTimer(quiet)
 	defer quietClock.Stop()
 	// The quiet interval starts once the first frame is in hand.
@@ -101,6 +114,8 @@ func settle(ctx context.Context, changes <-chan struct{}, capture func(context.C
 		return fmt.Errorf("stable: %w", err)
 	}, judge: func(current *image.RGBA, woke bool) (bool, error) {
 		captured := time.Now()
+		// Read after the capture, the count covers every sample up to it.
+		seen := sampled()
 		if previous == nil {
 			previous = current
 			quietClock.Reset(quiet)
@@ -116,7 +131,10 @@ func settle(ctx context.Context, changes <-chan struct{}, capture func(context.C
 			if err != nil {
 				return false, err
 			}
-			changed = !result.Match
+			// The count can move without a visible change, as after a long
+			// gap between samples: it keeps the frame from settling, but
+			// only pixels show the first reaction to the input.
+			changed = !result.Match || seen && !unchanged()
 		}
 		previous = current
 		if changed {
@@ -132,6 +150,35 @@ func settle(ctx context.Context, changes <-chan struct{}, capture func(context.C
 		return woke && !changed, nil
 	}})
 	return last, err
+}
+
+// sampledChanges returns a function that reports whether watched counted a
+// change since its last call; the first call only takes the count. It
+// always reports false without a count.
+func sampledChanges(watched func() (uint64, bool)) func() bool {
+	var seen uint64
+	counted := false
+	return func() bool {
+		if watched == nil {
+			return false
+		}
+		n, ok := watched()
+		if !ok {
+			return false
+		}
+		moved := counted && n != seen
+		seen, counted = n, true
+		return moved
+	}
+}
+
+// frameChanges returns the device's count of frame changes, nil when the
+// device keeps none.
+func (e *execution) frameChanges() func() (uint64, bool) {
+	if w, ok := e.device.(driver.FrameWatcher); ok {
+		return w.FrameChanges
+	}
+	return nil
 }
 
 func (e *execution) wait(ctx context.Context, w spec.Wait, t *Trace) error {
@@ -200,7 +247,7 @@ func (e *execution) stable(ctx context.Context, s spec.Settle) error {
 			last = frame
 		}
 		return frame, err
-	}, s.Masks, s.Quiet, s.Timeout, nil, time.Now())
+	}, e.frameChanges(), s.Masks, s.Quiet, s.Timeout, nil, time.Now())
 	if err != nil && last != nil {
 		var path string
 		if writeErr := e.artifact("unstable-actual.png", last, &path); writeErr != nil {

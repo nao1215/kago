@@ -303,6 +303,25 @@ type Inspector interface {
 	Inspect(context.Context) (map[string]any, error)
 }
 
+// FrameWatcher is a driver that samples the captured frame between the
+// engine's captures. It stays optional: a driver without it, or whose
+// samples are not exact, leaves the engine to compare its own captures.
+//
+// A change notification alone may come without a visible change, so the
+// engine compares a capture with the one before it. Two captures can still
+// show the same frame across a change and its reversal: an animation
+// between two frames looks still to captures one period apart. The count
+// tells the engine that its samples saw the frame change in between.
+type FrameWatcher interface {
+	// FrameChanges returns how many times the driver's samples saw the
+	// addressed window, or the windows above it, change, and whether it
+	// counts them: false makes the count meaningless. Only differing
+	// pixels or frames, or a gap between samples long enough for a frame to
+	// come and go unseen, count; a sample that redraws the same pixels does
+	// not.
+	FrameChanges() (uint64, bool)
+}
+
 // Recorder keeps one event of a driver, such as how long a sample of the
 // windows took or where it moved the pointer, for the flight recording the
 // engine writes next to the report when a step fails.

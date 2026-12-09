@@ -235,7 +235,7 @@ func (e *execution) recordEnd(ctx context.Context, s spec.Step, before *image.RG
 			stability = until.Settle(e.settling)
 		}
 	}
-	return settle(ctx, e.device.Changes(), e.device.Capture, stability.Masks, stability.Quiet, stability.Timeout, before, start)
+	return settle(ctx, e.device.Changes(), e.device.Capture, e.frameChanges(), stability.Masks, stability.Quiet, stability.Timeout, before, start)
 }
 
 // recordFile starts watching the file of a file until before the recorded

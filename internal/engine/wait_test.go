@@ -228,6 +228,113 @@ func TestWatchFrames(t *testing.T) {
 
 // waitStable settles from a first frame, as execution.stable does.
 func waitStable(ctx context.Context, changes <-chan struct{}, capture func(context.Context) (*image.RGBA, error), masks [][]int, quiet, timeout time.Duration) error {
-	_, err := settle(ctx, changes, capture, masks, quiet, timeout, nil, time.Now())
+	_, err := settle(ctx, changes, capture, nil, masks, quiet, timeout, nil, time.Now())
 	return err
+}
+
+// TestSettleCountsChangesTheDriverSampled pins settling on an animation
+// between two frames that every capture misses: each capture shows the same
+// frame, as when the frame changes and changes back between two captures,
+// while the driver's samples count the changes. Without masks the count
+// keeps the wait going until the samples stop changing; without a count, or
+// with masks, which the samples do not respect, the captures alone decide.
+func TestSettleCountsChangesTheDriverSampled(t *testing.T) {
+	const (
+		animation = 150 * time.Millisecond
+		quiet     = 40 * time.Millisecond
+	)
+	for _, tc := range []struct {
+		name      string
+		counted   bool
+		masks     [][]int
+		untilDone bool
+	}{
+		{name: "counted", counted: true, untilDone: true},
+		{name: "not counted"},
+		{name: "masked", counted: true, masks: [][]int{{0, 0, 1, 1}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			start := time.Now()
+			changes := make(chan struct{}, 1)
+			var count atomic.Uint64
+			go func() {
+				ticker := time.NewTicker(5 * time.Millisecond)
+				defer ticker.Stop()
+				for {
+					select {
+					case <-ctx.Done():
+						return
+					case now := <-ticker.C:
+						if now.Sub(start) > animation {
+							return
+						}
+						count.Add(1)
+						select {
+						case changes <- struct{}{}:
+						default:
+						}
+					}
+				}
+			}()
+			frame := image.NewRGBA(image.Rect(0, 0, 2, 1))
+			capture := func(context.Context) (*image.RGBA, error) {
+				return frame, nil
+			}
+			var watched func() (uint64, bool)
+			if tc.counted {
+				watched = func() (uint64, bool) { return count.Load(), true }
+			}
+			if _, err := settle(ctx, changes, capture, watched, tc.masks, quiet, 5*time.Second, nil, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			if elapsed := time.Since(start); tc.untilDone != (elapsed >= animation) {
+				t.Fatalf("settled after %v; animation %v, want settled after it: %t", elapsed, animation, tc.untilDone)
+			}
+		})
+	}
+}
+
+// TestSampledChanges pins the count reading: the first call takes the
+// count, later calls report whether it moved, and a missing count or one
+// the driver does not keep never reports a change.
+func TestSampledChanges(t *testing.T) {
+	var n uint64
+	counted := true
+	moved := sampledChanges(func() (uint64, bool) { return n, counted })
+	got := []bool{moved()}
+	n = 2
+	got = append(got, moved(), moved())
+	counted = false
+	n = 3
+	got = append(got, moved())
+	if want := []bool{false, true, false, false}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("moved = %v, want %v", got, want)
+	}
+	if sampledChanges(nil)() {
+		t.Fatal("no count reported a change")
+	}
+}
+
+// TestSettleWaitsForPixelsAfterInputDespiteTheCount pins that a moving count
+// alone is no reaction to the input: a long gap between the driver's
+// samples moves it without a visible change.
+func TestSettleWaitsForPixelsAfterInputDespiteTheCount(t *testing.T) {
+	frame := image.NewRGBA(image.Rect(0, 0, 2, 1))
+	capture := func(context.Context) (*image.RGBA, error) { return frame, nil }
+	changes := make(chan struct{}, 1)
+	var count uint64
+	watched := func() (uint64, bool) {
+		count++
+		select {
+		case changes <- struct{}{}:
+		default:
+		}
+		return count, true
+	}
+	_, err := settle(context.Background(), changes, capture, watched, nil, 10*time.Millisecond, 100*time.Millisecond, frame, time.Now())
+	if err == nil || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("settle = %v, want no visible change", err)
+	}
 }

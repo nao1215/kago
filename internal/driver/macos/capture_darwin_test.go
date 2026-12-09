@@ -4,8 +4,10 @@ package macos
 
 import (
 	"context"
+	"image"
 	"image/color"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -121,5 +123,29 @@ func TestSamplerCountsALongGapAsAChange(t *testing.T) {
 		if got := seen.changed(step.sum, start.Add(step.after), step.gap); got != step.want {
 			t.Errorf("%s: changed = %t, want %t", step.name, got, step.want)
 		}
+	}
+}
+
+func TestCapturedStackKeepsTheCapturedWindowAndThoseAboveIt(t *testing.T) {
+	// Frontmost first: a menu over the main window, a palette beside it,
+	// the main window, and a window below it.
+	shown := []appWindow{
+		{id: 4, shown: true, frame: image.Rect(50, 50, 90, 90)},
+		{id: 3, shown: true, frame: image.Rect(500, 0, 600, 100)},
+		{id: 2, shown: true, frame: image.Rect(0, 0, 320, 268)},
+		{id: 1, shown: true, frame: image.Rect(10, 10, 100, 100)},
+	}
+	ids := func(windows []appWindow) []uint32 {
+		var out []uint32
+		for _, w := range windows {
+			out = append(out, w.id)
+		}
+		return out
+	}
+	if got := ids(capturedStack(shown, 2)); !slices.Equal(got, []uint32{2, 4}) {
+		t.Errorf("stack of the main window = %v, want [2 4]", got)
+	}
+	if got := ids(capturedStack(shown, 9)); !slices.Equal(got, []uint32{4, 3, 2, 1}) {
+		t.Errorf("stack of a window not shown = %v, want every window", got)
 	}
 }

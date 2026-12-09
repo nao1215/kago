@@ -198,7 +198,7 @@ func TestMeasuredLatencyExcludesQuiet(t *testing.T) {
 	}
 	timer := time.AfterFunc(visible+5*time.Millisecond, func() { changes <- struct{}{} })
 	defer timer.Stop()
-	last, err := settle(context.Background(), changes, frame, nil, quiet, time.Minute, initial, start)
+	last, err := settle(context.Background(), changes, frame, nil, nil, quiet, time.Minute, initial, start)
 	returned := time.Now()
 	if err != nil {
 		t.Fatal(err)

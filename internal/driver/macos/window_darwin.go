@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
@@ -124,8 +125,9 @@ type selection struct {
 	// subject is the window kago found first, which a splash window gives
 	// up by closing.
 	committed bool
-	// captured is the window the last capture addressed.
-	captured uint32
+	// captured is the window the last capture addressed; the sampling
+	// goroutine reads it too.
+	captured atomic.Uint32
 }
 
 // nextSubject applies the identity rule of driver.Driver.SelectWindow: a
