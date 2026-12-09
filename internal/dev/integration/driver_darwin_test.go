@@ -5,9 +5,7 @@ package integration
 import (
 	"context"
 	"fmt"
-	"image"
 	"image/color"
-	"image/png"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,58 +20,10 @@ import (
 	"github.com/nao1215/kago/internal/driver/macos"
 )
 
-// macosSession starts the macOS driver at 320x240 and launches the test
-// client with env; it closes when the test ends.
+// macosSession starts the macOS driver with the test client.
 func macosSession(t *testing.T, ctx context.Context, env map[string]string) driver.Driver {
 	t.Helper()
-	app := os.Getenv("KAGO_TESTAPP")
-	if app == "" {
-		t.Fatal("KAGO_TESTAPP must identify the built test application")
-	}
-	session, err := macos.New(ctx, 320, 240)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := session.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	if err := session.Launch(ctx, driver.App{Command: app, Env: env}); err != nil {
-		t.Fatal(err)
-	}
-	return session
-}
-
-// keepFrame writes a capture under KAGO_E2E_ARTIFACTS, so the CI evidence
-// shows what the driver captured after real input.
-func keepFrame(t *testing.T, name string, ctx context.Context, session driver.Driver) *image.RGBA {
-	t.Helper()
-	frame, err := session.Capture(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := os.Getenv("KAGO_E2E_ARTIFACTS")
-	if dir == "" {
-		return frame
-	}
-	dir = filepath.Join(dir, "captures")
-	// #nosec G703 -- The maintainer selects the directory for E2E evidence.
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		t.Fatal(err)
-	}
-	// #nosec G304 G703 -- The evidence file is named after the test inside that directory.
-	f, err := os.Create(filepath.Join(dir, strings.ReplaceAll(t.Name(), "/", "_")+"-"+name+".png"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := png.Encode(f, frame); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return frame
+	return startSession(t, ctx, macos.New, env)
 }
 
 // cornerRadius bounds the rounded corners of a macOS window, which its
@@ -231,26 +181,7 @@ func wheelLines(lines []string, suffix string) float64 {
 func TestMacOSMemory(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	session := macosSession(t, ctx, nil)
-	before, err := session.Memory(ctx)
-	if err != nil || before == 0 {
-		t.Fatalf("memory before %d: %v", before, err)
-	}
-	input(t, ctx, session, driver.Input{Kind: driver.Key, Text: "l"})
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		after, err := session.Memory(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if after >= before+60<<20 {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("memory %d after touching 64 MiB, %d before", after, before)
-		}
-		<-time.After(50 * time.Millisecond)
-	}
+	checkMemoryGrowth(t, ctx, macosSession(t, ctx, nil))
 }
 
 // TestMacOSStop checks that Stop presses the close button, which the

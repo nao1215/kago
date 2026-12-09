@@ -19,27 +19,10 @@ import (
 	"github.com/nao1215/kago/internal/engine"
 )
 
-// waylandSession starts the Wayland driver at 320x240 and launches the
-// test client with env; it closes when the test ends.
+// waylandSession starts the Wayland driver with the test client.
 func waylandSession(t *testing.T, ctx context.Context, env map[string]string) driver.Driver {
 	t.Helper()
-	app := os.Getenv("KAGO_TESTAPP")
-	if app == "" {
-		t.Fatal("KAGO_TESTAPP must identify the built test application")
-	}
-	session, err := wayland.New(ctx, 320, 240)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := session.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	if err := session.Launch(ctx, driver.App{Command: app, Env: env}); err != nil {
-		t.Fatal(err)
-	}
-	return session
+	return startSession(t, ctx, wayland.New, env)
 }
 
 // TestWaylandCapturePixels checks that a capture holds the client's pixels
@@ -309,26 +292,7 @@ func TestWaylandPointerEntersWithMotion(t *testing.T) {
 func TestWaylandMemory(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	session := waylandSession(t, ctx, nil)
-	before, err := session.Memory(ctx)
-	if err != nil || before == 0 {
-		t.Fatalf("memory before: %d, %v", before, err)
-	}
-	input(t, ctx, session, driver.Input{Kind: driver.Key, Text: "l"})
-	for {
-		after, err := session.Memory(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if after >= before+60<<20 {
-			return
-		}
-		select {
-		case <-ctx.Done():
-			t.Fatalf("resident memory went from %d to %d after allocating 64 MiB", before, after)
-		case <-time.After(50 * time.Millisecond):
-		}
-	}
+	checkMemoryGrowth(t, ctx, waylandSession(t, ctx, nil))
 }
 
 // TestWaylandStopReportsTheCloseStatus checks that Stop sends
