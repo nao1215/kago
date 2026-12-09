@@ -17,18 +17,23 @@ const (
 )
 
 // systemWindows lists the windows of the processes in pids, the frontmost
-// first, with their frames in global points. Only the on-screen list is
-// ordered front to back: the list of every window can name a window that
-// was shown a moment ago after the windows below it. So the on-screen windows come in their
-// order, then the rest.
-func systemWindows(pids []int) []appWindow {
+// first, with their frames in global points; hidden ones too unless
+// onScreen. Only the on-screen list is ordered front to back: the list of
+// every window can name a window that was shown a moment ago after the
+// windows below it. So the on-screen windows come in their order, then the
+// rest.
+func systemWindows(pids []int, onScreen bool) []appWindow {
 	owned := map[int]bool{}
 	for _, pid := range pids {
 		owned[pid] = true
 	}
 	seen := map[uint32]bool{}
 	var windows []appWindow
-	for _, option := range []uint32{listOnScreen, listAll} {
+	options := []uint32{listOnScreen, listAll}
+	if onScreen {
+		options = options[:1]
+	}
+	for _, option := range options {
 		list := cgWindowListCopyWindowInfo(option|excludeDesktop, 0)
 		if list == 0 {
 			continue
@@ -80,31 +85,41 @@ var errNoImage = fmt.Errorf("the window has no image: %w", errWindowGone)
 // ten times faster than screencapture; the caller falls back to
 // screencapture on a system without it.
 func copyWindowImage(id uint32) (windowCopy, error) {
+	var c windowCopy
+	err := withWindowImage(id, func(layout copiedImage, pixels []byte) {
+		c = windowCopy{copiedImage: layout, data: append([]byte(nil), pixels...)}
+	})
+	return c, err
+}
+
+// withWindowImage calls fn with the layout and pixels of the window
+// server's copy of window id, which live until fn returns.
+func withWindowImage(id uint32, fn func(layout copiedImage, pixels []byte)) error {
 	image := cgWindowListCreateImage(cgRectNull, includingWindow, id, ignoreFraming)
 	if image == 0 {
-		return windowCopy{}, errNoImage
+		return errNoImage
 	}
 	defer cfRelease(image)
-	c := windowCopy{copiedImage: copiedImage{
+	layout := copiedImage{
 		W: cgImageGetWidth(image), H: cgImageGetHeight(image), Stride: cgImageGetBytesPerRow(image),
 		Bits: cgImageGetBitsPerPixel(image), Info: cgImageGetBitmapInfo(image),
-	}}
+	}
 	provider := cgImageGetDataProvider(image)
-	if c.W == 0 || provider == 0 {
-		return windowCopy{}, errNoImage
+	if layout.W == 0 || provider == 0 {
+		return errNoImage
 	}
 	data := cgDataProviderCopyData(provider)
 	if data == 0 {
-		return windowCopy{}, errNoImage
+		return errNoImage
 	}
 	defer cfRelease(data)
 	n := cfDataGetLength(data)
 	if n == 0 {
-		return windowCopy{}, errNoImage
+		return errNoImage
 	}
 	// #nosec G103 -- The CFData holds n bytes until it is released below.
-	c.data = append([]byte(nil), unsafe.Slice((*byte)(cfDataGetBytePtr(data)), n)...)
-	return c, nil
+	fn(layout, unsafe.Slice((*byte)(cfDataGetBytePtr(data)), n))
+	return nil
 }
 
 // cursor returns where the pointer is, in global points.

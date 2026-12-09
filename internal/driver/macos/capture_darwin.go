@@ -266,7 +266,7 @@ func (s *session) watch(ctx context.Context) {
 func (s *session) sample(ctx context.Context) (uint64, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
-	windows, err := s.listed()
+	windows, err := s.listed(true)
 	if err != nil {
 		return 0, err
 	}
@@ -281,8 +281,7 @@ func (s *session) sample(ctx context.Context) (uint64, error) {
 			if img, err = s.screencapture(ctx, w); err != nil {
 				return 0, fmt.Errorf("sampling window %d: %w", w.id, err)
 			}
-		} else if c, err := copyWindowImage(w.id); err == nil {
-			h.Write(c.data)
+		} else if withWindowImage(w.id, func(_ copiedImage, pixels []byte) { h.Write(pixels) }) == nil {
 			continue
 		}
 		if img != nil {
