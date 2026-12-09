@@ -4,6 +4,7 @@ package macos
 
 import (
 	"context"
+	"fmt"
 	"image/color"
 	"os"
 	"strings"
@@ -102,49 +103,44 @@ func TestScreencaptureMatchesTheCopy(t *testing.T) {
 	}
 }
 
-// TestClientTicks runs the test client without kago for 1.5 s, then for
-// 1.5 s while its window is copied every 20 ms as the sampling does, and
-// reports the late ticks of each phase: it tells a client that stalls by
-// itself from one that stalls while its window is copied.
+// TestClientTicks is a temporary experiment that fails on purpose to print
+// how many 30 ms ticks run more than 20 ms late in 1.5 s: of a Go ticker in
+// this process, and of the test client alone under several Go settings.
 func TestClientTicks(t *testing.T) {
 	app := os.Getenv("KAGO_TESTAPP")
 	if app == "" {
 		t.Skip("KAGO_TESTAPP names no test application; make e2e-macos sets it")
 	}
-	if err := loadSystem(); err != nil {
-		t.Fatal(err)
+	ticker := time.NewTicker(30 * time.Millisecond)
+	goLate, last := 0, time.Now()
+	for end := time.After(1500 * time.Millisecond); ; {
+		select {
+		case now := <-ticker.C:
+			if now.Sub(last) > 50*time.Millisecond {
+				goLate++
+			}
+			last = now
+			continue
+		case <-end:
+		}
+		break
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	log := process.NewLog()
-	child, err := process.Start(ctx, app, nil, os.Environ(), "", log)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
+	ticker.Stop()
+	report := fmt.Sprintf("go ticker in the test: %d late", goLate)
+	for _, env := range [][]string{nil, {"GODEBUG=asyncpreemptoff=1"}, {"GOMAXPROCS=1"}} {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		log := process.NewLog()
+		child, err := process.Start(ctx, app, nil, append(os.Environ(), env...), "", log)
+		if err != nil {
+			cancel()
+			t.Fatal(err)
+		}
+		<-time.After(1500 * time.Millisecond)
+		report += fmt.Sprintf("; client %v: %d late", env, strings.Count(log.String(), " late"))
 		if _, _, err := child.Stop(); err != nil {
 			t.Error(err)
 		}
-	}()
-	<-time.After(1500 * time.Millisecond)
-	alone := strings.Count(log.String(), " late")
-	windows := systemWindows([]int{child.PID()}, true)
-	copies, failures := 0, 0
-	tick := time.NewTicker(20 * time.Millisecond)
-	defer tick.Stop()
-	for end := time.After(1500 * time.Millisecond); ; {
-		select {
-		case <-end:
-			copied := strings.Count(log.String(), " late") - alone
-			t.Errorf("experiment: %d late ticks alone, %d while %d copies of %d windows were taken (%d failed): %s", alone, copied, copies, len(windows), failures, log.String())
-			return
-		case <-tick.C:
-			for _, w := range windows {
-				copies++
-				if withWindowImage(w.id, func(copiedImage, []byte) {}) != nil {
-					failures++
-				}
-			}
-		}
+		cancel()
 	}
+	t.Errorf("experiment: %s", report)
 }
