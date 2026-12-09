@@ -223,8 +223,9 @@ func (a *cocoaApp) draw() error {
 // so the window never reads one being written.
 func (a *cocoaApp) frame(name string, pixels []byte, width, height int) (string, error) {
 	img := image.NewRGBA(image.Rect(0, 0, width, height))
-	for i := 0; i < len(pixels); i += 4 {
-		img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = pixels[i+2], pixels[i+1], pixels[i], 0xff
+	for i := 0; i+4 <= len(pixels) && i+4 <= len(img.Pix); i += 4 {
+		src, dst := pixels[i:i+4:i+4], img.Pix[i:i+4:i+4]
+		dst[0], dst[1], dst[2], dst[3] = src[2], src[1], src[0], 0xff
 	}
 	a.frames++
 	path := filepath.Join(a.dir, fmt.Sprintf("%s-%d.png", name, a.frames%2))

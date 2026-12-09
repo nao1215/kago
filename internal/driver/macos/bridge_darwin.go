@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/nao1215/kago/internal/process"
 )
@@ -41,6 +42,16 @@ type bridge struct {
 	next    uint64
 	replies chan reply
 	out     replyReader
+	// unanswered holds the requests whose callers stopped waiting before
+	// the reply came, by number: the bridge answers in order, so the oldest
+	// is the one it is still busy with.
+	unanswered map[uint64]request
+}
+
+// request is a request the bridge has not answered yet.
+type request struct {
+	op   string
+	sent time.Time
 }
 
 // reply is one reply line of the bridge.
@@ -73,7 +84,7 @@ func startBridge(ctx context.Context) (b *bridge, err error) {
 	if err != nil {
 		return nil, err
 	}
-	b = &bridge{stdin: write, dir: dir, replies: make(chan reply, 16)}
+	b = &bridge{stdin: write, dir: dir, replies: make(chan reply, 16), unanswered: map[uint64]request{}}
 	b.out.replies = b.replies
 	output, sink := io.Pipe()
 	child, err := process.Start(context.WithoutCancel(ctx), osascript, []string{"-l", "JavaScript", script}, os.Environ(), dir, sink, process.Options{Stdin: read})
@@ -114,9 +125,11 @@ func (b *bridge) call(ctx context.Context, op string, req map[string]any, out an
 	if _, err := b.stdin.Write(append(line, '\n')); err != nil {
 		return fmt.Errorf("bridge %s: %w; bridge output: %s", op, err, b.out.log())
 	}
+	sent := time.Now()
 	for {
 		select {
 		case r := <-b.replies:
+			delete(b.unanswered, r.ID)
 			if r.ID != id {
 				continue
 			}
@@ -128,11 +141,29 @@ func (b *bridge) call(ctx context.Context, op string, req map[string]any, out an
 			}
 			return json.Unmarshal(r.OK, out)
 		case <-ctx.Done():
-			return fmt.Errorf("bridge %s: %w", op, ctx.Err())
+			err := fmt.Errorf("bridge %s: %w%s", op, ctx.Err(), b.busy(id))
+			b.unanswered[id] = request{op: op, sent: sent}
+			return err
 		case <-b.child.Done():
 			return fmt.Errorf("bridge %s: osascript exited: %w; bridge output: %s", op, b.child.Exit(), b.out.log())
 		}
 	}
+}
+
+// busy describes the oldest request before id the bridge has not answered,
+// which held up request id, or returns "".
+func (b *bridge) busy(id uint64) string {
+	var oldest uint64
+	for n := range b.unanswered {
+		if n < id && (oldest == 0 || n < oldest) {
+			oldest = n
+		}
+	}
+	if oldest == 0 {
+		return ""
+	}
+	r := b.unanswered[oldest]
+	return fmt.Sprintf("; the bridge is still answering %s, asked %v ago", r.op, time.Since(r.sent).Round(time.Millisecond))
 }
 
 // close ends the bridge: closing its input ends its loop, and Stop reaps it.

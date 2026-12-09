@@ -270,30 +270,34 @@ function post(req) {
 // Window image options: the one window named, its bounds without the shadow.
 var includingWindow = 8, ignoreFraming = 1;
 
-// windowImage returns the window server's copy of window id, or null. The
-// function is deprecated since macOS 14 yet answers within about 10 ms, ten
-// times faster than screencapture; the driver falls back to screencapture
-// only on a system without it.
+// windowImage returns the window server's copy of window id and its
+// pixels, or null for a window that has none, such as one hidden or closed
+// meanwhile. The function is deprecated since macOS 14 yet answers within
+// about 10 ms, ten times faster than screencapture; the driver falls back
+// to screencapture only on a system without it.
 function windowImage(id) {
   if (typeof $.CGWindowListCreateImage !== 'function') {
     throw new Error('CGWindowListCreateImage is unavailable');
   }
   var image = $.CGWindowListCreateImage($.CGRectNull, includingWindow, id, ignoreFraming);
-  return image ? image : null;
-}
-
-function imageBytes(image) {
-  return ObjC.castRefToObject($.CGDataProviderCopyData($.CGImageGetDataProvider(image)));
+  if (!image || Number($.CGImageGetWidth(image)) === 0) { return null; }
+  var provider = $.CGImageGetDataProvider(image);
+  if (!provider) { return null; }
+  var bytes = ObjC.castRefToObject($.CGDataProviderCopyData(provider));
+  if (!bytes || bytes.isNil()) { return null; }
+  return { image: image, bytes: bytes };
 }
 
 // shoot returns the pixels of req.window and how to read them.
 function shoot(req) {
-  var image = windowImage(req.window);
-  if (image === null) { throw new Error('CGWindowListCreateImage returned no image of window ' + req.window); }
+  var copy = windowImage(req.window);
+  // The driver matches this text: a window without an image is waited for again.
+  if (copy === null) { throw new Error('window ' + req.window + ' has no image'); }
+  var image = copy.image;
   return {
     w: Number($.CGImageGetWidth(image)), h: Number($.CGImageGetHeight(image)), stride: Number($.CGImageGetBytesPerRow(image)),
     bits: Number($.CGImageGetBitsPerPixel(image)), info: Number($.CGImageGetBitmapInfo(image)),
-    data: imageBytes(image).base64EncodedStringWithOptions(0).js
+    data: copy.bytes.base64EncodedStringWithOptions(0).js
   };
 }
 
@@ -307,9 +311,9 @@ function sample(req) {
   var changed = false, seen = {};
   req.ids.forEach(function (id) {
     seen[id] = true;
-    var image = windowImage(id);
-    if (image === null) { changed = true; return; }
-    var bytes = imageBytes(image);
+    var copy = windowImage(id);
+    if (copy === null) { changed = true; delete samples[id]; return; }
+    var bytes = copy.bytes;
     if (samples[id] === undefined || !bytes.isEqualToData(samples[id])) { changed = true; }
     samples[id] = bytes;
   });

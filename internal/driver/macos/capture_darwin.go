@@ -27,23 +27,32 @@ const screencapture = "/usr/sbin/screencapture"
 
 // Capture returns the client area of the addressed window with the
 // application's windows above it drawn over it, each captured by the window
-// server on its own. Windows above it contribute their whole frames.
+// server on its own. Windows above it contribute their whole frames. A
+// window hidden or closed after it was found is waited for again.
 func (s *session) Capture(ctx context.Context) (frame *image.RGBA, err error) {
 	err = s.bounded(ctx, func(ctx context.Context) error {
-		w, err := s.target(ctx)
-		if err != nil {
-			return err
+		for {
+			w, err := s.target(ctx)
+			if err != nil {
+				return err
+			}
+			s.sel.captured = w.id
+			windows, err := s.listWindows(ctx)
+			if err != nil {
+				return err
+			}
+			frame, err = s.composite(ctx, w, windows)
+			if err == nil || !strings.Contains(err.Error(), noImage) || ctx.Err() != nil || s.stillShown(ctx, w) {
+				return err
+			}
 		}
-		s.sel.captured = w.id
-		windows, err := s.listWindows(ctx)
-		if err != nil {
-			return err
-		}
-		frame, err = s.composite(ctx, w, windows)
-		return err
 	})
 	return frame, err
 }
+
+// noImage is what the bridge says of a window without an image, as
+// bridge.js words it.
+const noImage = "has no image"
 
 // composite draws target's client area and then, bottom to top, the shown
 // windows above it that overlap it. A window above it that closed meanwhile
