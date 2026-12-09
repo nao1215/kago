@@ -58,7 +58,9 @@ func (e *execution) fixture(f spec.Fixture) error {
 	return nil
 }
 
-func (e *execution) launch(ctx context.Context) error {
+// appEnv is the environment the application starts with over kago's own:
+// the private HOME and XDG directories, then app.env.
+func (e *execution) appEnv() map[string]string {
 	env := map[string]string{}
 	for _, entry := range spec.PrivateHome {
 		env[entry.Key] = filepath.Join(e.work.dir, entry.Dir)
@@ -66,6 +68,11 @@ func (e *execution) launch(ctx context.Context) error {
 	for k, v := range e.app.Env {
 		env[k] = e.expandField("env", v)
 	}
+	return env
+}
+
+func (e *execution) launch(ctx context.Context) error {
+	env := e.appEnv()
 	if err := e.vars.Guard("app.command", e.app.Cmd(), e.app.RunsInShell()); err != nil {
 		return err
 	}

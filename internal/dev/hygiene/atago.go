@@ -220,6 +220,7 @@ var atagoCounterparts = map[string]string{
 var atagoExceptions = map[string]string{
 	"size":   "atago's size is a file length in bytes; kago's size is the window's client [width, height]",
 	"window": "atago's window is the observation period of an images assertion; kago's window selects the subject or the active client for one step",
+	"exec":   "atago's exec in a pty session and kago's exec step run one host command while the program keeps running, with command, shell and timeout and a 10s default; kago's runs in the scenario workdir with the application's environment, and its string form is the short form of the object, which kago's kind table classes as an object",
 	"record": "atago's record is a string labelling the timing of one expect_screen wait, which its own condition completes; a GUI input has no output that completes it, so kago's record is also an object whose until names the completing condition, and the string form is its short form that measures through the input's automatic settling",
 	"type":   "atago's type selects a runner or generator kind; kago's type types literal text, which atago writes with send (send also carries keys, pastes and mouse events that kago keeps as separate actions)",
 	"click":  "atago's click names a CSS selector in a browser; kago's click is a client coordinate [x, y], because GUI applications have no DOM",

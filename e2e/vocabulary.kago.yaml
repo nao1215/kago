@@ -40,6 +40,9 @@ scenarios:
       - shot: {name: state, allow_blank: false, masks: [[290, 210, 30, 30]], threshold: {channel: 0, percent: 0}}
       - wait: {screen: state, stable_for: 20ms, timeout: 1s}
       - wait: {file: ready, equals: idle, stable_for: 20ms, timeout: 3s}
+      - exec: {command: 'cp notes.txt from-exec.txt', shell: true, timeout: 5s}
+      - wait: {file: from-exec.txt, equals: fixture, timeout: 1s}
+      - exec: rm from-exec.txt
       - repeat:
           count: 3
           steps:
