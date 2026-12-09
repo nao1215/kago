@@ -42,6 +42,12 @@ Run options: --parallel N --keep-shots --debug-steps
                DIR/__screens__/<platform>-<width>x<height>/<scenario>/<shot>.png,
                the layout of approved images)
              --metrics-out FILE (himorime-metrics/1; forces serial execution)
+             --retry-failed N (run a failed scenario up to N more times; one that
+               then passes is flaky, and each earlier run's trace stays in
+               <scenario>.attempt-N)
+             --repeat N (run every scenario N times; one that both fails and passes
+               is flaky)
+             --allow-flaky (a flaky scenario does not fail the run)
              --display x11|wayland (Linux; default x11: XWayland under labwc;
                wayland: native Wayland under sway, approved images in linux-wayland-*)
              --block-input (Windows, elevated kago only: keep the keyboard and
@@ -165,6 +171,9 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	report := flags.String("report", string(formatConsole), "report format written to stdout")
 	display := flags.String("display", displayX11, "Linux display server: x11 or wayland")
 	block := flags.Bool("block-input", false, "block the keyboard and mouse while scenarios run (Windows, elevated)")
+	retries := flags.Int("retry-failed", 0, "run a failed scenario up to N more times; one that then passes is flaky")
+	allowFlaky := flags.Bool("allow-flaky", false, "pass the run when scenarios are flaky")
+	repeat := flags.Int("repeat", 1, "run every scenario N times to find flaky ones")
 	paths, err := parseAnywhere(flags, args)
 	if err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -175,6 +184,12 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	}
 	if *parallel < 1 {
 		return emit(stderr, diag.Invocation.Errorf("--parallel must be positive"))
+	}
+	if *retries < 0 || *repeat < 1 {
+		return emit(stderr, diag.Invocation.Errorf("--retry-failed must be 0 or more and --repeat 1 or more"))
+	}
+	if update && (*retries > 0 || *repeat > 1) {
+		return emit(stderr, diag.Invocation.Errorf("--retry-failed and --repeat apply to kago run; kago snapshot update approves what one run captures"))
 	}
 	format, err := parseFormat(*report)
 	if err != nil {
@@ -209,7 +224,7 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 		progress = newProgress(out)
 	}
 	start := time.Now()
-	results := execute(ctx, jobs, *parallel, selected.factory, engine.Options{Platform: selected.name, Update: update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir}, progress.scenario)
+	results := execute(ctx, jobs, *parallel, selected.factory, engine.Options{Platform: selected.name, Update: update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir}, policy{retries: *retries, repeat: *repeat}, progress.scenario)
 	elapsed := time.Since(start)
 	progress.done()
 	if err := engine.WriteReport(dir, results); err != nil {
@@ -220,22 +235,26 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 			return emit(stderr, diag.Output.Errorf("metrics: %w", err))
 		}
 	}
-	s := summary{dir: dir, elapsed: elapsed, color: progress.color}
+	s := summary{dir: dir, elapsed: elapsed, color: progress.color, allowFlaky: *allowFlaky}
 	if format == formatConsole {
 		writeReport(out, jobs, results, s)
 	} else if err := renderReport(out, format, jobs, results, s); err != nil {
 		return emit(stderr, diag.Output.Errorf("report: %w", err))
 	}
-	return exitCode(results)
+	return exitCode(results, *allowFlaky)
 }
 
 // exitCode is the exit code of a run: the largest of 1 for a failed
-// scenario, 4 for an errored one and 5 for one that could not persist its
-// output.
-func exitCode(results []engine.Result) int {
+// scenario, or a flaky one unless allowFlaky, 4 for an errored one and 5
+// for one that could not persist its output.
+func exitCode(results []engine.Result, allowFlaky bool) int {
 	code := 0
 	for _, r := range results {
 		switch statusOf(r) {
+		case flaky:
+			if !allowFlaky {
+				code = max(code, 1)
+			}
 		case failed:
 			code = max(code, 1)
 		case errored:
@@ -251,7 +270,7 @@ func exitCode(results []engine.Result) int {
 
 // execute runs the jobs on parallel workers and calls finished with each
 // result as its scenario ends, in completion order.
-func execute(ctx context.Context, jobs []job, parallel int, factory driver.Factory, options engine.Options, finished func(engine.Result)) []engine.Result {
+func execute(ctx context.Context, jobs []job, parallel int, factory driver.Factory, options engine.Options, p policy, finished func(engine.Result)) []engine.Result {
 	results := make([]engine.Result, len(jobs))
 	queue := make(chan int)
 	var workers sync.WaitGroup
@@ -259,7 +278,7 @@ func execute(ctx context.Context, jobs []job, parallel int, factory driver.Facto
 		workers.Go(func() {
 			for i := range queue {
 				j := jobs[i]
-				results[i] = engine.Run(ctx, j.suite, j.scenario, factory, options)
+				results[i] = runScenario(ctx, j, factory, options, p)
 				finished(results[i])
 			}
 		})

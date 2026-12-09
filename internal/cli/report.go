@@ -86,14 +86,18 @@ func groupSuites(jobs []job, results []engine.Result) []suiteResult {
 
 // statusName is atago's status word.
 func statusName(s status) string {
-	return [...]string{"passed", "failed", "error"}[s]
+	return [...]string{"passed", "failed", "error", "flaky"}[s]
 }
 
-// status folds the scenarios the way atago folds a suite: error over failed over passed.
+// severity orders the statuses for a suite's fold: error over failed over
+// flaky over passed.
+var severity = [...]int{passed: 0, flaky: 1, failed: 2, errored: 3}
+
+// status folds the scenarios the way atago folds a suite: the most severe.
 func (s suiteResult) status() status {
 	worst := passed
 	for _, r := range s.results {
-		if st := statusOf(r); st == errored || (st == failed && worst == passed) {
+		if st := statusOf(r); severity[st] > severity[worst] {
 			worst = st
 		}
 	}
@@ -116,14 +120,14 @@ func renderReport(w io.Writer, format reportFormat, jobs []job, results []engine
 	case formatJSON:
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
-		return enc.Encode(buildJSON(suites, s.dir))
+		return enc.Encode(buildJSON(suites, s.dir, s.allowFlaky))
 	case formatJUnit:
-		return writeJUnit(w, buildJUnit(suites, s.dir))
+		return writeJUnit(w, buildJUnit(suites, s.dir, s.allowFlaky))
 	case formatGHA:
-		_, err := io.WriteString(w, ghaText(suites, s.dir))
+		_, err := io.WriteString(w, ghaText(suites, s.dir, s.allowFlaky))
 		return err
 	case formatTAP:
-		_, err := io.WriteString(w, tapText(suites, s.dir))
+		_, err := io.WriteString(w, tapText(suites, s.dir, s.allowFlaky))
 		return err
 	case formatConsole:
 	}
@@ -174,9 +178,9 @@ func firstLine(s string) string {
 // ghaText writes one GitHub Actions annotation per failed or errored
 // scenario on its spec line, a warning per forced stop of a passing scenario
 // and per snapshot update, then atago's summary notice.
-func ghaText(suites []suiteResult, dir string) string {
+func ghaText(suites []suiteResult, dir string, allowFlaky bool) string {
 	var b strings.Builder
-	var counts [3]int
+	var counts [4]int
 	total, updated := 0, 0
 	for _, s := range suites {
 		for i, r := range s.results {
@@ -190,6 +194,13 @@ func ghaText(suites []suiteResult, dir string) string {
 					title = code + " " + title
 				}
 				_, _ = fmt.Fprintf(&b, "::error %s,title=%s::%s\n", location, ghaEscapeProp(title), ghaEscapeData(oneLine(detailText(r, dir))))
+			case flaky:
+				// An error unless --allow-flaky, matching the exit code.
+				kind := "error"
+				if allowFlaky {
+					kind = "warning"
+				}
+				_, _ = fmt.Fprintf(&b, "::%s %s,title=%s::%s\n", kind, location, ghaEscapeProp(title), ghaEscapeData("flaky: "+flakyMessage(r, allowFlaky)))
 			case passed:
 				if r.Forced != "" {
 					_, _ = fmt.Fprintf(&b, "::warning %s,title=%s::%s\n", location, ghaEscapeProp(title), ghaEscapeData("forced stop: "+r.Forced))
@@ -203,8 +214,8 @@ func ghaText(suites []suiteResult, dir string) string {
 	if updated > 0 {
 		_, _ = fmt.Fprintf(&b, "::warning title=kago::%s\n", ghaEscapeData(snapshotsUpdatedText(updated)))
 	}
-	_, _ = fmt.Fprintf(&b, "::notice title=kago::%s\n", ghaEscapeData(fmt.Sprintf("%d %s: %d passed, %d failed, %d errored, 0 skipped%s",
-		total, plural(total, "scenario", "scenarios"), counts[passed], counts[failed], counts[errored], snapshotSuffix(updated))))
+	_, _ = fmt.Fprintf(&b, "::notice title=kago::%s\n", ghaEscapeData(fmt.Sprintf("%d %s: %d passed, %d failed, %d errored, 0 skipped%s%s",
+		total, plural(total, "scenario", "scenarios"), counts[passed], counts[failed], counts[errored], flakyCount(counts[flaky]), snapshotSuffix(updated))))
 	return b.String()
 }
 
@@ -256,7 +267,7 @@ func ghaEscapeProp(s string) string {
 
 // tapText writes a TAP version 13 stream: one point per scenario with a YAML
 // diagnostic for a failure, and comments for forced stops and snapshot updates.
-func tapText(suites []suiteResult, dir string) string {
+func tapText(suites []suiteResult, dir string, allowFlaky bool) string {
 	var b strings.Builder
 	total, updated := 0, 0
 	for _, s := range suites {
@@ -269,6 +280,16 @@ func tapText(suites []suiteResult, dir string) string {
 			n++
 			name := tapInline(scenarioLabel(s.jobs[i].suite, r.Name))
 			updated += r.SnapshotsUpdated
+			if statusOf(r) == flaky && allowFlaky {
+				_, _ = fmt.Fprintf(&b, "ok %d - %s # flaky\n", n, name)
+				writeTAPDiagnostic(&b, "flaky: "+flakyMessage(r, true), "")
+				continue
+			}
+			if statusOf(r) == flaky {
+				_, _ = fmt.Fprintf(&b, "not ok %d - %s\n", n, name)
+				writeTAPDiagnostic(&b, "flaky: "+flakyMessage(r, false), detailText(r, dir))
+				continue
+			}
 			if statusOf(r) == passed {
 				_, _ = fmt.Fprintf(&b, "ok %d - %s\n", n, name)
 				if r.Forced != "" {
@@ -310,4 +331,12 @@ func tapFlatten(s string) string {
 	s = strings.ReplaceAll(s, "\n", " ")
 	s = strings.ReplaceAll(s, "\r", " ")
 	return strings.TrimSpace(sanitizeControlBytes(s))
+}
+
+// flakyCount is the summary's count of flaky scenarios, empty for none.
+func flakyCount(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf(", %d flaky", n)
 }

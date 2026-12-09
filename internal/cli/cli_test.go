@@ -174,6 +174,17 @@ func TestHelpOfEveryCommand(t *testing.T) {
 	}
 }
 
+// --retry-failed and --repeat take sensible counts and apply to kago run only.
+func TestRetryOptions(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, args := range [][]string{{"run", "--retry-failed", "-1", "."}, {"run", "--repeat", "0", "."}, {"snapshot", "update", "--retry-failed", "1", "."}, {"snapshot", "update", "--repeat", "2", "."}} {
+		var out bytes.Buffer
+		if code := Run(context.Background(), args, &out, &out); code != 3 || !strings.HasPrefix(out.String(), "KGO3001: ") || !strings.Contains(out.String(), "--re") {
+			t.Fatalf("%v: exit %d: %q", args, code, out.String())
+		}
+	}
+}
+
 // An option after the paths is an option, not a path.
 func TestOptionsAfterPaths(t *testing.T) {
 	t.Chdir(t.TempDir())
@@ -268,7 +279,7 @@ func TestExitCodeOfResults(t *testing.T) {
 		4: {failing, errored},
 		5: {unsaved, errored, failing},
 	} {
-		if got := exitCode(results); got != want {
+		if got := exitCode(results, false); got != want {
 			t.Errorf("%+v: exit %d, want %d", results, got, want)
 		}
 	}

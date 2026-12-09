@@ -161,8 +161,51 @@ func TestSuiteTotals(t *testing.T) {
 	if got := suites[0].status(); got != errored {
 		t.Fatalf("suite with an error then a failure: %s", statusName(got))
 	}
-	root := buildJUnit(suites, "/trace")
+	root := buildJUnit(suites, "/trace", false)
 	if root.Errors != 2 || root.Failures != 1 || root.Tests != 3 {
 		t.Fatalf("root errors %d failures %d tests %d, want 2 1 3", root.Errors, root.Failures, root.Tests)
+	}
+}
+
+// TestFlakyReports checks that every report fails a flaky scenario as the
+// exit code does, and records it without failing under --allow-flaky.
+func TestFlakyReports(t *testing.T) {
+	s := &spec.Spec{Path: "a.kago.yaml"}
+	recovered := engine.Result{Name: "recovered", Attempts: 2, Passes: 1, Flaky: true, EarlierRuns: []string{"recovered.attempt-1"}}
+	suites := groupSuites([]job{{suite: s, line: 3}}, []engine.Result{recovered})
+	for _, allow := range []bool{false, true} {
+		doc := buildJSON(suites, "/trace", allow)
+		if doc.Suites[0].Scenarios[0].Status != "flaky" || (len(doc.Suites[0].Failures) == 0) == !allow {
+			t.Fatalf("allow %t: json %+v", allow, doc.Suites[0])
+		}
+		root := buildJUnit(suites, "/trace", allow)
+		tc := root.Suites[0].Testcases[0]
+		if (tc.Failure == nil) != allow || (tc.FlakyFailure == nil) == allow || root.Failures != map[bool]int{false: 1, true: 0}[allow] {
+			t.Fatalf("allow %t: junit %+v", allow, tc)
+		}
+		gha := ghaText(suites, "/trace", allow)
+		if !strings.HasPrefix(gha, map[bool]string{false: "::error ", true: "::warning "}[allow]) || !strings.Contains(gha, "passed 1 of 2 runs") || !strings.Contains(gha, ", 1 flaky") {
+			t.Fatalf("allow %t: gha %q", allow, gha)
+		}
+		tap := tapText(suites, "/trace", allow)
+		if strings.Contains(tap, "not ok 1") == allow || !strings.Contains(tap, "flaky: passed 1 of 2 runs") {
+			t.Fatalf("allow %t: tap %q", allow, tap)
+		}
+		var console strings.Builder
+		writeSummary(&console, summary{allowFlaky: allow}, []engine.Result{recovered})
+		if strings.Contains(console.String(), "FAILED") == allow || !strings.Contains(console.String(), "0 passed, 0 failed, 0 errored, 0 skipped, 1 flaky") {
+			t.Fatalf("allow %t: console %q", allow, console.String())
+		}
+	}
+}
+
+// TestConsoleNamesEveryRunOfAFailure checks that a scenario that failed
+// every retry says so and points at each earlier run's trace.
+func TestConsoleNamesEveryRunOfAFailure(t *testing.T) {
+	failing := engine.Result{Name: "always", Error: "shot: 1% changed exceeds 0%", Attempts: 2, EarlierRuns: []string{"always.attempt-1"}}
+	var b strings.Builder
+	writeDetail(&b, summary{dir: "/trace"}, &spec.Spec{Path: "a.kago.yaml"}, failing)
+	if !strings.Contains(b.String(), "failed all 2 runs") || !strings.Contains(b.String(), "earlier run: /trace/always.attempt-1") {
+		t.Fatalf("console %q", b.String())
 	}
 }

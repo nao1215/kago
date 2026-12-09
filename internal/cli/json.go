@@ -89,14 +89,16 @@ type jsonArtifact struct {
 	Path string `json:"path"`
 }
 
-func buildJSON(suites []suiteResult, dir string) jsonDocument {
+func buildJSON(suites []suiteResult, dir string, allowFlaky bool) jsonDocument {
 	doc := jsonDocument{SchemaVersion: jsonSchemaVersion, Suites: make([]jsonSuite, 0, len(suites)), ArtifactsDir: filepath.ToSlash(dir)}
 	for _, s := range suites {
 		out := jsonSuite{Suite: s.label, SpecPath: s.path, Status: statusName(s.status()), DurationMS: s.duration().Milliseconds(), Scenarios: make([]jsonScenario, 0, len(s.results)), Failures: []jsonFailure{}}
 		for _, r := range s.results {
 			doc.SnapshotsUpdated += r.SnapshotsUpdated
 			out.Scenarios = append(out.Scenarios, jsonScenario{Steps: stepTimings(r), Name: r.Name, Status: statusName(statusOf(r)), DurationMS: r.Duration.Milliseconds(), ForcedStop: r.Forced})
-			if statusOf(r) != passed {
+			// A flaky scenario is a failure unless --allow-flaky, so failures
+			// agrees with the exit code.
+			if st := statusOf(r); st != passed && (st != flaky || !allowFlaky) {
 				out.Failures = append(out.Failures, failureOf(r))
 			}
 		}
@@ -117,6 +119,9 @@ func stepTimings(r engine.Result) []jsonStep {
 // scenario-level assertion such as assert.rss_growth has none and is named "scenario".
 func failureOf(r engine.Result) jsonFailure {
 	f := jsonFailure{Scenario: r.Name, Step: "scenario", Error: r.Error}
+	if statusOf(r) == flaky && r.Error == "" {
+		f.Error = "flaky: " + flakyMessage(r, false)
+	}
 	if statusOf(r) == errored {
 		f.Code = diagCode.FindString(r.Error)
 	}
