@@ -68,6 +68,7 @@ jobs:
           ONLY: ${{ inputs.spec }}
         run: |
           specs=$(find rosier/tests/screens -maxdepth 1 -name '*.kago.yaml' -exec basename {} .kago.yaml \; | sort)
+          [ -n "$specs" ] || { echo "::error::rosier/tests/screens at ROSIER_COMMIT has no specs"; exit 1; }
           if [ -n "$ONLY" ]; then
             grep -qx -- "$ONLY" <<< "$specs" || { echo "::error::no spec named $ONLY"; exit 1; }
             specs=$ONLY
