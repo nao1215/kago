@@ -3,13 +3,18 @@
 package macos
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"image"
+	"path/filepath"
 	"slices"
+	"strconv"
+	"time"
 
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/process"
 )
 
 // frameOrigin is where kago places the subject's frame: clear of the menu
@@ -65,8 +70,7 @@ func (s *session) fit(ctx context.Context, w appWindow) (appWindow, error) {
 			return false, nil
 		}
 		asked, last, from = true, w.frame, w.frame
-		var placed bool
-		err = s.bridge.call(ctx, "place", map[string]any{"pid": w.pid, "from": frameJSON(from), "to": frameJSON(want)}, &placed)
+		err = s.place(ctx, w.pid, from, want)
 		if err != nil && ctx.Err() == nil && !s.stillShown(ctx, w) {
 			// The window, or its process, went away during the request.
 			return false, errLeftScreen
@@ -85,7 +89,25 @@ func (s *session) fit(ctx context.Context, w appWindow) (appWindow, error) {
 // errLeftScreen reports that the window fit was sizing is gone or off screen.
 var errLeftScreen = errors.New("the window left the screen while kago sized it")
 
-// frameJSON is r as the bridge takes a frame.
-func frameJSON(r image.Rectangle) map[string]int {
-	return map[string]int{"x": r.Min.X, "y": r.Min.Y, "w": r.Dx(), "h": r.Dy()}
+// placeTimeout bounds one place request: System Events answers within a
+// second, unless the process is exiting.
+const placeTimeout = 5 * time.Second
+
+// place asks System Events to give the window of pid whose frame is from
+// the frame to, from an osascript process of its own that placeTimeout
+// ends, so a request System Events holds cannot hold up the bridge.
+func (s *session) place(ctx context.Context, pid int, from, to image.Rectangle) error {
+	ctx, cancel := context.WithTimeout(ctx, placeTimeout)
+	defer cancel()
+	args := []string{"-l", "JavaScript", filepath.Join(s.bridge.dir, "place.js"), strconv.Itoa(pid)}
+	for _, r := range []image.Rectangle{from, to} {
+		for _, v := range []int{r.Min.X, r.Min.Y, r.Dx(), r.Dy()} {
+			args = append(args, strconv.Itoa(v))
+		}
+	}
+	out, err := process.Run(ctx, s.bridge.dir, nil, osascript, args...)
+	if err != nil {
+		return fmt.Errorf("placing window of process %d: %w: %s", pid, err, bytes.TrimSpace(out))
+	}
+	return nil
 }

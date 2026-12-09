@@ -24,6 +24,11 @@ import (
 //go:embed bridge.js
 var bridgeScript []byte
 
+// placeScript places a window, one osascript process per request.
+//
+//go:embed place.js
+var placeScript []byte
+
 // osascript runs the bridge. It ships with macOS, and the system grants the
 // accessibility and screen recording permissions a GitHub runner has to it
 // as it does to the shell.
@@ -78,6 +83,9 @@ func startBridge(ctx context.Context) (b *bridge, err error) {
 	}()
 	script := filepath.Join(dir, "bridge.js")
 	if err := os.WriteFile(script, bridgeScript, 0600); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "place.js"), placeScript, 0600); err != nil {
 		return nil, err
 	}
 	read, write, err := os.Pipe()

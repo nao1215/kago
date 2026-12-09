@@ -103,21 +103,6 @@ function systemProcess(pid) {
   return found[0];
 }
 
-// place moves and sizes the window of pid whose frame is from.
-function place(req) {
-  var p = systemProcess(req.pid);
-  var list = p.windows();
-  for (var i = 0; i < list.length; i++) {
-    var at = list[i].position(), size = list[i].size();
-    if (at[0] === req.from.x && at[1] === req.from.y && size[0] === req.from.w && size[1] === req.from.h) {
-      list[i].position = [req.to.x, req.to.y];
-      list[i].size = [req.to.w, req.to.h];
-      return true;
-    }
-  }
-  return false;
-}
-
 // front makes pid the frontmost application and raises its window whose
 // frame is frame. Only System Events may activate another application from
 // a process in the background.
@@ -336,7 +321,7 @@ function display() {
 
 var operations = {
   windows: function (req) { return windows(req.pids); },
-  inset: inset, place: place, front: front, frontmost: frontmost, focused: focused, ping: ping,
+  inset: inset, front: front, frontmost: frontmost, focused: focused, ping: ping,
   close: close, post: post, cursor: cursor, display: display, shoot: shoot, sample: sample, human: humanCounts
 };
 
