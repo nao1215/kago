@@ -1,0 +1,245 @@
+//go:build darwin
+
+package macos
+
+import (
+	"errors"
+	"fmt"
+	"image"
+	"math"
+	"sync"
+	"unsafe"
+
+	"github.com/ebitengine/purego/objc"
+)
+
+// Accessibility errors kago tells apart.
+const (
+	axSuccess = 0
+	// axCannotComplete: the application did not answer in time, or exited.
+	axCannotComplete = -25204
+)
+
+// AXValue types.
+const (
+	axValueCGPoint = 1
+	axValueCGSize  = 2
+	axValueCGRect  = 3
+)
+
+// errWindowGone reports a window the application no longer lists to the
+// accessibility API, or a process that went away.
+var errWindowGone = errors.New("the window is gone")
+
+// axCopy returns the value of an attribute, which the caller releases, or
+// 0 and the accessibility error.
+func axCopy(element uintptr, attribute string) (uintptr, int32) {
+	var value uintptr
+	if code := axUIElementCopyAttributeValue(element, cfString(attribute), &value); code != axSuccess {
+		return 0, code
+	}
+	return value, axSuccess
+}
+
+// axRect reads an AXValue holding a rectangle, a point or a size.
+func axRect(value uintptr, kind uint32) (cgRect, bool) {
+	var r cgRect
+	var out unsafe.Pointer
+	// #nosec G103 -- AXValueGetValue writes the CoreGraphics value of kind,
+	// which the field it gets has the layout of.
+	switch kind {
+	case axValueCGRect:
+		out = unsafe.Pointer(&r) // #nosec G103 -- see above.
+	case axValueCGPoint:
+		out = unsafe.Pointer(&r.Origin) // #nosec G103 -- see above.
+	default:
+		out = unsafe.Pointer(&r.Size) // #nosec G103 -- see above.
+	}
+	return r, value != 0 && axValueGetValue(value, kind, out)
+}
+
+// axFrame returns an element's frame in global points from the top left.
+func axFrame(element uintptr) (cgRect, bool) {
+	value, code := axCopy(element, "AXFrame")
+	if code != axSuccess {
+		return cgRect{}, false
+	}
+	defer cfRelease(value)
+	return axRect(value, axValueCGRect)
+}
+
+// axWindowNumber returns the window server's number of an accessibility
+// window element, and false on a system without _AXUIElementGetWindow.
+func axWindowNumber(element uintptr) (uint32, bool) {
+	if !haveAXUIElementGetWindow {
+		return 0, false
+	}
+	var n uint32
+	if axUIElementGetWindow(element, &n) != axSuccess {
+		return 0, true
+	}
+	return n, true
+}
+
+// withWindow calls fn with the accessibility element of w: by its window
+// number, or by its frame where the system lacks numbers. It returns
+// errWindowGone while the application does not list w.
+func withWindow(w appWindow, fn func(element uintptr) error) error {
+	app := axUIElementCreateApplication(int32(w.pid)) // #nosec G115 -- process ids fit int32.
+	defer cfRelease(app)
+	list, code := axCopy(app, "AXWindows")
+	if code != axSuccess {
+		return fmt.Errorf("process %d lists no windows to accessibility (error %d): %w", w.pid, code, errWindowGone)
+	}
+	defer cfRelease(list)
+	for i := range cfArrayGetCount(list) {
+		element := cfArrayGetValueAtIndex(list, i)
+		if n, ok := axWindowNumber(element); ok {
+			if n == w.id {
+				return fn(element)
+			}
+			continue
+		}
+		if frame, ok := axFrame(element); ok && rectangleOf(frame) == w.frame {
+			return fn(element)
+		}
+	}
+	return fmt.Errorf("process %d does not list window %d to accessibility: %w", w.pid, w.id, errWindowGone)
+}
+
+// titleBar is the height of the standard title bar on this system, from
+// NSWindow: 28 points on macOS 15, 32 on macOS 26.
+var titleBar = sync.OnceValue(func() int {
+	content := cgRect{Size: cgSize{W: 100, H: 100}}
+	// Titled, closable, miniaturizable and resizable.
+	frame := objc.Send[cgRect](objc.ID(objc.GetClass("NSWindow")), objc.RegisterName("frameRectForContentRect:styleMask:"), content, uint(1|2|4|8))
+	return int(math.Round(frame.Size.H - content.Size.H))
+})
+
+// axInset returns how far the content of w starts below its frame: the
+// standard title bar for a window that shows its title, none for a window
+// that hides it and draws under a transparent title bar. found is false
+// while the application does not list w to accessibility.
+func axInset(w appWindow) (inset int, found bool) {
+	err := withWindow(w, func(element uintptr) error {
+		found = true
+		if title, code := axCopy(element, "AXTitleUIElement"); code == axSuccess {
+			cfRelease(title)
+			inset = titleBar()
+		}
+		return nil
+	})
+	return inset, err == nil && found
+}
+
+// axRaise raises w among its application's windows and focuses it.
+func axRaise(w appWindow) error {
+	return withWindow(w, func(element uintptr) error {
+		if code := axUIElementPerformAction(element, cfString("AXRaise")); code != axSuccess {
+			return fmt.Errorf("raising window %d: accessibility error %d", w.id, code)
+		}
+		return nil
+	})
+}
+
+// axPlace gives w the frame to, in global points from the top left.
+func axPlace(w appWindow, to cgRect) error {
+	return withWindow(w, func(element uintptr) error {
+		at := axValueCreate(axValueCGPoint, unsafe.Pointer(&to.Origin)) // #nosec G103 -- AXValueCreate copies a CGPoint.
+		defer cfRelease(at)
+		size := axValueCreate(axValueCGSize, unsafe.Pointer(&to.Size)) // #nosec G103 -- AXValueCreate copies a CGSize.
+		defer cfRelease(size)
+		moved := axUIElementSetAttributeValue(element, cfString("AXPosition"), at)
+		sized := axUIElementSetAttributeValue(element, cfString("AXSize"), size)
+		if moved != axSuccess || sized != axSuccess {
+			return fmt.Errorf("window %d refused the frame: accessibility error %d for the position, %d for the size", w.id, moved, sized)
+		}
+		return nil
+	})
+}
+
+// axFocused returns the number and frame of the focused window of pid, ok
+// false when it has none; the number is 0 on a system without numbers.
+func axFocused(pid int) (window uint32, frame cgRect, ok bool) {
+	app := axUIElementCreateApplication(int32(pid)) // #nosec G115 -- process ids fit int32.
+	defer cfRelease(app)
+	w, code := axCopy(app, "AXFocusedWindow")
+	if code != axSuccess {
+		return 0, cgRect{}, false
+	}
+	defer cfRelease(w)
+	frame, ok = axFrame(w)
+	window, _ = axWindowNumber(w)
+	return window, frame, ok
+}
+
+// axFrontmost returns the process of the application that has the focus,
+// 0 when none has.
+func axFrontmost() int {
+	system := axUIElementCreateSystemWide()
+	defer cfRelease(system)
+	app, code := axCopy(system, "AXFocusedApplication")
+	if code != axSuccess {
+		return 0
+	}
+	defer cfRelease(app)
+	var pid int32
+	if axUIElementGetPid(app, &pid) != axSuccess {
+		return 0
+	}
+	return int(pid)
+}
+
+// axPing returns once the main thread of pid answered an accessibility
+// request within timeout seconds, with the error code of the request.
+func axPing(pid int, timeout float32) int32 {
+	app := axUIElementCreateApplication(int32(pid)) // #nosec G115 -- process ids fit int32.
+	defer cfRelease(app)
+	axUIElementSetMessagingTimeout(app, timeout)
+	role, code := axCopy(app, "AXRole")
+	if code == axSuccess {
+		cfRelease(role)
+	}
+	return code
+}
+
+// axPressClose presses the close button of every window of pid and returns
+// how many it pressed. An application that exits as it closes the window
+// cannot answer the press, which then reports that it could not complete:
+// that press counts.
+func axPressClose(pid int) int {
+	app := axUIElementCreateApplication(int32(pid)) // #nosec G115 -- process ids fit int32.
+	defer cfRelease(app)
+	list, code := axCopy(app, "AXWindows")
+	if code != axSuccess {
+		return 0
+	}
+	defer cfRelease(list)
+	pressed := 0
+	for i := range cfArrayGetCount(list) {
+		button, code := axCopy(cfArrayGetValueAtIndex(list, i), "AXCloseButton")
+		if code != axSuccess {
+			continue
+		}
+		if enabled, code := axCopy(button, "AXEnabled"); code == axSuccess {
+			on := cfBooleanGetValue(enabled)
+			cfRelease(enabled)
+			if !on {
+				cfRelease(button)
+				continue
+			}
+		}
+		if result := axUIElementPerformAction(button, cfString("AXPress")); result == axSuccess || result == axCannotComplete {
+			pressed++
+		}
+		cfRelease(button)
+	}
+	return pressed
+}
+
+// rectangleOf rounds a CoreGraphics rectangle to whole points: a window
+// can sit on half points, such as one NSWindow.center placed.
+func rectangleOf(r cgRect) image.Rectangle {
+	x, y := int(math.Round(r.Origin.X)), int(math.Round(r.Origin.Y))
+	return image.Rect(x, y, x+int(math.Round(r.Size.W)), y+int(math.Round(r.Size.H)))
+}

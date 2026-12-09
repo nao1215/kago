@@ -36,7 +36,7 @@ var Decisions = []Decision{
 	{"K030", "expansion-table", "Word.Expands is the one list of fields whose ${name} references expand, so parsing checks exactly the fields running expands", "Expand through execution.expandField with the key as a literal, and set Expands on that word", "TestExpansionTable/TestExpansionTableGuard"},
 	{"K029", "checked-kinds", "Every value reaching a driver was checked while parsing, so a typo fails at load time and not inside a driver", "Give the kind a check in the kind table, or list it in uncheckedKinds with the reason free text is enough", "TestCheckedKinds/TestCheckedKindsGuard"},
 	{"K028", "wait-condition", "Which condition a wait selects is decided in one place, so execution and measurement cannot disagree", "Branch on Wait.Condition() instead of the Wait fields delay, stable_for, screen and file", "TestWaitCondition/TestWaitConditionGuard"},
-	{"K025", "platform-wiring", "Only a system's own builds import its drivers (Linux: linux, linuxhost, wayland; Windows: windows), so kago still builds for every system", "Import a driver from a file named for its system (_linux.go, _windows.go) or whose build constraint requires that system", "TestPlatformWiring/TestPlatformWiringGuard/TestDriverFamiliesGuard"},
+	{"K025", "platform-wiring", "Only a system's own builds import its drivers (Linux: linux, linuxhost, wayland; Windows: windows; macOS: macos), so kago still builds for every system", "Import a driver from a file named for its system (_linux.go, _windows.go, _darwin.go) or whose build constraint requires that system", "TestPlatformWiring/TestPlatformWiringGuard/TestDriverFamiliesGuard"},
 	{"K024", "size-limits", "The client and frame size limits are named once in the driver contract", "Use driver.MaxSide, driver.MaxPixels or driver.CheckSize", "TestSizeLimits/TestSizeLimitsGuard"},
 	{"K023", "atago-alignment", "A key kago shares with atago keeps atago's kind and meaning unless an exception says why, a key atago lacks records why a GUI test needs it, meanings do not name atago, and schema/atago-alignment.txt shows both meanings for review", "Rename the key to atago's word, or record the counterpart, exception or kago-only reason in atago.go, then run go tool kagodev generate", "TestAtagoAlignment/TestAtagoAlignmentGuard/TestAtagoKeysGuard/TestAtagoSnapshot"},
 	{"K022", "decision-tests", "Every decision names test functions that exist", "Correct the Tests list of the decision", "TestDecisionTests/TestDecisionTestsGuard"},
@@ -163,6 +163,7 @@ type driverFamily struct {
 var driverFamilies = []driverFamily{
 	{goos: "linux", dirs: []string{"internal/driver/linux/", "internal/driver/linuxhost/", "internal/driver/wayland/"}, pollFile: "internal/driver/linuxhost/poll_linux.go", poll: "linuxhost.Poll"},
 	{goos: "windows", dirs: []string{"internal/driver/windows/"}, pollFile: "internal/driver/windows/poll_windows.go", poll: "poll"},
+	{goos: "darwin", dirs: []string{"internal/driver/macos/"}, pollFile: "internal/driver/macos/poll_darwin.go", poll: "poll"},
 }
 
 // familyOf returns the driver family whose package holds path, nil for none.

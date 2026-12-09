@@ -1,4 +1,4 @@
-//go:build e2e && (linux || windows)
+//go:build e2e && (linux || windows || darwin)
 
 package integration
 
@@ -82,8 +82,11 @@ scenarios:
 		if frame.Rect.Size() != want.size {
 			t.Fatalf("%s is %v, want %v", name, frame.Rect.Size(), want.size)
 		}
-		// The bottom-right pixel lies outside the 160x120 secondary when the subject is captured.
-		if got := frame.RGBAAt(want.size.X-1, want.size.Y-1); got != want.pixel {
+		// The bottom-right pixel lies outside the 160x120 secondary when the
+		// subject is captured. macOS rounds a window's corners, which are
+		// transparent in its capture, so the pixel moves inside them there.
+		inset := map[string]int{"macos": 20}[display]
+		if got := frame.RGBAAt(want.size.X-1-inset, want.size.Y-1-inset); got != want.pixel {
 			t.Fatalf("%s corner pixel %v want %v; the captured client changed", name, got, want.pixel)
 		}
 	}
@@ -581,10 +584,14 @@ func gridColor(x, y int) [3]byte {
 }
 
 // gridMismatch returns the first pixel of frame that differs from the grid
-// at the same window coordinate, or "" when every pixel matches.
-func gridMismatch(frame *image.RGBA) string {
+// at the same window coordinate, or "" when every pixel matches. Pixels for
+// which skip holds are not compared; skip may be nil.
+func gridMismatch(frame *image.RGBA, skip func(x, y int) bool) string {
 	for y := range frame.Rect.Dy() {
 		for x := range frame.Rect.Dx() {
+			if skip != nil && skip(x, y) {
+				continue
+			}
 			got := frame.RGBAAt(x, y)
 			if want := gridColor(x, y); [3]byte{got.R, got.G, got.B} != want {
 				return fmt.Sprintf("(%d, %d) is %v, want %v", x, y, got, want)

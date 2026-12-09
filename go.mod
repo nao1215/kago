@@ -3,6 +3,7 @@ module github.com/nao1215/kago
 go 1.26.9
 
 require (
+	github.com/ebitengine/purego v0.11.3
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/goccy/go-yaml v1.19.2
 	github.com/jezek/xgb v1.3.1

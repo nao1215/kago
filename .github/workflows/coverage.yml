@@ -42,10 +42,10 @@ jobs:
       - run: make coverage
       # thirdparty.yml and rosier.yml run kago against real applications as a
       # cover build and upload its data as coverage-* artifacts, and ci.yml's
-      # e2e-windows uploads the Windows driver's. A commit without such a run
+      # e2e-windows and e2e-macos upload the Windows and macOS drivers'. A commit without such a run
       # (a dispatch on a branch nothing pushed to) is reported without that
       # part, with a warning.
-      - name: Add the third-party, rosier and Windows coverage of this commit
+      - name: Add the third-party, rosier, Windows and macOS coverage of this commit
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.event.pull_request.head.sha || github.sha }}

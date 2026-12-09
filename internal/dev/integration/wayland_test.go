@@ -57,7 +57,7 @@ func TestWaylandCapturePixels(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			mismatch := gridMismatch(frame)
+			mismatch := gridMismatch(frame, nil)
 			if frame.Rect.Size() == size && mismatch == "" {
 				return
 			}

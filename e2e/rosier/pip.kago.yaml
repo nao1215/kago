@@ -62,12 +62,22 @@ scenarios:
     - 44
     window: active
     stable_for: 1s
+  # rosier hides the PiP bar 2.5 s after the pointer last moved; moving it
+  # one pixel keeps the shot within that time on every system.
+  - move:
+    - 217
+    - 44
+    window: active
   - shot: sent
   - click:
     - 270
     - 260
     window: active
     stable_for: 1s
+  - move:
+    - 271
+    - 260
+    window: active
   - shot: next
   - click:
     - 238

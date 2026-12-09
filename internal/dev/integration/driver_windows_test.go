@@ -86,7 +86,7 @@ func TestWindowsCapturePixels(t *testing.T) {
 	if frame.Rect.Dx() != 320 || frame.Rect.Dy() != 240 {
 		t.Fatalf("capture is %v, want 320x240", frame.Rect)
 	}
-	if mismatch := gridMismatch(frame); mismatch != "" {
+	if mismatch := gridMismatch(frame, nil); mismatch != "" {
 		t.Fatal(mismatch)
 	}
 }

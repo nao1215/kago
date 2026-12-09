@@ -2,6 +2,9 @@ package main
 
 import "os"
 
+// ballastSize is the memory the l key allocates and touches.
+const ballastSize = 64 << 20
+
 // colors are the state colours, 0xRRGGBB, by state; every client of the
 // test application paints a state in the same colour.
 var colors = [...]uint32{0x183046, 0xd35400, 0x2980b9, 0x27ae60, 0x8e44ad, 0xf1c40f, 0x16a085, 0x34495e, 0x111111, 0xeeeeee}
@@ -32,13 +35,6 @@ func paintState(pixels []byte, width, height, stride int, state uint32, popup, m
 	if marker {
 		fill(pixels, width, height, stride, width-30, height-30, 30, 30, 0xffffff)
 	}
-}
-
-// paintDialog draws a second window in bg with a white marker in its
-// top-left corner, so its frames are never one colour.
-func paintDialog(pixels []byte, width, height, stride int, bg uint32) {
-	fill(pixels, width, height, stride, 0, 0, width, height, bg)
-	fill(pixels, width, height, stride, 10, 10, 40, 10, 0xffffff)
 }
 
 // fill paints the rectangle of width by height pixels at (x, y), clipped to

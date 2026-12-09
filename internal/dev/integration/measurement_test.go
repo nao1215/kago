@@ -1,4 +1,4 @@
-//go:build e2e && (linux || windows)
+//go:build e2e && (linux || windows || darwin)
 
 package integration
 
@@ -54,7 +54,10 @@ func TestHeadlessMeasurements(t *testing.T) {
 	for _, step := range results[0].Steps {
 		if m := step.Measurement; m != nil {
 			samples = append(samples, m.Duration)
-			if step.WaitDuration-m.Duration < 350*time.Millisecond {
+			// The latency starts when the input is sent and the wait once it
+			// was delivered, so the wait covers the quiet period only with
+			// the delivery time added, as below.
+			if step.WaitDuration+step.InputDuration-m.Duration < 350*time.Millisecond {
 				t.Fatal("quiet period missing from wait")
 			}
 			if m.RSS == 0 {
@@ -200,7 +203,7 @@ func TestHeadlessNoVisibleChangeMeasurement(t *testing.T) {
 // 80 ms on the runner, so a change made during a capture is stamped after a
 // second one (measured 60 to 125 ms over the application's span). The
 // bound stays below the 400 ms quiet interval the measurement must not hold.
-var latencySlack = map[string]time.Duration{"": 100 * time.Millisecond, "wayland": 100 * time.Millisecond, "windows": 250 * time.Millisecond}[display]
+var latencySlack = map[string]time.Duration{"": 100 * time.Millisecond, "wayland": 100 * time.Millisecond, "windows": 250 * time.Millisecond, "macos": 250 * time.Millisecond}[display]
 
 func validateMetricsFile(t *testing.T, path string) {
 	t.Helper()

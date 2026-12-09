@@ -34,8 +34,8 @@ step-stable-for-recorded.kago.yaml KGO2002: step-stable-for-recorded.kago.yaml:6
 step-stable-for-without-input.kago.yaml KGO2002: step-stable-for-without-input.kago.yaml:7: s: stable_for on a step requires input
 step-stable-for-without-settling.kago.yaml KGO2002: step-stable-for-without-settling.kago.yaml:6: s: stable_for on a step sets the quiet interval of its automatic settling, which after_input: false turns off
 var-builtin.kago.yaml KGO2002: var-builtin.kago.yaml:3: vars: var workdir is a built-in variable; choose another name
-var-display.kago.yaml KGO2002: var-display.kago.yaml:3: unknown display "mac" (want x11, wayland, windows)
-var-file.kago.yaml KGO2002: var-file.kago.yaml:2: vars_from var-file.vars.yaml:2: unknown display "linux" (want x11, wayland, windows)
+var-display.kago.yaml KGO2002: var-display.kago.yaml:3: unknown display "mac" (want x11, wayland, windows, macos)
+var-file.kago.yaml KGO2002: var-file.kago.yaml:2: vars_from var-file.vars.yaml:2: unknown display "linux" (want x11, wayland, windows, macos)
 var-in-text.kago.yaml KGO2002: var-in-text.kago.yaml:8: type references ${top}, a var: vars are integers for the coordinates of click, move, drag, wheel and masks and do not expand in text; write $${top} for the literal text
 var-name.kago.yaml KGO2002: var-name.kago.yaml:2: vars: invalid var name "2top": use letters, digits and _, not starting with a digit
 var-undefined.kago.yaml KGO2002: var-undefined.kago.yaml:7: s: click: "${topp} + 12" references ${topp}, which no var defines (defined: top)
