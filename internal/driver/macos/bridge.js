@@ -250,10 +250,10 @@ function imageBytes(image) {
   return ObjC.castRefToObject($.CGDataProviderCopyData($.CGImageGetDataProvider(image)));
 }
 
-// shoot returns the pixels of window id and how to read them.
+// shoot returns the pixels of req.window and how to read them.
 function shoot(req) {
-  var image = windowImage(req.id);
-  if (image === null) { throw new Error('CGWindowListCreateImage returned no image of window ' + req.id); }
+  var image = windowImage(req.window);
+  if (image === null) { throw new Error('CGWindowListCreateImage returned no image of window ' + req.window); }
   return {
     w: Number($.CGImageGetWidth(image)), h: Number($.CGImageGetHeight(image)), stride: Number($.CGImageGetBytesPerRow(image)),
     bits: Number($.CGImageGetBitsPerPixel(image)), info: Number($.CGImageGetBitmapInfo(image)),

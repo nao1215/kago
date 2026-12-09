@@ -102,6 +102,9 @@ func (b *bridge) call(ctx context.Context, op string, req map[string]any, out an
 	id := b.next
 	message := map[string]any{"id": id, "op": op}
 	for key, value := range req {
+		if _, taken := message[key]; taken {
+			return fmt.Errorf("bridge %s: the request field %q is the bridge's own", op, key)
+		}
 		message[key] = value
 	}
 	line, err := json.Marshal(message)

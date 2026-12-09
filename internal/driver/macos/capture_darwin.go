@@ -136,7 +136,7 @@ const (
 // copyWindow captures w through the bridge.
 func (s *session) copyWindow(ctx context.Context, w appWindow) (*image.RGBA, error) {
 	var c copiedImage
-	if err := s.bridge.call(ctx, "shoot", map[string]any{"id": w.id}, &c); err != nil {
+	if err := s.bridge.call(ctx, "shoot", map[string]any{"window": w.id}, &c); err != nil {
 		return nil, err
 	}
 	alpha := c.Info & alphaInfoMask
