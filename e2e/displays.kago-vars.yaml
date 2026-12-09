@@ -1,4 +1,4 @@
 # Vars that e2e/driver.kago.yaml reads through vars_from. The value is the
 # same on every display, so each driver evaluates the expressions that use it
 # and the approved images stay the same.
-pointer: {x11: 80, wayland: 80, windows: 80}
+pointer: {x11: 80, wayland: 80, windows: 80, macos: 80}

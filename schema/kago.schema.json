@@ -458,6 +458,11 @@
                 "additionalProperties": false,
                 "minProperties": 1,
                 "properties": {
+                  "macos": {
+                    "maximum": 2147483647,
+                    "minimum": -2147483647,
+                    "type": "integer"
+                  },
                   "wayland": {
                     "maximum": 2147483647,
                     "minimum": -2147483647,
@@ -478,7 +483,7 @@
               }
             ]
           },
-          "description": "Integers by name for the coordinates of click, move, drag, wheel and masks, which may be written as a string such as \"${top} + 12\": integers and ${name} vars joined by + or -. A var is one integer for every display, or a mapping of displays to integers (x11, wayland, windows); kago run evaluates every expression for the display it drives before any scenario starts and rejects a var without a value for that display. Names are letters, digits and _, not workdir, specdir or scenario. Vars do not expand in text.",
+          "description": "Integers by name for the coordinates of click, move, drag, wheel and masks, which may be written as a string such as \"${top} + 12\": integers and ${name} vars joined by + or -. A var is one integer for every display, or a mapping of displays to integers (x11, wayland, windows, macos); kago run evaluates every expression for the display it drives before any scenario starts and rejects a var without a value for that display. Names are letters, digits and _, not workdir, specdir or scenario. Vars do not expand in text.",
           "propertyNames": {
             "not": {
               "enum": [

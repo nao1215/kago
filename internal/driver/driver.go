@@ -194,10 +194,12 @@ const (
 	DisplayWayland Display = "wayland"
 	// DisplayWindows is the interactive desktop of the Windows driver.
 	DisplayWindows Display = "windows"
+	// DisplayMacOS is the desktop of the macOS driver.
+	DisplayMacOS Display = "macos"
 )
 
 // Displays lists every display, in the order messages name them.
-var Displays = []Display{DisplayX11, DisplayWayland, DisplayWindows}
+var Displays = []Display{DisplayX11, DisplayWayland, DisplayWindows, DisplayMacOS}
 
 // App describes a launch after scenario variable expansion.
 type App struct {

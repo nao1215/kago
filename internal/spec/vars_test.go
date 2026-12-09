@@ -61,7 +61,7 @@ func TestVarsErrors(t *testing.T) {
 		files map[string]string
 		want  string
 	}{
-		"unknown display":      {vars: "vars: {top: {x11: 1, macos: 2}}", want: `vars.kago.yaml:2: unknown display "macos" (want x11, wayland, windows)`},
+		"unknown display":      {vars: "vars: {top: {x11: 1, android: 2}}", want: `vars.kago.yaml:2: unknown display "android" (want x11, wayland, windows, macos)`},
 		"duplicate display":    {vars: "vars: {top: {x11: 1, x11: 2}}", want: `mapping key "x11" already defined`},
 		"duplicate name":       {vars: "vars: {top: 1, top: 2}", want: `mapping key "top" already defined`},
 		"no display":           {vars: "vars: {top: {}}", want: "names no display"},
