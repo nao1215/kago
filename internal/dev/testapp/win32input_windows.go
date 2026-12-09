@@ -139,9 +139,6 @@ func (a *w32App) char(h win.HWND, unit uint16) error {
 	return err
 }
 
-// ballastSize is the memory the l key allocates and touches.
-const ballastSize = 64 << 20
-
 // command handles a character typed to the main window with the meaning
 // the X11 client gives the key.
 func (a *w32App) command(r rune) error {

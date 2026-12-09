@@ -5,7 +5,7 @@ CLI_ARTIFACTS ?= plan/verify/cli-artifacts
 E2E_ARTIFACTS ?= $(CURDIR)/plan/verify/e2e-artifacts
 GOLANGCI_LINT ?= golangci-lint
 ATAGO_VERSION ?= latest
-.PHONY: test coverage coverage-merge lint build build-cover e2e e2e-cli e2e-cli-core e2e-wayland e2e-windows deadcode complexity arch atago-vocabulary website website-serve
+.PHONY: test coverage coverage-merge lint build build-cover e2e e2e-cli e2e-cli-core e2e-wayland e2e-windows e2e-macos deadcode complexity arch atago-vocabulary website website-serve
 # Extra go build flags for bin/kago; build-cover and make coverage set them.
 BUILD_FLAGS ?=
 # Extra go test flags and test-binary arguments for make e2e.
@@ -53,21 +53,25 @@ lint: arch deadcode complexity
 	$(GO) tool kagodev scan-shots
 	$(GOLANGCI_LINT) run ./...
 	GOOS=windows $(GOLANGCI_LINT) run ./...
+	GOOS=darwin $(GOLANGCI_LINT) run ./...
 	$(GOLANGCI_LINT) fmt --diff
 	$(GO) mod tidy -diff
 	$(GO) -C tools mod tidy -diff
 	@if [ -d .github/workflows ]; then actionlint && zizmor --offline .github/workflows; fi
 # go-arch-lint loads the packages of one system, so the levels are checked
-# for the Linux and the Windows builds; the tool is built for this machine.
+# for the Linux, the Windows and the macOS builds; the tool is built for this
+# machine.
 arch:
 	$(GO) build -modfile=tools/go.mod -o bin/go-arch-lint github.com/fe3dback/go-arch-lint
 	bin/go-arch-lint check
 	GOOS=windows bin/go-arch-lint check
+	GOOS=darwin bin/go-arch-lint check
 deadcode:
 	$(GO) tool kagodev deadcode
 complexity:
 	$(GOLANGCI_LINT) run -c .golangci-complexity.yml --new-from-merge-base=$(BASE) ./...
 	GOOS=windows $(GOLANGCI_LINT) run -c .golangci-complexity.yml --new-from-merge-base=$(BASE) ./...
+	GOOS=darwin $(GOLANGCI_LINT) run -c .golangci-complexity.yml --new-from-merge-base=$(BASE) ./...
 	$(GOLANGCI_LINT) run -c .golangci-complexity.yml ./internal/spec/... ./internal/engine/...
 
 # Build the documentation website into website/public and check that every
@@ -121,6 +125,27 @@ e2e-windows:
 	bin/kago.exe snapshot update --debug-steps --keep-shots --artifacts-dir '$(WINDOWS_ARTIFACTS)/driver/approve' '$(WINDOWS_ARTIFACTS)/driver/driver.kago.yaml'
 	bin/kago.exe run --debug-steps --keep-shots --artifacts-dir '$(WINDOWS_ARTIFACTS)/driver/run' '$(WINDOWS_ARTIFACTS)/driver/driver.kago.yaml'
 	KAGO_E2E_ARTIFACTS=$(WINDOWS_ARTIFACTS)/integration KAGO_BIN=$(WINDOWS_ROOT)/bin/kago.exe KAGO_TESTAPP=$(WINDOWS_ROOT)/bin/kago-testapp.exe $(GO) test -v -tags=e2e -count=1 -timeout=12m -run '$(WINDOWS_E2E)' $(E2E_TEST_FLAGS) ./internal/dev/integration $(E2E_TEST_ARGS)
+
+# The macOS driver on the desktop of the logged-in user, as on the macos-15
+# runner; it takes over the keyboard and mouse while it runs, so use a CI
+# runner or a virtual machine. kago, the terminal or the shell that runs it
+# needs the Accessibility and Screen Recording permissions, which the runner
+# grants to bash and osascript. The integration tests that hold on macOS run
+# against the test application's Cocoa client; e2e/driver.kago.yaml is
+# approved and compared again with every frame kept, as evidence of what
+# real input did. The tests run verbose, so the log shows which ran and
+# which skipped.
+MACOS_ARTIFACTS ?= $(CURDIR)/plan/verify/macos-artifacts
+MACOS_E2E = ^(TestMacOS.*)$$
+e2e-macos:
+	$(GO) build $(BUILD_FLAGS) -o bin/kago ./cmd/kago
+	$(GO) build -o bin/kago-testapp ./internal/dev/testapp
+	$(GO) test -count=1 $(E2E_TEST_FLAGS) ./internal/driver/macos ./internal/cli ./internal/process $(E2E_TEST_ARGS)
+	rm -rf '$(MACOS_ARTIFACTS)/driver' && mkdir -p '$(MACOS_ARTIFACTS)/driver'
+	sed 's|command: kago-testapp|command: $(CURDIR)/bin/kago-testapp|' e2e/driver.kago.yaml > '$(MACOS_ARTIFACTS)/driver/driver.kago.yaml'
+	KAGO_E2E_ARTIFACTS=$(MACOS_ARTIFACTS)/integration KAGO_BIN=$(CURDIR)/bin/kago KAGO_TESTAPP=$(CURDIR)/bin/kago-testapp $(GO) test -v -tags=e2e -count=1 -timeout=12m -run '$(MACOS_E2E)' $(E2E_TEST_FLAGS) ./internal/dev/integration $(E2E_TEST_ARGS)
+	bin/kago snapshot update --debug-steps --keep-shots --artifacts-dir '$(MACOS_ARTIFACTS)/driver/approve' '$(MACOS_ARTIFACTS)/driver/driver.kago.yaml'
+	bin/kago run --debug-steps --keep-shots --artifacts-dir '$(MACOS_ARTIFACTS)/driver/run' '$(MACOS_ARTIFACTS)/driver/driver.kago.yaml'
 
 e2e-cli: e2e-cli-core
 	$(GO) build -o bin/kago-testapp ./internal/dev/testapp

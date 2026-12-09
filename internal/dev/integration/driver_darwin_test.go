@@ -1,0 +1,260 @@
+//go:build e2e && darwin
+
+package integration
+
+import (
+	"context"
+	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/macos"
+)
+
+// macosSession starts the macOS driver at 320x240 and launches the test
+// client with env; it closes when the test ends.
+func macosSession(t *testing.T, ctx context.Context, env map[string]string) driver.Driver {
+	t.Helper()
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	session, err := macos.New(ctx, 320, 240)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := session.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := session.Launch(ctx, driver.App{Command: app, Env: env}); err != nil {
+		t.Fatal(err)
+	}
+	return session
+}
+
+// keepFrame writes a capture under KAGO_E2E_ARTIFACTS, so the CI evidence
+// shows what the driver captured after real input.
+func keepFrame(t *testing.T, name string, ctx context.Context, session driver.Driver) *image.RGBA {
+	t.Helper()
+	frame, err := session.Capture(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := os.Getenv("KAGO_E2E_ARTIFACTS")
+	if dir == "" {
+		return frame
+	}
+	dir = filepath.Join(dir, "captures")
+	// #nosec G703 -- The maintainer selects the directory for E2E evidence.
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	// #nosec G304 G703 -- The evidence file is named after the test inside that directory.
+	f, err := os.Create(filepath.Join(dir, strings.ReplaceAll(t.Name(), "/", "_")+"-"+name+".png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(f, frame); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return frame
+}
+
+// cornerRadius bounds the rounded corners of a macOS window, which its
+// capture leaves transparent and the driver makes opaque black.
+const cornerRadius = 20
+
+// inCorner reports whether (x, y) of a width by height frame lies in a
+// corner square that a window's rounded corner can cut.
+func inCorner(x, y, width, height int) bool {
+	return (x < cornerRadius || x >= width-cornerRadius) && (y < cornerRadius || y >= height-cornerRadius)
+}
+
+// TestMacOSCapturePixels checks that a capture holds the client's pixels
+// one for one, the title bar left out: channel order, row order and the
+// client area's origin, apart from the rounded corners.
+func TestMacOSCapturePixels(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	session := macosSession(t, ctx, map[string]string{"KAGO_GRID": "1"})
+	frame := keepFrame(t, "grid", ctx, session)
+	if frame.Rect.Dx() != 320 || frame.Rect.Dy() != 240 {
+		t.Fatalf("capture is %v, want 320x240", frame.Rect)
+	}
+	if mismatch := gridMismatch(frame, func(x, y int) bool { return inCorner(x, y, 320, 240) }); mismatch != "" {
+		t.Fatal(mismatch)
+	}
+}
+
+// TestMacOSKeys checks that chords hold their modifiers as the client reads
+// them from the events, that a character the US layout types with shift
+// gets shift, that text of any script reaches the client, and that every
+// modifier is released afterwards.
+func TestMacOSKeys(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	dir := t.TempDir()
+	log, typed := filepath.Join(dir, "input"), filepath.Join(dir, "typed")
+	session := macosSession(t, ctx, map[string]string{"KAGO_INPUT_LOG": log, "KAGO_TYPED": typed, "KAGO_RECORD_ONLY": "1"})
+	text := "Aé日本語😀"
+	input(t, ctx, session,
+		driver.Input{Kind: driver.Key, Text: "ctrl-shift-n"},
+		driver.Input{Kind: driver.Key, Text: "A"},
+		driver.Input{Kind: driver.Key, Text: "f5"},
+		driver.Input{Kind: driver.Type, Text: text},
+		driver.Input{Kind: driver.Key, Text: "minus"},
+	)
+	lines := awaitLog(t, ctx, log, func(line string) bool { return strings.HasPrefix(line, "key 0x1b released") })
+	for _, want := range []string{"key 0x3b pressed mods=ctrl", "key 0x2d pressed mods=shift+ctrl", "key 0x00 pressed mods=shift", "key 0x60 pressed mods=none", "char U+0041 mods=shift"} {
+		if !slices.Contains(lines, want) {
+			t.Errorf("the client never logged %q: %q", want, lines)
+		}
+	}
+	if last := lines[len(lines)-1]; !strings.HasSuffix(last, "mods=none") {
+		t.Errorf("a modifier is still held after the last key: %q", last)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		// #nosec G304 -- The receipt file is inside the test-owned directory.
+		data, err := os.ReadFile(typed)
+		if err == nil && strings.Contains(string(data), text) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("typed text %q, want it to hold %q: %v", data, text, err)
+		}
+		<-time.After(20 * time.Millisecond)
+	}
+	keepFrame(t, "after-keys", ctx, session)
+}
+
+// TestMacOSPointer checks pointer input in client coordinates: every
+// button, a modifier held over a click, a drag's motion, both wheel
+// directions and the click count of a double-click, and that the client's
+// state colours follow.
+func TestMacOSPointer(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	log := filepath.Join(t.TempDir(), "input")
+	session := macosSession(t, ctx, map[string]string{"KAGO_INPUT_LOG": log})
+	input(t, ctx, session,
+		driver.Input{Kind: driver.Click, Points: []int{10, 20}, Button: driver.Left},
+		driver.Input{Kind: driver.Click, Points: []int{30, 40}, Button: driver.Right},
+		driver.Input{Kind: driver.Click, Points: []int{50, 60}, Button: driver.Middle},
+		driver.Input{Kind: driver.Click, Points: []int{70, 80}, Modifiers: []driver.Modifier{driver.Shift}},
+		driver.Input{Kind: driver.Wheel, Points: []int{90, 100, -2}, Modifiers: []driver.Modifier{driver.Ctrl}},
+		driver.Input{Kind: driver.Wheel, Points: []int{90, 100, 1}},
+		driver.Input{Kind: driver.Click, Points: []int{110, 120}, Count: 2},
+		driver.Input{Kind: driver.Drag, Points: []int{20, 80, 200, 160}},
+	)
+	lines := awaitLog(t, ctx, log, func(line string) bool { return strings.HasPrefix(line, "button left release 200 160") })
+	for _, want := range []string{"button left press 10 20 mods=none", "button right press 30 40 mods=none", "button middle press 50 60 mods=none", "button left press 70 80 mods=shift", "button left press 20 80 mods=none", "motion 200 160"} {
+		if !slices.ContainsFunc(lines, func(line string) bool { return strings.HasPrefix(line, want) }) {
+			t.Errorf("the client never logged %q: %q", want, lines)
+		}
+	}
+	if up, down := wheelLines(lines, "mods=ctrl"), wheelLines(lines, "mods=none"); up <= 0 || down >= 0 {
+		t.Errorf("scrolled %g with ctrl and %g without, want up then down", up, down)
+	}
+	var times []int
+	for _, line := range lines {
+		if at, ok := strings.CutPrefix(line, "button left press 110 120 mods=none time="); ok {
+			n, err := strconv.Atoi(at)
+			if err != nil {
+				t.Fatal(err)
+			}
+			times = append(times, n)
+		}
+	}
+	if len(times) != 2 || times[1]-times[0] > 200 {
+		t.Errorf("double-click press times %v, want two within 200 ms", times)
+	}
+	frame := keepFrame(t, "after-drag", ctx, session)
+	// The drag paints state 6.
+	if got := frame.RGBAAt(100, 100); got != (color.RGBA{R: 0x16, G: 0xa0, B: 0x85, A: 255}) {
+		t.Fatalf("pixel after the drag %v, want the drag colour", got)
+	}
+}
+
+// wheelLines adds the wheel deltas of the log lines that end with suffix.
+func wheelLines(lines []string, suffix string) float64 {
+	total := 0.0
+	for _, line := range lines {
+		var delta float64
+		var x, y int
+		if strings.HasSuffix(line, suffix) {
+			if _, err := fmt.Sscanf(line, "wheel %g %d %d", &delta, &x, &y); err == nil {
+				total += delta
+			}
+		}
+	}
+	return total
+}
+
+// TestMacOSMemory checks that Memory sums the resident sizes of the
+// group's processes and grows by the memory the client touches.
+func TestMacOSMemory(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	session := macosSession(t, ctx, nil)
+	before, err := session.Memory(ctx)
+	if err != nil || before == 0 {
+		t.Fatalf("memory before %d: %v", before, err)
+	}
+	input(t, ctx, session, driver.Input{Kind: driver.Key, Text: "l"})
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		after, err := session.Memory(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if after >= before+60<<20 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("memory %d after touching 64 MiB, %d before", after, before)
+		}
+		<-time.After(50 * time.Millisecond)
+	}
+}
+
+// TestMacOSStop checks that Stop presses the close button, which the
+// client answers by exiting cleanly, and that a client that ignores it is
+// terminated after the grace.
+func TestMacOSStop(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		env    map[string]string
+		signal string
+	}{
+		{"closes", nil, ""},
+		{"ignores", map[string]string{"KAGO_DELETE": "ignore"}, "SIGTERM"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			session := macosSession(t, ctx, test.env)
+			exit, err := session.Stop(ctx, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if exit.Unrequested || exit.Signal != test.signal || exit.Code != 0 || exit.Crash != "" {
+				t.Fatalf("exit %+v, want the close request answered with signal %q", exit, test.signal)
+			}
+		})
+	}
+}

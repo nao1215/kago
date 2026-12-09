@@ -63,6 +63,9 @@ func Start(ctx context.Context, name string, args, env []string, dir string, out
 		owner = options[0]
 	}
 	cmd.SysProcAttr = owner.Attributes
+	if owner.Stdin != nil {
+		cmd.Stdin = owner.Stdin
+	}
 	err = cmd.Start()
 	// The child holds its own copy of the write end.
 	err = errors.Join(err, writer.Close())
@@ -302,6 +305,10 @@ type Options struct {
 	// Alive reports whether any process of the owned tree is left; nil
 	// means the tree is the child alone.
 	Alive func(pid int) bool
+	// Stdin is the child's standard input; nil reads from the null device.
+	// The child holds its own copy, so the caller may close it once Start
+	// returned.
+	Stdin *os.File
 	// Started runs once the child started, before Start returns, such as to
 	// put a child started suspended into the driver's job and resume it.
 	// When it fails, Start kills and reaps the child and returns the error.

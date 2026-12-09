@@ -1,4 +1,4 @@
-//go:build e2e && (linux || windows)
+//go:build e2e && (linux || windows || darwin)
 
 package integration
 
@@ -24,26 +24,30 @@ import (
 
 // display names the driver the tests run: on Linux the --display from
 // KAGO_E2E_DISPLAY, empty for the default, X11 (make e2e-wayland runs the
-// tests that hold for both Linux drivers with it set to wayland), and
-// "windows" on Windows (make e2e-windows runs the tests that hold there).
+// tests that hold for both Linux drivers with it set to wayland), "windows"
+// on Windows and "macos" on macOS (make e2e-windows and make e2e-macos run
+// the tests that hold there).
 var display = func() string {
-	if runtime.GOOS == "windows" {
+	switch runtime.GOOS {
+	case "windows":
 		return "windows"
+	case "darwin":
+		return "macos"
 	}
 	return os.Getenv("KAGO_E2E_DISPLAY")
 }()
 
 // screens is the directory of the 320x240 approved images under display.
-var screens = map[string]string{"": "linux-x11-320x240", "wayland": "linux-wayland-320x240", "windows": "windows-320x240"}[display]
+var screens = map[string]string{"": "linux-x11-320x240", "wayland": "linux-wayland-320x240", "windows": "windows-320x240", "macos": "macos-320x240"}[display]
 
 // closeRequest is the close request the driver of display sends.
-var closeRequest = map[string]string{"": "WM_DELETE_WINDOW", "wayland": "xdg_toplevel.close", "windows": "WM_CLOSE"}[display]
+var closeRequest = map[string]string{"": "WM_DELETE_WINDOW", "wayland": "xdg_toplevel.close", "windows": "WM_CLOSE", "macos": "AXPress on each window's close button"}[display]
 
 // terminated names how the driver of display ends an application that
 // outlived its close request.
-var terminated = map[string]string{"": "SIGTERM", "wayland": "SIGTERM", "windows": "TerminateJobObject"}[display]
+var terminated = map[string]string{"": "SIGTERM", "wayland": "SIGTERM", "windows": "TerminateJobObject", "macos": "SIGTERM"}[display]
 
-// skipOn skips a case under the driver named, "wayland" or "windows", for
+// skipOn skips a case under the driver named, "wayland", "windows" or "macos", for
 // the reason given: a behaviour its test client has no counterpart for, or
 // a limit of that driver.
 func skipOn(t *testing.T, driver, reason string) {
@@ -75,8 +79,8 @@ func kago(t *testing.T, command []string, path, artifacts string, extra ...strin
 	case "wayland":
 		// One compositor at a time: a sway session is heavier than labwc.
 		args = append(args, "--display", display, "--parallel", "1")
-	case "windows":
-		// One desktop: the Windows driver runs one scenario at a time.
+	case "windows", "macos":
+		// One desktop: these drivers run one scenario at a time.
 		args = append(args, "--parallel", "1")
 	}
 	args = append(args, extra...)

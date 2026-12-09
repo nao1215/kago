@@ -1,4 +1,4 @@
-//go:build e2e && (linux || windows)
+//go:build e2e && (linux || windows || darwin)
 
 package integration
 

@@ -7,9 +7,6 @@ import (
 	"time"
 )
 
-// ballastSize is the memory the l key allocates and touches.
-const ballastSize = 64 << 20
-
 // Keysyms of the function keys the test client handles.
 const (
 	symF6     = 0xffc3

@@ -1,4 +1,4 @@
-//go:build e2e && (linux || windows)
+//go:build e2e && (linux || windows || darwin)
 
 package integration
 
@@ -581,10 +581,14 @@ func gridColor(x, y int) [3]byte {
 }
 
 // gridMismatch returns the first pixel of frame that differs from the grid
-// at the same window coordinate, or "" when every pixel matches.
-func gridMismatch(frame *image.RGBA) string {
+// at the same window coordinate, or "" when every pixel matches. Pixels for
+// which skip holds are not compared; skip may be nil.
+func gridMismatch(frame *image.RGBA, skip func(x, y int) bool) string {
 	for y := range frame.Rect.Dy() {
 		for x := range frame.Rect.Dx() {
+			if skip != nil && skip(x, y) {
+				continue
+			}
 			got := frame.RGBAAt(x, y)
 			if want := gridColor(x, y); [3]byte{got.R, got.G, got.B} != want {
 				return fmt.Sprintf("(%d, %d) is %v, want %v", x, y, got, want)

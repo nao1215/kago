@@ -1,0 +1,143 @@
+// The Cocoa window of the macOS test client, run by osascript as JXA. The
+// Go test client paints; this script shows its frames and reports input.
+// It reads one JSON command per line on stdin (draw a PNG, set the title)
+// and writes one JSON event per line on stdout after a record separator
+// and "kago ". It ends when stdin closes.
+ObjC.import('Cocoa');
+ObjC.import('stdlib');
+
+var stdin = $.NSFileHandle.fileHandleWithStandardInput;
+var stdout = $.NSFileHandle.fileHandleWithStandardOutput;
+var app = $.NSApplication.sharedApplication;
+var win, view;
+var buffer = '';
+var lastWidth = 0, lastHeight = 0;
+
+function emit(value) {
+  var text = '\u001ekago ' + JSON.stringify(value) + '\n';
+  stdout.writeData($.NSString.alloc.initWithUTF8String(text).dataUsingEncoding($.NSUTF8StringEncoding));
+}
+
+// Modifier flags of NSEvent.
+var modifierNames = [[1 << 17, 'shift'], [1 << 18, 'ctrl'], [1 << 19, 'alt'], [1 << 20, 'super']];
+
+function mods(e) {
+  var flags = Number(e.modifierFlags), names = [];
+  modifierNames.forEach(function (m) { if (flags & m[0]) { names.push(m[1]); } });
+  return names.length === 0 ? 'none' : names.join('+');
+}
+
+// point returns the event's location in view coordinates, origin top left.
+function point(e) {
+  var p = e.locationInWindow;
+  var height = view.frame.size.height;
+  return { x: Math.floor(p.x), y: Math.floor(height - p.y) };
+}
+
+function pointer(kind, button) {
+  return function (e) {
+    var p = point(e);
+    emit({ kind: kind, button: button, x: p.x, y: p.y, clicks: Number(e.clickCount), mods: mods(e), time: Math.round(e.timestamp * 1000) });
+  };
+}
+
+function method(implementation) {
+  return { types: ['void', ['id']], implementation: implementation };
+}
+
+ObjC.registerSubclass({
+  name: 'KagoTestView',
+  superclass: 'NSView',
+  methods: {
+    'acceptsFirstResponder': { types: ['bool', []], implementation: function () { return true; } },
+    'acceptsFirstMouse:': { types: ['bool', ['id']], implementation: function () { return true; } },
+    'mouseDown:': method(pointer('press', 'left')),
+    'mouseUp:': method(pointer('release', 'left')),
+    'rightMouseDown:': method(pointer('press', 'right')),
+    'rightMouseUp:': method(pointer('release', 'right')),
+    'otherMouseDown:': method(pointer('press', 'middle')),
+    'otherMouseUp:': method(pointer('release', 'middle')),
+    'mouseDragged:': method(pointer('motion', 'left')),
+    'scrollWheel:': method(function (e) {
+      var p = point(e);
+      emit({ kind: 'wheel', x: p.x, y: p.y, delta: Number(e.deltaY), mods: mods(e) });
+    }),
+    'keyDown:': method(function (e) {
+      emit({ kind: 'key', down: true, code: Number(e.keyCode), chars: e.characters.js, mods: mods(e) });
+    }),
+    'keyUp:': method(function (e) {
+      emit({ kind: 'key', down: false, code: Number(e.keyCode), chars: '', mods: mods(e) });
+    }),
+    'flagsChanged:': method(function (e) {
+      emit({ kind: 'flags', code: Number(e.keyCode), mods: mods(e) });
+    })
+  }
+});
+
+// The controller reads commands, reports the view's size and turns the
+// close button into an event: the Go client decides whether to exit.
+ObjC.registerSubclass({
+  name: 'KagoTestController',
+  methods: {
+    'read:': method(function (note) {
+      var data = note.userInfo.objectForKey($.NSFileHandleNotificationDataItem);
+      if (Number(data.length) === 0) { $.exit(0); }
+      buffer += $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js;
+      var end;
+      while ((end = buffer.indexOf('\n')) >= 0) {
+        var line = buffer.slice(0, end);
+        buffer = buffer.slice(end + 1);
+        if (line !== '') { command(JSON.parse(line)); }
+      }
+      stdin.readInBackgroundAndNotify;
+    }),
+    'tick:': method(function () {
+      var size = view.frame.size;
+      var w = Math.round(size.width), h = Math.round(size.height);
+      if (w !== lastWidth || h !== lastHeight) {
+        lastWidth = w;
+        lastHeight = h;
+        emit({ kind: 'size', w: w, h: h });
+      }
+    }),
+    'windowShouldClose:': {
+      types: ['bool', ['id']],
+      implementation: function () { emit({ kind: 'close' }); return false; }
+    }
+  }
+});
+
+function command(c) {
+  switch (c.op) {
+    case 'draw':
+      var image = $.NSImage.alloc.initWithContentsOfFile(c.path);
+      view.layer.contents = image;
+      view.layer.contentsScale = 1;
+      break;
+    case 'title':
+      win.title = c.text;
+      break;
+  }
+}
+
+function run(argv) {
+  var width = parseInt(argv[0], 10), height = parseInt(argv[1], 10), title = argv[2];
+  app.setActivationPolicy($.NSApplicationActivationPolicyRegular);
+  // Titled, closable, miniaturizable and resizable.
+  win = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer($.NSMakeRect(200, 200, width, height), 1 | 2 | 4 | 8, $.NSBackingStoreBuffered, false);
+  win.title = title;
+  view = $.KagoTestView.alloc.initWithFrame($.NSMakeRect(0, 0, width, height));
+  view.wantsLayer = true;
+  view.layer.contentsGravity = $('topLeft');
+  win.contentView = view;
+  var controller = $.KagoTestController.alloc.init;
+  win.delegate = controller;
+  $.NSNotificationCenter.defaultCenter.addObserverSelectorNameObject(controller, 'read:', $.NSFileHandleReadCompletionNotification, stdin);
+  stdin.readInBackgroundAndNotify;
+  $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(0.02, controller, 'tick:', null, true);
+  win.makeKeyAndOrderFront(null);
+  win.makeFirstResponder(view);
+  app.activateIgnoringOtherApps(true);
+  emit({ kind: 'ready', pid: Number($.NSProcessInfo.processInfo.processIdentifier) });
+  app.run;
+}

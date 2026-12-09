@@ -1,0 +1,246 @@
+// The macOS driver's bridge to the window server, run by osascript as JXA.
+// It reads one JSON request per line on stdin and writes one reply per line
+// on stdout, after a record separator and "kago ", so a line JXA itself
+// writes cannot pass for a reply. It ends when stdin closes.
+ObjC.import('Cocoa');
+ObjC.import('stdlib');
+ObjC.import('CoreGraphics');
+ObjC.import('ApplicationServices');
+
+var stdin = $.NSFileHandle.fileHandleWithStandardInput;
+var stdout = $.NSFileHandle.fileHandleWithStandardOutput;
+
+function write(value) {
+  var text = '\u001ekago ' + JSON.stringify(value) + '\n';
+  stdout.writeData($.NSString.alloc.initWithUTF8String(text).dataUsingEncoding($.NSUTF8StringEncoding));
+}
+
+// Window list options: every window, or only those on screen, without the desktop.
+var listAll = 0, listOnScreen = 1, excludeDesktop = 16;
+
+// windows lists the windows of the processes in pids, the frontmost first.
+function windows(pids) {
+  var owned = {};
+  pids.forEach(function (pid) { owned[pid] = true; });
+  var list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(listAll | excludeDesktop, 0))) || [];
+  return list.filter(function (w) { return owned[w.kCGWindowOwnerPID]; }).map(function (w) {
+    var b = w.kCGWindowBounds;
+    return {
+      id: w.kCGWindowNumber, pid: w.kCGWindowOwnerPID, title: w.kCGWindowName || '', layer: w.kCGWindowLayer,
+      x: b.X, y: b.Y, w: b.Width, h: b.Height, onscreen: !!w.kCGWindowIsOnscreen, alpha: w.kCGWindowAlpha
+    };
+  });
+}
+
+function attribute(element, name) {
+  var ref = Ref();
+  if ($.AXUIElementCopyAttributeValue(element, $(name), ref) !== 0) { return null; }
+  return ref[0];
+}
+
+function describe(value) { return ObjC.castRefToObject(value).description.js; }
+
+// rect reads an AXValue holding a point, a size or a rectangle.
+function rect(value) {
+  var text = describe(value), out = {};
+  ['x', 'y', 'w', 'h'].forEach(function (key) {
+    var m = new RegExp('\\b' + key + ':(-?[0-9.]+)').exec(text);
+    if (m) { out[key] = Math.round(parseFloat(m[1])); }
+  });
+  return out;
+}
+
+// axWindow returns the accessibility element of the window of pid whose
+// frame is frame, as the window list reports it.
+function axWindow(pid, frame) {
+  var app = $.AXUIElementCreateApplication(pid);
+  $.AXUIElementSetMessagingTimeout(app, 2);
+  var list = attribute(app, 'AXWindows');
+  if (list === null) { return null; }
+  var array = ObjC.castRefToObject(list);
+  for (var i = 0; i < array.count; i++) {
+    var w = array.objectAtIndex(i);
+    var at = attribute(w, 'AXFrame');
+    if (at === null) { continue; }
+    var r = rect(at);
+    if (r.x === frame.x && r.y === frame.y && r.w === frame.w && r.h === frame.h) { return w; }
+  }
+  return null;
+}
+
+// titleBar is the height of the standard title bar on this system.
+var titleBar = (function () {
+  var content = $.NSMakeRect(0, 0, 100, 100);
+  return Math.round($.NSWindow.frameRectForContentRectStyleMask(content, 1 | 2 | 4 | 8).size.height - 100);
+})();
+
+// inset is how far the content of the window starts below its frame: the
+// standard title bar for a window that shows its title, none for a window
+// that hides it and draws under a transparent title bar.
+function inset(req) {
+  var w = axWindow(req.pid, req);
+  if (w === null) { return { found: false, inset: 0 }; }
+  return { found: true, inset: attribute(w, 'AXTitleUIElement') === null ? 0 : titleBar };
+}
+
+function systemProcess(pid) {
+  var found = Application('System Events').processes.whose({ unixId: pid })();
+  if (found.length === 0) { throw new Error('System Events has no process ' + pid); }
+  return found[0];
+}
+
+// place moves and sizes the window of pid whose frame is from.
+function place(req) {
+  var p = systemProcess(req.pid);
+  var list = p.windows();
+  for (var i = 0; i < list.length; i++) {
+    var at = list[i].position(), size = list[i].size();
+    if (at[0] === req.from.x && at[1] === req.from.y && size[0] === req.from.w && size[1] === req.from.h) {
+      list[i].position = [req.to.x, req.to.y];
+      list[i].size = [req.to.w, req.to.h];
+      return true;
+    }
+  }
+  return false;
+}
+
+// front makes pid the frontmost application and raises its window whose
+// frame is frame. Only System Events may activate another application from
+// a process in the background.
+function front(req) {
+  systemProcess(req.pid).frontmost = true;
+  var w = axWindow(req.pid, req);
+  if (w !== null) {
+    $.AXUIElementPerformAction(w, $('AXRaise'));
+  }
+  return frontmost();
+}
+
+// frontmost returns the frontmost application's process. The workspace
+// learns of activations on the run loop, which the bridge runs only here.
+function frontmost() {
+  $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.005));
+  var app = $.NSWorkspace.sharedWorkspace.frontmostApplication;
+  return app.isNil() ? 0 : app.processIdentifier;
+}
+
+// focused returns the frame of the focused window of pid, or null.
+function focused(req) {
+  var app = $.AXUIElementCreateApplication(req.pid);
+  $.AXUIElementSetMessagingTimeout(app, 2);
+  var w = attribute(app, 'AXFocusedWindow');
+  if (w === null) { return null; }
+  var at = attribute(w, 'AXFrame');
+  return at === null ? null : rect(at);
+}
+
+// ping returns once the application's main thread answered an accessibility
+// request, the error code of the request otherwise.
+function ping(req) {
+  var app = $.AXUIElementCreateApplication(req.pid);
+  $.AXUIElementSetMessagingTimeout(app, req.timeout);
+  var ref = Ref();
+  return $.AXUIElementCopyAttributeValue(app, $('AXRole'), ref);
+}
+
+// close presses the close button of every window of the processes in pids
+// and returns how many it pressed.
+function close(req) {
+  var pressed = 0;
+  req.pids.forEach(function (pid) {
+    var app = $.AXUIElementCreateApplication(pid);
+    $.AXUIElementSetMessagingTimeout(app, 2);
+    var list = attribute(app, 'AXWindows');
+    if (list === null) { return; }
+    var array = ObjC.castRefToObject(list);
+    for (var i = 0; i < array.count; i++) {
+      var button = attribute(array.objectAtIndex(i), 'AXCloseButton');
+      if (button !== null && $.AXUIElementPerformAction(button, $('AXPress')) === 0) { pressed++; }
+    }
+  });
+  return pressed;
+}
+
+// Event types and fields of Quartz Event Services.
+var mouseMoved = 5, clickState = 1;
+var mouseTypes = {
+  left: { down: 1, up: 2, drag: 6 }, right: { down: 3, up: 4, drag: 7 }, middle: { down: 25, up: 26, drag: 27 }
+};
+var buttonNumbers = { left: 0, right: 1, middle: 2 };
+
+// post sends events in order: pointer moves, button presses and releases,
+// keys and wheel notches. Every event carries the flags of the modifiers
+// held, so the application reads them whatever the system's own state.
+function post(req) {
+  req.events.forEach(function (e) {
+    var event;
+    var at = $.CGPointMake(e.x || 0, e.y || 0);
+    switch (e.kind) {
+      case 'move':
+        event = $.CGEventCreateMouseEvent(null, e.button ? mouseTypes[e.button].drag : mouseMoved, at, buttonNumbers[e.button || 'left']);
+        break;
+      case 'down':
+      case 'up':
+        event = $.CGEventCreateMouseEvent(null, mouseTypes[e.button][e.kind], at, buttonNumbers[e.button]);
+        $.CGEventSetIntegerValueField(event, clickState, e.clicks || 1);
+        break;
+      case 'key':
+        event = $.CGEventCreateKeyboardEvent(null, e.code, e.down);
+        if (e.text) {
+          $.CGEventKeyboardSetUnicodeString(event, e.text.length, e.text);
+        }
+        break;
+      case 'wheel':
+        event = $.CGEventCreateScrollWheelEvent(null, 1, 1, e.lines);
+        break;
+      default:
+        throw new Error('unknown event ' + e.kind);
+    }
+    $.CGEventSetFlags(event, e.flags || 0);
+    $.CGEventPost(0, event);
+    if (e.pause) { delay(e.pause / 1000); }
+  });
+  return true;
+}
+
+// cursor returns where the pointer is.
+function cursor() {
+  var at = $.CGEventGetLocation($.CGEventCreate(null));
+  return { x: Math.round(at.x), y: Math.round(at.y) };
+}
+
+// display returns the main display's size in points and its scale.
+function display() {
+  var screen = $.NSScreen.mainScreen;
+  var frame = screen.frame;
+  return { w: Math.round(frame.size.width), h: Math.round(frame.size.height), scale: screen.backingScaleFactor };
+}
+
+var operations = {
+  windows: function (req) { return windows(req.pids); },
+  inset: inset, place: place, front: front, frontmost: frontmost, focused: focused, ping: ping,
+  close: close, post: post, cursor: cursor, display: display
+};
+
+function run() {
+  var buffer = '';
+  for (;;) {
+    var data = stdin.availableData;
+    if (Number(data.length) === 0) { $.exit(0); }
+    buffer += $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js;
+    var end;
+    while ((end = buffer.indexOf('\n')) >= 0) {
+      var line = buffer.slice(0, end);
+      buffer = buffer.slice(end + 1);
+      if (line === '') { continue; }
+      var req = JSON.parse(line);
+      var op = operations[req.op];
+      try {
+        if (op === undefined) { throw new Error('unknown operation ' + req.op); }
+        write({ id: req.id, ok: op(req) });
+      } catch (e) {
+        write({ id: req.id, error: String(e) });
+      }
+    }
+  }
+}

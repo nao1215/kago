@@ -31,8 +31,8 @@
     "code": "KGO3003",
     "exit_code": 3,
     "summary": "Unsupported operating system",
-    "detail": "kago drives applications through a private headless display that one of its Linux drivers starts, or on Windows through the interactive desktop, and has no driver for other systems yet. On other systems kago run and kago snapshot update stop before loading specs; fmt, explain, help and version work everywhere.",
-    "fix": "Run the scenarios on Linux, for example in a CI runner or container, or on Windows; on Linux kago run names the display programs it misses for the --display it uses."
+    "detail": "kago drives applications through a private headless display that one of its Linux drivers starts, or on Windows and macOS through the desktop of the logged-in user, and has no driver for other systems yet. On other systems kago run and kago snapshot update stop before loading specs; fmt, explain, help and version work everywhere.",
+    "fix": "Run the scenarios on Linux, for example in a CI runner or container, or on Windows or macOS; on Linux kago run names the display programs it misses for the --display it uses."
   },
   {
     "code": "KGO3004",

@@ -218,7 +218,7 @@ func TestPlatformWiringGuard(t *testing.T) {
 	for _, family := range driverFamilies {
 		for _, dir := range family.dirs {
 			imp := importPath(dir)
-			for _, header := range []string{"", "//go:build e2e\n\n", "//go:build " + family.goos + " || darwin\n\n", "//go:build e2e && (linux || windows)\n\n"} {
+			for _, header := range []string{"", "//go:build e2e\n\n", "//go:build " + family.goos + " || freebsd\n\n", "//go:build e2e && (linux || windows)\n\n"} {
 				guard(t, "K025", "internal/cli/cli.go", header+"package cli\nimport _ \""+imp+"\"\n")
 			}
 			for path, header := range map[string]string{"internal/cli/platform_" + family.goos + ".go": "", "internal/dev/integration/integration.go": "//go:build e2e && " + family.goos + "\n\n"} {
