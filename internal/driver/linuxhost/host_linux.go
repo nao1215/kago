@@ -52,22 +52,6 @@ func HostEnvironment(env []string) []string {
 	})
 }
 
-// Environment returns base with overrides applied: an overridden key keeps
-// only its new value.
-func Environment(base []string, overrides map[string]string) []string {
-	out := make([]string, 0, len(base)+len(overrides))
-	for _, entry := range base {
-		key, _, _ := strings.Cut(entry, "=")
-		if _, ok := overrides[key]; !ok {
-			out = append(out, entry)
-		}
-	}
-	for key, value := range overrides {
-		out = append(out, key+"="+value)
-	}
-	return out
-}
-
 // CompositorEnvironment is the host environment for a private headless
 // wlroots compositor whose runtime directory is runtime: a pixman-rendered
 // headless output, no route to the user's display servers and the US
@@ -78,7 +62,7 @@ func CompositorEnvironment(runtime string, extra map[string]string) []string {
 		"WAYLAND_DISPLAY": "", "DISPLAY": "", "XKB_DEFAULT_LAYOUT": "us", "XKB_DEFAULT_VARIANT": "",
 	}
 	maps.Copy(entries, extra)
-	return Environment(HostEnvironment(os.Environ()), entries)
+	return process.Environment(HostEnvironment(os.Environ()), entries)
 }
 
 // NewRuntime creates the private runtime directory of one display under

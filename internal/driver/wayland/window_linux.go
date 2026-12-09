@@ -111,8 +111,8 @@ func (s *session) groupViews(ctx context.Context) ([]node, error) {
 // application gets no sway IPC socket: only kago arranges the windows, as
 // under the X11 driver, where the application cannot reach labwc.
 func (s *session) applicationEnvironment(entries map[string]string) []string {
-	env := linuxhost.Environment(s.env, entries)
-	return linuxhost.Environment(env, map[string]string{
+	env := process.Environment(s.env, entries)
+	return process.Environment(env, map[string]string{
 		"WAYLAND_DISPLAY": s.display, "XDG_RUNTIME_DIR": s.runtime, "DISPLAY": "", "SWAYSOCK": "", "I3SOCK": "",
 		"GDK_BACKEND": "wayland", "QT_QPA_PLATFORM": "wayland", "SDL_VIDEODRIVER": "wayland",
 		"ELECTRON_OZONE_PLATFORM_HINT": "wayland", "MOZ_ENABLE_WAYLAND": "1",
@@ -231,7 +231,7 @@ func (s *session) SelectWindow(ctx context.Context, target driver.Window) error 
 				}
 			}
 			if linuxhost.Gone(s.app) {
-				return false, fmt.Errorf("window: %s: application exited without a window other than the subject: %w", driver.Active, s.app.Wait())
+				return false, fmt.Errorf("window: %s: application exited without a window other than the subject: %w", driver.Active, s.app.Exit())
 			}
 			return false, nil
 		}, func(err error) error {
@@ -311,7 +311,7 @@ func (s *session) target(ctx context.Context) (rect, error) {
 // Stop asks the application's windows to close unless the engine asked
 // the application to quit, waits for its process group, then signals it.
 func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, error) {
-	return linuxhost.Stop(ctx, s.app, quit, closeRequest, func() (int, error) { return s.closeWindows(ctx) })
+	return driver.Stop(ctx, s.app, quit, closeRequest, func() (int, error) { return s.closeWindows(ctx) })
 }
 
 // closeWindows sends the close request to the windows of the application's

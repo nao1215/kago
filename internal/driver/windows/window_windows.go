@@ -211,7 +211,7 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 		}
 		s.sel.title = pattern
 	}
-	child, err := process.Start(ctx, app.Command, app.Args, environment(os.Environ(), app.Env), app.Dir, s.appLog, s.job.owned())
+	child, err := process.Start(ctx, app.Command, app.Args, process.Environment(os.Environ(), app.Env), app.Dir, s.appLog, s.job.owned())
 	if err != nil {
 		return err
 	}
@@ -221,27 +221,6 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 		return fmt.Errorf("window discovery: %w; window_title=%q; application output: %s", err, app.WindowTitle, s.appLog.String())
 	}
 	return s.foreground(timeout, w.hwnd)
-}
-
-// environment returns base with overrides applied. Windows matches
-// variable names without regard to case, so an override replaces Path when
-// it names PATH.
-func environment(base []string, overrides map[string]string) []string {
-	out := make([]string, 0, len(base)+len(overrides))
-	for _, entry := range base {
-		key, _, _ := strings.Cut(entry, "=")
-		replaced := false
-		for name := range overrides {
-			replaced = replaced || strings.EqualFold(name, key)
-		}
-		if !replaced {
-			out = append(out, entry)
-		}
-	}
-	for key, value := range overrides {
-		out = append(out, key+"="+value)
-	}
-	return out
 }
 
 // target returns the window the step addresses once it is shown. It fails
@@ -317,7 +296,7 @@ func (s *session) SelectWindow(ctx context.Context, target driver.Window) error 
 				}
 			}
 			if !s.app.Running() {
-				return false, fmt.Errorf("window: %s: application exited without a window other than the subject: %w", driver.Active, s.app.Wait())
+				return false, fmt.Errorf("window: %s: application exited without a window other than the subject: %w", driver.Active, s.app.Exit())
 			}
 			return false, nil
 		}, func(err error) error {

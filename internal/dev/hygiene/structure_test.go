@@ -43,7 +43,7 @@ func TestDriverMethodsGuard(t *testing.T) {
 		}
 		return f
 	}
-	contract := parse("driver.go", "package driver\ntype Driver interface{ Launch() error; Resize() error }\ntype Stopper interface{ Stop() }\n")
+	contract := parse("driver.go", "package driver\ntype Driver interface{ Launch() error; Resize() error }\ntype Stopper interface{ Stop() }\ntype Ended interface{ comparable; Ended() }\n")
 	driverPkg, err := (&types.Config{}).Check(driverPackage, fset, []*ast.File{contract}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -94,7 +94,7 @@ func TestDriverParityGuard(t *testing.T) {
 		"func name(s unix.Signal) string { return unix.SignalName(s) }",
 		"func status(app *process.Child) { app.OwnStatus() }",
 	} {
-		for _, path := range []string{"internal/driver/linux/linux_linux.go", "internal/driver/wayland/window_linux.go"} {
+		for _, path := range []string{"internal/driver/linux/linux_linux.go", "internal/driver/wayland/window_linux.go", "internal/driver/linuxhost/stop_linux.go", "internal/driver/windows/session_windows.go", "internal/driver/macos/session_darwin.go"} {
 			guard(t, "K034", path, "package d\nimport (\n\"github.com/nao1215/kago/internal/driver\"\n\"github.com/nao1215/kago/internal/process\"\n\"golang.org/x/sys/unix\"\n)\n"+body)
 		}
 	}
@@ -103,7 +103,7 @@ func TestDriverParityGuard(t *testing.T) {
 		t.Fatal("K034 missed an aliased import", got["K034"])
 	}
 	allowed := "package d\nimport \"github.com/nao1215/kago/internal/driver\"\nfunc stop() driver.Exit { return driver.Exit{} }"
-	for _, path := range []string{"internal/driver/linuxhost/stop_linux.go", "internal/driver/wayland/window_linux_test.go", "internal/engine/launch.go"} {
+	for _, path := range []string{"internal/driver/stop.go", "internal/driver/wayland/window_linux_test.go", "internal/engine/launch.go"} {
 		if got := Check(t.TempDir(), path, []byte(allowed)); len(got["K034"]) != 0 {
 			t.Fatal("K034 rejected", path, got["K034"])
 		}
