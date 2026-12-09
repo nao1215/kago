@@ -128,6 +128,9 @@ func canonical(value reflect.Value) (any, error) {
 			}
 			result[i] = v
 		}
+		if numeric(value) {
+			return flowSeq(result), nil
+		}
 		return result, nil
 	default:
 		return value.Interface(), nil
@@ -185,6 +188,40 @@ func blockMap(m map[string]string) any {
 		items = append(items, yaml.MapItem{Key: key, Value: scalar(m[key])})
 	}
 	return items
+}
+
+// numeric reports a non-empty slice of integers or coordinates, such as a
+// size, a point, a drag or a mask, which reads best on one line.
+func numeric(value reflect.Value) bool {
+	if value.Len() == 0 {
+		return false
+	}
+	switch value.Type().Elem() {
+	case reflect.TypeFor[Coordinate]():
+		return true
+	}
+	switch value.Type().Elem().Kind() {
+	case reflect.Int, reflect.Int64, reflect.Int32:
+		return true
+	}
+	return false
+}
+
+// flowSeq is a sequence printed on one line, as [640, "${top} + 12"].
+type flowSeq []any
+
+// MarshalYAML prints the items as a JSON array, which YAML reads as a flow
+// sequence: integers plain and expressions double-quoted.
+func (f flowSeq) MarshalYAML() ([]byte, error) {
+	items := make([]any, len(f))
+	for i, item := range f {
+		if s, ok := item.(scalar); ok {
+			items[i] = string(s)
+			continue
+		}
+		items[i] = item
+	}
+	return json.Marshal(items)
 }
 
 type flowMap map[string]string

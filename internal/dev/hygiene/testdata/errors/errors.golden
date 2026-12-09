@@ -11,7 +11,7 @@ equals-without-file.kago.yaml KGO2002: equals-without-file.kago.yaml:6: s: wait.
 fixture-from-missing.kago.yaml KGO2002: fixture-from-missing.kago.yaml:6: s: fixtures[].from "missing.txt" beside the spec: no such file or directory
 fixture-two-sources.kago.yaml KGO2002: fixture-two-sources.kago.yaml:6: s: fixture a sets both content and from; set exactly one source
 idle-off-in-suite.kago.yaml KGO2002: idle-off-in-suite.kago.yaml:2: idle: false and quit: false remove the suite's value and belong in a scenario's app
-invalid-name.kago.yaml KGO2002: invalid-name.kago.yaml:6: name: invalid name ".hidden"
+invalid-name.kago.yaml KGO2002: invalid-name.kago.yaml:6: name: invalid name ".hidden": use letters, digits, '_', '.' and '-', starting with a letter or digit
 mask-empty.kago.yaml KGO2002: mask-empty.kago.yaml:6: masks: mask requires nonnegative x,y and positive width,height
 masks-on-file.kago.yaml KGO2002: masks-on-file.kago.yaml:6: s: wait.masks require wait.pixels
 masks-on-screen.kago.yaml KGO2002: masks-on-screen.kago.yaml:7: s: wait.screen a compares with the masks of shot a; write the masks there
@@ -26,7 +26,7 @@ rss-growth-once.kago.yaml KGO2002: rss-growth-once.kago.yaml:5: s: rss_growth.re
 rss-growth-until.kago.yaml KGO2002: rss-growth-until.kago.yaml:5: s: rss_growth.record names a record; until belongs on the recorded input
 screen-without-shot.kago.yaml KGO2002: screen-without-shot.kago.yaml:7: s: wait.screen b names no shot of this scenario; a screen wait compares with the approved image, masks and threshold of the shot of that name
 settling-hold.kago.yaml KGO2002: settling-hold.kago.yaml:3: settling.stable_for exceeds settling.timeout
-size-missing.kago.yaml KGO2002: size-missing.kago.yaml:2: s: app.size is required
+size-missing.kago.yaml KGO2002: size-missing.kago.yaml:2: s: app.size is required: the window's content in logical pixels, such as size: [1280, 800]
 size-too-large.kago.yaml KGO2002: size-too-large.kago.yaml:2: size: app.size requires dimensions in 1..8192 and at most 32000000 pixels
 step-stable-for-hold.kago.yaml KGO2002: step-stable-for-hold.kago.yaml:7: s: stable_for on a step exceeds settling.timeout
 step-stable-for-inherited-off.kago.yaml KGO2002: step-stable-for-inherited-off.kago.yaml:7: s: stable_for on a step sets the quiet interval of its automatic settling, which after_input: false turns off

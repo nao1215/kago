@@ -501,8 +501,11 @@
           "type": "string"
         },
         "version": {
-          "const": "1",
-          "description": "Schema version, currently 1."
+          "description": "Schema version, currently 1.",
+          "enum": [
+            "1",
+            1
+          ]
         }
       },
       "required": [
