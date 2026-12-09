@@ -140,7 +140,7 @@ func (s *session) connect(timeout context.Context) error {
 		return err
 	}
 	s.display = display
-	s.env = linuxhost.Environment(s.env, map[string]string{"DISPLAY": display, "WAYLAND_DISPLAY": wayland})
+	s.env = process.Environment(s.env, map[string]string{"DISPLAY": display, "WAYLAND_DISPLAY": wayland})
 	output, err := process.Run(timeout, "", s.env, "wlr-randr", "--output", "HEADLESS-1", "--custom-mode", fmt.Sprintf("%dx%d", s.width, s.height), "--scale", "1")
 	if err != nil {
 		return fmt.Errorf("output size: %w: %s", err, output)
@@ -304,9 +304,9 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 	if app.WindowTitle != "" {
 		s.titlePattern = pattern
 	}
-	env := linuxhost.Environment(s.env, app.Env)
+	env := process.Environment(s.env, app.Env)
 	// Display routing cannot be overridden by application environment entries.
-	env = linuxhost.Environment(env, map[string]string{"DISPLAY": s.display, "WAYLAND_DISPLAY": "", "XDG_RUNTIME_DIR": s.runtime, "VK_ICD_FILENAMES": s.icd, "GDK_BACKEND": "x11", "QT_QPA_PLATFORM": "xcb"})
+	env = process.Environment(env, map[string]string{"DISPLAY": s.display, "WAYLAND_DISPLAY": "", "XDG_RUNTIME_DIR": s.runtime, "VK_ICD_FILENAMES": s.icd, "GDK_BACKEND": "x11", "QT_QPA_PLATFORM": "xcb"})
 	s.preexisting = map[xproto.Window]bool{}
 	if err := s.excludeExisting(s.root); err != nil {
 		return err
@@ -333,9 +333,9 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 const closeRequest = "WM_DELETE_WINDOW"
 
 // Stop sends closeRequest to the application's windows unless the engine
-// asked it to quit, then stops it as linuxhost.Stop does.
+// asked it to quit, then stops it as driver.Stop does.
 func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, error) {
-	return linuxhost.Stop(ctx, s.app, quit, closeRequest, func() (sent int, err error) {
+	return driver.Stop(ctx, s.app, quit, closeRequest, func() (sent int, err error) {
 		err = s.bounded(ctx, func(context.Context) error {
 			var err error
 			sent, err = s.closeWindows()

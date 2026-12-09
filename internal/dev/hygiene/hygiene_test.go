@@ -94,6 +94,11 @@ func TestNamesGuard(t *testing.T) {
 func TestDocs(t *testing.T) { rule(t, "K007") }
 func TestDocsGuard(t *testing.T) {
 	guard(t, "K007", "internal/engine/engine.go", "package engine\n// Wrong name.\nfunc Export(){}")
+	guard(t, "K007", "internal/engine/engine.go", "package engine\n// Box holds a value.\ntype Box[T any] struct{ Value T }")
+	generic := "package engine\n// Keep returns v.\nfunc Keep[T any](v T) T { return v }\n// Box holds a value.\ntype Box[T any] struct {\n\t// Value is the value.\n\tValue T\n}"
+	if got := Check(t.TempDir(), "internal/engine/engine.go", []byte(generic)); len(got["K007"]) != 0 {
+		t.Fatal("K007 asked a type parameter for a doc comment", got["K007"])
+	}
 }
 
 func TestExplainHint(t *testing.T) { rule(t, "K019") }

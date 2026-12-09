@@ -167,7 +167,7 @@ func (s *session) start(ctx, timeout context.Context) error {
 		return err
 	}
 	s.display = display
-	s.env = linuxhost.Environment(s.env, map[string]string{"WAYLAND_DISPLAY": display})
+	s.env = process.Environment(s.env, map[string]string{"WAYLAND_DISPLAY": display})
 	if s.ipc, err = dialIPC(ipcPath); err != nil {
 		return err
 	}

@@ -4,7 +4,6 @@ package windows
 
 import (
 	"regexp"
-	"slices"
 	"testing"
 
 	win "golang.org/x/sys/windows"
@@ -38,12 +37,5 @@ func TestNextSubject(t *testing.T) {
 		if got := nextSubject(tc.subject, tc.exists, windows, title); got != tc.want {
 			t.Errorf("%+v: subject %d, want %d", tc, got, tc.want)
 		}
-	}
-}
-
-func TestEnvironmentIgnoresCase(t *testing.T) {
-	env := environment([]string{"Path=C:\\old", "KEEP=1"}, map[string]string{"PATH": "C:\\new"})
-	if slices.Contains(env, "Path=C:\\old") || !slices.Contains(env, "PATH=C:\\new") || !slices.Contains(env, "KEEP=1") {
-		t.Fatal(env)
 	}
 }

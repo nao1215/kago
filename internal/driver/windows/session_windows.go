@@ -160,43 +160,12 @@ func (s *session) Memory(ctx context.Context) (rss uint64, err error) {
 // closeRequest names the close request in Windows terms.
 const closeRequest = "WM_CLOSE"
 
-// terminateRequest names how Stop ends the processes left after the grace.
-const terminateRequest = "TerminateJobObject"
-
-// closeGrace is how long Stop waits after the close request.
-const closeGrace = time.Second
-
 // Stop posts closeRequest to the application's shown windows unless the
-// engine asked it to quit, waits for every process of the job to exit, and
-// terminates the job after the grace. It still runs after human input
-// stopped the session, so the application ends the same way.
+// engine asked it to quit, then ends it as driver.Stop does: it terminates
+// the job after the grace. It still runs after human input stopped the
+// session, so the application ends the same way.
 func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, error) {
-	if s.app == nil {
-		return driver.Exit{}, nil
-	}
-	var exit driver.Exit
-	grace := quit
-	if quit == 0 {
-		exit.Request, exit.Grace, grace = closeRequest, closeGrace, closeGrace
-		sent, err := s.closeWindows()
-		if err != nil {
-			return exit, err
-		}
-		if sent == 0 {
-			grace, exit.Unrequested = 0, true
-		}
-	}
-	wait, cancel := context.WithTimeout(ctx, grace)
-	defer cancel()
-	s.app.AwaitExit(wait)
-	terminated, _, err := s.app.Stop()
-	if terminated {
-		exit.Signal = terminateRequest
-	}
-	if code, _, exited := s.app.OwnStatus(); exited {
-		exit.Code, exit.Crash = exitStatus(code)
-	}
-	return exit, err
+	return driver.Stop(ctx, s.app, quit, closeRequest, s.closeWindows)
 }
 
 // closeWindows posts closeRequest to every shown window of the job and

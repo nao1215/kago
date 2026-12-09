@@ -190,7 +190,7 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 		}
 		s.sel.title = pattern
 	}
-	child, err := process.Start(ctx, app.Command, app.Args, environment(os.Environ(), app.Env), app.Dir, s.appLog, ownedProcess())
+	child, err := process.Start(ctx, app.Command, app.Args, process.Environment(os.Environ(), app.Env), app.Dir, s.appLog, ownedProcess())
 	if err != nil {
 		return err
 	}

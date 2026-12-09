@@ -17,5 +17,5 @@ func platformDriver(o platformOptions) (platform, error) {
 	if o.blockInput {
 		return platform{}, diag.Invocation.Errorf("--block-input applies to the Windows driver")
 	}
-	return platform{name: macos.Platform, factory: macos.Factory(), serial: true, display: driver.DisplayMacOS}, nil
+	return platform{name: macos.Platform, factory: macos.New, serial: true, display: driver.DisplayMacOS}, nil
 }
