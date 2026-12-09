@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 
 	"github.com/goccy/go-yaml"
 	"github.com/goccy/go-yaml/ast"
@@ -137,6 +138,17 @@ func (d decoder) object(node ast.Node, dst reflect.Value) error {
 			}
 			continue
 		}
+		// atago reads version: 1 as "1"; so does kago.
+		if number, ok := it.Value().(*ast.IntegerNode); ok && word.Kind == "version" {
+			field.SetString(number.GetToken().Value)
+			if err := checkValue(word, it.Value(), field); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := checkShape(word, it.Value(), field); err != nil {
+			return err
+		}
 		if err := d.node(it.Value(), field); err != nil {
 			return err
 		}
@@ -193,7 +205,48 @@ func unknownKey(key *ast.StringNode, scope string) error {
 	if reason := excluded[scope][key.Value]; reason != "" {
 		return nodeError(key, "%s", reason)
 	}
+	keys := make([]string, 0)
+	for _, w := range scopeWords(scope) {
+		keys = append(keys, w.Key)
+	}
+	if near := nearest(key.Value, keys); near != "" {
+		return nodeError(key, "unknown key %q in %s; did you mean %q?", key.Value, scope, near)
+	}
 	return nodeError(key, "unknown key %q in %s", key.Value, scope)
+}
+
+// nearest returns the candidate closest to word when it is a likely typo:
+// at most two edits away, and fewer than half of word's letters.
+func nearest(word string, candidates []string) string {
+	best, bestDistance := "", 3
+	for _, c := range candidates {
+		if d := editDistance(word, c); d < bestDistance && 2*d < len(word) {
+			best, bestDistance = c, d
+		}
+	}
+	return best
+}
+
+// editDistance counts the insertions, deletions and substitutions that turn
+// a into b.
+func editDistance(a, b string) int {
+	previous := make([]int, len(b)+1)
+	for j := range previous {
+		previous[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		current := make([]int, len(b)+1)
+		current[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			current[j] = min(previous[j]+1, current[j-1]+1, previous[j-1]+cost)
+		}
+		previous = current
+	}
+	return previous[len(b)]
 }
 
 // excluded names, by scope, a key of a related scope that does not apply
@@ -234,7 +287,19 @@ func checkPresence(node ast.Node, scope string, seen map[string]bool) error {
 		return nodeError(node, "wait.stable_for is how long the condition holds and selects none since v0.2.0; for unchanged pixels write pixels: unchanged beside it")
 	}
 	if choices > 0 && selected != 1 {
-		return nodeError(node, "%s requires exactly one action or condition", scope)
+		var found, all []string
+		for _, w := range scopeWords(scope) {
+			if in(w.Choice, scope) {
+				all = append(all, w.Key)
+				if seen[w.Key] {
+					found = append(found, w.Key)
+				}
+			}
+		}
+		if len(found) > 1 {
+			return nodeError(node, "%s requires exactly one action or condition, found %s; split them into steps of their own", scope, strings.Join(found, " and "))
+		}
+		return nodeError(node, "%s requires exactly one action or condition: %s", scope, strings.Join(all, ", "))
 	}
 	return nil
 }

@@ -186,7 +186,7 @@ var (
 )
 
 var kinds = map[string]kind{
-	"version": {stringType, shape(map[string]any{"const": "1"}), func(v reflect.Value) error {
+	"version": {stringType, shape(map[string]any{"enum": []any{"1", 1}}), func(v reflect.Value) error {
 		if v.String() != "1" {
 			return fmt.Errorf("must be '1'")
 		}
@@ -268,7 +268,7 @@ var kinds = map[string]kind{
 
 func checkIdentifier(v reflect.Value) error {
 	if !safeName.MatchString(v.String()) {
-		return fmt.Errorf("invalid name %q", v.String())
+		return fmt.Errorf("invalid name %q: use letters, digits, '_', '.' and '-', starting with a letter or digit", v.String())
 	}
 	return nil
 }

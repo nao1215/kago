@@ -120,7 +120,7 @@ func TestVarsFormat(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{"vars:\n  gap: 12\n  top:\n    x11: 36\n    windows: 0\nvars_from: shared.yaml\n", "- ${top} + 12", "\"320 - ${gap}\"", "- ${tab}"} {
+		for _, want := range []string{"vars:\n  gap: 12\n  top:\n    x11: 36\n    windows: 0\nvars_from: shared.yaml\n", "click: [10, \"${top} + 12\"]", "- [0, \"${top}\", \"320 - ${gap}\", 30]", "- [\"${tab}\", 0, 1, 1]"} {
 			if !strings.Contains(string(data), want) {
 				t.Fatalf("%s lacks %q:\n%s", name, want, data)
 			}

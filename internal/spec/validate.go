@@ -62,7 +62,7 @@ func validateApp(a App, vars map[string]bool) error {
 		return fmt.Errorf("app.command is required")
 	}
 	if a.Size == nil {
-		return fmt.Errorf("app.size is required")
+		return fmt.Errorf("app.size is required: the window's content in logical pixels, such as size: [1280, 800]")
 	}
 	if !a.RunsInShell() {
 		// With shell: true the shell expands a name kago does not define.

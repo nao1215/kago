@@ -47,9 +47,7 @@ app:
     A: ${workdir}/a
     T: "\t"
     Z: "1"
-  size:
-  - 320
-  - 240
+  size: [320, 240]
   fixtures:
   - path: "n"
     content: |
