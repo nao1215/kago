@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: nao1215/setup-kago@v0
         with:
-          version: v0.5.0
+          version: v0.6.0
           packages: fonts-noto-cjk
       - name: Build the application
         run: make build
@@ -58,6 +58,18 @@ kago writes every screenshot it captures, passed or failed, to `.kago/__screens_
 ## Reading a failure
 
 `.kago/report.html` lists every step with its duration. For a failed screenshot it shows the approved image, the actual capture and the difference. `--debug-steps` also records the application's windows and kago's state at each step. `kago explain CODE` describes the diagnostic code printed with the failure.
+
+## Flaky scenarios
+
+A GUI test can fail once in many runs on timing. `--retry-failed N` runs a failed scenario up to N more times, each on a fresh display, and reports one that then passes as flaky; kago does not retry silently. A flaky scenario still fails the run unless you pass `--allow-flaky`, and every report agrees with the exit code. `--repeat N` runs each scenario N times to find flakiness before it reaches CI.
+
+```shell
+kago run --retry-failed 2 tests/screens                 # retry, report instability, still fail
+kago run --retry-failed 2 --allow-flaky tests/screens   # ...and keep CI green when that is accepted
+kago run --repeat 20 tests/screens/library.kago.yaml    # flake detection
+```
+
+Every run but the last keeps its trace in `.kago/<scenario>.attempt-N`, so the failure a retry recovered from keeps its frames and flight recording. A failed step leaves a flight recording in `.kago/<scenario>/NNN-flight/`: the driver calls, the changes the driver reported and every changed frame at full size, from the start of the step before, listed in time order in its `index.html`.
 
 ## Parallel runs
 

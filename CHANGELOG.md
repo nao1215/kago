@@ -7,6 +7,25 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-09
+
+### Added
+
+- Retries and repeats for flaky scenarios, with atago's meaning. `kago run --retry-failed N` runs a failed scenario up to N more times, each on a fresh display; one that then passes is flaky. `--repeat N` runs every scenario N times; one that failed some runs and passed others is flaky, and one that failed every run stays failed. A flaky scenario fails the run unless `--allow-flaky`.
+  - The trace directory of every run but the last moves to `<scenario>.attempt-N` in the artifacts directory, so the failure a retry recovered from keeps its frames and flight recording.
+  - Every report shows flaky scenarios: `f` among the progress markers and a FLAKY block on the console, status `flaky` in json, `<failure>` or, with `--allow-flaky`, `<flakyFailure>` in junit, `::error` or `::warning` in gha, and `not ok` or `ok ... # flaky` in tap.
+  - `kago snapshot update` refuses both options, since it approves what one run captures.
+
+### Changed
+
+- The driver state written by `--debug-steps` and the flight recording uses the same keys on every system: the application's processes are `processes` (before: `job_processes` on Windows, `group_processes` on macOS, none on Linux), and the Wayland driver adds `active_window`, `captured_window` and `capture_rule`, the macOS driver `input_focus`.
+
+### Fixed
+
+- `kago fmt --help` and `kago snapshot --help` print the help and exit 0, as `-h` does; before, they failed with KGO3002 and KGO3001.
+- Options may follow the paths: `kago run specs --report json` reads `--report` as an option instead of a path that cannot be accessed. `--` still ends the options, and `kago fmt` rejects an unknown option instead of reading it as a path.
+- The help says that macOS, like Windows, runs one scenario at a time.
+
 ## [0.5.0] - 2026-12-09
 
 ### Added
@@ -159,7 +178,8 @@ Initial release.
 - Runs on Linux only: X11 applications under a headless labwc and Xwayland. kago builds on macOS and Windows, but `kago run` stops there with KGO3003.
 - Release archives for Linux amd64 and arm64 and a .deb package, with a cosign-signed `checksums.txt`, an SPDX SBOM per archive and SLSA build provenance.
 
-[Unreleased]: https://github.com/nao1215/kago/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/nao1215/kago/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/nao1215/kago/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/nao1215/kago/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/nao1215/kago/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/nao1215/kago/compare/v0.2.0...v0.3.0
