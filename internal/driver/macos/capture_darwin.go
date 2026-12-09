@@ -230,7 +230,7 @@ const slowSampleInterval = 150 * time.Millisecond
 // until ctx ends; then it closes Changes.
 func (s *session) watch(ctx context.Context) {
 	defer close(s.changes)
-	var last uint64
+	var seen sampler
 	var sampled time.Time
 	err := poll(ctx, func() (bool, error) {
 		if s.slowCapture.Load() && time.Since(sampled) < slowSampleInterval {
@@ -249,8 +249,11 @@ func (s *session) watch(ctx context.Context) {
 		if took > s.longestSample.Load() {
 			s.longestSample.Store(took)
 		}
-		if err != nil || sum != last {
-			last = sum
+		gap := sampleGap
+		if s.slowCapture.Load() {
+			gap = 0
+		}
+		if seen.changed(sum, started, gap) || err != nil {
 			s.notify()
 		}
 		return false, nil
@@ -258,6 +261,30 @@ func (s *session) watch(ctx context.Context) {
 	if !errors.Is(err, context.Canceled) {
 		s.notify()
 	}
+}
+
+// sampleGap is the longest time between the starts of two samples that
+// still counts as watching the windows. A frame shown for less than the gap
+// can come and go between two samples, so a longer gap counts as a change
+// and the engine starts its stable time again: a test client animating
+// every 30 ms showed the same frame to two samples about 60 ms apart, and
+// the engine took the animation for finished.
+const sampleGap = 50 * time.Millisecond
+
+// sampler remembers the last sample of the watch.
+type sampler struct {
+	sum     uint64
+	started time.Time
+}
+
+// changed records the sum of a sample started at started and reports
+// whether it differs from the last one or follows it by more than gap; a
+// gap of 0 checks the sums alone.
+func (p *sampler) changed(sum uint64, started time.Time, gap time.Duration) bool {
+	late := gap > 0 && !p.started.IsZero() && started.Sub(p.started) > gap
+	changed := sum != p.sum || late
+	p.sum, p.started = sum, started
+	return changed
 }
 
 // sample hashes the application's shown windows, their frames and their
