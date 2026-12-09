@@ -170,6 +170,17 @@ var mouseTypes = {
 };
 var buttonNumbers = { left: 0, right: 1, middle: 2 };
 
+// textEvent is a key event that types e.text whatever the keyboard layout.
+// AppKit builds it, since JXA cannot hand CGEventKeyboardSetUnicodeString
+// the UTF-16 buffer it reads.
+function textEvent(e) {
+  var keyDown = 10, keyUp = 11;
+  var text = $(e.text);
+  var ns = $.NSEvent.keyEventWithTypeLocationModifierFlagsTimestampWindowNumberContextCharactersCharactersIgnoringModifiersIsARepeatKeyCode(
+    e.down ? keyDown : keyUp, $.NSMakePoint(0, 0), 0, 0, 0, null, text, text, false, e.code);
+  return ns.CGEvent;
+}
+
 // post sends events in order: pointer moves, button presses and releases,
 // keys and wheel notches. Every event carries the flags of the modifiers
 // held, so the application reads them whatever the system's own state.
@@ -187,10 +198,7 @@ function post(req) {
         $.CGEventSetIntegerValueField(event, clickState, e.clicks || 1);
         break;
       case 'key':
-        event = $.CGEventCreateKeyboardEvent(null, e.code, e.down);
-        if (e.text) {
-          $.CGEventKeyboardSetUnicodeString(event, e.text.length, e.text);
-        }
+        event = e.text ? textEvent(e) : $.CGEventCreateKeyboardEvent(null, e.code, e.down);
         break;
       case 'wheel':
         event = $.CGEventCreateScrollWheelEvent(null, 1, 1, e.lines);

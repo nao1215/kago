@@ -18,6 +18,8 @@ import (
 // as the application a launcher script started before it exited. A
 // descendant that calls setsid or setpgid leaves the group, so kago neither
 // waits for nor signals it, and its windows are not the application's.
+// macOS refuses a signal to a group that holds only zombies with EPERM, so
+// the group's live processes decide, not the signal's result.
 func ownedProcess() process.Options {
 	return process.Options{Attributes: &syscall.SysProcAttr{Setpgid: true}, Stop: func(pid int, force bool) error {
 		sig := syscall.SIGTERM
@@ -25,12 +27,16 @@ func ownedProcess() process.Options {
 			sig = syscall.SIGKILL
 		}
 		err := syscall.Kill(-pid, sig)
-		if err == syscall.ESRCH {
+		if err == nil || err == syscall.ESRCH {
+			return nil
+		}
+		if live, listErr := groupProcesses(pid); listErr == nil && len(live) == 0 {
 			return nil
 		}
 		return err
 	}, Alive: func(pid int) bool {
-		return syscall.Kill(-pid, 0) != syscall.ESRCH
+		live, err := groupProcesses(pid)
+		return err != nil || len(live) > 0
 	}}
 }
 

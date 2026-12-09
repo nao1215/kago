@@ -86,7 +86,8 @@ func inCorner(x, y, width, height int) bool {
 
 // TestMacOSCapturePixels checks that a capture holds the client's pixels
 // one for one, the title bar left out: channel order, row order and the
-// client area's origin, apart from the rounded corners.
+// client area's origin, apart from the rounded corners and the top row,
+// where the system draws the title bar's separator over the content.
 func TestMacOSCapturePixels(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -95,7 +96,7 @@ func TestMacOSCapturePixels(t *testing.T) {
 	if frame.Rect.Dx() != 320 || frame.Rect.Dy() != 240 {
 		t.Fatalf("capture is %v, want 320x240", frame.Rect)
 	}
-	if mismatch := gridMismatch(frame, func(x, y int) bool { return inCorner(x, y, 320, 240) }); mismatch != "" {
+	if mismatch := gridMismatch(frame, func(x, y int) bool { return y == 0 || inCorner(x, y, 320, 240) }); mismatch != "" {
 		t.Fatal(mismatch)
 	}
 }
