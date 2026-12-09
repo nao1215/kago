@@ -48,7 +48,8 @@ const (
 	backingBuffered     = 2
 	windowAbove         = 1
 	activationRegular   = 0
-	eventMaskAny        = ^uint64(0)
+	// eventApplicationDefined is NSEventTypeApplicationDefined.
+	eventApplicationDefined = 15
 	// bitmapBGRX is kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Little:
 	// bytes of blue, green, red and an unused byte, as paintState writes.
 	bitmapBGRX = 6 | 2<<12
@@ -187,6 +188,7 @@ func registerClasses(a *cocoaApp) error {
 		{Cmd: sel("windowShouldClose:"), Fn: func(objc.ID, objc.SEL, objc.ID) bool { a.fail(a.closeRequest()); return false }},
 		{Cmd: sel("windowDidResize:"), Fn: void(func(objc.ID) { a.checkSize() })},
 		{Cmd: sel("change:"), Fn: void(func(objc.ID) { a.drainChanges() })},
+		{Cmd: sel("tick:"), Fn: void(func(objc.ID) { a.timerFired() })},
 	})
 	return errors.Join(viewErr, controllerErr)
 }

@@ -64,11 +64,13 @@ type cocoaApp struct {
 	// perform and changeSel let a timer goroutine ask the main thread to
 	// apply a.changes.
 	perform, changeSel objc.SEL
-	// err ends the event loop.
+	// lastTick is when the timer last fired.
+	lastTick time.Time
+	// err stops the application.
 	err error
 }
 
-// errQuit ends the event loop when the quit file appears.
+// errQuit stops the application when the quit file appears.
 var errQuit = errors.New("quit file found")
 
 const (
@@ -77,8 +79,6 @@ const (
 	// lateTick is how late a tick is reported on stderr: 50 ms after the
 	// last, against tickInterval.
 	lateTick = 20 * time.Millisecond
-	// sizeInterval is the longest the main view's size goes unread.
-	sizeInterval = 20 * time.Millisecond
 )
 
 func runCocoa() error {
@@ -98,8 +98,9 @@ func runCocoa() error {
 	if err != nil {
 		return err
 	}
-	if err := a.loop(); !errors.Is(err, errQuit) {
-		return err
+	a.app.Send(sel("run"))
+	if !errors.Is(a.err, errQuit) {
+		return a.err
 	}
 	return nil
 }
@@ -137,8 +138,8 @@ func (a *cocoaApp) open() error {
 	a.app.Send(sel("setActivationPolicy:"), activationRegular)
 	a.controller = class("KagoTestController").Send(sel("alloc")).Send(sel("init"))
 	a.openMain(nsRect{X: 200, Y: 200, Width: float64(a.width), Height: float64(a.height)})
-	a.app.Send(sel("finishLaunching"))
 	a.app.Send(sel("activateIgnoringOtherApps:"), true)
+	a.startTimer()
 	// The system may delay the timers and waits of an application it deems
 	// idle (App Nap, timer coalescing); the client's frames keep their pace,
 	// as an application's animation does. The activity lives as long as the
@@ -147,70 +148,62 @@ func (a *cocoaApp) open() error {
 	return nil
 }
 
-// loop dispatches events and runs the ticks until a handler fails, the
-// window is closed or the quit file appears. Each pass drains its own
-// autorelease pool, as [NSApp run] does.
-func (a *cocoaApp) loop() error {
-	next := time.Now().Add(tickInterval)
-	var spent [4]time.Duration // dispatch, size check, tick, flush
-	for a.err == nil {
-		pool := class("NSAutoreleasePool").Send(sel("alloc")).Send(sel("init"))
-		started := time.Now()
-		a.dispatch(min(max(time.Until(next), 0), sizeInterval))
-		spent[0] += time.Since(started)
-		started = time.Now()
-		a.checkSize()
-		spent[1] += time.Since(started)
-		if late := time.Since(next); a.err == nil && late >= 0 {
-			if late > lateTick {
-				a.reportLate(late, spent)
-			}
-			spent = [4]time.Duration{}
-			next = time.Now().Add(tickInterval)
-			started = time.Now()
-			a.fail(a.tick())
-			spent[2] = time.Since(started)
-			started = time.Now()
-			flush()
-			spent[3] = time.Since(started)
-		}
-		pool.Send(sel("drain"))
-	}
-	return a.err
+// startTimer fires tick: every tickInterval in the default and the common
+// run loop modes, so it keeps firing while a window is dragged or resized.
+func (a *cocoaApp) startTimer() {
+	timer := class("NSTimer").Send(sel("scheduledTimerWithTimeInterval:target:selector:userInfo:repeats:"), tickInterval.Seconds(), a.controller, sel("tick:"), objc.ID(0), true)
+	timer.Send(sel("setTolerance:"), 0.0)
+	// The value of NSRunLoopCommonModes.
+	class("NSRunLoop").Send(sel("mainRunLoop")).Send(sel("addTimer:forMode:"), timer, nsString("kCFRunLoopCommonModes"))
 }
 
-// reportLate writes a late tick and where the time since the last one
-// went to stderr, which the application log shows: a pause that a
-// settling check can take for stillness. A closed stderr, such as a
-// launcher's that exited, ends the reports, not the client.
-func (a *cocoaApp) reportLate(late time.Duration, spent [4]time.Duration) {
+// timerFired runs one tick: the size check, the tick itself and the commit
+// of its frames, and reports a tick that came late.
+func (a *cocoaApp) timerFired() {
+	if a.err != nil {
+		return
+	}
+	now := time.Now()
+	if !a.lastTick.IsZero() {
+		if since := now.Sub(a.lastTick); since-tickInterval > lateTick {
+			a.reportLate(since)
+		}
+	}
+	a.lastTick = now
+	a.checkSize()
+	if a.err == nil {
+		a.fail(a.tick())
+	}
+	flush()
+}
+
+// reportLate writes a late tick and the time since the last one to
+// stderr, which the application log shows: a pause that a settling check
+// can take for stillness. A closed stderr, such as a launcher's that
+// exited, ends the reports, not the client.
+func (a *cocoaApp) reportLate(since time.Duration) {
 	if a.stderrGone {
 		return
 	}
-	r := func(d time.Duration) time.Duration { return d.Round(time.Millisecond) }
-	if _, err := fmt.Fprintf(os.Stderr, "tick %v late: dispatch %v, size %v, tick %v, flush %v\n", r(late), r(spent[0]), r(spent[1]), r(spent[2]), r(spent[3])); err != nil {
+	late := (since - tickInterval).Round(time.Millisecond)
+	if _, err := fmt.Fprintf(os.Stderr, "tick %v late: %v since the last\n", late, since.Round(time.Millisecond)); err != nil {
 		a.stderrGone = true
 	}
 }
 
-// dispatch waits up to wait for an event and sends it to its window. The
-// run loop runs meanwhile, so state changes from timers are applied too.
-func (a *cocoaApp) dispatch(wait time.Duration) {
-	until := class("NSDate").Send(sel("dateWithTimeIntervalSinceNow:"), wait.Seconds())
-	// The value of NSDefaultRunLoopMode.
-	mode := nsString("kCFRunLoopDefaultMode")
-	e := a.app.Send(sel("nextEventMatchingMask:untilDate:inMode:dequeue:"), eventMaskAny, until, mode, true)
-	if e != 0 {
-		a.app.Send(sel("sendEvent:"), e)
-	}
-	a.app.Send(sel("updateWindows"))
-}
-
-// fail ends the event loop with err unless it is nil or an error came first.
+// fail stops the application with err unless it is nil or an error came
+// first.
 func (a *cocoaApp) fail(err error) {
-	if err != nil && a.err == nil {
-		a.err = err
+	if err == nil || a.err != nil {
+		return
 	}
+	a.err = err
+	a.app.Send(sel("stop:"), objc.ID(0))
+	// stop: takes effect after the next event; outside an event, such as
+	// in a timer, an application-defined event makes one.
+	e := class("NSEvent").Send(sel("otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:"),
+		uint64(eventApplicationDefined), nsPoint{}, uint64(0), 0.0, 0, objc.ID(0), int16(0), 0, 0)
+	a.app.Send(sel("postEvent:atStart:"), e, true)
 }
 
 // checkSize repaints the main window when its view's size changed and
