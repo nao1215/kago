@@ -191,6 +191,7 @@ jobs:
         run: |
           args=()
           if [ "$RUNNER_OS" = Linux ]; then args+=(--display "$DISPLAY_SERVER"); fi
+          if [ -n "$DEBUG_STEPS" ]; then args+=("$DEBUG_STEPS"); fi
           bin/kago snapshot update "${args[@]}" --artifacts-dir "$RUNNER_TEMP/kago" "e2e/rosier/$SPEC.kago.yaml"
       - name: Upload the approved images
         if: ${{ inputs.approve }}
@@ -206,8 +207,9 @@ jobs:
           path: ${{ runner.temp }}/covdata
           if-no-files-found: ignore
           retention-days: 3
+      # A run with debug keeps its traces also when it passed.
       - name: Keep failure evidence
-        if: failure()
+        if: failure() || inputs.debug
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rosier-evidence-${{ env.DISPLAY_SERVER }}-${{ matrix.spec }}
