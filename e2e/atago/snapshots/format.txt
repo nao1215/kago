@@ -4,9 +4,7 @@ app:
   env:
     A: x
     HOME: ${workdir}/home
-  size:
-  - 320
-  - 240
+  size: [320, 240]
   fixtures:
   - path: notes.txt
     content: |
@@ -17,9 +15,7 @@ scenarios:
   steps:
   - shot:
       name: initial
-  - click:
-    - 12
-    - 14
+  - click: [12, 14]
     times: 2
   - wait:
       timeout: 1s

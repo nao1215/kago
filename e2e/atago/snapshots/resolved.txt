@@ -14,9 +14,7 @@ scenarios:
       XDG_CONFIG_HOME: ${workdir}/home/.config
       XDG_DATA_HOME: ${workdir}/home/.local/share
       XDG_STATE_HOME: ${workdir}/home/.local/state
-    size:
-    - 320
-    - 240
+    size: [320, 240]
     idle:
       file: busy
       equals: idle
@@ -40,9 +38,7 @@ scenarios:
       XDG_CONFIG_HOME: ${workdir}/home/.config
       XDG_DATA_HOME: ${workdir}/home/.local/share
       XDG_STATE_HOME: ${workdir}/home/.local/state
-    size:
-    - 320
-    - 240
+    size: [320, 240]
     timeout: 30s
   settling:
     timeout: 10s
