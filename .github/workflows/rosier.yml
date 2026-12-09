@@ -1,21 +1,17 @@
 name: rosier screens
 
-# Runs the specs in e2e/rosier, kago's translations of rosier's own screen
-# flows (scripts/screens/flows), against a release build of rosier at
-# ROSIER_COMMIT. One job builds rosier; one job per spec runs it.
+# Runs rosier's own screen specs (tests/screens in nao1215/rosier, with the
+# images rosier approved on its CI) at ROSIER_COMMIT with kago built from this
+# commit. rosier writes and approves those specs, including one per bug it
+# fixed; here they show whether a change to kago still captures what the
+# released kago captured. One job builds rosier; one job per spec runs it.
 #
-# Approved images come from this runner image, not from a workstation. To
-# approve:
-#   gh workflow run rosier.yml -R nao1215/kago --ref <branch> -f approve=true [-f spec=<name>]
-# Each spec uploads "rosier-approved-<spec>", whose content mirrors the
-# repository (e2e/rosier/__screens__/...), plus deleted-files.txt naming
-# baselines the approval dropped. Download and commit:
-#   gh run download <run id> -R nao1215/kago -p 'rosier-approved-*' -D /tmp/approved
-#   for dir in /tmp/approved/*/; do cp -R "$dir"e2e .; done
-#   cat /tmp/approved/*/deleted-files.txt | xargs -r git rm   # when present
-#   git add e2e/rosier && git commit
-# Look at the images before committing them. Moving ROSIER_COMMIT usually
-# needs a new approval.
+# Only rosier approves images. When a spec fails here, look at the evidence:
+# a kago change that alters the capture is a kago bug, a rosier change is
+# fixed in rosier and reaches kago when ROSIER_COMMIT moves.
+#
+# On wayland and macos (workflow_dispatch) there are no approved images: the
+# specs run with kago snapshot update, which checks that every step works.
 
 on:
   push:
@@ -26,10 +22,6 @@ on:
     - cron: "0 5 * * 1"
   workflow_dispatch:
     inputs:
-      approve:
-        description: Approve new images with kago snapshot update and upload them instead of comparing.
-        type: boolean
-        default: false
       spec:
         description: Run only this spec (name without .kago.yaml); empty runs all.
         type: string
@@ -48,12 +40,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.approve && 'approve' || 'check' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # The one place the tested rosier version is chosen.
-  ROSIER_COMMIT: 16caf5c007d9f55ef2fd4fbad086204d91cdad13 # v0.7.0
+  ROSIER_COMMIT: b2ac3dc6a9c7050208802621f7ff3aa5d73bec48 # v0.8.0
   CARGO_TERM_COLOR: always
 
 jobs:
@@ -66,36 +58,33 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          repository: nao1215/rosier
+          ref: ${{ env.ROSIER_COMMIT }}
+          path: rosier
           persist-credentials: false
       - name: List the specs
         id: list
         env:
           ONLY: ${{ inputs.spec }}
         run: |
-          specs=$(find e2e/rosier -maxdepth 1 -name '*.kago.yaml' -exec basename {} .kago.yaml \; | sort)
+          specs=$(find rosier/tests/screens -maxdepth 1 -name '*.kago.yaml' -exec basename {} .kago.yaml \; | sort)
+          [ -n "$specs" ] || { echo "::error::rosier/tests/screens at ROSIER_COMMIT has no specs"; exit 1; }
           if [ -n "$ONLY" ]; then
             grep -qx -- "$ONLY" <<< "$specs" || { echo "::error::no spec named $ONLY"; exit 1; }
             specs=$ONLY
           fi
           echo "specs=$(jq -cnR '[inputs]' <<< "$specs")" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: nao1215/rosier
-          ref: ${{ env.ROSIER_COMMIT }}
-          path: rosier
-          persist-credentials: false
       # The packages rosier's .github/actions/setup-build installs for gpui.
-      # Without the vendored-turbojpeg feature rosier links the system
-      # libturbojpeg, so its -dev package replaces cmake and nasm.
+      # NASM and cmake build the vendored libjpeg-turbo, as rosier's own
+      # screens.yml builds it: the approved images come from that build.
       - name: Install the build dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libxkbcommon-dev libxkbcommon-x11-dev \
-            libwayland-dev libvulkan-dev libfontconfig-dev libfreetype-dev libx11-xcb-dev libturbojpeg0-dev
+            libwayland-dev libvulkan-dev libfontconfig-dev libfreetype-dev libx11-xcb-dev cmake nasm
       # gpui compiles its Metal shaders at build time, and recent Xcode
-      # releases ship the Metal compiler as a separate download. NASM and
-      # cmake build the vendored libjpeg-turbo, as rosier's own macOS build does.
+      # releases ship the Metal compiler as a separate download.
       - name: Install the build dependencies (macOS)
         if: runner.os == 'macOS'
         run: |
@@ -120,16 +109,13 @@ jobs:
           workspaces: rosier
       - name: Build
         working-directory: rosier
-        env:
-          FEATURES: ${{ runner.os == 'macOS' && 'devtools,vendored-turbojpeg' || 'devtools' }}
-        run: cargo build --release --locked --features "$FEATURES"
+        run: cargo build --release --locked --features devtools,vendored-turbojpeg
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rosier-build
           path: |
             rosier/target/release/rosier
-            rosier/tests/screens/library
-            rosier/tests/fixtures
+            rosier/tests/screens
           if-no-files-found: error
           retention-days: 3
 
@@ -150,16 +136,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # rosier's own checkout path on its runners: the remove spec's dialog
+      # shows the library's absolute path, so the images match only there.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: rosier-build
-          path: ${{ runner.temp }}/rosier
+          path: ${{ github.workspace }}/../../rosier/rosier
       # rosier's run-time libraries: libmpv2 plays and thumbnails the video,
       # Noto CJK draws the language menu and the Japanese screen.
       - uses: $/.github/actions/setup-kago
         with:
           gui: ${{ runner.os == 'Linux' }}
-          packages: libmpv2 libturbojpeg0 libxkbcommon-x11-0 libvulkan1 libfontconfig1 fonts-noto-cjk ${{ inputs.display == 'wayland' && 'sway' || '' }}
+          packages: libmpv2 libxkbcommon-x11-0 libvulkan1 libfontconfig1 fonts-noto-cjk ${{ inputs.display == 'wayland' && 'sway' || '' }}
       # On macOS kago drives the runner's desktop: the 1280x800 window and
       # its title bar do not fit the 1024x768 display the runner starts
       # with, and mpv plays the video.
@@ -177,28 +165,25 @@ jobs:
           mkdir -p "$RUNNER_TEMP/covdata"
           echo "GOCOVERDIR=$RUNNER_TEMP/covdata" >> "$GITHUB_ENV"
           make build-cover
-      - name: Prepare rosier, its library and its database
-        run: e2e/rosier/prepare.sh "$RUNNER_TEMP/rosier/target/release/rosier" "$RUNNER_TEMP/rosier"
-      - name: Compare with the approved images
-        if: ${{ !inputs.approve }}
+      # Each spec indexes tests/screens/library into its own database and
+      # finds rosier through ROSIER_BIN.
+      - name: Run the spec
+        env:
+          ROSIER_BIN: ${{ github.workspace }}/../../rosier/rosier/target/release/rosier
+          SPECS: ${{ github.workspace }}/../../rosier/rosier/tests/screens
         run: |
-          args=(--keep-shots)
+          chmod +x "$ROSIER_BIN"
+          spec="$(realpath "$SPECS")/$SPEC.kago.yaml"
+          # One scenario at a time, as rosier runs them: the timed steps
+          # (tooltips, the controls fading) do not share the CPU.
+          args=(--parallel 1 --artifacts-dir "$RUNNER_TEMP/kago")
           if [ "$RUNNER_OS" = Linux ]; then args+=(--display "$DISPLAY_SERVER"); fi
           if [ -n "$DEBUG_STEPS" ]; then args+=("$DEBUG_STEPS"); fi
-          bin/kago run "${args[@]}" --artifacts-dir "$RUNNER_TEMP/kago" "e2e/rosier/$SPEC.kago.yaml"
-      - name: Approve new images
-        if: ${{ inputs.approve }}
-        run: |
-          args=()
-          if [ "$RUNNER_OS" = Linux ]; then args+=(--display "$DISPLAY_SERVER"); fi
-          if [ -n "$DEBUG_STEPS" ]; then args+=("$DEBUG_STEPS"); fi
-          bin/kago snapshot update "${args[@]}" --artifacts-dir "$RUNNER_TEMP/kago" "e2e/rosier/$SPEC.kago.yaml"
-      - name: Upload the approved images
-        if: ${{ inputs.approve }}
-        uses: $/.github/actions/upload-approved
-        with:
-          name: rosier-approved-${{ env.DISPLAY_SERVER }}-${{ matrix.spec }}
-          path: e2e/rosier
+          if [ "$DISPLAY_SERVER" = x11 ]; then
+            bin/kago run --keep-shots "${args[@]}" "$spec"
+          else
+            bin/kago snapshot update "${args[@]}" "$spec"
+          fi
       - name: Upload the coverage data
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

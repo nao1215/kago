@@ -8,7 +8,7 @@ inputs:
     description: Artifact name.
     required: true
   path:
-    description: Repository directory the approval wrote to, e.g. e2e/rosier.
+    description: Repository directory the approval wrote to, e.g. e2e/thirdparty.
     required: true
 runs:
   using: composite

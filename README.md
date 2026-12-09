@@ -124,7 +124,7 @@ CI runs specs against these applications on every pull request. Each spec opens 
 | Rust | egui, iced |
 | Others | GIMP, Tk, wxPython, Java Swing, SDL2, xeyes |
 
-The specs are in [e2e/thirdparty](./e2e/thirdparty). [e2e/rosier](./e2e/rosier) runs the 13 screen flows of [rosier](https://github.com/nao1215/rosier), an image and video viewer, against 68 approved images.
+The specs are in [e2e/thirdparty](./e2e/thirdparty). [rosier.yml](./.github/workflows/rosier.yml) also runs the screen specs of [rosier](https://github.com/nao1215/rosier), an image and video viewer, from its own [tests/screens](https://github.com/nao1215/rosier/tree/main/tests/screens) and against the images rosier approved.
 
 ## Testing
 
@@ -134,7 +134,7 @@ The specs are in [e2e/thirdparty](./e2e/thirdparty). [e2e/rosier](./e2e/rosier) 
 | Property-based tests with rapid ([compare_test.go](./internal/engine/compare_test.go), [format_test.go](./internal/spec/format_test.go)) | A pixel comparison that depends on argument order or prints a nonzero share as 0, and a spec that changes after `kago fmt` |
 | Fuzzing ([FuzzParse](./internal/spec/spec_test.go), [FuzzDecodePNG](./internal/engine/compare_test.go)) | Specs and PNG files that crash the parser or load as an empty result. [fuzz.yml](./.github/workflows/fuzz.yml) searches longer every night |
 | Golden files ([reports](./internal/cli/testdata/report), [CLI contracts](./e2e/atago/cli.atago.yaml)) | Unreviewed changes to the JSON, JUnit, TAP and GitHub Actions reports, the help text and the error messages |
-| E2E ([make e2e](./internal/dev/integration/integration_test.go), [GUI contracts](./e2e/atago/gui.atago.yaml), [third-party apps](./e2e/thirdparty), [rosier](./e2e/rosier)) | Input that never reaches the window, and shots taken before the window settles or of the wrong window. They run under a headless compositor and against real toolkits |
+| E2E ([make e2e](./internal/dev/integration/integration_test.go), [GUI contracts](./e2e/atago/gui.atago.yaml), [third-party apps](./e2e/thirdparty), [rosier](./.github/workflows/rosier.yml)) | Input that never reaches the window, and shots taken before the window settles or of the wrong window. They run under a headless compositor and against real toolkits |
 | [Mutation testing](./.github/workflows/mutation.yml) | Comparisons and conditions that no test checks, in the spec, engine, CLI and diagnostic packages. It runs weekly, and on the changed lines of each pull request ([baseline](./doc/testing.md)) |
 | [Hygiene rules](./internal/dev/hygiene) | Code that breaks a rule of this repository, such as a fixed sleep in the engine or a spec key that drifts from atago |
 

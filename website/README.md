@@ -14,7 +14,7 @@ turns them into Markdown tables:
 | `schema/vocabulary.txt` | `vocabulary` | `/reference/` |
 | `schema/diagnostics.json` | `diagnostics` | `/diagnostics/` |
 | `schema/atago-alignment.txt` | `atago-alignment` | `/atago/` |
-| `e2e/thirdparty/*.kago.yaml`, `e2e/rosier/*.kago.yaml` | `applications` | `/applications/` |
+| `e2e/thirdparty/*.kago.yaml` | `applications` | `/applications/` |
 | `doc/img/` | | served as `/img/` |
 
 `go tool kagodev generate` writes the three `schema/` files; the hygiene tests

@@ -86,11 +86,6 @@ source = "../e2e/thirdparty"
 target = "assets/e2e/thirdparty"
 files = ["*.kago.yaml"]
 
-[[module.mounts]]
-source = "../e2e/rosier"
-target = "assets/e2e/rosier"
-files = ["*.kago.yaml"]
-
 # Images served as-is, and mounted again as processable assets so the layouts
 # can derive the favicon and image dimensions at build time.
 [[module.mounts]]
