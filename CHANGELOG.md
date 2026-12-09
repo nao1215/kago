@@ -7,6 +7,28 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-09
+
+### Added
+
+- A macOS driver. On macOS, `kago run` and `kago snapshot update` drive the application on the logged-in desktop with real keyboard and mouse input, as the Windows driver does, and call the system frameworks directly (Accessibility, Core Graphics, AppKit) without a helper process or script.
+  - Approved images are under `__screens__/macos-<width>x<height>/`, and `vars` takes `macos` as a display.
+  - The desktop is shared, so a run uses one scenario at a time; `--parallel` above 1 is refused. Keyboard or mouse input that kago did not send stops the scenario with KGO4006.
+  - kago needs three permissions for the program that starts it (the terminal, the IDE or the CI agent): Accessibility, Screen & System Audio Recording, and Automation for System Events. It checks them before it launches the application and names the missing ones with the new KGO4007.
+  - The main display must be at scale 1 (no HiDPI mode), and the window with its title bar must fit it: macOS keeps windows on the screen. On a GitHub-hosted macOS runner, whose display starts at 1024x768, set a larger mode before the run.
+- A flight recording for every failed step. kago keeps the driver calls of the last steps (input sent, delivered and read, captures, window selection), every change the driver reported and every captured frame that differed from the one before, and writes them for a failed step to `<scenario>/NNN-flight/`: `timeline.jsonl`, the frames at full size, `index.html` listing both in time order, and the driver's state. report.html links it as "Flight recording". With `--debug-steps` every step writes one. Typed text is recorded by its length only.
+
+### Changed
+
+- On Linux under X11, the application starts with the pointer in the bottom-right corner of the display instead of its centre, where the X server puts it. An application drew a hover under the centre until the first pointer input, and once kept it past that input. Approved images taken before the first pointer input can differ: VS Code, for example, no longer shows the editor's scrollbar, which it shows while the pointer is over the editor.
+- With `--debug-steps`, the driver state of the X11 and Wayland drivers holds the end of the display server's output, also when the display no longer answers.
+
+### Fixed
+
+- Under `--display wayland`, `key: question`, `plus`, `less` and `greater` hold shift, as under X11; a `wheel` of several notches sends one pointer frame per notch, so gpui applications scroll or zoom by each notch instead of once; and a click on a window the pointer was not over reaches it with a motion first, so toolkits that hover on motion only, such as gpui, show the hover state.
+- On Windows, a window could end up away from where kago placed it: kago corrected the frame of a window whose placement had not landed yet, and the correction landed after the placement. It now corrects only after its placement landed.
+- On Linux under X11, a run whose Xwayland crashed names the crash, such as `the display server crashed: Xwayland: Caught signal 11 (Segmentation fault)`, instead of failing with a bare `EOF`.
+
 ## [0.4.0] - 2026-12-09
 
 ### Added
@@ -137,7 +159,8 @@ Initial release.
 - Runs on Linux only: X11 applications under a headless labwc and Xwayland. kago builds on macOS and Windows, but `kago run` stops there with KGO3003.
 - Release archives for Linux amd64 and arm64 and a .deb package, with a cosign-signed `checksums.txt`, an SPDX SBOM per archive and SLSA build provenance.
 
-[Unreleased]: https://github.com/nao1215/kago/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/nao1215/kago/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/nao1215/kago/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/nao1215/kago/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/nao1215/kago/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/nao1215/kago/compare/v0.1.1...v0.2.0

@@ -20,7 +20,7 @@
 
 kago tests desktop GUI applications from plain YAML. It launches your real application in a headless compositor, sends keys, text, clicks, drags and wheel scrolls, and compares the window with approved screenshots.
 
-Tests never take over your desktop, and scenarios run in parallel. kago is the GUI counterpart of [atago](https://github.com/nao1215/atago) and shares its spec vocabulary. It runs on Linux: X11 applications under Xwayland by default, and native Wayland applications under sway with `--display wayland`. On Windows it drives the interactive desktop with real input, one scenario at a time ([details](https://nao1215.github.io/kago/install/#windows)). macOS is not supported yet.
+Tests never take over your desktop, and scenarios run in parallel. kago is the GUI counterpart of [atago](https://github.com/nao1215/atago) and shares its spec vocabulary. It runs on Linux: X11 applications under Xwayland by default, and native Wayland applications under sway with `--display wayland`. On Windows and macOS it drives the interactive desktop with real input, one scenario at a time (details for [Windows](https://nao1215.github.io/kago/install/#windows) and [macOS](https://nao1215.github.io/kago/install/#macos)).
 
 Documentation: https://nao1215.github.io/kago/
 
@@ -108,7 +108,7 @@ When the application's content sits at another position on one display, for exam
 
 ```yaml
 vars:
-  top: {x11: 36, wayland: 0, windows: 0}
+  top: {x11: 36, wayland: 0, windows: 0, macos: 0}
 steps:
   - click: [640, "${top} + 12"]
 ```
@@ -150,7 +150,7 @@ The specs are in [e2e/thirdparty](./e2e/thirdparty). [e2e/rosier](./e2e/rosier) 
 | `kago fmt [paths]` | Print specs in canonical form |
 | `kago explain CODE` | Describe a diagnostic such as `KGO4002` and how to fix it |
 
-`kago run` takes `--parallel N`, `--keep-shots`, `--debug-steps`, `--report console|json|junit|gha|tap`, `--artifacts-dir DIR`, `--metrics-out FILE` and `--display x11|wayland`. `--display wayland` keeps its approved images under `linux-wayland-<width>x<height>`. `--metrics-out` writes input latency and memory measurements in the format [himorime](https://github.com/nao1215/himorime) compares between two commits. The [reference](https://nao1215.github.io/kago/reference/) lists every spec key, and [schema/kago.schema.json](./schema/kago.schema.json) is the JSON Schema for editors.
+`kago run` takes `--parallel N`, `--keep-shots`, `--debug-steps`, `--report console|json|junit|gha|tap`, `--artifacts-dir DIR`, `--metrics-out FILE` and `--display x11|wayland`. `--display wayland` keeps its approved images under `linux-wayland-<width>x<height>`. A failed step leaves a flight recording beside the report: the driver calls, the changes the driver reported and every changed frame at full size, from the start of the step before. `--metrics-out` writes input latency and memory measurements in the format [himorime](https://github.com/nao1215/himorime) compares between two commits. The [reference](https://nao1215.github.io/kago/reference/) lists every spec key, and [schema/kago.schema.json](./schema/kago.schema.json) is the JSON Schema for editors.
 
 ## License
 
