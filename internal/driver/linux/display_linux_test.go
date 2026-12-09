@@ -154,3 +154,26 @@ func TestAdoptAfterEnd(t *testing.T) {
 		t.Fatal("bounded ran on an ended session")
 	}
 }
+
+func TestServerCrashNamesXwaylandsFatalError(t *testing.T) {
+	output := "00:00:00.242 [DEBUG] unhandled X11 property\n(EE) Backtrace:\n(EE) 0: Xwayland (0x5ef1+0x1a670e)\n(EE) Segmentation fault at address 0x75cfd57ff000\n(EE) \nFatal server error:\n(EE) Caught signal 11 (Segmentation fault). Server aborting\n(EE) \n00:00:00.483 [INFO] Restarting Xwayland (lazy)\n"
+	if got := serverCrash(output); got != "Xwayland: Caught signal 11 (Segmentation fault). Server aborting" {
+		t.Fatalf("serverCrash = %q", got)
+	}
+	if got := serverCrash("00:00:00.235 [DEBUG] Xserver is ready\n"); got != "" {
+		t.Fatalf("serverCrash of a healthy server = %q", got)
+	}
+	if got := serverCrash("Fatal server error:\n(EE) \n"); got != "Xwayland: fatal server error" {
+		t.Fatalf("serverCrash without a reason = %q", got)
+	}
+	s := &session{log: process.NewLog()}
+	if err := s.crashed(nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.log.Write([]byte(output)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.crashed(io.EOF); !errors.Is(err, io.EOF) || !strings.Contains(err.Error(), "the display server crashed: Xwayland: Caught signal 11") {
+		t.Fatalf("crashed = %v", err)
+	}
+}

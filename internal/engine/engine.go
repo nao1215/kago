@@ -11,6 +11,7 @@ import (
 
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/flight"
 )
 
 // Options controls baseline approval and artifact retention.
@@ -57,6 +58,12 @@ type execution struct {
 	unread bool
 	// updated counts the approved images this scenario wrote.
 	updated int
+	// recording keeps the driver calls, change notifications and frames
+	// written next to the report for a failed step.
+	recording *flight.Recorder
+	// stepStart is when the previous step started; a failed step's
+	// recording starts there.
+	stepStart time.Time
 }
 
 // Run executes one isolated scenario and always closes its driver.
@@ -86,7 +93,11 @@ func Run(ctx context.Context, suite *spec.Spec, scenario spec.Scenario, factory 
 		out.fail(err)
 		return result
 	}
-	e.device = device
+	e.recording = flight.New()
+	if recordable, ok := device.(driver.Recordable); ok {
+		recordable.Record(e.recording.Event)
+	}
+	e.device = flight.Wrap(device, e.recording)
 	defer func() { out.cleanup(device.Close()) }()
 	if err := e.launch(ctx); err != nil {
 		out.fail(err)
@@ -170,7 +181,13 @@ func (e *execution) steps(ctx context.Context, steps []spec.Step, result *Result
 
 func (e *execution) step(ctx context.Context, index int, s spec.Step) (trace Trace, err error) {
 	start := time.Now()
+	from := e.stepStart
+	if from.IsZero() {
+		from = start
+	}
+	e.stepStart = start
 	trace.Step = s
+	e.recording.Note("step", map[string]any{"step": index + 1, "action": s})
 	defer func() {
 		trace.Duration = time.Since(start)
 		if err != nil {
@@ -180,6 +197,8 @@ func (e *execution) step(ctx context.Context, index int, s spec.Step) (trace Tra
 			}
 			trace.Error = err.Error()
 		}
+		e.recording.Note("step end", map[string]any{"step": index + 1, "reason": trace.Reason, "wait_ms": float64(trace.WaitDuration.Microseconds()) / 1000, "error": trace.Error})
+		err = errors.Join(err, e.writeFlight(ctx, index, from, &trace))
 	}()
 	if err := e.device.SelectWindow(ctx, s.Window); err != nil {
 		return trace, err

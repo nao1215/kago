@@ -253,9 +253,11 @@ func (s *session) watch(ctx context.Context) {
 		if s.slowCapture.Load() {
 			gap = 0
 		}
-		if seen.changed(sum, started, gap) || err != nil {
+		changed := seen.changed(sum, started, gap) || err != nil
+		if changed {
 			s.notify()
 		}
+		s.Event("sample", map[string]any{"ms": float64(took) / 1e6, "changed": changed})
 		return false, nil
 	}, nil)
 	if !errors.Is(err, context.Canceled) {

@@ -48,7 +48,7 @@ func WriteReport(dir string, results []Result) error {
 	return writeFile(filepath.Join(dir, "report.html"), func(w io.Writer) error { return page.Execute(w, results) })
 }
 
-const reportTemplate = `<!doctype html><html lang="en"><meta charset="utf-8"><title>kago trace</title><style>body{font:16px system-ui;margin:2rem;background:#15181c;color:#eee}article{border-top:1px solid #666;padding:1rem}img{max-width:240px}pre{white-space:pre-wrap}a{color:#8bcaff}.error{color:#ff9b9b}</style><h1>kago trace</h1>{{range .}}<section><h2>{{.Name}}</h2><p>{{.Spec}} · {{.Duration}}</p><p class="error">{{.Error}}</p>{{if .Forced}}<p class="error">Forced stop: {{.Forced}}</p>{{end}}{{if .RSSEnd}}<p>Final process-tree RSS: {{.RSSEnd}} bytes</p>{{end}}{{range .Steps}}<article><pre>{{input .Step}}</pre><p>{{.Reason}} · {{.Duration}}; input {{.InputDuration}}, wait {{.WaitDuration}}, capture {{.CaptureDuration}}</p>{{with .Measurement}}<p>Measured {{.Name}} sample {{.Sample}}: {{.Duration}} to observed completion; process-tree RSS {{.RSS}} bytes</p>{{end}}<p class="error">{{.Error}}</p>{{with .BeforeState}}<details><summary>Driver state before</summary><pre>{{.}}</pre></details>{{end}}{{with .AfterState}}<details><summary>Driver state after</summary><pre>{{.}}</pre></details>{{end}}{{if .Before}}<img alt="Before" src="{{.Before}}">{{end}}{{if .After}}<img alt="After" src="{{.After}}">{{end}}<p>{{if .DebugBefore}}<a href="{{.DebugBefore}}">Full before</a> {{end}}{{if .DebugAfter}}<a href="{{.DebugAfter}}">Full after</a> {{end}}{{if .Actual}}<a href="{{.Actual}}">Actual</a> {{end}}{{if .Approved}}<a href="{{.Approved}}">Approved</a> {{end}}{{if .Diff}}<a href="{{.Diff}}"><img alt="Difference" src="{{.Diff}}"></a>{{end}}</p></article>{{end}}</section>{{end}}</html>`
+const reportTemplate = `<!doctype html><html lang="en"><meta charset="utf-8"><title>kago trace</title><style>body{font:16px system-ui;margin:2rem;background:#15181c;color:#eee}article{border-top:1px solid #666;padding:1rem}img{max-width:240px}pre{white-space:pre-wrap}a{color:#8bcaff}.error{color:#ff9b9b}</style><h1>kago trace</h1>{{range .}}<section><h2>{{.Name}}</h2><p>{{.Spec}} · {{.Duration}}</p><p class="error">{{.Error}}</p>{{if .Forced}}<p class="error">Forced stop: {{.Forced}}</p>{{end}}{{if .RSSEnd}}<p>Final process-tree RSS: {{.RSSEnd}} bytes</p>{{end}}{{range .Steps}}<article><pre>{{input .Step}}</pre><p>{{.Reason}} · {{.Duration}}; input {{.InputDuration}}, wait {{.WaitDuration}}, capture {{.CaptureDuration}}</p>{{with .Measurement}}<p>Measured {{.Name}} sample {{.Sample}}: {{.Duration}} to observed completion; process-tree RSS {{.RSS}} bytes</p>{{end}}<p class="error">{{.Error}}</p>{{with .BeforeState}}<details><summary>Driver state before</summary><pre>{{.}}</pre></details>{{end}}{{with .AfterState}}<details><summary>Driver state after</summary><pre>{{.}}</pre></details>{{end}}{{if .Before}}<img alt="Before" src="{{.Before}}">{{end}}{{if .After}}<img alt="After" src="{{.After}}">{{end}}<p>{{if .DebugBefore}}<a href="{{.DebugBefore}}">Full before</a> {{end}}{{if .DebugAfter}}<a href="{{.DebugAfter}}">Full after</a> {{end}}{{if .Actual}}<a href="{{.Actual}}">Actual</a> {{end}}{{if .Approved}}<a href="{{.Approved}}">Approved</a> {{end}}{{if .Flight}}<a href="{{.Flight}}">Flight recording</a> {{end}}{{if .Diff}}<a href="{{.Diff}}"><img alt="Difference" src="{{.Diff}}"></a>{{end}}</p></article>{{end}}</section>{{end}}</html>`
 
 // Result records one scenario's execution and classification.
 type Result struct {
@@ -115,6 +115,43 @@ type Trace struct {
 	ThresholdPercent *float64 `json:"threshold_percent,omitempty"`
 	// Error describes a failed step.
 	Error string `json:"error,omitempty"`
+	// Flight locates the flight recording of a failed step: the driver
+	// calls, change notifications and changed frames since the step before.
+	Flight string `json:"flight,omitempty"`
+}
+
+// writeFlight writes the flight recording from from on, the start of the
+// step before, next to the report when the step failed or --debug-steps
+// asked for every step, with the driver's state, which holds the
+// application's and the display server's output.
+func (e *execution) writeFlight(ctx context.Context, index int, from time.Time, t *Trace) error {
+	if t.Error == "" && !e.options.DebugSteps {
+		return nil
+	}
+	name := fmt.Sprintf("%03d-flight", index+1)
+	dir := filepath.Join(e.artifacts, name)
+	if err := e.recording.Write(dir, from); err != nil {
+		return unsaved(err)
+	}
+	if inspector, ok := e.device.(driver.Inspector); ok {
+		state, err := inspector.Inspect(driver.WithoutWindowWait(ctx))
+		if err != nil {
+			// A driver whose display ended returns what it still knows.
+			if state == nil {
+				state = map[string]any{}
+			}
+			state["inspect_error"] = err.Error()
+		}
+		data, err := json.MarshalIndent(state, "", "  ")
+		if err != nil {
+			return err
+		}
+		if err := writeBytes(filepath.Join(dir, "state.json"), data); err != nil {
+			return unsaved(err)
+		}
+	}
+	t.Flight = filepath.Join(e.scenario.Name, name, "index.html")
+	return nil
 }
 
 // traceFrame records the frame before or after a step. It does not wait for

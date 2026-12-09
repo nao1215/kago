@@ -328,6 +328,11 @@ func (s *session) Inspect(ctx context.Context) (state map[string]any, err error)
 		state = s.inspect(root.views())
 		return nil
 	})
+	// A compositor that ended answers nothing; the outputs still tell why.
+	if state == nil {
+		state = map[string]any{"application_log": s.appLog.String()}
+	}
+	state["display_server_log"] = linuxhost.LogTail(s.log.String())
 	return state, err
 }
 

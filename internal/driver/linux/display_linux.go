@@ -181,7 +181,35 @@ func (s *session) bounded(ctx context.Context, op func(context.Context) error) e
 	if ended := s.endedError(); ended != nil {
 		return errors.Join(ended, err)
 	}
+	return s.crashed(err)
+}
+
+// crashed adds the X server's fatal error to err when Xwayland died: the X11
+// connection then ends with EOF, which alone names no cause.
+func (s *session) crashed(err error) error {
+	if err == nil || s.log == nil {
+		return err
+	}
+	if report := serverCrash(s.log.String()); report != "" {
+		return fmt.Errorf("%w; the display server crashed: %s", err, report)
+	}
 	return err
+}
+
+// serverCrash returns the fatal error Xwayland printed before it aborted,
+// such as "Caught signal 11 (Segmentation fault). Server aborting", or "".
+func serverCrash(output string) string {
+	_, after, ok := strings.Cut(output, "Fatal server error:")
+	if !ok {
+		return ""
+	}
+	for line := range strings.Lines(after) {
+		line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "(EE)"))
+		if line != "" {
+			return "Xwayland: " + line
+		}
+	}
+	return "Xwayland: fatal server error"
 }
 
 // end ends the display session once: it closes the X11 socket, so every

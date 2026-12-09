@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 )
@@ -296,6 +297,35 @@ type Factory func(context.Context, int, int) (Driver, error)
 type Inspector interface {
 	// Inspect records input routing and display state without changing it.
 	Inspect(context.Context) (map[string]any, error)
+}
+
+// Recorder keeps one event of a driver, such as how long a sample of the
+// windows took or where it moved the pointer, for the flight recording the
+// engine writes next to the report when a step fails.
+type Recorder func(kind string, detail map[string]any)
+
+// Recordable is a driver that reports its own events to a Recorder. It
+// stays optional: the engine records its calls of every driver.
+type Recordable interface {
+	// Record makes the driver report its events to r from now on.
+	Record(r Recorder)
+}
+
+// Recording is embedded by a driver that reports its own events: it makes
+// the driver Recordable, and Event reports to the Recorder given, if any.
+// Its methods are safe for use by the driver's goroutines.
+type Recording struct {
+	recorder atomic.Pointer[Recorder]
+}
+
+// Record makes Event report to r from now on.
+func (g *Recording) Record(r Recorder) { g.recorder.Store(&r) }
+
+// Event reports one event to the Recorder, if one was given.
+func (g *Recording) Event(kind string, detail map[string]any) {
+	if r := g.recorder.Load(); r != nil {
+		(*r)(kind, detail)
+	}
 }
 
 // Exit tells how an application ended when the driver stopped it.

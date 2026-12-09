@@ -131,3 +131,15 @@ func socketDirectory(parents []string) (string, error) {
 	}
 	return "", diag.RuntimeDirectory.Errorf("no usable private socket directory: %w", errors.Join(failures...))
 }
+
+// logTail is how much of a display server's output a driver's state holds.
+const logTail = 16 << 10
+
+// LogTail returns the end of a display server's output, the part that tells
+// why it stopped, for a driver's state.
+func LogTail(output string) string {
+	if len(output) <= logTail {
+		return output
+	}
+	return output[len(output)-logTail:]
+}

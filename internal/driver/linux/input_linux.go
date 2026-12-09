@@ -148,6 +148,7 @@ func (s *session) move(ctx context.Context, x, y int) error {
 	})
 	if err == nil {
 		s.recipient = under
+		s.Event("pointer moved", map[string]any{"root": []int{int(translated.DstX), int(translated.DstY)}, "window_under": uint32(under)})
 	}
 	return err
 }

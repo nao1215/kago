@@ -1,0 +1,139 @@
+package flight
+
+import (
+	"context"
+	"image"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/nao1215/kago/internal/driver"
+)
+
+// device is a driver whose calls from the engine, change notifications and
+// captured frames go into a recording.
+type device struct {
+	driver.Driver
+	rec     *Recorder
+	once    sync.Once
+	changes chan struct{}
+}
+
+// Wrap returns d recording its calls, change notifications and frames into r.
+func Wrap(d driver.Driver, r *Recorder) driver.Driver {
+	return &device{Driver: d, rec: r}
+}
+
+// call records a call of the driver that took from start until now.
+func (d *device) call(kind string, start time.Time, err error, detail map[string]any) {
+	if detail == nil {
+		detail = map[string]any{}
+	}
+	detail["ms"] = millis(time.Since(start))
+	if err != nil {
+		detail["error"] = err.Error()
+	}
+	d.rec.add("engine", kind, detail)
+}
+
+// Launch starts the application.
+func (d *device) Launch(ctx context.Context, app driver.App) error {
+	start := time.Now()
+	err := d.Driver.Launch(ctx, app)
+	d.call("launch", start, err, nil)
+	return err
+}
+
+// Input delivers one action. Typed text is recorded by its length only: it
+// can hold a secret variable.
+func (d *device) Input(ctx context.Context, in driver.Input) error {
+	detail := map[string]any{"input": string(in.Kind)}
+	if len(in.Points) > 0 {
+		detail["points"] = in.Points
+	}
+	if in.Kind == driver.Type {
+		detail["characters"] = utf8.RuneCountInString(in.Text)
+	} else if in.Text != "" {
+		detail["text"] = in.Text
+	}
+	if in.Button != "" {
+		detail["button"] = string(in.Button)
+	}
+	if in.Count > 1 {
+		detail["count"] = in.Count
+	}
+	if len(in.Modifiers) > 0 {
+		detail["modifiers"] = in.Modifiers
+	}
+	d.rec.add("engine", "input sent", detail)
+	start := time.Now()
+	err := d.Driver.Input(ctx, in)
+	d.call("input delivered", start, err, nil)
+	return err
+}
+
+// AwaitInputRead waits until the application read the input sent so far.
+func (d *device) AwaitInputRead(ctx context.Context) error {
+	start := time.Now()
+	err := d.Driver.AwaitInputRead(ctx)
+	d.call("input read", start, err, nil)
+	return err
+}
+
+// SelectWindow selects the window later steps act on.
+func (d *device) SelectWindow(ctx context.Context, w driver.Window) error {
+	start := time.Now()
+	err := d.Driver.SelectWindow(ctx, w)
+	if w != "" || err != nil {
+		d.call("select window", start, err, map[string]any{"window": string(w)})
+	}
+	return err
+}
+
+// Capture returns the selected window's frame and keeps it when it changed.
+func (d *device) Capture(ctx context.Context) (*image.RGBA, error) {
+	start := time.Now()
+	img, err := d.Driver.Capture(ctx)
+	detail := map[string]any{}
+	if img != nil {
+		detail["size"] = []int{img.Rect.Dx(), img.Rect.Dy()}
+		detail["changed"] = d.rec.keep(img)
+	}
+	d.call("capture", start, err, detail)
+	return img, err
+}
+
+// Changes forwards the driver's change notifications, recording each.
+func (d *device) Changes() <-chan struct{} {
+	d.once.Do(func() {
+		d.changes = make(chan struct{}, 1)
+		source := d.Driver.Changes()
+		go func() {
+			defer close(d.changes)
+			for range source {
+				d.rec.add("driver", "change", nil)
+				select {
+				case d.changes <- struct{}{}:
+				default:
+				}
+			}
+		}()
+	})
+	return d.changes
+}
+
+// Stop ends the application.
+func (d *device) Stop(ctx context.Context, quit time.Duration) (driver.Exit, error) {
+	start := time.Now()
+	exit, err := d.Driver.Stop(ctx, quit)
+	d.call("stop", start, err, map[string]any{"signal": exit.Signal, "code": exit.Code})
+	return exit, err
+}
+
+// Inspect returns the driver's state when the driver offers it.
+func (d *device) Inspect(ctx context.Context) (map[string]any, error) {
+	if inspector, ok := d.Driver.(driver.Inspector); ok {
+		return inspector.Inspect(ctx)
+	}
+	return nil, nil
+}

@@ -186,6 +186,44 @@ func TestDebugStepFrames(t *testing.T) {
 	}
 }
 
+func TestFailedStepWritesItsFlightRecording(t *testing.T) {
+	suite, options := makeSpec(t)
+	key := "red"
+	suite.Scenarios[0].Steps = []spec.Step{{Key: &key}, {Shot: &spec.Shot{AllowBlank: true, Name: "unapproved"}}}
+	r := runFake(t, suite, options, newFake())
+	if r.Error == "" {
+		t.Fatal("a shot without an approved image passed")
+	}
+	if r.Steps[0].Flight != "" {
+		t.Fatalf("a passing step wrote a recording: %s", r.Steps[0].Flight)
+	}
+	failed := r.Steps[len(r.Steps)-1]
+	if failed.Flight == "" {
+		t.Fatal("the failed step has no recording")
+	}
+	dir := filepath.Dir(filepath.Join(options.Artifacts, failed.Flight))
+	// #nosec G304 -- The recording is inside the test's artifacts.
+	timeline, err := os.ReadFile(filepath.Join(dir, "timeline.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The recording starts with the step before, so it holds the key.
+	for _, want := range []string{`"kind":"input sent"`, `"text":"red"`, `"kind":"capture"`} {
+		if !strings.Contains(string(timeline), want) {
+			t.Fatalf("the timeline lacks %s:\n%s", want, timeline)
+		}
+	}
+	for _, name := range []string{"index.html", "state.json"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	frames, err := filepath.Glob(filepath.Join(dir, "frame-*.png"))
+	if err != nil || len(frames) < 2 {
+		t.Fatalf("frames %v, %v: want the frames before and after the key", frames, err)
+	}
+}
+
 type selectingDriver struct {
 	*fakeDriver
 	selected []driver.Window
