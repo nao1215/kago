@@ -131,40 +131,42 @@ func (d decoder) object(node ast.Node, dst reflect.Value) error {
 		}
 		seen[key.Value] = true
 		values[key.Value] = it.Value()
-		field := dst.FieldByName(word.Bindings[scope])
-		if off, ok := offValues[word.Kind]; ok && it.Value().Type() == ast.BoolType {
-			if err := switchOff(word.Key, it.Value(), field, off); err != nil {
-				return err
-			}
-			continue
-		}
-		// atago reads version: 1 as "1"; so does kago.
-		if number, ok := it.Value().(*ast.IntegerNode); ok && word.Kind == "version" {
-			field.SetString(number.GetToken().Value)
-			if err := checkValue(word, it.Value(), field); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := checkShape(word, it.Value(), field); err != nil {
+		if err := d.value(word, it.Value(), dst.FieldByName(word.Bindings[scope])); err != nil {
 			return err
-		}
-		if err := d.node(it.Value(), field); err != nil {
-			return err
-		}
-		if err := checkValue(word, it.Value(), field); err != nil {
-			return err
-		}
-		if key.Value == "command" {
-			// Validation checks the command against the resolved app and
-			// locates its errors at the command's own string.
-			d.lines[field.Pointer()] = it.Value().GetToken().Position.Line
 		}
 	}
 	if err := checkPresence(node, scope, seen); err != nil {
 		return err
 	}
 	return checkExpansions(scope, dst, values, d.vars)
+}
+
+// value decodes the value of one key into field: false for a removable
+// object, the number 1 for version, and otherwise the form the key takes.
+func (d decoder) value(word Word, node ast.Node, field reflect.Value) error {
+	if off, ok := offValues[word.Kind]; ok && node.Type() == ast.BoolType {
+		return switchOff(word.Key, node, field, off)
+	}
+	// atago reads version: 1 as "1"; so does kago.
+	if number, ok := node.(*ast.IntegerNode); ok && word.Kind == "version" {
+		field.SetString(number.GetToken().Value)
+		return checkValue(word, node, field)
+	}
+	if err := checkShape(word, node, field); err != nil {
+		return err
+	}
+	if err := d.node(node, field); err != nil {
+		return err
+	}
+	if err := checkValue(word, node, field); err != nil {
+		return err
+	}
+	if word.Key == "command" {
+		// Validation checks the command against the resolved app and
+		// locates its errors at the command's own string.
+		d.lines[field.Pointer()] = node.GetToken().Position.Line
+	}
+	return nil
 }
 
 // checkExpansions rejects, in every expanding field of one object, a
