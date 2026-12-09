@@ -300,7 +300,13 @@ func (a *cocoaApp) key(e cocoaEvent) error {
 		if os.Getenv("KAGO_RECORD_ONLY") == "1" {
 			continue
 		}
-		if err := a.command(r); err != nil {
+		err := a.command(r)
+		if os.Getenv("KAGO_TRACE_INPUTS") == "1" {
+			// Like the other clients, so the application log shows what was read.
+			_, werr := fmt.Fprintf(os.Stdout, "char=%U state=%d marker=%t animation=%t reply=%q\n", r, a.state, a.marker, a.markerAnimation, a.reply)
+			err = errors.Join(err, werr)
+		}
+		if err != nil {
 			return err
 		}
 	}

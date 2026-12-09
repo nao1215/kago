@@ -18,6 +18,11 @@ var buffer = '';
 var lastWidth = 0, lastHeight = 0;
 var acks = null;
 
+// trace writes a line to stderr, which reaches kago's application log.
+function trace(text) {
+  $.NSFileHandle.fileHandleWithStandardError.writeData($(text + '\n').dataUsingEncoding($.NSUTF8StringEncoding));
+}
+
 function emit(value) {
   var text = '\u001ekago ' + JSON.stringify(value) + '\n';
   // $() converts every character; initWithUTF8String would mangle non-ASCII.
@@ -53,7 +58,14 @@ function input(value) {
     line += $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js;
     if (line.indexOf('\n') >= 0) { break; }
   }
-  if (line.trim() === 'popup') { togglePopup(); }
+  if (line.trim() === 'popup') {
+    try {
+      togglePopup();
+      trace('popup ' + (popup === null ? 'closed' : 'shown as window ' + popup.windowNumber));
+    } catch (e) {
+      trace('popup failed: ' + e);
+    }
+  }
 }
 
 function pointer(kind, button) {
