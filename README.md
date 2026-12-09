@@ -97,7 +97,7 @@ In GitHub Actions, [setup-kago](https://github.com/nao1215/setup-kago) installs 
 
 ## Waiting for your application
 
-GUI applications draw asynchronously, so kago waits after launch and after every input until the window stops changing. An application that can say when it is busy, as rosier does with its busy file, tells kago more precisely through `app.idle`. `quit` asks the application to exit cleanly when the scenario ends, which keeps coverage data and saved state; without it kago closes the windows, then sends SIGTERM, then SIGKILL, and reports the forced stop.
+GUI applications draw asynchronously, so kago waits after launch and after every input until the window stops changing. An application that can say when it is busy, as rosier does with its busy file, tells kago more precisely through `app.idle`. A step can also change what the application sees while it runs: `exec` runs a host command in the scenario workdir, `restart` starts the application again in the same workdir, and `wait: {output: ...}` waits for text the application prints. `quit` asks the application to exit cleanly when the scenario ends, which keeps coverage data and saved state; without it kago closes the windows, then sends SIGTERM, then SIGKILL, and reports the forced stop.
 
 ## Positions that differ by display
 

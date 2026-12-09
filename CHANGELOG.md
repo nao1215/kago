@@ -7,9 +7,27 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-10
+
+### Added
+
+- An `exec` step runs a command on the host while the application keeps running: `exec: rm library/a.jpg`, or `exec: {command: ..., shell: true, timeout: 5s}`. It runs in the scenario workdir with the application's environment, so a helper finds the application's files. A non-zero status, or a command that outlives its timeout (10s by default), fails the step and quotes the end of the output. The step does not settle; a later wait or shot sees the application's reaction.
+- A `restart: {}` step ends the application as the end of the scenario does (`app.quit`, or the close request and the signals) and starts it again in the same workdir. It removes the files of `app.quit` and `app.idle` before the start and waits as for the first launch.
+- `wait: {output: <regexp>}` waits until the application's standard output and error, written since the scenario started, match a Go regular expression (5s by default). A timeout quotes the end of the output.
+
+### Changed
+
+- `kago fmt` prints a list of numbers or coordinates on one line (`size: [320, 240]`, `click: [640, "${top} + 12"]`, each mask row); lists of text stay one item per line.
+- `version: 1` is read as `"1"`, as atago reads it; the JSON Schema accepts both.
+- A value of the wrong form names its key and the form it takes: `click: {at: [1, 2]}` reports `click: expected [x, y]` and `wait: 1s` lists the keys a wait takes, where the message said only `expected sequence` or `expected Wait mapping`.
+- An unknown key at most two edits from a known one gets `did you mean "click"?`. A step with two actions names both, and a step with none lists the actions.
+- An invalid name lists the characters a name takes, and a missing `app.size` shows `size: [1280, 800]`.
+
 ### Fixed
 
+- A short form's `${...}` references are checked while parsing, as the mapping form's are.
 - On macOS, settling no longer ends in the middle of an animation that alternates between two frames: two captures could show the same frame with a change and its reversal between them, and the shot then showed a frame of the animation. Without masks, a change the driver's samples saw between two captures now starts the stable time again.
+- On macOS, a wheel of several notches reaches the application as that many events. macOS could join two notches the application had not read yet into one, so an application that counts events, such as one that zooms a step per event, saw fewer notches than the spec sent.
 
 ## [0.6.0] - 2026-12-09
 
@@ -182,7 +200,8 @@ Initial release.
 - Runs on Linux only: X11 applications under a headless labwc and Xwayland. kago builds on macOS and Windows, but `kago run` stops there with KGO3003.
 - Release archives for Linux amd64 and arm64 and a .deb package, with a cosign-signed `checksums.txt`, an SPDX SBOM per archive and SLSA build provenance.
 
-[Unreleased]: https://github.com/nao1215/kago/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/nao1215/kago/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/nao1215/kago/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/nao1215/kago/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/nao1215/kago/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/nao1215/kago/compare/v0.3.0...v0.4.0
