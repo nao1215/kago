@@ -129,7 +129,8 @@ jobs:
   # and osascript hold the Accessibility and Screen Recording permissions.
   # One desktop takes one scenario at a time. Every captured frame, the
   # approved images of e2e/driver.kago.yaml and the failed tests'
-  # directories are kept as evidence.
+  # directories are kept as evidence; the coverage data joins
+  # coverage.yml's number.
   e2e-macos:
     name: make e2e-macos (desktop)
     runs-on: macos-15
@@ -139,13 +140,26 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup-kago
-      - run: make e2e-macos MACOS_ARTIFACTS="$RUNNER_TEMP/macos-artifacts"
+      - name: make e2e-macos
+        run: |
+          mkdir -p "$RUNNER_TEMP/coverage-macos"
+          # $(COVER_FLAGS) is a make variable, expanded by make.
+          # shellcheck disable=SC2016
+          make e2e-macos MACOS_ARTIFACTS="$RUNNER_TEMP/macos-artifacts" \
+            BUILD_FLAGS='$(COVER_FLAGS)' E2E_TEST_FLAGS='$(COVER_FLAGS)' \
+            E2E_TEST_ARGS="-args -test.gocoverdir=$RUNNER_TEMP/coverage-macos"
       - name: Keep the evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-artifacts
           path: ${{ runner.temp }}/macos-artifacts
+          retention-days: 7
+      - name: Keep the coverage data
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-macos
+          path: ${{ runner.temp }}/coverage-macos
           retention-days: 7
 
   cross-build:
