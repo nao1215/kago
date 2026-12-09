@@ -173,7 +173,7 @@ jobs:
           SPECS: ${{ runner.workspace }}/../rosier/rosier/tests/screens
         run: |
           chmod +x "$ROSIER_BIN"
-          spec="$SPECS/$SPEC.kago.yaml"
+          spec="$(realpath "$SPECS")/$SPEC.kago.yaml"
           # One scenario at a time, as rosier runs them: the timed steps
           # (tooltips, the controls fading) do not share the CPU.
           args=(--parallel 1 --artifacts-dir "$RUNNER_TEMP/kago")
