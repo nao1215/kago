@@ -4,15 +4,12 @@ package macos
 
 import (
 	"context"
-	"fmt"
 	"image/color"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
-	"github.com/nao1215/kago/internal/process"
 )
 
 func TestRGBAConvertsEachAlphaLayout(t *testing.T) {
@@ -101,46 +98,4 @@ func TestScreencaptureMatchesTheCopy(t *testing.T) {
 	if differing > 0 {
 		t.Fatalf("%d pixels differ between screencapture and the window server's copy", differing)
 	}
-}
-
-// TestClientTicks is a temporary experiment that fails on purpose to print
-// how many 30 ms ticks run more than 20 ms late in 1.5 s: of a Go ticker in
-// this process, and of the test client alone under several Go settings.
-func TestClientTicks(t *testing.T) {
-	app := os.Getenv("KAGO_TESTAPP")
-	if app == "" {
-		t.Skip("KAGO_TESTAPP names no test application; make e2e-macos sets it")
-	}
-	ticker := time.NewTicker(30 * time.Millisecond)
-	goLate, last := 0, time.Now()
-	for end := time.After(1500 * time.Millisecond); ; {
-		select {
-		case now := <-ticker.C:
-			if now.Sub(last) > 50*time.Millisecond {
-				goLate++
-			}
-			last = now
-			continue
-		case <-end:
-		}
-		break
-	}
-	ticker.Stop()
-	report := fmt.Sprintf("go ticker in the test: %d late", goLate)
-	for _, env := range [][]string{nil, {"GODEBUG=asyncpreemptoff=1"}, {"GOMAXPROCS=1"}} {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		log := process.NewLog()
-		child, err := process.Start(ctx, app, nil, append(os.Environ(), env...), "", log)
-		if err != nil {
-			cancel()
-			t.Fatal(err)
-		}
-		<-time.After(1500 * time.Millisecond)
-		report += fmt.Sprintf("; client %v: %d late", env, strings.Count(log.String(), " late"))
-		if _, _, err := child.Stop(); err != nil {
-			t.Error(err)
-		}
-		cancel()
-	}
-	t.Errorf("experiment: %s", report)
 }
