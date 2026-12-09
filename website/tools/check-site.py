@@ -11,8 +11,8 @@ Each generated page must contain, in its rendered HTML:
   /reference/     every key of schema/vocabulary.txt under every scope listing it
   /diagnostics/   every code, summary and fix of schema/diagnostics.json
   /atago/         every key of schema/atago-alignment.txt
-  /applications/  every spec under e2e/thirdparty and e2e/rosier, and every
-                  scenario name in them
+  /applications/  every spec under e2e/thirdparty, and every scenario name
+                  in them
 
 The check reads the sources with the standard library only, so it needs no
 YAML package: scenario names are taken from `- name:` lines at the indentation
@@ -122,20 +122,19 @@ def scenario_names(path):
 def check_applications(root, public):
     errors = []
     text = page_text(public, "applications")
-    for folder in ("thirdparty", "rosier"):
-        specs = sorted(glob.glob(os.path.join(root, "e2e", folder, "*.kago.yaml")))
-        if not specs:
-            errors.append(f"e2e/{folder} has no specs")
-        for spec in specs:
-            base = os.path.basename(spec)
-            if f"e2e/{folder}/{base}" not in text:
-                errors.append(f"/applications/: spec {folder}/{base} missing")
-            names = scenario_names(spec)
-            if not names:
-                errors.append(f"e2e/{folder}/{base}: no scenario names found")
-            for name in names:
-                if f"<code>{name}</code>" not in text:
-                    errors.append(f"/applications/: scenario {name} of {folder}/{base} missing")
+    specs = sorted(glob.glob(os.path.join(root, "e2e", "thirdparty", "*.kago.yaml")))
+    if not specs:
+        errors.append("e2e/thirdparty has no specs")
+    for spec in specs:
+        base = os.path.basename(spec)
+        if f"e2e/thirdparty/{base}" not in text:
+            errors.append(f"/applications/: spec thirdparty/{base} missing")
+        names = scenario_names(spec)
+        if not names:
+            errors.append(f"e2e/thirdparty/{base}: no scenario names found")
+        for name in names:
+            if f"<code>{name}</code>" not in text:
+                errors.append(f"/applications/: scenario {name} of thirdparty/{base} missing")
     return errors
 
 

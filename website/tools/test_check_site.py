@@ -29,8 +29,7 @@ PAGES = {
                  '<h2 id=app>App</h2><code>command</code>',
     "diagnostics": '<h2 id=kgo2001>KGO2001</h2>Invalid YAML Correct it.',
     "atago": '<td><code>command</code></td>',
-    "applications": 'e2e/thirdparty/demo.kago.yaml <code>first</code> <code>second</code> '
-                    'e2e/rosier/flow.kago.yaml <code>first</code> <code>second</code>',
+    "applications": 'e2e/thirdparty/demo.kago.yaml <code>first</code> <code>second</code>',
 }
 
 
@@ -43,7 +42,6 @@ class CheckSiteTest(unittest.TestCase):
         self.write("schema/atago-alignment.txt", ALIGNMENT)
         self.write("schema/diagnostics.json", json.dumps(DIAGNOSTICS))
         self.write("e2e/thirdparty/demo.kago.yaml", SPEC)
-        self.write("e2e/rosier/flow.kago.yaml", SPEC)
         for page, body in PAGES.items():
             self.write(f"public/{page}/index.html", body)
 
@@ -71,7 +69,7 @@ class CheckSiteTest(unittest.TestCase):
             "reference": ("<h2 id=app>App</h2><code>command</code>", "<h2 id=app>App</h2>", "key command missing under App"),
             "diagnostics": ("Correct it.", "", "KGO2001 fix missing"),
             "atago": ("<td><code>command</code></td>", "", "key command missing"),
-            "applications": ("e2e/rosier/flow.kago.yaml", "", "spec rosier/flow.kago.yaml missing"),
+            "applications": ("e2e/thirdparty/demo.kago.yaml", "", "spec thirdparty/demo.kago.yaml missing"),
         }
         for page, (old, new, want) in cases.items():
             with self.subTest(page=page):
@@ -80,8 +78,8 @@ class CheckSiteTest(unittest.TestCase):
                 self.write(f"public/{page}/index.html", PAGES[page])
 
     def test_scenario_names_ignore_nested_names(self):
-        self.write("e2e/rosier/flow.kago.yaml", SPEC + "  - name: nested\n")
-        names = check_site.scenario_names(os.path.join(self.root, "e2e/rosier/flow.kago.yaml"))
+        self.write("e2e/thirdparty/demo.kago.yaml", SPEC + "  - name: nested\n")
+        names = check_site.scenario_names(os.path.join(self.root, "e2e/thirdparty/demo.kago.yaml"))
         self.assertEqual(names, ["first", "second"])
 
 

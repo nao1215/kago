@@ -1,14 +1,13 @@
 {{- /* Lists the applications kago runs in CI, read from the committed specs:
      e2e/thirdparty/*.kago.yaml (toolkit and approved version from the
-     "# Toolkit:" and "# Approved-with:" header lines the K015 rule requires)
-     and e2e/rosier/*.kago.yaml. Scenario names come from the parsed YAML.
+     "# Toolkit:" and "# Approved-with:" header lines the K015 rule requires).
+     Scenario names come from the parsed YAML. rosier's specs live in the
+     rosier repository and are only linked.
      Use as {{% applications %}} so the output is Markdown and joins the table
      of contents. */ -}}
 {{- $gh := "https://github.com/nao1215/kago/blob/main/" -}}
 {{- $third := resources.Match "e2e/thirdparty/*.kago.yaml" -}}
-{{- $rosier := resources.Match "e2e/rosier/*.kago.yaml" -}}
 {{- if not $third }}{{ errorf "applications shortcode: no e2e/thirdparty specs are mounted" }}{{ end -}}
-{{- if not $rosier }}{{ errorf "applications shortcode: no e2e/rosier specs are mounted" }}{{ end -}}
 
 {{- $out := "\n## Third-party applications {#third-party}\n\n" -}}
 {{- $out = printf "%sThe kago project wrote these specs itself and runs them in its own CI against the packaged applications. They are not the applications' own tests, and the projects are not affiliated with kago.\n\n" $out -}}
@@ -25,15 +24,5 @@
   {{- $out = printf "%s| %s | %s | %s | %s | [%s.kago.yaml](%se2e/thirdparty/%s.kago.yaml) |\n" $out $name (partial "md-cell.html" $toolkit) (partial "md-cell.html" $approved) (delimit $names ", ") $name $gh $name -}}
 {{- end -}}
 
-{{- $out = printf "%s\n## rosier {#rosier}\n\nScreen flows of [rosier](https://github.com/nao1215/rosier), translated from the flow scripts in the rosier repository at the commit `.github/workflows/rosier.yml` pins.\n\n" $out -}}
-{{- $out = printf "%s| Spec | Suite | Scenarios |\n|---|---|---|\n" $out -}}
-{{- range $rosier -}}
-  {{- $file := path.Base .Name -}}
-  {{- $spec := . | transform.Unmarshal -}}
-  {{- $suite := "-" -}}
-  {{- with $spec.suite }}{{ with .name }}{{ $suite = printf "`%s`" . }}{{ end }}{{ end -}}
-  {{- $names := slice -}}
-  {{- range $spec.scenarios }}{{ $names = $names | append (printf "`%s`" .name) }}{{ end -}}
-  {{- $out = printf "%s| [%s](%se2e/rosier/%s) | %s | %s |\n" $out $file $gh $file $suite (delimit $names ", ") -}}
-{{- end -}}
+{{- $out = printf "%s\n## rosier {#rosier}\n\n[rosier](https://github.com/nao1215/rosier), an image and video viewer, keeps its screen tests as kago specs in [tests/screens](https://github.com/nao1215/rosier/tree/main/tests/screens), with the images it approved, including a spec for each bug it fixed. kago's [rosier.yml](%s.github/workflows/rosier.yml) runs them at a pinned rosier commit with kago built from each change.\n" $out $gh -}}
 {{- $out | safeHTML -}}

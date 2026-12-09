@@ -10,7 +10,6 @@ on:
       - "doc/**"
       - "schema/**"
       - "e2e/thirdparty/*.kago.yaml"
-      - "e2e/rosier/*.kago.yaml"
       - "README.md"
       - ".github/workflows/website.yml"
   pull_request:
@@ -20,7 +19,6 @@ on:
       - "doc/**"
       - "schema/**"
       - "e2e/thirdparty/*.kago.yaml"
-      - "e2e/rosier/*.kago.yaml"
       - "README.md"
       - ".github/workflows/website.yml"
   workflow_dispatch:
