@@ -15,7 +15,8 @@ var lastWidth = 0, lastHeight = 0;
 
 function emit(value) {
   var text = '\u001ekago ' + JSON.stringify(value) + '\n';
-  stdout.writeData($.NSString.alloc.initWithUTF8String(text).dataUsingEncoding($.NSUTF8StringEncoding));
+  // $() converts every character; initWithUTF8String would mangle non-ASCII.
+  stdout.writeData($(text).dataUsingEncoding($.NSUTF8StringEncoding));
 }
 
 // Modifier flags of NSEvent.

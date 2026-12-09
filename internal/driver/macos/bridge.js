@@ -12,7 +12,8 @@ var stdout = $.NSFileHandle.fileHandleWithStandardOutput;
 
 function write(value) {
   var text = '\u001ekago ' + JSON.stringify(value) + '\n';
-  stdout.writeData($.NSString.alloc.initWithUTF8String(text).dataUsingEncoding($.NSUTF8StringEncoding));
+  // $() converts every character; initWithUTF8String would mangle non-ASCII.
+  stdout.writeData($(text).dataUsingEncoding($.NSUTF8StringEncoding));
 }
 
 // Window list options: every window, or only those on screen, without the desktop.
@@ -136,6 +137,10 @@ function focused(req) {
   return at === null ? null : rect(at);
 }
 
+// cannotComplete is the accessibility error of a request the application
+// did not answer in time.
+var cannotComplete = -25204;
+
 // ping returns once the application's main thread answered an accessibility
 // request, the error code of the request otherwise.
 function ping(req) {
@@ -146,7 +151,9 @@ function ping(req) {
 }
 
 // close presses the close button of every window of the processes in pids
-// and returns how many it pressed.
+// and returns how many it pressed. An application that exits as it closes
+// the window cannot answer the press, which then reports that it could not
+// complete: that press counts.
 function close(req) {
   var pressed = 0;
   req.pids.forEach(function (pid) {
@@ -157,7 +164,9 @@ function close(req) {
     var array = list;
     for (var i = 0; i < array.count; i++) {
       var button = attribute(array.objectAtIndex(i), 'AXCloseButton');
-      if (button !== null && $.AXUIElementPerformAction(button, $('AXPress')) === 0) { pressed++; }
+      if (button === null) { continue; }
+      var result = $.AXUIElementPerformAction(button, $('AXPress'));
+      if (result === 0 || result === cannotComplete) { pressed++; }
     }
   });
   return pressed;
@@ -171,14 +180,14 @@ var mouseTypes = {
 var buttonNumbers = { left: 0, right: 1, middle: 2 };
 
 // textEvent is a key event that types e.text whatever the keyboard layout.
-// AppKit builds it, since JXA cannot hand CGEventKeyboardSetUnicodeString
-// the UTF-16 buffer it reads.
+// The text goes as an NSString, which JXA hands over as the UTF-16 buffer
+// CGEventKeyboardSetUnicodeString reads; a JS string or array arrives
+// truncated, and an NSEvent built with the text carries none.
 function textEvent(e) {
-  var keyDown = 10, keyUp = 11;
+  var event = $.CGEventCreateKeyboardEvent(null, e.code, e.down);
   var text = $(e.text);
-  var ns = $.NSEvent.keyEventWithTypeLocationModifierFlagsTimestampWindowNumberContextCharactersCharactersIgnoringModifiersIsARepeatKeyCode(
-    e.down ? keyDown : keyUp, $.NSMakePoint(0, 0), 0, 0, 0, null, text, text, false, e.code);
-  return ns.CGEvent;
+  $.CGEventKeyboardSetUnicodeString(event, Number(text.length), text);
+  return event;
 }
 
 // post sends events in order: pointer moves, button presses and releases,
