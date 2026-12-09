@@ -89,13 +89,14 @@ func (s *session) fit(ctx context.Context, w appWindow) (appWindow, error) {
 // errLeftScreen reports that the window fit was sizing is gone or off screen.
 var errLeftScreen = errors.New("the window left the screen while kago sized it")
 
-// placeTimeout bounds one place request: System Events answers within a
-// second, unless the process is exiting.
+// placeTimeout bounds one place request: the accessibility API waits at
+// most 2 seconds a request, and System Events, the fallback, answers within
+// a second unless the process is exiting.
 const placeTimeout = 5 * time.Second
 
-// place asks System Events to give the window of pid whose frame is from
-// the frame to, from an osascript process of its own that placeTimeout
-// ends, so a request System Events holds cannot hold up the bridge.
+// place gives the window of pid whose frame is from the frame to, from an
+// osascript process of its own that placeTimeout ends, so a request the
+// window's process does not answer cannot hold up the bridge.
 func (s *session) place(ctx context.Context, pid int, from, to image.Rectangle) error {
 	ctx, cancel := context.WithTimeout(ctx, placeTimeout)
 	defer cancel()
@@ -109,5 +110,7 @@ func (s *session) place(ctx context.Context, pid int, from, to image.Rectangle) 
 	if err != nil {
 		return fmt.Errorf("placing window of process %d: %w: %s", pid, err, bytes.TrimSpace(out))
 	}
+	placed := string(bytes.TrimSpace(out))
+	s.placedBy.Store(&placed)
 	return nil
 }

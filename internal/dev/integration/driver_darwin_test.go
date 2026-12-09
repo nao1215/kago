@@ -101,6 +101,18 @@ func TestMacOSCapturePixels(t *testing.T) {
 	if mismatch := gridMismatch(frame, func(x, y int) bool { return y == 0 || inCorner(x, y, 320, 240) }); mismatch != "" {
 		t.Fatal(mismatch)
 	}
+	// System Events is the fallback only: it can hold a request for minutes.
+	inspector, ok := session.(driver.Inspector)
+	if !ok {
+		t.Fatal("the macOS driver has no Inspect")
+	}
+	state, err := inspector.Inspect(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state["placed_by"] != "accessibility" {
+		t.Fatalf("placed_by %q, want the window placed through the accessibility API", state["placed_by"])
+	}
 }
 
 // TestMacOSKeys checks that chords hold their modifiers as the client reads

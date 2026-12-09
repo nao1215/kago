@@ -53,6 +53,9 @@ type session struct {
 	// slowCapture is set once the bridge could not copy a window, so
 	// captures and samples go through screencapture.
 	slowCapture atomic.Bool
+	// placedBy is how the last place request set a frame, as place.js
+	// prints it.
+	placedBy atomic.Pointer[string]
 	// hidBaseline holds the HID system's counters when the session
 	// started; human holds the KGO4006 error once they moved.
 	hidBaseline hidCounts
@@ -238,6 +241,9 @@ func (s *session) Inspect(ctx context.Context) (state map[string]any, err error)
 		}
 		if human := s.human.Load(); human != nil {
 			state["human_input"] = (*human).Error()
+		}
+		if placed := s.placedBy.Load(); placed != nil {
+			state["placed_by"] = *placed
 		}
 		var front int
 		if s.bridge.call(ctx, "frontmost", nil, &front) == nil {
