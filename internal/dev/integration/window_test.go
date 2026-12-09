@@ -640,7 +640,15 @@ scenarios:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.TrimSpace(string(data)); got != "enter 319 239\nmotion 10 10" {
-		t.Fatalf("pointer events:\n%s", got)
+	// The client can see more than one enter as the window manager maps and
+	// activates it; every event before kago's move is in the corner.
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(lines) < 2 || lines[len(lines)-1] != "motion 10 10" {
+		t.Fatalf("pointer events:\n%s", data)
+	}
+	for _, line := range lines[:len(lines)-1] {
+		if !strings.HasSuffix(line, " 319 239") {
+			t.Fatalf("pointer events before the move:\n%s", data)
+		}
 	}
 }
