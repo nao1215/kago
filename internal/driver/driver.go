@@ -182,6 +182,23 @@ const (
 // Windows lists the accepted window selections.
 var Windows = []Window{Subject, Active}
 
+// Display names the display a run drives, the key a spec's vars give a
+// value for.
+type Display string
+
+// The displays of the drivers.
+const (
+	// DisplayX11 is X11 applications on the Linux driver.
+	DisplayX11 Display = "x11"
+	// DisplayWayland is native Wayland clients on the Linux Wayland driver.
+	DisplayWayland Display = "wayland"
+	// DisplayWindows is the interactive desktop of the Windows driver.
+	DisplayWindows Display = "windows"
+)
+
+// Displays lists every display, in the order messages name them.
+var Displays = []Display{DisplayX11, DisplayWayland, DisplayWindows}
+
 // App describes a launch after scenario variable expansion.
 type App struct {
 	// WindowTitle filters initial and replacement subject titles; empty accepts any title.

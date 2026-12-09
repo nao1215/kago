@@ -226,6 +226,7 @@ var atagoExceptions = map[string]string{
 	"screen": "atago's screen asserts the rendered terminal text; kago's screen names an approved image to wait for",
 	"wait":   "atago's signal.wait blocks until a signaled process exits; kago's wait is a step that waits for one condition (a fixed delay, unchanged pixels, an approved image or a file), which atago spreads over service.ready and expectScreen",
 	"assert": "atago's step.assert checks the output of each step; kago's assert holds scenario-level, machine-independent checks such as rss_growth that are evaluated after all steps",
+	"vars":   "atago's forall.vars names the generators of a property-based scenario's text inputs; kago's vars are integers for coordinates that differ between displays, because a window frame drawn by the compositor on one display and by the application on another moves the client content by its height",
 }
 
 // kagoOnly lists the kago keys atago does not declare, and why a GUI test needs them.
@@ -247,6 +248,7 @@ var kagoOnly = map[string]string{
 	"drag":         "a GUI drag presses a button at one point and releases it at another; terminal mouse events in atago's send have no press-move-release gesture",
 	"wheel":        "GUI scrolling and zooming send wheel notches at a point; atago's terminal mouse events carry no notch count",
 	"allow_blank":  "a uniform GUI capture usually means the window has not painted yet, so kago rejects it unless the checkpoint declares the blank frame intended; text output has no such state",
+	"vars_from":    "terminal output has the same text on every system, so atago has no per-display values to share; GUI specs of one application share the coordinate offsets of each display, which one file beside the specs defines once for the whole suite",
 	"shot":         "atago snapshots text; a GUI checkpoint captures the window as a PNG and compares it with an approved image under masks and thresholds",
 }
 

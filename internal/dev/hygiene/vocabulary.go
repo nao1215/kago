@@ -239,13 +239,14 @@ func camel(key string) string {
 	return b.String()
 }
 
-// objectKind reports a kind holding an object or a list of objects, which are checked key by key.
+// objectKind reports a kind holding an object or a list of objects, which are
+// checked key by key; a list of coordinates holds scalars.
 func objectKind(k spec.Kind) bool {
 	t := k.Type
 	if t != nil && t.Kind() == reflect.Slice {
 		t = t.Elem()
 	}
-	return t != nil && t.Kind() == reflect.Struct && (k.JSON == "object" || k.JSON == "array")
+	return t != nil && t.Kind() == reflect.Struct && t != reflect.TypeFor[spec.Coordinate]() && (k.JSON == "object" || k.JSON == "array")
 }
 
 // CheckNames requires every bound field to be named after its key, and every

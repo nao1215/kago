@@ -1,0 +1,4 @@
+version: '1'
+vars: {2top: 36}
+app: {command: app, size: [320, 240]}
+scenarios: [{name: s, steps: [{key: x}]}]

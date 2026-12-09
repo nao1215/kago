@@ -75,7 +75,7 @@ func TestDiscovery(t *testing.T) {
 	if _, err := specTargets([]string{empty}); err == nil || err.Error() != fmt.Sprintf("no *.kago.yaml (or *.kago.yml) files found in %q", empty) {
 		t.Fatal(err)
 	}
-	if _, err := loadJobs([]string{dir}); err == nil {
+	if _, err := loadJobs([]string{dir}, ""); err == nil {
 		t.Fatal("invalid spec accepted")
 	}
 }
@@ -112,7 +112,7 @@ scenarios:
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := loadJobs([]string{path}); err == nil {
+	if _, err := loadJobs([]string{path}, ""); err == nil {
 		t.Fatal("normalized collision accepted")
 	}
 }
@@ -187,7 +187,7 @@ func TestSiblingScenarioCollision(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	_, err := loadJobs([]string{filepath.Join(dir, "login.kago.yaml")})
+	_, err := loadJobs([]string{filepath.Join(dir, "login.kago.yaml")}, "")
 	if err == nil || !strings.Contains(err.Error(), "settings.kago.yaml:3: scenario smoke is also defined at "+filepath.Join(dir, "login.kago.yaml")+":3") {
 		t.Fatal(err)
 	}

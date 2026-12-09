@@ -1,0 +1,5 @@
+version: '1'
+vars:
+  top: {wayland: 0, mac: 36}
+app: {command: app, size: [320, 240]}
+scenarios: [{name: s, steps: [{key: x}]}]
