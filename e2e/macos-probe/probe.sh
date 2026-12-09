@@ -19,40 +19,60 @@ te=$(pgrep -x TextEdit)
 calc=$(pgrep -x Calculator)
 echo "TextEdit $te Calculator $calc"
 {
-  echo "{\"op\":\"displays\"}"
-  sleep 0.5
-  echo "{\"op\":\"focused\"}"
-  sleep 0.3
+  echo "{\"op\":\"front\"}"
+  sleep 0.6
   echo "{\"op\":\"raise\",\"pid\":$std}"
-  sleep 0.5
-  echo "{\"op\":\"focused\"}"
+  sleep 0.6
+  echo "{\"op\":\"front\"}"
+  sleep 0.3
+  echo "{\"op\":\"front\"}"
+  sleep 0.3
+  echo "{\"op\":\"front\"}"
+  sleep 0.3
   echo "{\"op\":\"key\",\"code\":1}"
-  sleep 0.5
-  echo "{\"op\":\"sysfront\",\"pid\":$full}"
-  sleep 0.5
-  echo "{\"op\":\"focused\"}"
+  sleep 0.6
+  echo "{\"op\":\"activate2\",\"pid\":$full}"
+  sleep 0.6
+  echo "{\"op\":\"front\"}"
+  sleep 0.3
+  echo "{\"op\":\"front\"}"
+  sleep 0.3
+  echo "{\"op\":\"front\"}"
+  sleep 0.3
   echo "{\"op\":\"key\",\"code\":2}"
-  sleep 0.5
+  sleep 0.6
   echo "{\"op\":\"sysfront\",\"pid\":$std}"
-  sleep 0.5
-  echo "{\"op\":\"focused\"}"
+  sleep 0.6
+  echo "{\"op\":\"front\"}"
+  sleep 0.3
+  echo "{\"op\":\"front\"}"
+  sleep 0.3
+  echo "{\"op\":\"front\"}"
+  sleep 0.3
   echo "{\"op\":\"key\",\"code\":3}"
-  sleep 0.5
-  echo "{\"op\":\"place\",\"pid\":$full,\"x\":0,\"y\":40,\"w\":1280,\"h\":800}"
-  sleep 1
-  echo "{\"op\":\"windows\",\"pid\":$full}"
+  sleep 0.6
+  echo "{\"op\":\"raise\",\"pid\":$full}"
+  sleep 0.6
+  echo "{\"op\":\"front\"}"
   sleep 0.3
+  echo "{\"op\":\"front\"}"
+  sleep 0.3
+  echo "{\"op\":\"front\"}"
+  sleep 0.3
+  echo "{\"op\":\"key\",\"code\":5}"
+  sleep 0.6
   echo "{\"op\":\"mode\",\"w\":1920,\"h\":1080}"
-  sleep 2
+  sleep 3
   echo "{\"op\":\"displays\"}"
-  sleep 0.5
+  sleep 0.6
   echo "{\"op\":\"place\",\"pid\":$full,\"x\":0,\"y\":40,\"w\":1280,\"h\":800}"
   sleep 1
   echo "{\"op\":\"windows\",\"pid\":$full}"
-  sleep 0.3
+  sleep 0.6
 } | osascript -l JavaScript "$here/bridge.js" >"$out/bridge.out" 2>"$out/bridge.err"
 echo "--- bridge"
 cat "$out/bridge.out"
+lsappinfo front || true
 echo "--- bridge stderr"
 cat "$out/bridge.err"
 std_id=$(sed -n 's/.*"kCGWindowNumber":\([0-9]*\).*"kCGWindowOwnerPID":'"$std"'.*/\1/p' "$out/bridge.out" | head -1)

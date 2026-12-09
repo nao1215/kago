@@ -147,7 +147,7 @@ function setMode(w, h) {
   var modes = ObjC.castRefToObject($.CGDisplayCopyAllDisplayModes(id, null));
   for (var i = 0; i < modes.count; i++) {
     var m = modes.objectAtIndex(i);
-    if ($.CGDisplayModeGetWidth(m) === w && $.CGDisplayModeGetHeight(m) === h) {
+    if (Number($.CGDisplayModeGetWidth(m)) === w && Number($.CGDisplayModeGetHeight(m)) === h) {
       return $.CGDisplaySetDisplayMode(id, m, null);
     }
   }
@@ -194,7 +194,14 @@ function handle(req) {
       $.CGEventPost(0, d);
       $.CGEventPost(0, $.CGEventCreateKeyboardEvent(null, req.code, false));
       return 'ok';
-    case 'front': return $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
+    case 'front':
+      $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.01));
+      return $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
+    case 'activate2':
+      var ra = $.NSRunningApplication.runningApplicationWithProcessIdentifier(req.pid);
+      var r = ra.activateWithOptions(3);
+      $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.01));
+      return r;
     case 'activate':
       return $.NSRunningApplication.runningApplicationWithProcessIdentifier(req.pid).activateWithOptions(2);
     default: return 'unknown ' + req.op;
