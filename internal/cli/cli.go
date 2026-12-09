@@ -186,7 +186,7 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	if selected.serial && *parallel > 1 {
 		return emit(stderr, diag.Invocation.Errorf("--parallel %d: this driver sends real input to the one interactive desktop, so it runs one scenario at a time; run specs in parallel as separate CI jobs, such as a job matrix", *parallel))
 	}
-	jobs, err := loadJobs(flags.Args())
+	jobs, err := loadJobs(flags.Args(), selected.display)
 	if err != nil {
 		return emit(stderr, diag.Ensure(err, diag.Selection))
 	}
@@ -277,7 +277,9 @@ func suites(jobs []job) []*spec.Spec {
 	return out
 }
 
-func loadJobs(paths []string) ([]job, error) {
+// loadJobs loads every selected spec, with its coordinate expressions
+// evaluated for display, before any scenario runs.
+func loadJobs(paths []string, display driver.Display) ([]job, error) {
 	files, err := specTargets(paths)
 	if err != nil {
 		return nil, err
@@ -285,7 +287,7 @@ func loadJobs(paths []string) ([]job, error) {
 	specs := make([]*spec.Spec, 0, len(files))
 	lines := make([][]int, 0, len(files))
 	for _, path := range files {
-		suite, located, err := spec.LoadLines(path)
+		suite, located, err := spec.LoadLines(path, display)
 		if err != nil {
 			return nil, err
 		}
@@ -398,6 +400,8 @@ type platform struct {
 	factory driver.Factory
 	// serial reports a driver that drives one shared desktop, one scenario at a time.
 	serial bool
+	// display is the key of the driver's values in a spec's vars.
+	display driver.Display
 }
 
 // The --display values: the Linux display server a run drives.

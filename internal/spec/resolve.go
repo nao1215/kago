@@ -72,7 +72,7 @@ type Settle struct {
 
 // Settle applies the settling defaults.
 func (s Settling) Settle() Settle {
-	return Settle{Quiet: s.StableFor.Or(defaultStableFor), Timeout: s.Timeout.Or(defaultSettleTimeout), Masks: s.Masks, AfterInput: s.AfterInput == nil || *s.AfterInput}
+	return Settle{Quiet: s.StableFor.Or(defaultStableFor), Timeout: s.Timeout.Or(defaultSettleTimeout), Masks: s.Masks.Ints(), AfterInput: s.AfterInput == nil || *s.AfterInput}
 }
 
 // After reports whether the step's input is followed by automatic settling.
@@ -92,7 +92,7 @@ func (s Settle) Of(step Step) Settle {
 // Settle is the visual condition of a pixels wait: without stable_for it
 // holds for the quiet interval of the scenario's settling.
 func (w Wait) Settle(settling Settle) Settle {
-	return Settle{Quiet: w.StableFor.Or(settling.Quiet), Timeout: w.Timeout.Or(defaultSettleTimeout), Masks: w.Masks}
+	return Settle{Quiet: w.StableFor.Or(settling.Quiet), Timeout: w.Timeout.Or(defaultSettleTimeout), Masks: w.Masks.Ints()}
 }
 
 // Hold is how long a file or screen wait's condition must hold.

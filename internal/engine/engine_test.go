@@ -377,6 +377,17 @@ func TestStepStableForReplacesQuietInterval(t *testing.T) {
 }
 
 // dur parses a test duration literal.
+// rects builds mask rectangles of integers.
+func rects(rectangles ...[]int) spec.Rectangles {
+	out := make(spec.Rectangles, len(rectangles))
+	for i, r := range rectangles {
+		for _, v := range r {
+			out[i] = append(out[i], spec.Coordinate{Value: v})
+		}
+	}
+	return out
+}
+
 func dur(text string) spec.Duration {
 	var d spec.Duration
 	if err := d.UnmarshalJSON([]byte(strconv.Quote(text))); err != nil {

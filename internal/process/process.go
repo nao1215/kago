@@ -333,6 +333,18 @@ func (c *Child) Wait() error {
 	return errors.Join(c.err, c.outputErr)
 }
 
+// Exit waits like Wait and describes how the process ended for an error
+// message: its error, or exit status 0 when it ended cleanly.
+func (c *Child) Exit() error {
+	if err := c.Wait(); err != nil {
+		return err
+	}
+	return errExitedCleanly
+}
+
+// errExitedCleanly describes a process that ended without an error.
+var errExitedCleanly = errors.New("exit status 0")
+
 // CheckExecutable verifies that a command can be resolved on the current PATH.
 func CheckExecutable(name string) error {
 	_, err := exec.LookPath(name)

@@ -288,7 +288,7 @@ func (s *session) target(ctx context.Context) (rect, error) {
 			return ok, err
 		}
 		if linuxhost.Gone(s.app) {
-			return false, fmt.Errorf("application exited without a window: %w", s.app.Wait())
+			return false, fmt.Errorf("application exited without a window: %w", s.app.Exit())
 		}
 		if !driver.WaitsForWindow(ctx) {
 			return false, driver.ErrWindowUnavailable

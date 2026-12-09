@@ -139,7 +139,7 @@ func TestWriteReport(t *testing.T) {
 
 func TestStepKind(t *testing.T) {
 	text := "hi"
-	for want, step := range map[string]spec.Step{"shot": {Shot: &spec.Shot{}}, "wait": {Wait: &spec.Wait{}}, "type": {Type: &text}, "click": {Click: []int{1, 2}}, "step": {}} {
+	for want, step := range map[string]spec.Step{"shot": {Shot: &spec.Shot{}}, "wait": {Wait: &spec.Wait{}}, "type": {Type: &text}, "click": {Click: []spec.Coordinate{{Value: 1}, {Value: 2}}}, "step": {}} {
 		if got := stepKind(step); got != want {
 			t.Fatalf("got %q want %q", got, want)
 		}

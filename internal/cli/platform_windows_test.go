@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/nao1215/kago/internal/driver"
 )
 
 // TestWindowsRunsOneScenarioAtATime refuses --parallel above 1 instead of
@@ -30,5 +32,13 @@ func TestWindowsRunsOneScenarioAtATime(t *testing.T) {
 		if code := Run(context.Background(), tc.args, &out, &out); code != 3 || !strings.HasPrefix(out.String(), tc.want) {
 			t.Fatalf("%v: exit %d: %q, want %q", tc.args, code, out.String(), tc.want)
 		}
+	}
+}
+
+// TestWindowsDisplayVars selects the windows values of a spec's vars.
+func TestWindowsDisplayVars(t *testing.T) {
+	selected, err := platformDriver(platformOptions{})
+	if err != nil || selected.display != driver.DisplayWindows {
+		t.Fatalf("%q %v", selected.display, err)
 	}
 }

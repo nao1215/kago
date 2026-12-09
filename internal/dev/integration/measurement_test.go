@@ -96,7 +96,7 @@ func TestHeadlessMeasuredAnimation(t *testing.T) {
 			dir := t.TempDir()
 			retainFailure(t, dir)
 			path := filepath.Join(dir, "animation.kago.yaml")
-			source := "version: '1'\napp:\n  command: " + app + "\n  size: [320, 240]\n  env: {KAGO_READY: '${workdir}/ready'}\n  idle: {file: ready, equals: idle, stable_for: 450ms, timeout: 2s}\nsettling: {stable_for: 400ms, timeout: 15s}\nscenarios:\n  - name: animation\n    steps:\n      - key: d\n      - shot: {name: target, masks: [[290, 210, 30, 30]]}\n      - key: r\n      - key: g\n        record: {name: redraw, until: " + until + "}\n      - shot: {name: final, masks: [[290, 210, 30, 30]]}\n"
+			source := "version: '1'\napp:\n  command: " + app + "\n  size: [320, 240]\n  env: {KAGO_READY: '${workdir}/ready', KAGO_INPUT_LOG: '${workdir}/input'}\n  idle: {file: ready, equals: idle, stable_for: 450ms, timeout: 2s}\nsettling: {stable_for: 400ms, timeout: 15s}\nscenarios:\n  - name: animation\n    steps:\n      - key: d\n      - shot: {name: target, masks: [[290, 210, 30, 30]]}\n      - key: r\n      - key: g\n        record: {name: redraw, until: " + until + "}\n      - shot: {name: final, masks: [[290, 210, 30, 30]]}\n"
 			// #nosec G703 -- The fixture is written inside this test's temporary directory.
 			if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 				t.Fatal(err)
@@ -110,7 +110,9 @@ func TestHeadlessMeasuredAnimation(t *testing.T) {
 					t.Fatal(err)
 				}
 				if code := kago(t, path, artifacts); code != 0 {
-					t.Fatalf("measured animation exit %d", code)
+					// #nosec G304 -- The log is written inside this test's directory.
+					read, err := os.ReadFile(filepath.Join(dir, "input"))
+					t.Fatalf("measured animation exit %d; the client read %q (%v)", code, read, err)
 				}
 			}
 			// #nosec G304 -- The report is generated inside this test's directory.

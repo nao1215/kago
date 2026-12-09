@@ -121,7 +121,8 @@ func TestFormatProperties(t *testing.T) {
 		suite.App.Env = map[string]string{"VALUE": rapid.String().Draw(t, "environment text")}
 		s := &suite.Scenarios[0]
 		for range rapid.IntRange(1, 12).Draw(t, "steps") {
-			point := []int{rapid.IntRange(0, 319).Draw(t, "x"), rapid.IntRange(0, 239).Draw(t, "y")}
+			x, y := rapid.IntRange(0, 319).Draw(t, "x"), rapid.IntRange(0, 239).Draw(t, "y")
+			point := literals(x, y)
 			switch rapid.IntRange(0, 7).Draw(t, "kind") {
 			case 0:
 				s.Steps = append(s.Steps, spec.Step{Click: point, Times: 2, Button: "right"})
@@ -129,7 +130,7 @@ func TestFormatProperties(t *testing.T) {
 				text := rapid.String().Draw(t, "text")
 				s.Steps = append(s.Steps, spec.Step{Type: &text})
 			case 2:
-				s.Steps = append(s.Steps, spec.Step{Wait: &spec.Wait{Pixels: spec.Unchanged, StableFor: duration(t, "10ms"), Timeout: duration(t, "1s"), Masks: [][]int{{point[0], point[1], 1, 1}}}})
+				s.Steps = append(s.Steps, spec.Step{Wait: &spec.Wait{Pixels: spec.Unchanged, StableFor: duration(t, "10ms"), Timeout: duration(t, "1s"), Masks: spec.Rectangles{literals(x, y, 1, 1)}}})
 			case 3:
 				value := rapid.Bool().Draw(t, "after")
 				s.Steps = append(s.Steps, spec.Step{Move: point, AfterInput: &value})
@@ -137,9 +138,9 @@ func TestFormatProperties(t *testing.T) {
 				key := rapid.SampledFrom([]string{"x", "ctrl-b", "shift-right"}).Draw(t, "key")
 				s.Steps = append(s.Steps, spec.Step{Key: &key})
 			case 5:
-				s.Steps = append(s.Steps, spec.Step{Drag: []int{0, 0, point[0], point[1]}})
+				s.Steps = append(s.Steps, spec.Step{Drag: literals(0, 0, x, y)})
 			case 6:
-				s.Steps = append(s.Steps, spec.Step{Wheel: []int{point[0], point[1], rapid.IntRange(-5, 5).Filter(func(n int) bool { return n != 0 }).Draw(t, "notches")}, Mods: []driver.Modifier{driver.Ctrl}})
+				s.Steps = append(s.Steps, spec.Step{Wheel: literals(x, y, rapid.IntRange(-5, 5).Filter(func(n int) bool { return n != 0 }).Draw(t, "notches")), Mods: []driver.Modifier{driver.Ctrl}})
 			case 7:
 				channel := rapid.IntRange(0, 255).Draw(t, "channel")
 				percent := float64(rapid.IntRange(0, 100).Draw(t, "percent"))
@@ -205,6 +206,15 @@ func TestVocabularyMeasureNamesGuard(t *testing.T) {
 			t.Fatal("scenario prefix accepted", name, err)
 		}
 	}
+}
+
+// literals builds coordinates written as integers.
+func literals(values ...int) []spec.Coordinate {
+	out := make([]spec.Coordinate, len(values))
+	for i, v := range values {
+		out[i] = spec.Coordinate{Value: v}
+	}
+	return out
 }
 
 func duration(t *rapid.T, text string) spec.Duration {

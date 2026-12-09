@@ -1,6 +1,9 @@
 version: '1'
 suite:
   name: driver-contracts
+vars:
+  inset: 30
+vars_from: displays.kago-vars.yaml
 app:
   command: kago-testapp
   size:
@@ -27,7 +30,7 @@ scenarios:
   - type: Hello
   - shot: text
   - click:
-    - 80
+    - "${pointer}"
     - 80
   - shot: click
   - click:
@@ -42,7 +45,7 @@ scenarios:
   - shot: right-click
   - move:
     - 20
-    - 80
+    - "${pointer}"
   - drag:
     - 20
     - 80
@@ -68,9 +71,9 @@ scenarios:
   - shot:
       name: masked
       masks:
-      - - 290
+      - - "320 - ${inset}"
         - 210
-        - 30
+        - "${inset}"
         - 30
 - name: parallel
   steps:

@@ -122,6 +122,7 @@ e2e-windows:
 	$(GO) test -count=1 -run 'Windows' $(E2E_TEST_FLAGS) ./internal/cli ./internal/process $(E2E_TEST_ARGS)
 	rm -rf '$(WINDOWS_ARTIFACTS)/driver' && mkdir -p '$(WINDOWS_ARTIFACTS)/driver'
 	sed 's|command: kago-testapp|command: $(WINDOWS_ROOT)/bin/kago-testapp.exe|' e2e/driver.kago.yaml > '$(WINDOWS_ARTIFACTS)/driver/driver.kago.yaml'
+	cp e2e/displays.kago-vars.yaml '$(WINDOWS_ARTIFACTS)/driver/'
 	bin/kago.exe snapshot update --debug-steps --keep-shots --artifacts-dir '$(WINDOWS_ARTIFACTS)/driver/approve' '$(WINDOWS_ARTIFACTS)/driver/driver.kago.yaml'
 	bin/kago.exe run --debug-steps --keep-shots --artifacts-dir '$(WINDOWS_ARTIFACTS)/driver/run' '$(WINDOWS_ARTIFACTS)/driver/driver.kago.yaml'
 	KAGO_E2E_ARTIFACTS=$(WINDOWS_ARTIFACTS)/integration KAGO_BIN=$(WINDOWS_ROOT)/bin/kago.exe KAGO_TESTAPP=$(WINDOWS_ROOT)/bin/kago-testapp.exe $(GO) test -v -tags=e2e -count=1 -timeout=12m -run '$(WINDOWS_E2E)' $(E2E_TEST_FLAGS) ./internal/dev/integration $(E2E_TEST_ARGS)

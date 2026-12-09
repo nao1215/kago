@@ -97,6 +97,26 @@ func integers(n int, items ...map[string]any) map[string]any {
 	return map[string]any{"type": "array", "minItems": n, "maxItems": n, "items": map[string]any{"type": "integer"}, "prefixItems": items}
 }
 
+// coordinateSchema accepts n coordinates, each an integer or an expression
+// string; the bounds of items apply to the integers.
+func coordinateSchema(n int, items ...map[string]any) map[string]any {
+	schema := integers(n, items...)
+	schema["items"] = map[string]any{"oneOf": []any{map[string]any{"type": "integer"}, map[string]any{"type": "string", "pattern": expressionPattern}}}
+	return schema
+}
+
+// varsSchema is a mapping of var names to an integer or to integers by display.
+func varsSchema() map[string]any {
+	limit := map[string]any{"type": "integer", "minimum": -maxInteger, "maximum": maxInteger}
+	displays := map[string]any{}
+	for _, d := range driver.Displays {
+		displays[string(d)] = limit
+	}
+	perDisplay := map[string]any{"type": "object", "minProperties": 1, "additionalProperties": false, "properties": displays}
+	names := map[string]any{"pattern": varName.String(), "not": map[string]any{"enum": builtins}}
+	return map[string]any{"type": "object", "propertyNames": names, "additionalProperties": map[string]any{"oneOf": []any{limit, perDisplay}}}
+}
+
 func atLeast(n int) map[string]any { return map[string]any{"type": "integer", "minimum": n} }
 
 // enum accepts exactly the given names, decoded into their named string type.
@@ -140,14 +160,16 @@ func nonempty(v reflect.Value) error {
 	return nil
 }
 
-// coordinates requires n integers whose first positions values are client coordinates.
+// coordinates requires n coordinates whose first positions values are client
+// coordinates; an expression's value is checked once it is known.
 func coordinates(n, positions int) func(reflect.Value) error {
 	return func(v reflect.Value) error {
-		if v.Len() != n {
+		points, ok := v.Interface().([]Coordinate)
+		if !ok || len(points) != n {
 			return fmt.Errorf("expected %d integers", n)
 		}
-		for i := range positions {
-			if v.Index(i).Int() < 0 {
+		for _, p := range points[:positions] {
+			if p.known() && p.Value < 0 {
 				return fmt.Errorf("coordinates must not be negative")
 			}
 		}
@@ -158,6 +180,7 @@ func coordinates(n, positions int) func(reflect.Value) error {
 var (
 	stringType  = reflect.TypeFor[string]()
 	intsType    = reflect.TypeFor[[]int]()
+	pointsType  = reflect.TypeFor[[]Coordinate]()
 	stringsType = reflect.TypeFor[map[string]string]()
 	boolType    = reflect.TypeFor[bool]()
 )
@@ -188,16 +211,17 @@ var kinds = map[string]kind{
 	"spec_file":    {stringType, shape(map[string]any{"type": "string"}), nil, []string{`setup.txt`, `/abs`, `../a`}},
 	"dir":          {stringType, shape(map[string]any{"type": "string"}), checkPath("dir"), []string{`sub`, `/abs`, `../a`, `'${workdir}'`, `'.'`}},
 	"size":         {intsType, shape(integers(2, map[string]any{"minimum": 1, "maximum": driver.MaxSide}, map[string]any{"minimum": 1, "maximum": driver.MaxSide})), checkSize, []string{`[1, 1]`, `[8192, 3906]`, `[0, 1]`, `[8193, 1]`, `[8192, 8192]`, `[1]`}},
-	"point":        {intsType, shape(integers(2, atLeast(0), atLeast(0))), coordinates(2, 2), []string{`[0, 0]`, `[-1, 0]`, `[1]`, `[1, 2, 3]`}},
-	"drag":         {intsType, shape(integers(4, atLeast(0), atLeast(0), atLeast(0), atLeast(0))), coordinates(4, 4), []string{`[0, 0, 1, 1]`, `[0, 0, -1, 1]`, `[0, 0, 1]`}},
-	"wheel":        {intsType, shape(integers(3, atLeast(0), atLeast(0), map[string]any{"minimum": -maxNotches, "maximum": maxNotches})), checkWheel, []string{`[0, 0, 1]`, `[0, 0, -1000]`, `[0, 0, 1001]`, `[-1, 0, 1]`, `[0, 0]`}},
-	"rectangles": {reflect.TypeFor[[][]int](), shape(map[string]any{"type": "array", "items": integers(4, atLeast(0), atLeast(0), atLeast(1), atLeast(1))}), func(v reflect.Value) error {
-		masks, ok := v.Interface().([][]int)
+	"point":        {pointsType, shape(coordinateSchema(2, atLeast(0), atLeast(0))), coordinates(2, 2), []string{`[0, 0]`, `[-1, 0]`, `[1]`, `[1, 2, 3]`, `[0, '1 + 2']`, `[0, '1 - 2']`, `[0, '${a}']`, `[0, '1 +']`, `[0, x]`, `[0, 1.5]`}},
+	"drag":         {pointsType, shape(coordinateSchema(4, atLeast(0), atLeast(0), atLeast(0), atLeast(0))), coordinates(4, 4), []string{`[0, 0, 1, 1]`, `[0, 0, -1, 1]`, `[0, 0, 1]`, `[0, 0, 1, '2 - 1']`}},
+	"wheel":        {pointsType, shape(coordinateSchema(3, atLeast(0), atLeast(0), map[string]any{"minimum": -maxNotches, "maximum": maxNotches})), checkWheel, []string{`[0, 0, 1]`, `[0, 0, -1000]`, `[0, 0, 1001]`, `[-1, 0, 1]`, `[0, 0]`, `[0, 0, '1000 + 1']`}},
+	"rectangles": {reflect.TypeFor[Rectangles](), shape(map[string]any{"type": "array", "items": coordinateSchema(4, atLeast(0), atLeast(0), atLeast(1), atLeast(1))}), func(v reflect.Value) error {
+		masks, ok := v.Interface().(Rectangles)
 		if !ok {
-			return fmt.Errorf("rectangles: %s is not [][]int", v.Type())
+			return fmt.Errorf("rectangles: %s is not Rectangles", v.Type())
 		}
-		return validateMasks(masks)
-	}, []string{`[[0, 0, 1, 1]]`, `[]`, `[[0, 0, 0, 1]]`, `[[-1, 0, 1, 1]]`, `[[0, 0, 1]]`}},
+		return checkRectangles(masks)
+	}, []string{`[[0, 0, 1, 1]]`, `[]`, `[[0, 0, 0, 1]]`, `[[-1, 0, 1, 1]]`, `[[0, 0, 1]]`, `[[0, 0, '2 - 1', 1]]`, `[[0, 0, '1 - 1', 1]]`}},
+	"vars":     {reflect.TypeFor[map[string]Var](), varsSchema, checkVarNames, []string{`{a: 1}`, `{a: -1}`, `{a: {wayland: 1, windows: 2}}`, `{a: {}}`, `{a: {mac: 1}}`, `{workdir: 1}`, `{1a: 1}`, `{a: x}`, `{a: 2147483648}`, `[a]`}},
 	"duration": {durationType, shape(map[string]any{"type": "string", "pattern": durationPattern, "not": map[string]any{"pattern": zeroDurationPattern}}), nil, []string{`1ns`, `1s`, `1h`, `0s`, `-1s`, `1`, `x`, `''`}},
 	"boolean":  {boolType, shape(map[string]any{"type": "boolean"}), nil, []string{`true`, `false`, `'true'`, `1`}},
 	"channel": {reflect.TypeFor[int](), shape(map[string]any{"type": "integer", "minimum": 0, "maximum": 255}), func(v reflect.Value) error {
@@ -261,7 +285,7 @@ func checkWheel(v reflect.Value) error {
 	if err := coordinates(3, 2)(v); err != nil {
 		return err
 	}
-	if n := v.Index(2).Int(); n < -maxNotches || n > maxNotches {
+	if n, ok := v.Index(2).Interface().(Coordinate); ok && n.known() && (n.Value < -maxNotches || n.Value > maxNotches) {
 		return fmt.Errorf("wheel notches exceed 1000")
 	}
 	return nil
@@ -287,10 +311,29 @@ func checkPercent(percent float64) error {
 	return nil
 }
 
+// errMask rejects a mask rectangle that cannot hold.
+var errMask = errors.New("mask requires nonnegative x,y and positive width,height")
+
 func validateMasks(masks [][]int) error {
 	for _, r := range masks {
 		if len(r) != 4 || r[0] < 0 || r[1] < 0 || r[2] <= 0 || r[3] <= 0 {
-			return fmt.Errorf("mask requires nonnegative x,y and positive width,height")
+			return errMask
+		}
+	}
+	return nil
+}
+
+// checkRectangles is validateMasks for written rectangles; an expression's
+// value is checked once it is known.
+func checkRectangles(masks Rectangles) error {
+	for _, r := range masks {
+		if len(r) != 4 {
+			return errMask
+		}
+		for i, c := range r {
+			if c.known() && (c.Value < 0 || i >= 2 && c.Value == 0) {
+				return errMask
+			}
 		}
 	}
 	return nil

@@ -295,7 +295,15 @@
           "description": "Client rectangles excluded from visual changes: in settling, in a pixels wait, or in a shot and every screen wait naming it.",
           "items": {
             "items": {
-              "type": "integer"
+              "oneOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^\\s*([0-9]+|\\$\\{[a-zA-Z_][a-zA-Z0-9_]*\\})(\\s*[-+]\\s*([0-9]+|\\$\\{[a-zA-Z_][a-zA-Z0-9_]*\\}))*\\s*$",
+                  "type": "string"
+                }
+              ]
             },
             "maxItems": 4,
             "minItems": 4,
@@ -356,7 +364,15 @@
               "description": "Client rectangles excluded from visual changes: in settling, in a pixels wait, or in a shot and every screen wait naming it.",
               "items": {
                 "items": {
-                  "type": "integer"
+                  "oneOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "pattern": "^\\s*([0-9]+|\\$\\{[a-zA-Z_][a-zA-Z0-9_]*\\})(\\s*[-+]\\s*([0-9]+|\\$\\{[a-zA-Z_][a-zA-Z0-9_]*\\}))*\\s*$",
+                      "type": "string"
+                    }
+                  ]
                 },
                 "maxItems": 4,
                 "minItems": 4,
@@ -429,6 +445,55 @@
         "threshold": {
           "$ref": "#/$defs/Threshold",
           "description": "Allowed channel delta and changed-pixel percentage. A screen wait compares with the threshold of the shot it names."
+        },
+        "vars": {
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "maximum": 2147483647,
+                "minimum": -2147483647,
+                "type": "integer"
+              },
+              {
+                "additionalProperties": false,
+                "minProperties": 1,
+                "properties": {
+                  "wayland": {
+                    "maximum": 2147483647,
+                    "minimum": -2147483647,
+                    "type": "integer"
+                  },
+                  "windows": {
+                    "maximum": 2147483647,
+                    "minimum": -2147483647,
+                    "type": "integer"
+                  },
+                  "x11": {
+                    "maximum": 2147483647,
+                    "minimum": -2147483647,
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              }
+            ]
+          },
+          "description": "Integers by name for the coordinates of click, move, drag, wheel and masks, which may be written as a string such as \"${top} + 12\": integers and ${name} vars joined by + or -. A var is one integer for every display, or a mapping of displays to integers (x11, wayland, windows); kago run evaluates every expression for the display it drives before any scenario starts and rejects a var without a value for that display. Names are letters, digits and _, not workdir, specdir or scenario. Vars do not expand in text.",
+          "propertyNames": {
+            "not": {
+              "enum": [
+                "scenario",
+                "specdir",
+                "workdir"
+              ]
+            },
+            "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+          },
+          "type": "object"
+        },
+        "vars_from": {
+          "description": "File of more vars in the format of vars, resolved relative to the spec file's directory unless absolute, so specs can share one definition. A name it defines must not also be in vars.",
+          "type": "string"
         },
         "version": {
           "const": "1",
@@ -507,7 +572,15 @@
         "click": {
           "description": "Client position to click.",
           "items": {
-            "type": "integer"
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "pattern": "^\\s*([0-9]+|\\$\\{[a-zA-Z_][a-zA-Z0-9_]*\\})(\\s*[-+]\\s*([0-9]+|\\$\\{[a-zA-Z_][a-zA-Z0-9_]*\\}))*\\s*$",
+                "type": "string"
+              }
+            ]
           },
           "maxItems": 2,
           "minItems": 2,
@@ -526,7 +599,15 @@
         "drag": {
           "description": "Client start and end coordinates [x1,y1,x2,y2].",
           "items": {
-            "type": "integer"
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "pattern": "^\\s*([0-9]+|\\$\\{[a-zA-Z_][a-zA-Z0-9_]*\\})(\\s*[-+]\\s*([0-9]+|\\$\\{[a-zA-Z_][a-zA-Z0-9_]*\\}))*\\s*$",
+                "type": "string"
+              }
+            ]
           },
           "maxItems": 4,
           "minItems": 4,
@@ -571,7 +652,15 @@
         "move": {
           "description": "Client position to move the pointer to.",
           "items": {
-            "type": "integer"
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "pattern": "^\\s*([0-9]+|\\$\\{[a-zA-Z_][a-zA-Z0-9_]*\\})(\\s*[-+]\\s*([0-9]+|\\$\\{[a-zA-Z_][a-zA-Z0-9_]*\\}))*\\s*$",
+                "type": "string"
+              }
+            ]
           },
           "maxItems": 2,
           "minItems": 2,
@@ -625,7 +714,15 @@
         "wheel": {
           "description": "Client coordinates and signed wheel notches [x,y,notches].",
           "items": {
-            "type": "integer"
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "pattern": "^\\s*([0-9]+|\\$\\{[a-zA-Z_][a-zA-Z0-9_]*\\})(\\s*[-+]\\s*([0-9]+|\\$\\{[a-zA-Z_][a-zA-Z0-9_]*\\}))*\\s*$",
+                "type": "string"
+              }
+            ]
           },
           "maxItems": 3,
           "minItems": 3,
@@ -721,7 +818,15 @@
           "description": "Client rectangles excluded from visual changes: in settling, in a pixels wait, or in a shot and every screen wait naming it.",
           "items": {
             "items": {
-              "type": "integer"
+              "oneOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^\\s*([0-9]+|\\$\\{[a-zA-Z_][a-zA-Z0-9_]*\\})(\\s*[-+]\\s*([0-9]+|\\$\\{[a-zA-Z_][a-zA-Z0-9_]*\\}))*\\s*$",
+                  "type": "string"
+                }
+              ]
             },
             "maxItems": 4,
             "minItems": 4,
@@ -822,7 +927,15 @@
           "description": "Client rectangles excluded from visual changes: in settling, in a pixels wait, or in a shot and every screen wait naming it.",
           "items": {
             "items": {
-              "type": "integer"
+              "oneOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^\\s*([0-9]+|\\$\\{[a-zA-Z_][a-zA-Z0-9_]*\\})(\\s*[-+]\\s*([0-9]+|\\$\\{[a-zA-Z_][a-zA-Z0-9_]*\\}))*\\s*$",
+                  "type": "string"
+                }
+              ]
             },
             "maxItems": 4,
             "minItems": 4,

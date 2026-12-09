@@ -26,6 +26,9 @@ type sender struct {
 	// held lists the virtual keys and button masks pressed and not
 	// released; only the sender's thread touches it.
 	held []heldInput
+	// attached is the thread the input thread is attached to, 0 for none;
+	// only the sender's thread touches it.
+	attached uint32
 }
 
 // heldInput is a key or mouse button kago pressed.
@@ -68,7 +71,7 @@ func (s *sender) run(ready chan<- error) {
 		f()
 	}
 	// What is left held is released whatever the result; nobody waits for it.
-	if s.releaseAll() != nil || s.blocking {
+	if errors.Join(s.detach(), s.releaseAll()) != nil || s.blocking {
 		value(procBlockInput, 0)
 	}
 }
@@ -107,6 +110,38 @@ func (s *sender) send(events []input) error {
 		return errors.Join(failure(fmt.Sprintf("SendInput inserted %d of %d events", n, len(events)), err), s.releaseAll())
 	}
 	return nil
+}
+
+// attach attaches the input thread to thread, the thread of the window
+// that reads the input, and keeps it attached until detach or an attach to
+// another thread. Windows resets the key state GetKeyState reports on every
+// AttachThreadInput call, to the keys down at that moment: a call while the
+// application has key messages left to read makes it read them against the
+// wrong state, such as a chord's key without the modifier sent before it.
+// Callers therefore attach before they send input and detach only after a
+// fence, when no input kago sent is unread.
+func (s *sender) attach(thread uint32) error {
+	if thread == s.attached || thread == s.thread {
+		return nil
+	}
+	if err := s.detach(); err != nil {
+		return err
+	}
+	if err := check(procAttachThreadInput, uintptr(s.thread), uintptr(thread), 1); err != nil {
+		return err
+	}
+	s.attached = thread
+	return nil
+}
+
+// detach ends the attachment attach made, if any.
+func (s *sender) detach() error {
+	if s.attached == 0 {
+		return nil
+	}
+	thread := s.attached
+	s.attached = 0
+	return check(procAttachThreadInput, uintptr(s.thread), uintptr(thread), 0)
 }
 
 // track records a press and forgets its release.

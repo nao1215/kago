@@ -1,0 +1,5 @@
+version: '1'
+vars:
+  workdir: 1
+app: {command: app, size: [320, 240]}
+scenarios: [{name: s, steps: [{key: x}]}]

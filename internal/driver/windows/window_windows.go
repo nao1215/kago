@@ -265,7 +265,7 @@ func (s *session) target(ctx context.Context) (appWindow, error) {
 			}
 		}
 		if !s.app.Running() {
-			return false, fmt.Errorf("application exited without a shown window: %w", s.app.Wait())
+			return false, fmt.Errorf("application exited without a shown window: %w", s.app.Exit())
 		}
 		if !driver.WaitsForWindow(ctx) {
 			return false, driver.ErrWindowUnavailable
@@ -353,26 +353,34 @@ func (s *session) ActiveClient() uint64 {
 // it can open the menu.
 func (s *session) foreground(ctx context.Context, h win.HWND) error {
 	attempts := 0
+	var refused error
 	return poll(ctx, func() (bool, error) {
 		if win.GetForegroundWindow() == h {
 			return true, nil
 		}
-		if err := s.raise(h, attempts > 0 && s.ActiveClient() == 0); err != nil {
+		var err error
+		if refused, err = s.raise(h, attempts > 0 && s.ActiveClient() == 0); err != nil {
 			return false, err
 		}
 		attempts++
 		return win.GetForegroundWindow() == h, nil
 	}, func(err error) error {
 		foreground := win.GetForegroundWindow()
+		if refused != nil {
+			err = errors.Join(err, fmt.Errorf("attaching to the thread of the foreground window: %w", refused))
+		}
 		return fmt.Errorf("window %#x did not come to the foreground; the foreground window is %#x %q: %w", h, foreground, windowText(foreground), err)
 	})
 }
 
 // raise asks Windows to put h in front from the input thread, attached to
-// the foreground window's thread for the call, tapping alt first when tap
-// is set.
-func (s *session) raise(h win.HWND, tap bool) error {
-	return s.input.do(func() (err error) {
+// the foreground window's thread, tapping alt first when tap is set. The
+// attachment stays, as sender.attach describes: detaching here could reset
+// the key state of an application thread with input left to read. Windows
+// may grant the request without the attachment, so a failed attach is
+// returned as refused, for the diagnostic, and not as an error.
+func (s *session) raise(h win.HWND, tap bool) (refused, err error) {
+	err = s.input.do(func() error {
 		if tap {
 			alt := namedKeys["alt"]
 			if err := s.input.send([]input{press(alt), release(alt)}); err != nil {
@@ -380,15 +388,13 @@ func (s *session) raise(h win.HWND, tap bool) error {
 			}
 		}
 		var pid uint32
-		if thread, err := win.GetWindowThreadProcessId(win.GetForegroundWindow(), &pid); err == nil && thread != s.input.thread {
-			if check(procAttachThreadInput, uintptr(s.input.thread), uintptr(thread), 1) == nil {
-				defer func() {
-					err = errors.Join(err, check(procAttachThreadInput, uintptr(s.input.thread), uintptr(thread), 0))
-				}()
-			}
+		thread, err := win.GetWindowThreadProcessId(win.GetForegroundWindow(), &pid)
+		if err == nil {
+			refused = s.input.attach(thread)
 		}
 		value(procBringWindowToTop, uintptr(h))
 		value(procSetForegroundWindow, uintptr(h))
 		return nil
 	})
+	return refused, err
 }

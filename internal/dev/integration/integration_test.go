@@ -720,6 +720,9 @@ func TestHeadlessDiscoveryTimeoutDiagnostic(t *testing.T) {
 	}
 }
 
+// varsFile is the vars file of e2e/driver.kago.yaml, read through vars_from.
+const varsFile = "displays.kago-vars.yaml"
+
 func fixture(dir, app, name string) (string, error) {
 	// #nosec G304 -- The caller selects a repository integration fixture.
 	data, err := os.ReadFile(filepath.Join("../../../e2e", name+".kago.yaml"))
@@ -727,6 +730,15 @@ func fixture(dir, app, name string) (string, error) {
 		return "", err
 	}
 	source := strings.Replace(string(data), "command: kago-testapp", "command: "+app, 1)
+	// The vars file the specs name in vars_from goes beside the copy.
+	vars, err := os.ReadFile(filepath.Join("../../../e2e", varsFile))
+	if err != nil {
+		return "", err
+	}
+	// #nosec G703 -- Paths are fixtures inside the test-owned temporary directory.
+	if err := os.WriteFile(filepath.Join(dir, varsFile), vars, 0600); err != nil {
+		return "", err
+	}
 	path := filepath.Join(dir, name+".kago.yaml")
 	// #nosec G703 -- Paths are fixtures and artifacts inside the test-owned temporary directory.
 	return path, os.WriteFile(path, []byte(source), 0600)
