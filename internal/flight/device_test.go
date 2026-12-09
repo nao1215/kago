@@ -136,3 +136,28 @@ func TestWrapInspectsNothingForADriverWithoutState(t *testing.T) {
 		t.Fatalf("Inspect = %v, %v", state, err)
 	}
 }
+
+// counting is a driver that counts frame changes.
+type counting struct {
+	driver.Driver
+	n uint64
+}
+
+func (c counting) FrameChanges() (uint64, bool) { return c.n, true }
+
+func TestWrapForwardsFrameChanges(t *testing.T) {
+	watcher, ok := Wrap(counting{n: 3}, New()).(driver.FrameWatcher)
+	if !ok {
+		t.Fatal("the wrapped driver does not count frame changes")
+	}
+	if n, ok := watcher.FrameChanges(); n != 3 || !ok {
+		t.Fatalf("FrameChanges = %d, %t", n, ok)
+	}
+	watcher, ok = Wrap(inspectless{}, New()).(driver.FrameWatcher)
+	if !ok {
+		t.Fatal("the wrapped driver without a count does not answer FrameChanges")
+	}
+	if n, ok := watcher.FrameChanges(); n != 0 || ok {
+		t.Fatalf("FrameChanges of a driver without a count = %d, %t", n, ok)
+	}
+}

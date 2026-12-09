@@ -26,6 +26,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - A short form's `${...}` references are checked while parsing, as the mapping form's are.
+- On macOS, settling no longer ends in the middle of an animation that alternates between two frames: two captures could show the same frame with a change and its reversal between them, and the shot then showed a frame of the animation. Without masks, a change the driver's samples saw between two captures now starts the stable time again.
+- On macOS, a wheel of several notches reaches the application as that many events. macOS could join two notches the application had not read yet into one, so an application that counts events, such as one that zooms a step per event, saw fewer notches than the spec sent.
 
 ## [0.6.0] - 2026-12-09
 

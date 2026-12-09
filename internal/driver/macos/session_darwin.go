@@ -29,8 +29,9 @@ const Platform = "macos"
 
 // The session implements the driver contract and its optional debug state.
 var (
-	_ driver.Driver    = (*session)(nil)
-	_ driver.Inspector = (*session)(nil)
+	_ driver.Driver       = (*session)(nil)
+	_ driver.Inspector    = (*session)(nil)
+	_ driver.FrameWatcher = (*session)(nil)
 )
 
 type session struct {
@@ -56,6 +57,8 @@ type session struct {
 	// lastSample and longestSample are the durations of the sampling's
 	// last and longest pass, which bound how soon Changes reports a change.
 	lastSample, longestSample atomic.Int64
+	// frameChanges is the count FrameChanges reports.
+	frameChanges atomic.Uint64
 	// hidBaseline holds the HID system's counters when the session
 	// started; human holds the KGO4006 error once they moved.
 	hidBaseline hidCounts
@@ -205,7 +208,7 @@ func (s *session) Inspect(ctx context.Context) (state map[string]any, err error)
 		addressed := s.addressed()
 		state = map[string]any{
 			"application_log": s.appLog.String(), "capture_rule": "addressed window with the application's windows above it", "size": []int{s.width, s.height},
-			"subject_window": uint64(s.sel.subject), "window": uint64(addressed), "captured_window": uint64(s.sel.captured),
+			"subject_window": uint64(s.sel.subject), "window": uint64(addressed), "captured_window": uint64(s.sel.captured.Load()),
 			"active_window": s.ActiveClient(), "input_focus": s.ActiveClient(), "window_exists": false, "application_windows": describe(windows),
 		}
 		if pids, err := s.processes(); err == nil {
