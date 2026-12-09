@@ -15,6 +15,7 @@ components:
   cli: {in: internal/cli/**}
   spec: {in: internal/spec/**}
   engine: {in: internal/engine/**}
+  flight: {in: internal/flight/**}
   driver: {in: internal/driver}
   linux: {in: internal/driver/linux/**}
   linuxhost: {in: internal/driver/linuxhost/**}
@@ -32,7 +33,8 @@ deps:
   devcmd: {mayDependOn: [hygiene, process, spec, engine]}
   cli: {mayDependOn: [spec, engine, driver, linux, wayland, windows, macos, diag]}
   spec: {mayDependOn: [driver, diag]}
-  engine: {mayDependOn: [spec, driver, diag]}
+  engine: {mayDependOn: [spec, driver, diag, flight]}
+  flight: {mayDependOn: [driver]}
   linux: {mayDependOn: [driver, linuxhost, process, diag]}
   linuxhost: {mayDependOn: [driver, process, diag]}
   wayland: {mayDependOn: [driver, linuxhost, process, diag, wlwire]}

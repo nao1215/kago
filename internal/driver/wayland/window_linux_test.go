@@ -118,7 +118,7 @@ func fakeSession(t *testing.T, sway *swayState, app *process.Child, timeout time
 		t.Fatal(err)
 	}
 	closing(t, c.close)
-	s := &session{ipc: c, app: app, width: 640, height: 400, timeout: timeout, appLog: process.NewLog(), changes: make(chan struct{}, 1), windows: windows{sized: map[int64]bool{}}}
+	s := &session{ipc: c, app: app, width: 640, height: 400, timeout: timeout, log: process.NewLog(), appLog: process.NewLog(), changes: make(chan struct{}, 1), windows: windows{sized: map[int64]bool{}}}
 	if _, err := s.target(context.Background()); err != nil {
 		t.Fatal(err)
 	}

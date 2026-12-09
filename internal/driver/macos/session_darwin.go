@@ -42,6 +42,8 @@ func Factory() driver.Factory {
 }
 
 type session struct {
+	// Recording reports the driver's own events to the flight recording.
+	driver.Recording
 	width, height int
 	timeout       time.Duration
 	// dir is kago's private directory for screencapture's files.

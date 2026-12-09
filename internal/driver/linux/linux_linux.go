@@ -36,6 +36,8 @@ var (
 )
 
 type session struct {
+	// Recording reports the driver's own events to the flight recording.
+	driver.Recording
 	captureCount     atomic.Uint64
 	captureNanos     atomic.Int64
 	appLog           *process.Log
@@ -375,6 +377,11 @@ func (s *session) Inspect(ctx context.Context) (state map[string]any, err error)
 		state, err = s.inspect(ctx)
 		return err
 	})
+	// A display that ended answers nothing; the outputs still tell why.
+	if state == nil {
+		state = map[string]any{"application_log": s.appLog.String()}
+	}
+	state["display_server_log"] = linuxhost.LogTail(s.log.String())
 	return state, err
 }
 

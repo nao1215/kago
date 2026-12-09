@@ -143,3 +143,13 @@ func TestSocketDirectoryFailureIsCoded(t *testing.T) {
 		t.Fatalf("uncoded runtime directory error: %v", err)
 	}
 }
+
+func TestLogTailKeepsTheEnd(t *testing.T) {
+	if got := LogTail("short"); got != "short" {
+		t.Fatalf("LogTail = %q", got)
+	}
+	long := strings.Repeat("a", logTail) + "Server aborting"
+	if got := LogTail(long); len(got) != logTail || !strings.HasSuffix(got, "Server aborting") {
+		t.Fatalf("LogTail kept %d bytes ending %q", len(got), got[len(got)-20:])
+	}
+}
