@@ -16,7 +16,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/nao1215/kago/internal/spec"
 )
@@ -27,7 +26,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
 	{"K035", "identical-shots", "Two shots of a scenario with input between them whose approved images hold the same pixels do not check that input, as the foot spec's click and wheel once did not; scan-shots warns about each such pair", "Make the input change what the second shot shows, or drop the shot that repeats the first", "TestInputBetweenShots/TestIdenticalShotsGuard"},
-	{"K034", "driver-parity", "The Linux drivers stop an application and report its end the same way, so the close grace, the signals and the exit status are handled once, in linuxhost", "Pass the driver's close request to linuxhost.Stop and return its driver.Exit; sum memory with linuxhost.Memory or linuxhost.Resident", "TestDriverParity/TestDriverParityGuard"},
+	{"K034", "driver-parity", "Every driver stops an application and reports its end the same way, so the close grace, the signals and the exit status are handled once, in driver.Stop and process.Child.Ended", "Pass the driver's close request to driver.Stop and return its driver.Exit", "TestDriverParity/TestDriverParityGuard"},
 	{"K033", "platform-terms", "The spec, engine and diagnostics hold for every driver, so their messages, meanings and repairs do not name one driver's display stack", "Let the driver report the detail, as driver.Exit names the close request and a driver's error names its missing programs, and word the shared text without it", "TestPlatformTerms/TestPlatformTermsGuard"},
 	{"K032", "driver-methods", "Every method of the driver contract is called by the engine, so a new driver implements nothing unused", "Call the method from the engine, or remove it from the interface and keep it private to the driver that needs it", "TestDriverMethods/TestDriverMethodsGuard"},
 	{"K031", "file-size", "A file holds one responsibility; past 500 lines every file in kago held several, and past 800 lines a test file did", "Split the file by responsibility, moving declarations without changing them, and move their tests along", "TestFileSize/TestFileSizeGuard"},
@@ -177,12 +176,6 @@ func familyOf(path string) *driverFamily {
 	return nil
 }
 
-// linuxDriver reports whether path lies in a Linux driver's package.
-func linuxDriver(path string) bool {
-	family := familyOf(path)
-	return family != nil && family.goos == "linux"
-}
-
 // timers start a timer: a hand-written polling loop in a driver, or a fixed
 // wait in the engine.
 var timers = map[string]bool{"NewTicker": true, "Tick": true, "NewTimer": true, "After": true, "AfterFunc": true}
@@ -224,43 +217,6 @@ func checkWaits(path string, aliases map[string]string, f *ast.File, add func(st
 			return true
 		})
 	}
-}
-
-func checkComments(f *ast.File, add func(string, string)) {
-	for _, group := range f.Comments {
-		for _, c := range group.List {
-			if filler.MatchString(c.Text) {
-				add("K005", "filler or stock phrase")
-			}
-			for _, r := range c.Text {
-				if (unicode.IsLetter(r) && r > unicode.MaxASCII) || (r >= 0x1f000 && r <= 0x1faff) || (r >= 0x2600 && r <= 0x27bf) || r == 0xfe0f {
-					add("K005", "non-English text or emoji")
-					break
-				}
-			}
-		}
-	}
-}
-
-func checkDocs(f *ast.File, add func(string, string)) {
-	check := func(name string, doc *ast.CommentGroup) {
-		if ast.IsExported(name) && (doc == nil || !strings.HasPrefix(doc.Text(), name+" ")) {
-			add("K007", name+" lacks a named doc comment")
-		}
-	}
-	ast.Inspect(f, func(n ast.Node) bool {
-		switch v := n.(type) {
-		case *ast.FuncDecl:
-			check(v.Name.Name, v.Doc)
-		case *ast.GenDecl:
-			checkDeclaration(v, check)
-		case *ast.Field:
-			for _, name := range v.Names {
-				check(name.Name, v.Doc)
-			}
-		}
-		return true
-	})
 }
 
 // Scan collects violations across repository Go files.
@@ -349,27 +305,6 @@ func Format(id string, issues []string) string {
 		}
 	}
 	return ""
-}
-
-func checkDeclaration(decl *ast.GenDecl, check func(string, *ast.CommentGroup)) {
-	for _, s := range decl.Specs {
-		switch v := s.(type) {
-		case *ast.TypeSpec:
-			doc := v.Doc
-			if doc == nil {
-				doc = decl.Doc
-			}
-			check(v.Name.Name, doc)
-		case *ast.ValueSpec:
-			doc := v.Doc
-			if doc == nil {
-				doc = decl.Doc
-			}
-			for _, name := range v.Names {
-				check(name.Name, doc)
-			}
-		}
-	}
 }
 
 // checkExplainHints keeps the literal explain command inside the diagnostic and CLI packages.

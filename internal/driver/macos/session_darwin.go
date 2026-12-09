@@ -22,7 +22,6 @@ import (
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/process"
-	"golang.org/x/sys/unix"
 )
 
 // Platform names the baseline namespace of approved images this driver captures.
@@ -33,13 +32,6 @@ var (
 	_ driver.Driver    = (*session)(nil)
 	_ driver.Inspector = (*session)(nil)
 )
-
-// Factory returns a driver.Factory of sessions.
-func Factory() driver.Factory {
-	return func(ctx context.Context, width, height int) (driver.Driver, error) {
-		return New(ctx, width, height)
-	}
-}
 
 type session struct {
 	// Recording reports the driver's own events to the flight recording.
@@ -180,45 +172,11 @@ func (s *session) Memory(ctx context.Context) (rss uint64, err error) {
 // closeRequest names the close request in macOS terms.
 const closeRequest = "AXPress of the close button"
 
-// closeGrace is how long Stop waits after the close request.
-const closeGrace = time.Second
-
 // Stop presses the close button of the application's windows unless the
-// engine asked it to quit, waits for every process of the group to exit,
-// and signals the group after the grace: SIGTERM, then SIGKILL.
+// engine asked it to quit, then ends it as driver.Stop does: SIGTERM, then
+// SIGKILL, to its process group after the grace.
 func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, error) {
-	if s.app == nil {
-		return driver.Exit{}, nil
-	}
-	var exit driver.Exit
-	grace := quit
-	if quit == 0 {
-		exit.Request, exit.Grace, grace = closeRequest, closeGrace, closeGrace
-		pressed, err := s.closeWindows()
-		if err != nil {
-			return exit, err
-		}
-		if pressed == 0 {
-			grace, exit.Unrequested = 0, true
-		}
-	}
-	wait, cancel := context.WithTimeout(ctx, grace)
-	defer cancel()
-	s.app.AwaitExit(wait)
-	terminated, killed, err := s.app.Stop()
-	switch {
-	case killed:
-		exit.Signal = "SIGTERM, then SIGKILL"
-	case terminated:
-		exit.Signal = "SIGTERM"
-	}
-	if code, signal, exited := s.app.OwnStatus(); exited {
-		exit.Code = code
-		if signal != 0 {
-			exit.Crash = unix.SignalName(signal)
-		}
-	}
-	return exit, err
+	return driver.Stop(ctx, s.app, quit, closeRequest, s.closeWindows)
 }
 
 // closeWindows presses the close button of every window of the group and
@@ -273,22 +231,6 @@ func (s *session) Inspect(ctx context.Context) (state map[string]any, err error)
 		return nil
 	})
 	return state, err
-}
-
-// environment returns base with overrides applied: an overridden key keeps
-// only its new value.
-func environment(base []string, overrides map[string]string) []string {
-	out := make([]string, 0, len(base)+len(overrides))
-	for _, entry := range base {
-		key, _, _ := strings.Cut(entry, "=")
-		if _, ok := overrides[key]; !ok {
-			out = append(out, entry)
-		}
-	}
-	for key, value := range overrides {
-		out = append(out, key+"="+value)
-	}
-	return out
 }
 
 // checkPermissions returns a KGO4007 error naming each permission the

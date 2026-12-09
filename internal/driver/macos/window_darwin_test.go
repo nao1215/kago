@@ -56,13 +56,6 @@ func TestStackLeavesOutWindowsBelowAndApart(t *testing.T) {
 	}
 }
 
-func TestEnvironmentReplacesOverriddenKeys(t *testing.T) {
-	env := environment([]string{"A=1", "B=2"}, map[string]string{"B": "3"})
-	if len(env) != 2 || env[0] != "A=1" || env[1] != "B=3" {
-		t.Fatalf("environment %v", env)
-	}
-}
-
 func TestObserveGivesAHiddenSelectedWindowBackToTheSubject(t *testing.T) {
 	s := &session{sel: selection{subject: 1, selected: 2}}
 	s.observe([]appWindow{{id: 2, shown: true}, {id: 1, shown: true}})
