@@ -5,6 +5,7 @@
 # Failures are kago's to fix here; nothing is reported upstream.
 # Host approval and five checks are required; no sandbox GUI result is claimed.
 # Mask justification: feature-dialog-open masks only the Modified cell of document.txt in the GTK file chooser; the scenario saves the file, so it shows the run's clock time.
+# Mask justification: feature-dialog-closed masks only the title bar row [16,10,992,35]: after the GTK file chooser closes, X11 and labwc make the editor window active, and VS Code redraws its title bar as active within 20 ms, but in one of 40 CI runs (48313328576) it kept the inactive colors for over 0.9 s; the editor, its tab and the status bar stay compared.
 # Mask justification: code-cursor blinks the empty editor caret on purpose; it was measured at [139,78,2,19] and is masked at [137,75,4,25] for font differences; no text is masked.
 # The launch subject stays pinned; dialog input selects window: active explicitly. /usr/share/code/code is the Electron binary; the code launcher script returns after handing off to it, which kago reads as an exit before mapping.
 # --skip-welcome and chat.disableAIFeatures keep the first-run onboarding and Copilot panels closed; the document lives in HOME so the file chooser shows ~ instead of the per-run work path.
@@ -209,7 +210,13 @@ scenarios:
     window: active
   - key: esc
     window: active
-  - shot: feature-dialog-closed
+  - shot:
+      name: feature-dialog-closed
+      masks:
+      - - 16
+        - 10
+        - 992
+        - 35
   - key: ctrl-shift-n
   # The new window keeps loading in bursts after its first painted frame.
   - wait:
