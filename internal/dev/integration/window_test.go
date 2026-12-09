@@ -600,3 +600,47 @@ func gridMismatch(frame *image.RGBA, skip func(x, y int) bool) string {
 	}
 	return ""
 }
+
+// TestHeadlessApplicationStartsUnderTheParkedPointer checks that the
+// application starts with the pointer in the bottom-right corner of the
+// display. The X server starts the pointer at the centre, where rosier
+// showed a hover on the tile below it, and gpui once kept that hover
+// through kago's first moves.
+func TestHeadlessApplicationStartsUnderTheParkedPointer(t *testing.T) {
+	skipOn(t, "wayland", "sway's cursor is not an X pointer")
+	skipOn(t, "windows", "the Win32 test client has no motion log")
+	skipOn(t, "macos", "the Cocoa test client has no motion log")
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	motions := filepath.Join(dir, "motions")
+	path := filepath.Join(dir, "pointer.kago.yaml")
+	source := fmt.Sprintf(`version: '1'
+app:
+  command: %q
+  size: [320, 240]
+  env: {KAGO_MOTION_LOG: %q}
+scenarios:
+  - name: pointer
+    steps:
+      - move: [10, 10]
+`, app, motions)
+	// #nosec G703 -- The spec is written inside the test-owned temporary directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := invoke(t, path, filepath.Join(dir, "trace")); code != 0 {
+		t.Fatalf("pointer exit %d", code)
+	}
+	// #nosec G304 -- The application writes this test's receipt file.
+	data, err := os.ReadFile(motions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(data)); got != "enter 319 239\nmotion 10 10" {
+		t.Fatalf("pointer events:\n%s", got)
+	}
+}
