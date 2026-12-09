@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"image/color"
-	"image/png"
 	"os"
 	"path/filepath"
 	"slices"
@@ -20,57 +19,12 @@ import (
 	"github.com/nao1215/kago/internal/process"
 )
 
-// windowsSession starts the Windows driver at 320x240 and launches the
-// test client with env; it closes when the test ends.
+// windowsSession starts the Windows driver with the test client.
 func windowsSession(t *testing.T, ctx context.Context, env map[string]string) driver.Driver {
 	t.Helper()
-	app := os.Getenv("KAGO_TESTAPP")
-	if app == "" {
-		t.Fatal("KAGO_TESTAPP must identify the built test application")
-	}
-	session, err := windows.New(ctx, 320, 240, windows.Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := session.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	if err := session.Launch(ctx, driver.App{Command: app, Env: env}); err != nil {
-		t.Fatal(err)
-	}
-	return session
-}
-
-// keep writes frame under KAGO_E2E_ARTIFACTS, so the CI evidence shows what
-// the driver captured after real input.
-func keep(t *testing.T, name string, ctx context.Context, session driver.Driver) {
-	t.Helper()
-	frame, err := session.Capture(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := os.Getenv("KAGO_E2E_ARTIFACTS")
-	if dir == "" {
-		return
-	}
-	dir = filepath.Join(dir, "captures")
-	// #nosec G703 -- The maintainer selects the directory for E2E evidence.
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		t.Fatal(err)
-	}
-	// #nosec G304 G703 -- The evidence file is named after the test inside that directory.
-	f, err := os.Create(filepath.Join(dir, strings.ReplaceAll(t.Name(), "/", "_")+"-"+name+".png"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := png.Encode(f, frame); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.Close(); err != nil {
-		t.Fatal(err)
-	}
+	return startSession(t, ctx, func(ctx context.Context, width, height int) (driver.Driver, error) {
+		return windows.New(ctx, width, height, windows.Options{})
+	}, env)
 }
 
 // TestWindowsCapturePixels checks that a capture holds the client's pixels
@@ -133,7 +87,7 @@ func TestWindowsKeys(t *testing.T) {
 		}
 		<-time.After(20 * time.Millisecond)
 	}
-	keep(t, "after-keys", ctx, session)
+	keepFrame(t, "after-keys", ctx, session)
 	inspector, ok := session.(driver.Inspector)
 	if !ok {
 		t.Fatal("the Windows driver has no Inspect")
@@ -237,7 +191,7 @@ func TestWindowsPointer(t *testing.T) {
 	if len(times) != 2 || times[1]-times[0] < 20 || times[1]-times[0] > 200 {
 		t.Errorf("double-click press times %v, want two 20 to 200 ms apart", times)
 	}
-	keep(t, "after-drag", ctx, session)
+	keepFrame(t, "after-drag", ctx, session)
 	frame, err := session.Capture(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -267,26 +221,7 @@ func wheelDelta(lines []string, suffix string) int {
 func TestWindowsMemory(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	session := windowsSession(t, ctx, nil)
-	before, err := session.Memory(ctx)
-	if err != nil || before == 0 {
-		t.Fatalf("memory before %d: %v", before, err)
-	}
-	input(t, ctx, session, driver.Input{Kind: driver.Key, Text: "l"})
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		after, err := session.Memory(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if after >= before+60<<20 {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("memory %d after touching 64 MiB, %d before", after, before)
-		}
-		<-time.After(50 * time.Millisecond)
-	}
+	checkMemoryGrowth(t, ctx, windowsSession(t, ctx, nil))
 }
 
 // TestWindowsBlockInput runs a spec with --block-input, which the elevated
