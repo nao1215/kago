@@ -129,6 +129,10 @@ var bindingScopes = map[string]func(t *bindingTemplate, key, value string) locat
 			return firstStep(s).FieldByName("Record").Elem().FieldByName("Until").Elem()
 		}
 	},
+	"Exec": func(t *bindingTemplate, key, value string) locator {
+		t.step = pairs{{"exec", pairs{{"command", "touch a"}}.set(key, value).String()}}.String()
+		return func(s *spec.Spec) reflect.Value { return firstStep(s).FieldByName("Exec").Elem() }
+	},
 	"Shot": func(t *bindingTemplate, key, value string) locator {
 		t.step = pairs{{"shot", pairs{{"name", "initial"}}.set(key, value).String()}}.String()
 		return func(s *spec.Spec) reflect.Value { return firstStep(s).FieldByName("Shot").Elem() }

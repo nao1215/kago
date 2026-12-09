@@ -262,6 +262,7 @@ var kinds = map[string]kind{
 	"Wait":       ref("Wait", reflect.TypeFor[Wait]()),
 	"Until":      ref("Until", reflect.TypeFor[Until]()),
 	"Shot":       ref("Shot", reflect.TypeFor[Shot]()),
+	"Exec":       ref("Exec", reflect.TypeFor[Exec](), `rm a.txt`, `{command: 'touch a.txt', timeout: 1s}`, `{command: 'chmod 000 a'}`, `{}`, `{shell: true}`, `[x]`),
 	"Scenario[]": list("Scenario", reflect.TypeFor[[]Scenario](), `[]`),
 	"Step[]":     list("Step", reflect.TypeFor[[]Step](), `[{key: x}]`, `[]`, `x`),
 }

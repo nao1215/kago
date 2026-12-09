@@ -103,7 +103,10 @@ func (d decoder) object(node ast.Node, dst reflect.Value) error {
 			if err := d.node(node, field); err != nil {
 				return err
 			}
-			return checkValue(*word, node, field)
+			if err := checkValue(*word, node, field); err != nil {
+				return err
+			}
+			return checkExpansions(scope, dst, map[string]ast.Node{word.Key: node}, d.vars)
 		}
 	}
 	mapping, ok := node.(ast.MapNode)
@@ -175,7 +178,9 @@ func (d decoder) value(word Word, node ast.Node, field reflect.Value) error {
 func checkExpansions(scope string, dst reflect.Value, values map[string]ast.Node, vars map[string]bool) error {
 	for key, node := range values {
 		w := wordOf(key)
-		if !w.Expands || key == "command" {
+		// The app's command is checked once merged; a shell expands the
+		// references of an exec command run with shell.
+		if !w.Expands || key == "command" && (scope == "App" || dst.FieldByName("Shell").Bool()) {
 			continue
 		}
 		field := dst.FieldByName(w.Bindings[scope])

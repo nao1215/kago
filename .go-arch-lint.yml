@@ -33,7 +33,7 @@ deps:
   devcmd: {mayDependOn: [hygiene, process, spec, engine]}
   cli: {mayDependOn: [spec, engine, driver, linux, wayland, windows, macos, diag]}
   spec: {mayDependOn: [driver, diag]}
-  engine: {mayDependOn: [spec, driver, diag, flight]}
+  engine: {mayDependOn: [spec, driver, diag, flight, process]}
   flight: {mayDependOn: [driver]}
   linux: {mayDependOn: [driver, linuxhost, process, diag]}
   linuxhost: {mayDependOn: [driver, process, diag]}

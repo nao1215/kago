@@ -129,6 +129,9 @@ func validateStepFields(s Step, app App, settling Settle) error {
 	if s.Wait != nil {
 		return at(s.Wait, validateWait("wait", *s.Wait, settling))
 	}
+	if s.Exec != nil {
+		return checkCommand(s.Exec.Command, s.Exec.Shell)
+	}
 	return nil
 }
 
