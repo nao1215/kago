@@ -334,3 +334,49 @@ func stringLit(e ast.Expr) string {
 	}
 	return text
 }
+
+// inputFields are the Step fields that select its input; Step.Input reads them.
+var inputFields = map[string]bool{"Key": true, "Type": true, "Click": true, "Move": true, "Drag": true, "Wheel": true}
+
+// checkStepWalk rejects, outside the spec package, a walk into a repeat's
+// steps and a condition that lists the input fields of a step: code that
+// walks steps by hand missed the inputs of a burst, so steps are walked with
+// spec.EachStep and an input is told by Step.Input.
+func checkStepWalk(path string, f *ast.File, add func(string, string)) {
+	if strings.HasPrefix(path, "internal/spec/") || strings.HasSuffix(path, "_test.go") || !strings.HasSuffix(path, ".go") {
+		return
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch v := n.(type) {
+		case *ast.SelectorExpr:
+			if inner, ok := v.X.(*ast.SelectorExpr); ok && inner.Sel.Name == "Repeat" && v.Sel.Name == "Steps" {
+				add("K038", "walks Repeat.Steps by hand; use spec.EachStep")
+			}
+		case *ast.BinaryExpr:
+			if v.Op == token.LOR && len(inputFieldTests(v)) > 1 {
+				add("K038", "lists the input fields of a step; use Step.Input().Kind")
+				return false
+			}
+		}
+		return true
+	})
+}
+
+// inputFieldTests returns the input fields e tests as set, as in step.Key != nil;
+// the fields are pointers and slices.
+func inputFieldTests(e ast.Expr) map[string]bool {
+	fields := map[string]bool{}
+	ast.Inspect(e, func(n ast.Node) bool {
+		b, ok := n.(*ast.BinaryExpr)
+		if !ok || b.Op != token.NEQ {
+			return true
+		}
+		s, field := b.X.(*ast.SelectorExpr)
+		id, null := b.Y.(*ast.Ident)
+		if field && null && inputFields[s.Sel.Name] && id.Name == "nil" {
+			fields[s.Sel.Name] = true
+		}
+		return true
+	})
+	return fields
+}

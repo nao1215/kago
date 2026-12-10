@@ -216,10 +216,12 @@ func UncalledMethods(fset *token.FileSet, files []*ast.File, imports types.Impor
 	if err != nil {
 		return nil, err
 	}
-	used := map[string]bool{}
+	// A method is the same object through every interface that embeds the
+	// one declaring it, such as flight.Device, so a call through any counts.
+	used := map[types.Object]bool{}
 	for _, s := range info.Selections {
-		if named, ok := s.Recv().(*types.Named); ok && s.Obj().Pkg() != nil && s.Obj().Pkg().Path() == driverPackage {
-			used[named.Obj().Name()+"."+s.Obj().Name()] = true
+		if s.Obj().Pkg() != nil && s.Obj().Pkg().Path() == driverPackage {
+			used[s.Obj()] = true
 		}
 	}
 	var missing []string
@@ -241,8 +243,8 @@ func UncalledMethods(fset *token.FileSet, files []*ast.File, imports types.Impor
 				continue
 			}
 			for i := range contract.NumExplicitMethods() {
-				if method := name + "." + contract.ExplicitMethod(i).Name(); !used[method] {
-					missing = append(missing, method+" is never called by the engine; remove it from the driver contract")
+				if method := contract.ExplicitMethod(i); !used[method] {
+					missing = append(missing, name+"."+method.Name()+" is never called by the engine; remove it from the driver contract")
 				}
 			}
 		}

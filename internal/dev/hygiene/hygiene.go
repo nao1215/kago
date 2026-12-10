@@ -25,6 +25,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K038", "step-walk", "Code that walked steps by hand and listed the input fields of a step missed the inputs of a burst, so a new step that holds others is walked in one place", "Walk steps with spec.EachStep and tell an input by Step.Input().Kind instead of reading Repeat.Steps or the key, type, click, move, drag and wheel fields", "TestStepWalk/TestStepWalkGuard"},
 	{"K037", "doc-examples", "A spec example in a hand-written document that no longer loads teaches users a spec kago rejects, so every yaml block says how it is verified and is loaded as kago run loads it", "Mark the block on the line above with <!-- verify: spec -->, <!-- verify: spec invalid -->, <!-- verify: part --> or <!-- verify: none: REASON -->, and correct an example that fails", "TestDocExamples/TestDocExamplesGuard"},
 	{"K035", "identical-shots", "Two shots of a scenario with input between them whose approved images hold the same pixels do not check that input, as the foot spec's click and wheel once did not; scan-shots warns about each such pair", "Make the input change what the second shot shows, or drop the shot that repeats the first", "TestInputBetweenShots/TestIdenticalShotsGuard"},
 	{"K034", "driver-parity", "Every driver stops an application and reports its end the same way, so the close grace, the signals and the exit status are handled once, in driver.Stop and process.Child.Ended", "Pass the driver's close request to driver.Stop and return its driver.Exit", "TestDriverParity/TestDriverParityGuard"},
@@ -90,6 +91,7 @@ func Check(root, path string, data []byte) map[string][]string {
 	checkValueRules(path, f, add)
 	checkSizeLimits(path, f, add)
 	checkWaitCondition(path, f, add)
+	checkStepWalk(path, f, add)
 	checkWorkdirJoins(path, f, add)
 	checkRetiredCode(path, f, add)
 	checkFileSize(path, data, add)
@@ -420,19 +422,12 @@ func onlyOn(f *ast.File, goos string) bool {
 // images may be uniform, so scan-shots does not report them.
 func BlankApproved(suite *spec.Spec) map[string]bool {
 	allowed := map[string]bool{}
-	var walk func(scenario string, steps []spec.Step)
-	walk = func(scenario string, steps []spec.Step) {
-		for _, step := range steps {
+	for _, scenario := range suite.Scenarios {
+		for step := range spec.EachStep(scenario.Steps) {
 			if step.Shot != nil && step.Shot.AllowBlank {
-				allowed[scenario+"/"+step.Shot.Name] = true
-			}
-			if step.Repeat != nil {
-				walk(scenario, step.Repeat.Steps)
+				allowed[scenario.Name+"/"+step.Shot.Name] = true
 			}
 		}
-	}
-	for _, scenario := range suite.Scenarios {
-		walk(scenario.Name, scenario.Steps)
 	}
 	return allowed
 }

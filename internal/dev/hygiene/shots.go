@@ -15,29 +15,23 @@ import (
 
 // InputBetweenShots lists the pairs of consecutive shots of each scenario
 // of suite that have an input step between them, as scenario/shot names.
-// The steps of a repeat count once, in place.
+// The steps of a repeat count once, in place, and a burst's inputs are inputs.
 func InputBetweenShots(suite *spec.Spec) [][2]string {
 	var pairs [][2]string
 	for _, scenario := range suite.Scenarios {
 		previous, input := "", false
-		var walk func(steps []spec.Step)
-		walk = func(steps []spec.Step) {
-			for _, step := range steps {
-				switch {
-				case step.Repeat != nil:
-					walk(step.Repeat.Steps)
-				case step.Shot != nil:
-					name := scenario.Name + "/" + step.Shot.Name
-					if previous != "" && input && previous != name {
-						pairs = append(pairs, [2]string{previous, name})
-					}
-					previous, input = name, false
-				case step.Key != nil || step.Type != nil || step.Click != nil || step.Move != nil || step.Drag != nil || step.Wheel != nil:
-					input = true
+		for step := range spec.EachStep(scenario.Steps) {
+			switch {
+			case step.Shot != nil:
+				name := scenario.Name + "/" + step.Shot.Name
+				if previous != "" && input && previous != name {
+					pairs = append(pairs, [2]string{previous, name})
 				}
+				previous, input = name, false
+			case step.Input().Kind != "":
+				input = true
 			}
 		}
-		walk(scenario.Steps)
 	}
 	return pairs
 }
