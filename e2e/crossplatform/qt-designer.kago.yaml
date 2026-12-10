@@ -14,8 +14,8 @@ app:
   env:
     LANG: en_US.UTF-8
     TZ: UTC
-    # Linux only; macOS and Windows ignore both.
-    QT_QPA_PLATFORM: xcb
+    # Fusion draws the same widgets on every platform. kago's X11 driver
+    # sets QT_QPA_PLATFORM=xcb itself; macOS and Windows have no such plugin.
     QT_STYLE_OVERRIDE: Fusion
   timeout: 90s
 settling:

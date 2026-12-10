@@ -77,9 +77,13 @@ jobs:
       - uses: $/.github/actions/setup-kago
         with:
           gui: ${{ runner.os == 'Linux' }}
-          # Qt's xcb platform plugin needs the libxcb-cursor0 and the
-          # xkbcommon-x11 the runner image lacks.
-          packages: idle python3-wxgtk4.0 fonts-noto-cjk libxcb-cursor0 libxkbcommon-x11-0
+          # The libraries Qt's xcb platform plugin loads (Qt for X11
+          # requirements); the runner image lacks some of them.
+          packages: >-
+            idle python3-wxgtk4.0 fonts-noto-cjk
+            libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0
+            libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0
+            libxcb-randr0 libxcb-xfixes0 libxcb-sync1 libxcb-xkb1 libegl1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
