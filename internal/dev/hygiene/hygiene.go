@@ -25,6 +25,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K037", "doc-examples", "A spec example in a hand-written document that no longer loads teaches users a spec kago rejects, so every yaml block says how it is verified and is loaded as kago run loads it", "Mark the block on the line above with <!-- verify: spec -->, <!-- verify: spec invalid -->, <!-- verify: part --> or <!-- verify: none: REASON -->, and correct an example that fails", "TestDocExamples/TestDocExamplesGuard"},
 	{"K035", "identical-shots", "Two shots of a scenario with input between them whose approved images hold the same pixels do not check that input, as the foot spec's click and wheel once did not; scan-shots warns about each such pair", "Make the input change what the second shot shows, or drop the shot that repeats the first", "TestInputBetweenShots/TestIdenticalShotsGuard"},
 	{"K034", "driver-parity", "Every driver stops an application and reports its end the same way, so the close grace, the signals and the exit status are handled once, in driver.Stop and process.Child.Ended", "Pass the driver's close request to driver.Stop and return its driver.Exit", "TestDriverParity/TestDriverParityGuard"},
 	{"K036", "inspect-keys", "Every driver's state for --debug-steps and the flight recording names the same things with the same keys, so a trace reads alike on every system", "Add the key to the driver's Inspect, or to inspectKeys in internal/dev/hygiene/inspect.go when every driver gains it", "TestInspectKeys/TestInspectKeysGuard"},
@@ -240,6 +241,9 @@ func Scan(root string) (map[string][]string, error) {
 	}
 	if issues := CheckInspectKeys(os.DirFS(root)); len(issues) > 0 {
 		all["K036"] = issues
+	}
+	if issues := CheckDocExamples(os.DirFS(root), exampleDocuments); len(issues) > 0 {
+		all["K037"] = issues
 	}
 	if issues := scanKeyReferences(root); len(issues) > 0 {
 		all["K027"] = issues

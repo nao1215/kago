@@ -10,6 +10,7 @@ kago is the GUI counterpart of [atago](https://nao1215.github.io/atago/), which 
 
 This spec, shortened from [doc/demo/rosier.kago.yaml](https://github.com/nao1215/kago/blob/main/doc/demo/rosier.kago.yaml), tests [rosier](https://github.com/nao1215/rosier), an image and video viewer. It opens the library, moves the selection to the barn owl, opens it and shows its info panel, taking a screenshot at three points. rosier writes `busy` or `idle` to the file named by `ROSIER_BUSY_FILE`; `idle` makes every input and screenshot wait for `idle`, and `quit` creates the file rosier exits on.
 
+<!-- verify: spec -->
 ```yaml
 version: "1"
 app:

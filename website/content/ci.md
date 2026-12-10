@@ -10,6 +10,7 @@ kago needs no display, so it runs on the standard `ubuntu-latest` runner.
 
 [setup-kago](https://github.com/nao1215/setup-kago) installs kago and the compositor packages (labwc, Xwayland, wlr-randr, Mesa's software Vulkan driver) on a Linux runner. `packages` adds more apt packages, such as fonts, the application under test, or `sway` for [`--display wayland`](/install/#native-wayland).
 
+<!-- verify: none: a GitHub Actions workflow, not a kago spec -->
 ```yaml
 name: GUI tests
 on: [push, pull_request]

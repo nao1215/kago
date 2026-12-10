@@ -10,6 +10,7 @@ This page tests GNOME Calculator. Any application that opens an X11 window works
 
 Save this as `calc.kago.yaml`:
 
+<!-- verify: spec -->
 ```yaml
 version: "1"
 app:
@@ -59,6 +60,7 @@ If the change is intended, run `kago snapshot update` again and commit the new i
 
 ## Input
 
+<!-- verify: part -->
 ```yaml
 steps:
   - key: ctrl-a             # a key or a chord
@@ -77,10 +79,11 @@ Positions are window coordinates, in pixels from the top-left corner of the wind
 
 The same application can put its content at different positions on different displays. Under sway the compositor draws the window frame, so an application that draws its own 36 px title bar under X11 leaves it out, and everything near the top of the window moves up 36 px. Define the offset once in `vars` and use it in positions and masks instead of writing a spec per display:
 
+<!-- verify: part -->
 ```yaml
 vars:
-  top: {x11: 36, wayland: 0, windows: 0}   # a value per display
-  gap: 12                                  # the same value on every display
+  top: {x11: 36, wayland: 0, windows: 0, macos: 0}   # a value per display
+  gap: 12                                             # the same value on every display
 steps:
   - click: [640, "${top} + 12"]
   - shot:
@@ -96,6 +99,7 @@ GUI applications draw asynchronously. After launch and after every input, kago w
 
 Use `masks` to keep a clock, a blinking caret or an animation from counting as a change:
 
+<!-- verify: part -->
 ```yaml
 settling:
   masks: [[0, 0, 200, 30]]   # x, y, width, height
@@ -103,20 +107,26 @@ settling:
 
 When an input starts something slow, wait for it explicitly. `wait` takes exactly one condition:
 
+<!-- verify: part -->
 ```yaml
-- wait:
-    screen: loaded           # until the window matches an approved image
-- wait:
-    pixels: unchanged        # until nothing changes for one second
-    stable_for: 1s
-- wait:
-    delay: 500ms             # a fixed time, when nothing else can be observed
+steps:
+  - key: enter
+  - wait:
+      screen: loaded         # until the window matches the approved image of shot loaded
+  - shot: loaded
+  - key: f5
+  - wait:
+      pixels: unchanged      # until nothing changes for one second
+      stable_for: 1s
+  - wait:
+      delay: 500ms           # a fixed time, when nothing else can be observed
 ```
 
 ## Let the application say when it is busy
 
 An application you can change can write its state to a file. With `app.idle`, kago waits for that file before the first step, before every input and before every screenshot:
 
+<!-- verify: part -->
 ```yaml
 app:
   command: myviewer
