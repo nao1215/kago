@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-10
+
 ### Added
 
 - Every scenario leaves the application's standard output and error in `.kago/<scenario>/application.log`, whether it passed or failed, with a line where each step started and its time on the flight recording's clock (`--- kago: step 3 at 1234ms ---`).
@@ -230,7 +232,8 @@ Initial release.
 - Runs on Linux only: X11 applications under a headless labwc and Xwayland. kago builds on macOS and Windows, but `kago run` stops there with KGO3003.
 - Release archives for Linux amd64 and arm64 and a .deb package, with a cosign-signed `checksums.txt`, an SPDX SBOM per archive and SLSA build provenance.
 
-[Unreleased]: https://github.com/nao1215/kago/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/nao1215/kago/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/nao1215/kago/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/nao1215/kago/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/nao1215/kago/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/nao1215/kago/compare/v0.6.0...v0.7.0
