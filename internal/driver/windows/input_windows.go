@@ -249,23 +249,25 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input) err
 			}
 			s.pointerEvent(fmt.Sprintf("drag move %d", i+1))
 		}
-		// The press and the moves go through the attachment Input made, and
-		// the drag waits for no part to be read. With a fence after each
-		// part, which detaches the input thread and so changes the key state
-		// the application thread sees, IDLE's drag on the Windows runner now
-		// and then selected nothing although the press, the moves and the
+		// The press and the moves go through the attachment Input made,
+		// with no fence between them. A fence detaches the input thread,
+		// which changes the key state the application thread sees; with a
+		// fence after each part, IDLE's drag on the Windows runner now and
+		// then selected nothing, although the press, the moves and the
 		// release reached it at the same points and times as in the drags
-		// that selected (run 48662538558). The release rests releaseGap
-		// after the moves instead, so an
-		// application that drags with OLE, as Qt does, is in DoDragDrop by
-		// then: one that read the release before left the drag loop waiting
-		// for more input, and Qt Designer dropped its widget only at the
-		// next click.
+		// that selected (run 48662538558).
+		//
+		// The release waits until the application read the moves, so an
+		// application that drags with OLE, as Qt does, is in DoDragDrop
+		// before it: one that read the release before left the drag loop
+		// waiting for more input, and Qt Designer dropped its widget only at
+		// the next click. The drag rests releaseGap, detaches and fences
+		// with a fresh attachment: a fence through the attachment made
+		// before the drag stalled inside DoDragDrop, and a rest alone did
+		// not let Qt Designer drop (run 48667158702).
 		if err := driver.Pause(ctx, releaseGap); err != nil {
 			return errors.Join(err, release())
 		}
-		// EXPERIMENT: detach after the moves, then fence with a fresh
-		// attachment before the release, as #102's fences attached.
 		err := s.input.do(s.input.detach)
 		if err == nil {
 			err = s.fence(ctx)
@@ -475,5 +477,6 @@ func (s *session) pointerEvent(part string) {
 }
 
 // releaseGap is how long a drag rests after its last move before it
-// releases the button.
+// detaches and fences, so the application can take the moves with the
+// attachment they were sent through.
 const releaseGap = 50 * time.Millisecond
