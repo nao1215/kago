@@ -1,0 +1,8 @@
+version: '1'
+app: {command: app, size: [320, 240]}
+scenarios:
+  - name: s
+    steps:
+      - burst:
+          - key: down
+          - click: [320, 0]

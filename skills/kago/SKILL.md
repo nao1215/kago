@@ -49,7 +49,7 @@ If `kago` is not installed: `go install github.com/nao1215/kago/cmd/kago@latest`
 ## What every spec needs
 
 - `version: "1"`, an `app` with `command` and `size`, and `scenarios`. Each scenario has a `name` and `steps`.
-- A step does one thing: `key`, `type`, `click`, `move`, `drag`, `wheel`, `wait`, `shot`, `exec`, `restart`, or `repeat`.
+- A step does one thing: `key`, `type`, `click`, `move`, `drag`, `wheel`, `wait`, `shot`, `exec`, `restart`, `repeat`, or `burst`.
 - Each scenario starts a fresh copy of the application in its own temporary working directory, `${workdir}`. `HOME` and the XDG directories point inside it and start empty, so the application starts with no saved settings. Ship input files with `app.fixtures`.
 - Positions are window coordinates: pixels from the top-left corner of the window's content, at the `size` you gave.
 - `kago fmt calc.kago.yaml` prints the spec in canonical form, and `kago fmt --resolved` shows each scenario with the defaults written out.

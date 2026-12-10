@@ -75,6 +75,20 @@ steps:
 
 Positions are window coordinates, in pixels from the top-left corner of the window's content.
 
+kago settles after every input, so each input reaches a window that has caught up. To test what the application does when input arrives faster than it draws, as when a key is held down, put the inputs in a `burst`. kago waits for `app.idle` once before the first input, sends the others without waiting, and settles once after the last:
+
+<!-- verify: part -->
+```yaml
+steps:
+  - burst:
+      - key: right
+      - key: right
+      - key: right
+  - shot: third-item
+```
+
+A burst holds only `key`, `type`, `click`, `move`, `drag` and `wheel` inputs, with their `button`, `times` and `mods`.
+
 ## Positions that differ by display
 
 The same application can put its content at different positions on different displays. Under sway the compositor draws the window frame, so an application that draws its own 36 px title bar under X11 leaves it out, and everything near the top of the window moves up 36 px. Define the offset once in `vars` and use it in positions and masks instead of writing a spec per display:

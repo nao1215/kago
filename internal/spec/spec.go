@@ -229,7 +229,13 @@ type Step struct {
 	Exec *Exec `json:"exec,omitempty"`
 	// Restart ends the application and starts it again in the same workdir.
 	Restart *Restart `json:"restart,omitempty"`
+	// Burst sends its inputs back to back, settling only after the last.
+	Burst []Burst `json:"burst,omitempty"`
 }
+
+// Burst is one input of a burst: a step that holds only an input action and
+// its button, times and mods.
+type Burst Step
 
 // Wait selects one condition and optional bounds.
 type Wait struct {

@@ -221,6 +221,8 @@ func stepKind(s spec.Step) string {
 		return "shot"
 	case s.Wait != nil:
 		return "wait"
+	case s.Burst != nil:
+		return "burst"
 	}
 	if kind := s.Input().Kind; kind != "" {
 		return string(kind)

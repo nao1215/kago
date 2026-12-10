@@ -44,6 +44,18 @@ steps:
         - key: down
 ```
 
+kago settles after every input. To send inputs faster than the application draws, as a held key does, put them in a `burst`: kago waits for `app.idle` once, sends them back to back, and settles once after the last. A burst holds only `key`, `type`, `click`, `move`, `drag` and `wheel` inputs.
+
+<!-- verify: part -->
+```yaml
+steps:
+  - burst:
+      - key: down
+      - key: down
+      - key: enter
+  - shot: third-item-opened
+```
+
 Positions are window coordinates, in pixels from the top-left corner of the window's content. To find one, approve a shot first and read the position off the approved image, which has the same size as `app.size`.
 
 ## Files the application reads

@@ -1,4 +1,7 @@
 after-input-without-input.kago.yaml KGO2002: after-input-without-input.kago.yaml:7: s: after_input requires input
+burst-outside.kago.yaml KGO2002: burst-outside.kago.yaml:8: s: input coordinate outside client area
+burst-shot.kago.yaml KGO2002: burst-shot.kago.yaml:8: unknown key "shot" in Burst
+burst-window.kago.yaml KGO2002: burst-window.kago.yaml:6: s: burst takes no window; its inputs go to the launch subject and settle once after the last
 button-without-click.kago.yaml KGO2002: button-without-click.kago.yaml:6: s: button and times require click
 channel-range.kago.yaml KGO2002: channel-range.kago.yaml:6: channel: must be in 0..255
 command-metacharacter.kago.yaml KGO2002: command-metacharacter.kago.yaml:2: s: app.command contains the shell metacharacter "|" but shell is not enabled; set shell: true to run it through a shell

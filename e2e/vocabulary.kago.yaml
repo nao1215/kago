@@ -43,6 +43,16 @@ scenarios:
       - exec: {command: 'cp notes.txt from-exec.txt', shell: true, timeout: 5s}
       - wait: {file: from-exec.txt, equals: fixture, timeout: 1s}
       - exec: rm from-exec.txt
+      - burst:
+          - key: x
+          - type: ab
+          - click: [80, 80]
+            button: right
+            times: 1
+            mods: [ctrl]
+          - move: [30, 80]
+          - drag: [30, 80, 120, 100]
+          - wheel: [80, 80, -1]
       - restart: {}
       - repeat:
           count: 3

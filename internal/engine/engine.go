@@ -247,6 +247,8 @@ func (e *execution) action(ctx context.Context, s spec.Step, t *Trace) error {
 		return nil
 	}
 	switch {
+	case s.Burst != nil:
+		return e.burst(ctx, s, t)
 	case s.Restart != nil:
 		t.Reason = "restart"
 		start := time.Now()
@@ -274,6 +276,30 @@ func (e *execution) action(ctx context.Context, s spec.Step, t *Trace) error {
 		return e.shot(ctx, *s.Shot, t, s.Window != driver.Active)
 	}
 	return fmt.Errorf("missing action")
+}
+
+// burst waits for app.idle once, sends the burst's inputs without waiting
+// between them, and settles once after the last, as an input step does.
+func (e *execution) burst(ctx context.Context, s spec.Step, t *Trace) error {
+	if err := e.idleForInput(ctx); err != nil {
+		return err
+	}
+	var sent time.Duration
+	for _, in := range s.Burst {
+		if _, err := e.deliver(ctx, spec.Step(in), t); err != nil {
+			return err
+		}
+		sent += t.InputDuration
+	}
+	t.InputDuration = sent
+	if !e.settling.After(s) {
+		return nil
+	}
+	t.Reason = "stable after input"
+	waitStart := time.Now()
+	err := e.settleAfterInput(ctx, e.settling.Of(s))
+	t.WaitDuration = time.Since(waitStart)
+	return err
 }
 
 // deliver sends the step's input and returns when delivery started.

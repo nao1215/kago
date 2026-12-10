@@ -102,6 +102,200 @@
       ],
       "type": "object"
     },
+    "Burst": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "key"
+          ]
+        },
+        {
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "required": [
+            "click"
+          ]
+        },
+        {
+          "required": [
+            "move"
+          ]
+        },
+        {
+          "required": [
+            "drag"
+          ]
+        },
+        {
+          "required": [
+            "wheel"
+          ]
+        }
+      ],
+      "properties": {
+        "button": {
+          "description": "Click button: left, right or middle.",
+          "enum": [
+            "left",
+            "right",
+            "middle"
+          ]
+        },
+        "click": {
+          "description": "Client position to click.",
+          "items": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "pattern": "^\\s*([0-9]+|\\$\\{[a-zA-Z_][a-zA-Z0-9_]*\\})(\\s*[-+]\\s*([0-9]+|\\$\\{[a-zA-Z_][a-zA-Z0-9_]*\\}))*\\s*$",
+                "type": "string"
+              }
+            ]
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "type": "array"
+        },
+        "drag": {
+          "description": "Client start and end coordinates [x1,y1,x2,y2].",
+          "items": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "pattern": "^\\s*([0-9]+|\\$\\{[a-zA-Z_][a-zA-Z0-9_]*\\})(\\s*[-+]\\s*([0-9]+|\\$\\{[a-zA-Z_][a-zA-Z0-9_]*\\}))*\\s*$",
+                "type": "string"
+              }
+            ]
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "prefixItems": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "type": "array"
+        },
+        "key": {
+          "description": "Named key or chord to send, keys joined with '-' (ctrl-a, ctrl-shift-n, f10).",
+          "type": "string"
+        },
+        "mods": {
+          "description": "Modifier keys held during a click, move, drag or wheel: ctrl, alt, shift or super. A key holds its modifiers in its chord.",
+          "items": {
+            "enum": [
+              "ctrl",
+              "alt",
+              "shift",
+              "super"
+            ]
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "move": {
+          "description": "Client position to move the pointer to.",
+          "items": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "pattern": "^\\s*([0-9]+|\\$\\{[a-zA-Z_][a-zA-Z0-9_]*\\})(\\s*[-+]\\s*([0-9]+|\\$\\{[a-zA-Z_][a-zA-Z0-9_]*\\}))*\\s*$",
+                "type": "string"
+              }
+            ]
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "type": "array"
+        },
+        "times": {
+          "description": "Presses the click button this many times as one click sequence: 1, or 2 for a double click.",
+          "maximum": 2,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "type": {
+          "description": "Literal text to type. ${name} references expand.",
+          "type": "string"
+        },
+        "wheel": {
+          "description": "Client coordinates and signed wheel notches [x,y,notches].",
+          "items": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "pattern": "^\\s*([0-9]+|\\$\\{[a-zA-Z_][a-zA-Z0-9_]*\\})(\\s*[-+]\\s*([0-9]+|\\$\\{[a-zA-Z_][a-zA-Z0-9_]*\\}))*\\s*$",
+                "type": "string"
+              }
+            ]
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "maximum": 1000,
+              "minimum": -1000
+            }
+          ],
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "Exec": {
       "oneOf": [
         {
@@ -601,6 +795,11 @@
         },
         {
           "required": [
+            "burst"
+          ]
+        },
+        {
+          "required": [
             "shot"
           ]
         }
@@ -609,6 +808,14 @@
         "after_input": {
           "description": "Whether input is followed by automatic settling.",
           "type": "boolean"
+        },
+        "burst": {
+          "description": "Inputs sent back to back, for what an application does when input arrives faster than it draws: kago waits for app.idle once before the first input, settles once after the last, and sends the others without waiting between them. Each input is key, type, click, move, drag or wheel, with its button, times and mods; a wait, shot, exec, restart, repeat or another burst does not belong in one.",
+          "items": {
+            "$ref": "#/$defs/Burst"
+          },
+          "minItems": 1,
+          "type": "array"
         },
         "button": {
           "default": "left",
