@@ -62,6 +62,10 @@ func TestExpansionTableGuard(t *testing.T) {
 		}
 	}
 }
+func TestOutputQuote(t *testing.T) { rule(t, "K039") }
+func TestOutputQuoteGuard(t *testing.T) {
+	guard(t, "K039", "internal/driver/macos/window_darwin.go", "package macos\nfunc f(s *session) error { return fmt.Errorf(\"output: %s\", s.appLog.String()) }")
+}
 func TestStepWalk(t *testing.T) { rule(t, "K038") }
 func TestStepWalkGuard(t *testing.T) {
 	guard(t, "K038", "internal/dev/hygiene/shots.go", "package hygiene\nfunc walk(s spec.Step) []spec.Step { return s.Repeat.Steps }")

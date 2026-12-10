@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/fsnotify/fsnotify"
+	"github.com/nao1215/kago/internal/process"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -75,7 +76,7 @@ func (r *fileWait) wait(ctx context.Context) (time.Time, error) {
 			if r.state.requireChange && !r.state.changed {
 				return time.Time{}, fmt.Errorf("%s.file %s: the file did not change after the input: %w", p.Scope, p.Path, ctx.Err())
 			}
-			return time.Time{}, fmt.Errorf("%s.file %s: %w (last observed value: %q)", p.Scope, p.Path, ctx.Err(), r.state.observed)
+			return time.Time{}, fmt.Errorf("%s.file %s: %w (last observed value: %s)", p.Scope, p.Path, ctx.Err(), r.state.observed)
 		case err, ok := <-r.watcher.Errors:
 			if !ok {
 				return time.Time{}, fmt.Errorf("%s.file watcher closed", p.Scope)
@@ -118,6 +119,15 @@ func (r *fileWait) observe(event fsnotify.Event) error {
 // in a few bytes.
 const probeLimit = 1 << 20
 
+// probeValue describes a probe file's value for a message: its end quoted,
+// or why there is none in angle brackets.
+func probeValue(data []byte, absent string) string {
+	if absent != "" {
+		return "<" + absent + ">"
+	}
+	return fmt.Sprintf("%q", process.Tail(string(data), process.QuoteLimit))
+}
+
 // fileHold tracks how long the probe file has held without interruption, and
 // whether it was written or read not holding since the watch started.
 type fileHold struct {
@@ -135,10 +145,7 @@ func (s *fileHold) check() error {
 	if err != nil {
 		return err
 	}
-	s.observed = "<" + absent + ">"
-	if absent == "" {
-		s.observed = string(data[:min(len(data), 256)])
-	}
+	s.observed = probeValue(data, absent)
 	if absent == "" && s.probe.Holds(string(data)) {
 		// The value from before the input holds no hold: the wait goes on
 		// until the application writes the file.

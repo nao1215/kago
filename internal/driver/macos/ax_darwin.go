@@ -83,7 +83,8 @@ func axWindowNumber(element uintptr) (uint32, bool) {
 
 // withWindow calls fn with the accessibility element of w: by its window
 // number, or by its frame where the system lacks numbers. It returns
-// errWindowGone while the application does not list w.
+// errWindowGone while the application does not list w, and errAppBusy while
+// it is too busy to list its windows.
 func withWindow(w appWindow, fn func(element uintptr) error) error {
 	app := axUIElementCreateApplication(int32(w.pid)) // #nosec G115 -- process ids fit int32.
 	defer cfRelease(app)

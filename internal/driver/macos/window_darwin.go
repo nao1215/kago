@@ -200,7 +200,7 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 	s.group.Store(int64(child.PID()))
 	w, err := s.target(timeout)
 	if err != nil {
-		return fmt.Errorf("window discovery: %w; window_title=%q; application output: %s", err, app.WindowTitle, s.appLog.String())
+		return fmt.Errorf("window discovery: %w; window_title=%q; application output ends with %q", err, app.WindowTitle, s.appLog.Tail())
 	}
 	return s.foreground(timeout, w)
 }

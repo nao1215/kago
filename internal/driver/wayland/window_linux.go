@@ -140,7 +140,7 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 	}
 	s.app = child
 	if _, err := s.target(timeout); err != nil {
-		return fmt.Errorf("window discovery: %w; window_title=%q; application output: %s", err, app.WindowTitle, s.appLog.String())
+		return fmt.Errorf("window discovery: %w; window_title=%q; application output ends with %q", err, app.WindowTitle, s.appLog.Tail())
 	}
 	// The first window gets the keyboard focus once; later operations
 	// move the focus only to deliver keys.

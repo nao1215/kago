@@ -11,6 +11,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode/utf8"
 )
 
 // outputDrain bounds how long Stop and Wait read output after the child
@@ -298,6 +299,27 @@ func (l *Log) Write(p []byte) (int, error) {
 
 // String returns the retained output without racing child writes.
 func (l *Log) String() string { l.mu.Lock(); defer l.mu.Unlock(); return l.text }
+
+// Tail returns the end of the retained output an error message quotes, as
+// Tail(l.String(), QuoteLimit).
+func (l *Log) Tail() string { return Tail(l.String(), QuoteLimit) }
+
+// QuoteLimit bounds the end of an application's output a message quotes: the
+// whole retained output can be LogLimit bytes.
+const QuoteLimit = 500
+
+// Tail returns the last n bytes of text, or fewer so that it starts on a
+// whole character, behind "..." when text was longer.
+func Tail(text string, n int) string {
+	if len(text) <= n {
+		return text
+	}
+	start := len(text) - n
+	for start < len(text) && !utf8.RuneStart(text[start]) {
+		start++
+	}
+	return "..." + text[start:]
+}
 
 // Options supplies platform-specific process ownership from a driver.
 type Options struct {

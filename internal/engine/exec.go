@@ -35,7 +35,7 @@ func (e *execution) exec(ctx context.Context, x spec.Exec) error {
 	if run.Err() != nil && ctx.Err() == nil {
 		err = fmt.Errorf("did not finish within %s", x.Timeout.Or(spec.ExecTimeout))
 	}
-	text := tail(strings.TrimSpace(string(output)), execOutput)
+	text := process.Tail(strings.TrimSpace(string(output)), execOutput)
 	if text != "" {
 		text = "\n" + text
 	}
