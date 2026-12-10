@@ -54,7 +54,9 @@ scenarios:
   - click: [155, "${menubar} + 174"]
     times: 2
   - shot: double-click-selection
-  - drag: [118, "${menubar} + 112", 250, "${menubar} + 190"]
+  # From inside the multi-line control: the labels beside it are wider on
+  # the runners than on a workstation.
+  - drag: [135, "${menubar} + 112", 250, "${menubar} + 190"]
   - shot: drag-selection
 - name: wx-dialog
   app:
