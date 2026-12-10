@@ -3,6 +3,7 @@ package spec
 import (
 	"maps"
 	"reflect"
+	"runtime"
 	"strings"
 	"time"
 
@@ -45,23 +46,37 @@ func Defaults() map[string]map[string]any {
 // them, so the application neither reads nor changes the user's settings and
 // parallel scenarios do not share state. The XDG directories take the places
 // XDG gives them under HOME, so applications that ignore the variables agree.
-// Windows programs find the user's profile and settings through USERPROFILE,
-// APPDATA and LOCALAPPDATA instead (Python's expanduser among them), so those
-// point at the same home, where Windows keeps them under a profile.
-var PrivateHome = []struct {
+var PrivateHome = privateHome(runtime.GOOS)
+
+// HomeEntry is one environment entry of the private home.
+type HomeEntry struct {
 	// Key is the environment entry.
 	Key string
 	// Dir is its directory, relative to the scenario workdir.
 	Dir string
-}{
-	{"HOME", "home"},
-	{"XDG_CONFIG_HOME", "home/.config"},
-	{"XDG_DATA_HOME", "home/.local/share"},
-	{"XDG_CACHE_HOME", "home/.cache"},
-	{"XDG_STATE_HOME", "home/.local/state"},
-	{"USERPROFILE", "home"},
-	{"APPDATA", "home/AppData/Roaming"},
-	{"LOCALAPPDATA", "home/AppData/Local"},
+}
+
+// privateHome is the private home on goos. Windows programs find the
+// user's profile and settings through USERPROFILE, APPDATA and LOCALAPPDATA
+// (Python's expanduser among them), so on Windows those point at the same
+// home, where Windows keeps them under a profile. Elsewhere the AppData
+// directories would only show up in the application's file dialogs.
+func privateHome(goos string) []HomeEntry {
+	entries := []HomeEntry{
+		{"HOME", "home"},
+		{"XDG_CONFIG_HOME", "home/.config"},
+		{"XDG_DATA_HOME", "home/.local/share"},
+		{"XDG_CACHE_HOME", "home/.cache"},
+		{"XDG_STATE_HOME", "home/.local/state"},
+	}
+	if goos == "windows" {
+		entries = append(entries,
+			HomeEntry{"USERPROFILE", "home"},
+			HomeEntry{"APPDATA", "home/AppData/Roaming"},
+			HomeEntry{"LOCALAPPDATA", "home/AppData/Local"},
+		)
+	}
+	return entries
 }
 
 // Settle is automatic settling with every default applied.

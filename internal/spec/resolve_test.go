@@ -227,3 +227,29 @@ func TestInheritedSettlingOffRejectsStepSettling(t *testing.T) {
 		}
 	}
 }
+
+// TestPrivateHomeWindows gives Windows programs a private profile and keeps
+// its AppData directories out of the home elsewhere, where they would show
+// in the application's file dialogs.
+func TestPrivateHomeWindows(t *testing.T) {
+	keys := func(goos string) map[string]string {
+		m := map[string]string{}
+		for _, entry := range privateHome(goos) {
+			m[entry.Key] = entry.Dir
+		}
+		return m
+	}
+	windows := keys("windows")
+	for key, dir := range map[string]string{"HOME": "home", "USERPROFILE": "home", "APPDATA": "home/AppData/Roaming", "LOCALAPPDATA": "home/AppData/Local"} {
+		if windows[key] != dir {
+			t.Errorf("windows %s=%q, want %q", key, windows[key], dir)
+		}
+	}
+	for _, goos := range []string{"linux", "darwin"} {
+		for key, dir := range keys(goos) {
+			if strings.Contains(dir, "AppData") || key == "USERPROFILE" {
+				t.Errorf("%s gets %s=%q", goos, key, dir)
+			}
+		}
+	}
+}

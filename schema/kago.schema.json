@@ -15,7 +15,7 @@
           "additionalProperties": {
             "type": "string"
           },
-          "description": "Application environment. A scenario's env merges over the suite's name by name. Unless set here, HOME is ${workdir}/home and XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_CACHE_HOME and XDG_STATE_HOME are home/.config, home/.local/share, home/.cache and home/.local/state under it, USERPROFILE is the same home and APPDATA and LOCALAPPDATA are home/AppData/Roaming and home/AppData/Local, all created empty before the fixtures; DBUS_SESSION_BUS_ADDRESS is not inherited. ${name} references expand.",
+          "description": "Application environment. A scenario's env merges over the suite's name by name. Unless set here, HOME is ${workdir}/home and XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_CACHE_HOME and XDG_STATE_HOME are home/.config, home/.local/share, home/.cache and home/.local/state under it, on Windows USERPROFILE is the same home and APPDATA and LOCALAPPDATA are home/AppData/Roaming and home/AppData/Local, all created empty before the fixtures; DBUS_SESSION_BUS_ADDRESS is not inherited. ${name} references expand.",
           "type": "object"
         },
         "fixtures": {

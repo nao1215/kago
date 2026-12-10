@@ -7,12 +7,9 @@ scenarios:
     command: app
     shell: false
     env:
-      APPDATA: ${workdir}/home/AppData/Roaming
       FEATURE: new
       HOME: ${workdir}/home
       LANG: C
-      LOCALAPPDATA: ${workdir}/home/AppData/Local
-      USERPROFILE: ${workdir}/home
       XDG_CACHE_HOME: ${workdir}/home/.cache
       XDG_CONFIG_HOME: ${workdir}/home/.config
       XDG_DATA_HOME: ${workdir}/home/.local/share
@@ -34,12 +31,9 @@ scenarios:
     command: app
     shell: false
     env:
-      APPDATA: ${workdir}/home/AppData/Roaming
       FEATURE: old
       HOME: ${workdir}/home
       LANG: C
-      LOCALAPPDATA: ${workdir}/home/AppData/Local
-      USERPROFILE: ${workdir}/home
       XDG_CACHE_HOME: ${workdir}/home/.cache
       XDG_CONFIG_HOME: ${workdir}/home/.config
       XDG_DATA_HOME: ${workdir}/home/.local/share
