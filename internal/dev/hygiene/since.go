@@ -72,7 +72,7 @@ func ReleasedSince(tags []string, read func(tag, file string) ([]byte, error)) S
 	slices.SortFunc(tags, compareReleases)
 	found := Since{Keys: map[string]string{}, Diagnostics: map[string]string{}}
 	for _, tag := range tags {
-		vocabulary, err := read(tag, "schema/vocabulary.txt")
+		vocabulary, err := read(tag, VocabularyPath)
 		if err != nil {
 			continue
 		}

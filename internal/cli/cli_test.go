@@ -7,10 +7,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -285,88 +283,4 @@ func TestExitCodeOfResults(t *testing.T) {
 			t.Errorf("%+v: exit %d, want %d", results, got, want)
 		}
 	}
-}
-
-// The agent skill under skills/kago is read by coding agents, which copy its
-// commands verbatim. Its yaml blocks are loaded by hygiene rule K037; this
-// test checks its commands. Every `kago` line of a ```shell block and every
-// inline `kago ...` span is run in an empty directory: a renamed subcommand
-// or flag fails with KGO3001 there, while a run that only finds no spec
-// files is fine. A ```text block marked <!-- verify: output --> must equal
-// the output of the last command of the shell block before it.
-
-// skillDir is the skill's directory, from this package's directory.
-const skillDir = "../../skills/kago"
-
-var (
-	skillFenceRe  = regexp.MustCompile("(?m)^(.*)\n```([a-z]*)\n((?s:.*?))^```$")
-	skillInlineRe = regexp.MustCompile("`(kago [^`]+)`")
-)
-
-func TestSkillCommands(t *testing.T) {
-	skill := os.DirFS(skillDir)
-	pages, err := fs.Glob(skill, "*.md")
-	if err == nil {
-		var refs []string
-		refs, err = fs.Glob(skill, "references/*.md")
-		pages = append(pages, refs...)
-	}
-	if err != nil || len(pages) < 2 {
-		t.Fatalf("skill pages under %s: %v %v", skillDir, pages, err)
-	}
-	texts := map[string]string{}
-	for _, page := range pages {
-		data, err := fs.ReadFile(skill, page)
-		if err != nil {
-			t.Fatal(err)
-		}
-		texts[page] = strings.ReplaceAll(string(data), "\r\n", "\n")
-	}
-	t.Chdir(t.TempDir())
-	commands, outputs := 0, 0
-	for _, page := range pages {
-		text := texts[page]
-		var last string
-		for _, m := range skillFenceRe.FindAllStringSubmatch(text, -1) {
-			switch m[2] {
-			case "shell":
-				last = ""
-				for line := range strings.SplitSeq(m[3], "\n") {
-					line, _, _ = strings.Cut(line, " #")
-					if fields := strings.Fields(line); len(fields) > 0 && fields[0] == "kago" {
-						last = skillRun(t, page, fields[1:])
-						commands++
-					}
-				}
-			case "text":
-				if strings.TrimSpace(m[1]) != "<!-- verify: output -->" {
-					continue
-				}
-				if last == "" {
-					t.Errorf("%s: an output block without a kago command before it", page)
-				} else if strings.TrimSpace(last) != strings.TrimSpace(m[3]) {
-					t.Errorf("%s: the output block differs from the command's output:\n%s", page, last)
-				}
-				outputs++
-			}
-		}
-		for _, m := range skillInlineRe.FindAllStringSubmatch(text, -1) {
-			skillRun(t, page, strings.Fields(m[1])[1:])
-			commands++
-		}
-	}
-	if commands == 0 || outputs == 0 {
-		t.Fatalf("found %d commands and %d output blocks; the parser or the pages are wrong", commands, outputs)
-	}
-}
-
-// skillRun runs one command of the skill and returns its output.
-func skillRun(t *testing.T, page string, args []string) string {
-	t.Helper()
-	var out, stderr bytes.Buffer
-	code := Run(context.Background(), args, &out, &stderr)
-	if strings.HasPrefix(stderr.String(), "KGO3001") || code == 5 {
-		t.Errorf("%s: kago %s: exit %d: %s", page, strings.Join(args, " "), code, stderr.String())
-	}
-	return out.String()
 }

@@ -47,11 +47,7 @@ func checkShape(w Word, node ast.Node, field reflect.Value) error {
 		if node.Type() == ast.StringType && shorthand(t.Name()) != nil {
 			return nil
 		}
-		var keys []string
-		for _, sw := range scopeWords(t.Name()) {
-			keys = append(keys, sw.Key)
-		}
-		return nodeError(node, "%s: expected a mapping of %s", w.Key, strings.Join(keys, ", "))
+		return nodeError(node, "%s: expected a mapping of %s", w.Key, strings.Join(scopeKeys(t.Name()), ", "))
 	}
 	return nil
 }

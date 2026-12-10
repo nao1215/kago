@@ -251,7 +251,7 @@ func CheckDiagnosticCatalog(want, got []byte) error {
 
 // checkDiagnosticFile compares the committed catalogue under root with the registry.
 func checkDiagnosticFile(root string) error {
-	want, err := DiagnosticCatalog()
+	want, err := generated(root, DiagnosticsPath)
 	if err != nil {
 		return err
 	}

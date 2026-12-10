@@ -44,10 +44,12 @@ func examplePart() (top, app map[string]any, steps any) {
 	return top, app, []any{map[string]any{"shot": "example"}}
 }
 
-// docExample is one yaml block of a document.
+// docExample is one fenced block of a document.
 type docExample struct {
 	// line is the line of the opening fence.
 	line int
+	// info is the fence's info string, such as yaml or shell.
+	info string
 	// marker is the comment above the fence, "" when there is none.
 	marker string
 	// body is the block's text without the fences.
@@ -68,6 +70,9 @@ func CheckDocExamples(fsys fs.FS, roots []string) []string {
 				return err
 			}
 			for _, example := range docExamples(string(data)) {
+				if example.info != "yaml" && example.info != "yml" {
+					continue
+				}
 				if err := example.verify(); err != nil {
 					issues = append(issues, fmt.Sprintf("%s:%d: %v", name, example.line, err))
 				}
@@ -81,8 +86,9 @@ func CheckDocExamples(fsys fs.FS, roots []string) []string {
 	return issues
 }
 
-// docExamples returns the fenced yaml blocks of a Markdown document. A block
-// fenced by another language is skipped whole, so yaml inside it is not read.
+// docExamples returns the fenced blocks of a Markdown document with their
+// info strings, indented ones and longer fences included. A block is read
+// whole, so a fence inside it does not start another.
 func docExamples(text string) []docExample {
 	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
 	var examples []docExample
@@ -103,13 +109,11 @@ func docExamples(text string) []docExample {
 			}
 			body = append(body, strings.TrimPrefix(lines[end], strings.Repeat(" ", indent)))
 		}
-		if info == "yaml" || info == "yml" {
-			marker := ""
-			if i > 0 {
-				marker = strings.TrimSpace(lines[i-1])
-			}
-			examples = append(examples, docExample{line: i + 1, marker: marker, body: strings.Join(body, "\n") + "\n"})
+		marker := ""
+		if i > 0 {
+			marker = strings.TrimSpace(lines[i-1])
 		}
+		examples = append(examples, docExample{line: i + 1, info: info, marker: marker, body: strings.Join(body, "\n") + "\n"})
 		i = end
 	}
 	return examples
@@ -192,4 +196,69 @@ func loadExample(body string) (err error) {
 		}
 	}
 	return nil
+}
+
+// SkillCommand is a kago command a page of the agent skill shows.
+type SkillCommand struct {
+	// Line is the line of the command, or of the shell block that holds it.
+	Line int
+	// Args are the command's arguments after kago.
+	Args []string
+	// Output is the text a <!-- verify: output --> block after the
+	// command's shell block says it prints, "" when none does.
+	Output string
+}
+
+// skillInline matches a `kago ...` code span in running text.
+var skillInline = regexp.MustCompile("`(kago [^`]+)`")
+
+// SkillCommands returns the kago commands of a page of the agent skill:
+// every kago line of a shell block, with the output a verify: output text
+// block right after the block gives its last command, and every inline
+// `kago ...` span outside the blocks. An output block that follows no
+// command comes back as a command without Args.
+func SkillCommands(text string) []SkillCommand {
+	var commands []SkillCommand
+	last := -1
+	for _, block := range docExamples(text) {
+		switch {
+		case block.info == "shell":
+			last = -1
+			for line := range strings.SplitSeq(block.body, "\n") {
+				line, _, _ = strings.Cut(line, " #")
+				if fields := strings.Fields(line); len(fields) > 0 && fields[0] == "kago" {
+					commands = append(commands, SkillCommand{Line: block.line, Args: fields[1:]})
+					last = len(commands) - 1
+				}
+			}
+		case block.info == "text" && block.marker == "<!-- verify: output -->":
+			// An output block with no command before it comes back without Args.
+			if last < 0 {
+				commands = append(commands, SkillCommand{Line: block.line})
+			}
+			commands[len(commands)-1].Output = strings.TrimSpace(block.body)
+			last = -1
+		default:
+			last = -1
+		}
+	}
+	for i, line := range strings.Split(outsideFences(text), "\n") {
+		for _, m := range skillInline.FindAllStringSubmatch(line, -1) {
+			commands = append(commands, SkillCommand{Line: i + 1, Args: strings.Fields(m[1])[1:]})
+		}
+	}
+	return commands
+}
+
+// outsideFences returns text with the lines of its fenced blocks blanked,
+// so line numbers stay.
+func outsideFences(text string) string {
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	for _, block := range docExamples(text) {
+		end := block.line + strings.Count(block.body, "\n")
+		for i := block.line - 1; i <= end && i < len(lines); i++ {
+			lines[i] = ""
+		}
+	}
+	return strings.Join(lines, "\n")
 }

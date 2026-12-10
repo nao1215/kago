@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"unicode/utf8"
 
 	"github.com/nao1215/kago/internal/spec"
 )
@@ -29,11 +30,21 @@ func (e *execution) waitOutput(ctx context.Context, w spec.Wait) error {
 		}
 		select {
 		case <-ctx.Done():
-			if len(text) > outputQuote {
-				text = "..." + text[len(text)-outputQuote:]
-			}
-			return fmt.Errorf("wait.output %q: the application's output did not match within %s: %w (its output ends with %q)", w.Output, timeout, ctx.Err(), text)
+			return fmt.Errorf("wait.output %q: the application's output did not match within %s: %w (its output ends with %q)", w.Output, timeout, ctx.Err(), tail(text, outputQuote))
 		case <-changed:
 		}
 	}
+}
+
+// tail returns the last n bytes of text, or fewer so that it starts on a
+// whole character, behind "..." when text was longer.
+func tail(text string, n int) string {
+	if len(text) <= n {
+		return text
+	}
+	start := len(text) - n
+	for start < len(text) && !utf8.RuneStart(text[start]) {
+		start++
+	}
+	return "..." + text[start:]
 }
