@@ -264,6 +264,15 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input) err
 		if err := driver.Pause(ctx, releaseGap); err != nil {
 			return errors.Join(err, release())
 		}
+		// EXPERIMENT: detach after the moves, then fence with a fresh
+		// attachment before the release, as #102's fences attached.
+		err := s.input.do(s.input.detach)
+		if err == nil {
+			err = s.fence(ctx)
+		}
+		if err != nil {
+			return errors.Join(err, release())
+		}
 		return release()
 	case driver.Wheel:
 		if len(p) != 3 {
