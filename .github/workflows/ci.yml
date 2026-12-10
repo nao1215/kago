@@ -141,6 +141,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup-kago
+      - name: probe drag after a busy press (temporary)
+        run: |
+          go build -o bin/kago ./cmd/kago
+          go build -o bin/kago-testapp ./internal/dev/testapp
+          KAGO_BIN=$PWD/bin/kago KAGO_TESTAPP=$PWD/bin/kago-testapp go test -tags=e2e -count=10 -timeout=15m -run '^TestMacOSDragAfterABusyPress$' -v ./internal/dev/integration > "$RUNNER_TEMP/probe.log" 2>&1 || true
+          echo "pass: $(grep -c -- '--- PASS: TestMacOSDragAfterABusyPress' "$RUNNER_TEMP/probe.log") fail: $(grep -c -- '--- FAIL: TestMacOSDragAfterABusyPress' "$RUNNER_TEMP/probe.log")"
+          grep -m3 'never read\|never held\|elsewhere' "$RUNNER_TEMP/probe.log" | cut -c1-400 || true
       - name: make e2e-macos
         run: |
           mkdir -p "$RUNNER_TEMP/coverage-macos"
