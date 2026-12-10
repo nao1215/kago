@@ -236,24 +236,17 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input) err
 		if err := s.inject([]input{button(mouseLeftDown, 0)}); err != nil {
 			return err
 		}
+		// Each part waits until the application read the one before, as a
+		// hand's drag does. An application that drags with OLE, as Qt
+		// does, enters DoDragDrop while it handles a move; a release it
+		// read before that left the drag loop waiting for more input, and
+		// Qt Designer dropped its widget only at the next click.
 		release := func() error { return s.inject([]input{button(mouseLeftUp, 0)}) }
-		// Every move waits until the application read it, so the release
-		// comes last, as a hand's drag does: an application that drags with
-		// OLE, as Qt does, enters DoDragDrop while it handles a move, and a
-		// release it read before that left the drag loop waiting for more
-		// input; Qt Designer dropped its widget only at the next click.
-		//
-		// Each of those fences attaches anew: one that read through the
-		// attachment Input made before the drag stalled inside Qt's
-		// DoDragDrop (2 of 8 runs), while fences that attached anew, as
-		// after a detach, did not. No fence comes between the press and the
-		// first move: with one there, IDLE's drag on Windows once selected
-		// nothing.
+		if err := s.fence(ctx); err != nil {
+			return errors.Join(err, release())
+		}
 		for i := 1; i <= 5; i++ {
 			err := s.moveTo(ctx, at(p[0]+(p[2]-p[0])*i/5, p[1]+(p[3]-p[1])*i/5))
-			if err == nil {
-				err = s.input.do(s.input.detach)
-			}
 			if err == nil {
 				err = s.fence(ctx)
 			}
