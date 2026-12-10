@@ -412,10 +412,14 @@ func (s *session) moveTo(ctx context.Context, to image.Point, button string, fla
 const pingTimeout = 1
 
 // AwaitInputRead returns once the frontmost application, when it is the
-// application's, answered an accessibility request sent after the input.
-// macOS serves the request on the application's main thread, so a thread
-// still busy with earlier input answers it only once it is free again. At
-// once when another application is in front.
+// application's, answered two accessibility requests sent after the input,
+// one after the other. macOS serves the requests on the application's main
+// thread, so a thread still busy with earlier input answers only once it is
+// free again. One answer is not enough: the run loop that delivers the
+// request can be the one that queued the input, and AppKit reads its queue
+// before it runs the loop again, so only the second answer comes after the
+// input was read (one answer let macOS join two moves of a drag in 1 of 10
+// runs). At once when another application is in front.
 func (s *session) AwaitInputRead(ctx context.Context) error {
 	return s.bounded(ctx, s.fence)
 }
@@ -430,6 +434,16 @@ func (s *session) fence(ctx context.Context) error {
 	if !slices.Contains(pids, front) {
 		return nil
 	}
+	for range 2 {
+		if err := ping(ctx, front); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ping waits until process front answers one accessibility request.
+func ping(ctx context.Context, front int) error {
 	return poll(ctx, func() (bool, error) {
 		switch axPing(front, pingTimeout) {
 		case axSuccess:

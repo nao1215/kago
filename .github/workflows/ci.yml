@@ -148,7 +148,7 @@ jobs:
           git show FETCH_HEAD:internal/driver/macos/input_darwin.go > internal/driver/macos/input_darwin.go
           go build -o bin/kago-testapp ./internal/dev/testapp
           for side in before after; do
-            if [ "$side" = after ]; then cp "$RUNNER_TEMP/fixed.go" internal/driver/macos/input_darwin.go; n=10; else n=5; fi
+            if [ "$side" = after ]; then cp "$RUNNER_TEMP/fixed.go" internal/driver/macos/input_darwin.go; n=20; else n=5; fi
             KAGO_TESTAPP=$PWD/bin/kago-testapp go test -tags=e2e -count=$n -timeout=10m -run '^TestMacOSDragAfterABusyPress$' -v ./internal/dev/integration > "$RUNNER_TEMP/$side.log" 2>&1 || true
             echo "$side pass: $(grep -c -- '--- PASS' "$RUNNER_TEMP/$side.log") fail: $(grep -c -- '--- FAIL' "$RUNNER_TEMP/$side.log")"
             grep -m2 'never read' "$RUNNER_TEMP/$side.log" | cut -c1-300 || true
