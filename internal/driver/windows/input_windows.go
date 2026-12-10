@@ -236,23 +236,23 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input) err
 		if err := s.inject([]input{button(mouseLeftDown, 0)}); err != nil {
 			return err
 		}
-		// Each part waits until the application read the one before, as a
-		// hand's drag does. An application that drags with OLE, as Qt
-		// does, enters DoDragDrop while it handles a move; a release it
-		// read before that left the drag loop waiting for more input, and
-		// Qt Designer dropped its widget only at the next click.
 		release := func() error { return s.inject([]input{button(mouseLeftUp, 0)}) }
-		if err := s.heldFence(ctx); err != nil {
-			return errors.Join(err, release())
-		}
 		for i := 1; i <= 5; i++ {
-			err := s.moveTo(ctx, at(p[0]+(p[2]-p[0])*i/5, p[1]+(p[3]-p[1])*i/5))
-			if err == nil {
-				err = s.heldFence(ctx)
-			}
-			if err != nil {
+			if err := s.moveTo(ctx, at(p[0]+(p[2]-p[0])*i/5, p[1]+(p[3]-p[1])*i/5)); err != nil {
 				return errors.Join(err, release())
 			}
+		}
+		// The release waits until the application read every move. An
+		// application that drags with OLE, as Qt does, enters DoDragDrop
+		// while it handles a move; a release it read before that left the
+		// drag loop waiting for more input, and Qt Designer dropped its
+		// widget only at the next click. A fence between the moves would
+		// detach the input thread while the button is down, which resets
+		// the key state the application sees, and Tk, which reads the
+		// buttons with GetKeyState, then took the later moves for moves
+		// with no button down and selected nothing.
+		if err := s.fence(ctx); err != nil {
+			return errors.Join(err, release())
 		}
 		return release()
 	case driver.Wheel:
@@ -370,16 +370,7 @@ var sentinel = virtualKey{code: 0xE8}
 // It then releases sentinel the same way and detaches, once nothing kago
 // sent is left to read. A foreground window that is not the application's
 // returns at once, and so does an application that exited.
-func (s *session) fence(ctx context.Context) error { return s.readFence(ctx, true) }
-
-// heldFence is fence without the detach, for the parts of an input that
-// holds a button: detaching resets the key state the application thread
-// sees, and Tk, which reads the buttons with GetKeyState, then took the
-// moves of a drag for moves with no button down and selected nothing.
-func (s *session) heldFence(ctx context.Context) error { return s.readFence(ctx, false) }
-
-// readFence is fence, which detaches when detach is set.
-func (s *session) readFence(ctx context.Context, detach bool) error {
+func (s *session) fence(ctx context.Context) error {
 	foreground := win.GetForegroundWindow()
 	if foreground == 0 {
 		return nil
@@ -400,9 +391,6 @@ func (s *session) readFence(ctx context.Context, detach bool) error {
 			return err
 		}
 		defer func() {
-			if !detach {
-				return
-			}
 			// A thread that ended took its attachment with it, and
 			// AttachThreadInput rejects the ended thread's id.
 			if detached := s.input.detach(); s.app != nil && s.app.Running() {
