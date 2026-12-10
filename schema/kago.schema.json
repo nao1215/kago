@@ -50,7 +50,7 @@
         },
         "shell": {
           "default": false,
-          "description": "Runs command through /bin/sh -c, for pipes, redirects and shell expansion.",
+          "description": "Runs command through /bin/sh -c, for pipes, redirects and shell expansion. On Windows the shell is the sh on the application's PATH, such as Git for Windows'.",
           "type": "boolean"
         },
         "size": {
@@ -306,7 +306,7 @@
               "type": "string"
             },
             "shell": {
-              "description": "Runs command through /bin/sh -c, for pipes, redirects and shell expansion.",
+              "description": "Runs command through /bin/sh -c, for pipes, redirects and shell expansion. On Windows the shell is the sh on the application's PATH, such as Git for Windows'.",
               "type": "boolean"
             },
             "timeout": {

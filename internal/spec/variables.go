@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -169,7 +170,17 @@ func checkReferences(field, text string, vars map[string]bool) error {
 }
 
 // shellPath is the POSIX shell that runs a command with shell: true.
-const shellPath = "/bin/sh"
+var shellPath = shellFor(runtime.GOOS)
+
+// shellFor is the shell of shell: true on goos: /bin/sh, except on Windows,
+// which has no /bin. There it is the sh on the application's PATH, such as
+// the one Git for Windows installs, as GitHub's Windows runners have.
+func shellFor(goos string) string {
+	if goos == "windows" {
+		return "sh"
+	}
+	return "/bin/sh"
+}
 
 // CommandLine resolves the program and arguments of an expanded command the
 // way atago's run and service steps do: through the shell when shell is set,

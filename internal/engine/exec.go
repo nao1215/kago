@@ -35,9 +35,19 @@ func (e *execution) exec(ctx context.Context, x spec.Exec) error {
 	if run.Err() != nil && ctx.Err() == nil {
 		err = fmt.Errorf("did not finish within %s", x.Timeout.Or(spec.ExecTimeout))
 	}
+	err = shellMissing(err, x.Shell, name)
 	text := process.Tail(strings.TrimSpace(string(output)), execOutput)
 	if text != "" {
 		text = "\n" + text
 	}
 	return assertion{fmt.Sprintf("exec %q: %v%s", x.Command, err, text)}
+}
+
+// shellMissing names the shell shell: true needs when it is not found, as on
+// a system without one on the application's PATH.
+func shellMissing(err error, shell bool, name string) error {
+	if !shell || !process.NotFound(err) {
+		return err
+	}
+	return fmt.Errorf("%w; shell: true runs the command with %s, so put a POSIX sh on the application's PATH", err, name)
 }
