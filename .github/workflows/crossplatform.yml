@@ -1,0 +1,102 @@
+name: Cross-platform applications
+
+# Runs the specs in e2e/crossplatform (Tk and wxPython controls) with the same
+# steps on Linux X11, macOS and Windows, one job per platform, and compares
+# every shot with the image approved on that platform's runner. Failures
+# belong to kago; nothing is reported upstream.
+#
+# The applications are installed here, never committed: Tk and wxPython come
+# from the distribution on Linux, from actions/setup-python and PyPI (pinned
+# by hash in e2e/crossplatform/requirements.txt) on macOS and Windows. The
+# approved images show only windows the fixtures in e2e/crossplatform draw.
+#
+# Approved images come from the runners, not from a workstation. To approve:
+#   gh workflow run crossplatform.yml -R nao1215/kago --ref <branch> -f approve=true
+# Each platform uploads "crossplatform-approved-<platform>", whose content
+# mirrors the repository, plus deleted-files.txt naming baselines the
+# approval dropped. Download and commit:
+#   gh run download <run id> -R nao1215/kago -p 'crossplatform-approved-*' -D /tmp/approved
+#   for dir in /tmp/approved/*/; do cp -R "$dir"e2e .; done
+#   cat /tmp/approved/*/deleted-files.txt | xargs -r git rm   # when present
+# Look at the images before committing them.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      approve:
+        description: Approve new images with kago snapshot update and upload them instead of comparing.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.approve && 'approve' || 'check' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  platform:
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {platform: linux-x11, os: ubuntu-latest, python: /usr/bin/python3}
+          - {platform: macos, os: macos-15, python: python3}
+          # pythonw opens no console window next to the application.
+          - {platform: windows, os: windows-2025, python: pythonw}
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup-kago
+        with:
+          gui: ${{ runner.os == 'Linux' }}
+          packages: python3-tk python3-wxgtk4.0 fonts-noto-cjk
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: runner.os != 'Linux'
+        with:
+          python-version: "3.13"
+      - name: Install wxPython
+        if: runner.os != 'Linux'
+        run: |
+          python -m pip install --require-hashes --only-binary :all: -r e2e/crossplatform/requirements.txt
+      # macOS draws the text caret blinking unless the desktop says otherwise.
+      - name: Keep the caret from blinking (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          defaults write -g NSTextInsertionPointBlinkPeriodOn -float 100000000
+          defaults write -g NSTextInsertionPointBlinkPeriodOff -float 0
+      - name: Build kago
+        run: go build -o bin/kago ./cmd/kago
+      - name: Compare with the approved images
+        if: ${{ !inputs.approve }}
+        run: bin/kago run --keep-shots --artifacts-dir "$RUNNER_TEMP/kago" e2e/crossplatform
+      - name: Approve new images
+        if: ${{ inputs.approve }}
+        run: bin/kago snapshot update --keep-shots --artifacts-dir "$RUNNER_TEMP/kago" e2e/crossplatform
+      - name: Upload the approved images
+        if: ${{ inputs.approve }}
+        uses: $/.github/actions/upload-approved
+        with:
+          name: crossplatform-approved-${{ matrix.platform }}
+          path: e2e/crossplatform
+      - name: Keep failure evidence
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crossplatform-evidence-${{ matrix.platform }}
+          path: ${{ runner.temp }}/kago
+          retention-days: 7
