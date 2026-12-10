@@ -169,17 +169,108 @@ func checkReferences(field, text string, vars map[string]bool) error {
 	return nil
 }
 
-// shellPath is the POSIX shell that runs a command with shell: true.
-var shellPath = shellFor(runtime.GOOS)
+// Command is a program to start, its arguments and the environment entries
+// it needs over the application's.
+type Command struct {
+	// Name is the program.
+	Name string
+	// Args are its arguments.
+	Args []string
+	// Env holds the entries the command needs, such as the shell command a
+	// Windows shell reads; nil when it needs none.
+	Env map[string]string
+}
 
-// shellFor is the shell of shell: true on goos: /bin/sh, except on Windows,
-// which has no /bin. There it is the sh on the application's PATH, such as
-// the one Git for Windows installs, as GitHub's Windows runners have.
-func shellFor(goos string) string {
-	if goos == "windows" {
-		return "sh"
+// ShellCommandVariable is the environment entry that carries a shell: true
+// command to a POSIX shell on Windows.
+const ShellCommandVariable = "KAGO_SHELL_COMMAND"
+
+// ShellVariable names the environment entry, of kago's own environment and
+// not app.env, that selects the shell for shell: true by its absolute path,
+// as ATAGO_SHELL does for atago.
+const ShellVariable = "KAGO_SHELL"
+
+// host is what shell resolution reads of the machine kago runs on.
+type host struct {
+	goos   string
+	getenv func(string) string
+	isFile func(string) bool
+}
+
+// thisHost is the machine kago runs on.
+var thisHost = host{goos: runtime.GOOS, getenv: os.Getenv, isFile: func(path string) bool {
+	// #nosec G703 -- SystemRoot, COMSPEC and KAGO_SHELL are machine configuration, not spec input; Stat only reads metadata.
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular()
+}}
+
+// shellCommand is how h runs command with shell: true, as atago does: the
+// shell KAGO_SHELL names, or else /bin/sh, and on Windows
+// %SystemRoot%\System32\cmd.exe, then COMSPEC, never one found on the
+// application's PATH, which the program under test could put first.
+//
+// cmd.exe takes the command after /S /C, and kago hands it the command line
+// verbatim (see process.Start), since cmd.exe does not undo the escaping Go
+// writes. Another shell takes it after -c, except a POSIX shell on Windows:
+// Git for Windows' and MSYS2's sh glob an argument that holds ? or * and take
+// a pair of backslashes in it for one, so the command travels in
+// ShellCommandVariable and the shell runs eval "$KAGO_SHELL_COMMAND".
+func shellCommand(h host, command string) Command {
+	shell := h.getenv(ShellVariable)
+	if shell == "" {
+		shell = h.defaultShell()
 	}
-	return "/bin/sh"
+	switch {
+	case h.goos != "windows":
+		return Command{Name: shell, Args: []string{"-c", command}}
+	case IsCmdExe(shell):
+		return Command{Name: shell, Args: []string{"/S", "/C", command}}
+	case posixShell(shell):
+		return Command{Name: shell, Args: []string{"-c", `eval "$` + ShellCommandVariable + `"`}, Env: map[string]string{ShellCommandVariable: command}}
+	default:
+		return Command{Name: shell, Args: []string{"-c", command}}
+	}
+}
+
+// defaultShell is the shell of shell: true when KAGO_SHELL is unset.
+func (h host) defaultShell() string {
+	if h.goos != "windows" {
+		return "/bin/sh"
+	}
+	if root := h.getenv("SystemRoot"); root != "" {
+		if path := root + `\System32\cmd.exe`; h.isFile(path) {
+			return path
+		}
+	}
+	if comspec := h.getenv("COMSPEC"); windowsAbsolute(comspec) && h.isFile(comspec) {
+		return comspec
+	}
+	return "cmd.exe"
+}
+
+// windowsAbsolute reports whether path is an absolute Windows path, such as
+// C:\Windows\System32\cmd.exe, whatever system kago runs on.
+func windowsAbsolute(path string) bool {
+	return len(path) > 2 && path[1] == ':' && (path[2] == '\\' || path[2] == '/')
+}
+
+// shellBase is the lowercase file name of shell without .exe, under either
+// path separator.
+func shellBase(shell string) string {
+	base := strings.ToLower(shell[strings.LastIndexAny(shell, `/\`)+1:])
+	return strings.TrimSuffix(base, ".exe")
+}
+
+// IsCmdExe reports whether shell names the Windows command interpreter.
+func IsCmdExe(shell string) bool { return shellBase(shell) == "cmd" }
+
+// posixShell reports whether shell names a POSIX shell.
+func posixShell(shell string) bool {
+	switch shellBase(shell) {
+	case "sh", "bash", "dash", "ksh", "zsh", "ash":
+		return true
+	}
+	return false
 }
 
 // CommandLine resolves the program and arguments of an expanded command the
@@ -187,18 +278,18 @@ func shellFor(goos string) string {
 // and otherwise tokenized by go-shellwords and executed directly. Its errors
 // never quote the command, which can hold expanded secret values; callers
 // name the command as written.
-func CommandLine(command string, shell bool) (string, []string, error) {
+func CommandLine(command string, shell bool) (Command, error) {
 	if shell {
-		return shellPath, []string{"-c", command}, nil
+		return shellCommand(thisHost, command), nil
 	}
 	fields, err := shellwords.Parse(command)
 	if err != nil {
-		return "", nil, fmt.Errorf("cannot parse command: %w", err)
+		return Command{}, fmt.Errorf("cannot parse command: %w", err)
 	}
 	if len(fields) == 0 {
-		return "", nil, fmt.Errorf("empty command")
+		return Command{}, fmt.Errorf("empty command")
 	}
-	return fields[0], fields[1:], nil
+	return Command{Name: fields[0], Args: fields[1:]}, nil
 }
 
 // checkCommand rejects, while parsing, a command atago would refuse or that
@@ -211,7 +302,7 @@ func checkCommand(command string, shell bool) error {
 	if op := shellMetachar(command); op != "" {
 		return fmt.Errorf("app.command contains the shell metacharacter %q but shell is not enabled; set shell: true to run it through a shell", op)
 	}
-	if _, _, err := CommandLine(command, false); err != nil {
+	if _, err := CommandLine(command, false); err != nil {
 		return fmt.Errorf("app.command %q: %w", command, err)
 	}
 	return nil

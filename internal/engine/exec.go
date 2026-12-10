@@ -20,22 +20,22 @@ func (e *execution) exec(ctx context.Context, x spec.Exec) error {
 	if err := e.vars.Guard("exec.command", x.Command, x.Shell); err != nil {
 		return err
 	}
-	name, args, err := spec.CommandLine(e.expandField("command", x.Command), x.Shell)
+	command, err := spec.CommandLine(e.expandField("command", x.Command), x.Shell)
 	if err != nil {
 		// The command as written: the expanded one can hold secret values.
 		return fmt.Errorf("exec.command %q does not tokenize after expanding its references: %w", x.Command, err)
 	}
 	run, cancel := context.WithTimeout(ctx, x.Timeout.Or(spec.ExecTimeout))
 	defer cancel()
-	env := process.Environment(os.Environ(), e.appEnv())
-	output, err := process.Run(run, e.work.dir, env, name, args...)
+	env := process.Environment(process.Environment(os.Environ(), e.appEnv()), command.Env)
+	output, err := process.Run(run, e.work.dir, env, command.Name, command.Args...)
 	if err == nil {
 		return nil
 	}
 	if run.Err() != nil && ctx.Err() == nil {
 		err = fmt.Errorf("did not finish within %s", x.Timeout.Or(spec.ExecTimeout))
 	}
-	err = shellMissing(err, x.Shell, name)
+	err = shellMissing(err, x.Shell, command.Name)
 	text := process.Tail(strings.TrimSpace(string(output)), execOutput)
 	if text != "" {
 		text = "\n" + text
@@ -43,11 +43,11 @@ func (e *execution) exec(ctx context.Context, x spec.Exec) error {
 	return assertion{fmt.Sprintf("exec %q: %v%s", x.Command, err, text)}
 }
 
-// shellMissing names the shell shell: true needs when it is not found, as on
-// a system without one on the application's PATH.
+// shellMissing names the shell shell: true needs when it is not found, and
+// how to choose another.
 func shellMissing(err error, shell bool, name string) error {
 	if !shell || !process.NotFound(err) {
 		return err
 	}
-	return fmt.Errorf("%w; shell: true runs the command with %s, so put a POSIX sh on the application's PATH", err, name)
+	return fmt.Errorf("%w; shell: true runs the command with %s; set %s to the absolute path of a shell", err, name, spec.ShellVariable)
 }

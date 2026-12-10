@@ -27,7 +27,8 @@ func TestCommandLineMatchesAtago(t *testing.T) {
 		`app ""`:                          {"app", ""},
 		"app --dir=/tmp/a$b":              {"app", "--dir=/tmp/a$b"},
 	} {
-		name, args, err := CommandLine(command, false)
+		got, err := CommandLine(command, false)
+		name, args := got.Name, got.Args
 		if err != nil {
 			t.Fatalf("%q: %v", command, err)
 		}
@@ -36,20 +37,61 @@ func TestCommandLineMatchesAtago(t *testing.T) {
 		}
 	}
 	for _, command := range []string{"", "   ", `app "unclosed`, `app 'unclosed`} {
-		if _, _, err := CommandLine(command, false); err == nil {
+		if _, err := CommandLine(command, false); err == nil {
 			t.Errorf("%q accepted", command)
 		}
 	}
-	name, args, err := CommandLine("echo hi | wc -l", true)
-	if err != nil || name != shellPath || !reflect.DeepEqual(args, []string{"-c", "echo hi | wc -l"}) {
-		t.Fatalf("shell command line: %s %q %v", name, args, err)
+	shell, err := CommandLine("echo hi | wc -l", true)
+	if err != nil || !reflect.DeepEqual(shell, shellCommand(thisHost, "echo hi | wc -l")) {
+		t.Fatalf("shell command line: %+v %v", shell, err)
 	}
-	// Windows has no /bin/sh; rosier's shell: true specs failed there to
-	// start /bin/sh until it took the sh on the PATH.
-	for goos, want := range map[string]string{"linux": "/bin/sh", "darwin": "/bin/sh", "windows": "sh"} {
-		if got := shellFor(goos); got != want {
-			t.Errorf("shellFor(%q) = %q, want %q", goos, got, want)
+}
+
+// TestShellMatchesAtago picks the shell of shell: true as atago does:
+// KAGO_SHELL, else /bin/sh, and on Windows cmd.exe from SystemRoot, then
+// COMSPEC, never from the PATH. rosier's shell: true specs failed on Windows
+// when kago ran /bin/sh, and lost backslashes when it ran Git for Windows'
+// sh with the command as its argument.
+func TestShellMatchesAtago(t *testing.T) {
+	const command = `printf '\\\\?\\%s' "a b"`
+	files := map[string]bool{`C:\Windows\System32\cmd.exe`: true, `D:\cmd\cmd.exe`: true}
+	on := func(goos string, env map[string]string) host {
+		return host{goos: goos, getenv: func(k string) string { return env[k] }, isFile: func(p string) bool { return files[p] }}
+	}
+	for name, c := range map[string]struct {
+		h    host
+		want Command
+	}{
+		"unix":                     {on("linux", nil), Command{Name: "/bin/sh", Args: []string{"-c", command}}},
+		"unix override":            {on("darwin", map[string]string{"KAGO_SHELL": "/bin/bash"}), Command{Name: "/bin/bash", Args: []string{"-c", command}}},
+		"windows":                  {on("windows", map[string]string{"SystemRoot": `C:\Windows`, "COMSPEC": `D:\cmd\cmd.exe`}), Command{Name: `C:\Windows\System32\cmd.exe`, Args: []string{"/S", "/C", command}}},
+		"windows comspec":          {on("windows", map[string]string{"SystemRoot": `C:\Nowhere`, "COMSPEC": `D:\cmd\cmd.exe`}), Command{Name: `D:\cmd\cmd.exe`, Args: []string{"/S", "/C", command}}},
+		"windows relative comspec": {on("windows", map[string]string{"COMSPEC": `cmd.exe`}), Command{Name: "cmd.exe", Args: []string{"/S", "/C", command}}},
+		"windows bash":             {on("windows", map[string]string{"KAGO_SHELL": `C:\Program Files\Git\bin\bash.exe`}), Command{Name: `C:\Program Files\Git\bin\bash.exe`, Args: []string{"-c", `eval "$KAGO_SHELL_COMMAND"`}, Env: map[string]string{ShellCommandVariable: command}}},
+		"windows powershell":       {on("windows", map[string]string{"KAGO_SHELL": `C:\Program Files\PowerShell\7\pwsh.exe`}), Command{Name: `C:\Program Files\PowerShell\7\pwsh.exe`, Args: []string{"-c", command}}},
+	} {
+		if got := shellCommand(c.h, command); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: %+v, want %+v", name, got, c.want)
 		}
+	}
+	// What a POSIX shell on Windows receives as its argument holds nothing
+	// it would glob or unescape.
+	for _, arg := range shellCommand(on("windows", map[string]string{"KAGO_SHELL": `C:\msys64\usr\bin\sh.exe`}), command).Args {
+		if strings.ContainsAny(arg, `?*[\`) {
+			t.Errorf("argument %q holds a character the shell would glob or unescape", arg)
+		}
+	}
+}
+
+// TestPrivateHomeEnvWindows splits the Windows home into HOMEDRIVE and
+// HOMEPATH, as atago's sandbox_home does, and adds neither elsewhere.
+func TestPrivateHomeEnvWindows(t *testing.T) {
+	env := privateHomeEnv("windows", `D:\a\_temp\w`)
+	if env["HOMEDRIVE"] != "D:" || env["HOMEDRIVE"]+env["HOMEPATH"] != env["USERPROFILE"] {
+		t.Fatalf("windows: %v", env)
+	}
+	if env := privateHomeEnv("linux", "/w"); env["HOMEDRIVE"] != "" || env["HOMEPATH"] != "" || env["HOME"] != "/w/home" {
+		t.Fatalf("linux: %v", env)
 	}
 }
 
