@@ -26,6 +26,8 @@ vars:
   # place on each platform.
   template_x: {x11: 322, wayland: 322, windows: 316, macos: 728}
   template_y: {x11: 288, wayland: 288, windows: 285, macos: 340}
+  # Push Button in the Widget Box.
+  push_button_y: {x11: 328, wayland: 328, windows: 334, macos: 319}
 settling:
   stable_for: 600ms
   timeout: 30s
@@ -49,5 +51,20 @@ scenarios:
     times: 2
   - shot:
       name: form-created
+      masks:
+      - [505, 55, 30, 30]
+  # Drag a push button from the Widget Box onto the form.
+  - drag: [65, "${push_button_y}", 380, 200]
+  - shot:
+      name: button-dropped
+      masks:
+      - [505, 55, 30, 30]
+  # A double-click on the button edits its text in place.
+  - click: [380, 200]
+    times: 2
+  - type: Kago 日本語 café
+  - key: enter
+  - shot:
+      name: button-text
       masks:
       - [505, 55, 30, 30]
