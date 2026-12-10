@@ -267,6 +267,23 @@ func quartzEvent(e event) (uintptr, error) {
 	return 0, fmt.Errorf("unknown event %q", e.Kind)
 }
 
+// dragGap is how long a drag rests after the application answered that it
+// read a part, before it sends the next. The answers travel between kago and
+// the application directly, while the input passes through the window
+// server, which can still hold the move when the application answers: then
+// macOS joined it with the next (1 move in 25 drags on a CI runner). A drag
+// by hand spends longer than this between two moves.
+const dragGap = 10 * time.Millisecond
+
+// dragRead waits until the application read the last part of a drag, then
+// rests dragGap.
+func (s *session) dragRead(ctx context.Context) error {
+	if err := s.fence(ctx); err != nil {
+		return err
+	}
+	return driver.Pause(ctx, dragGap)
+}
+
 // clickGap is the time, in milliseconds, between the presses of a
 // multi-click: well inside the double-click interval (500 ms by default).
 const clickGap = 30
@@ -307,7 +324,7 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input, fla
 		// drag sent in one go reached an application still busy with the
 		// press as a single move to its end. rosier, whose filmstrip covers
 		// that end, then saw the press and no motion at all.
-		if err := s.fence(ctx); err != nil {
+		if err := s.dragRead(ctx); err != nil {
 			return errors.Join(err, release(context.WithoutCancel(ctx), start))
 		}
 		end := start
@@ -316,7 +333,7 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input, fla
 			if err := s.moveTo(ctx, end, left, flags); err != nil {
 				return errors.Join(err, release(context.WithoutCancel(ctx), end))
 			}
-			if err := s.fence(ctx); err != nil {
+			if err := s.dragRead(ctx); err != nil {
 				return errors.Join(err, release(context.WithoutCancel(ctx), end))
 			}
 		}
