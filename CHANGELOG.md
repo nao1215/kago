@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- An Agent Skill for coding agents under `skills/kago`: how to write a spec, approve and review its screenshots, wait for the application, and read a failure, from the exit code to the flight recording. Its specs load and its commands run in the unit tests. Copy it to `~/.claude/skills/kago` (Claude Code) or `~/.codex/skills/kago` (Codex).
+
 ## [0.7.1] - 2026-12-10
 
 ### Added

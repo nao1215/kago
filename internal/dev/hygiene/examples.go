@@ -22,6 +22,7 @@ import (
 var exampleDocuments = []string{
 	"README.md",
 	"website/content",
+	"skills",
 }
 
 // exampleMarker is the comment on the line directly above a yaml block that
