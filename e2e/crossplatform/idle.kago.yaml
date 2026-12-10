@@ -1,0 +1,68 @@
+# IDLE, the editor that comes with Python (Tk; PSF License), on Linux X11,
+# macOS and Windows: the same spec and the same steps on each, compared with
+# the images approved on that platform's runner (__screens__/<platform>-800x600).
+# IDLE edits a copy of idle_sample.py, 80 lines of Python, in the workdir.
+# crossplatform.yml runs it.
+# Failures are kago's to fix here; nothing is reported upstream.
+version: '1'
+suite:
+  name: idle-cross-platform
+app:
+  command: ${env:PYTHON} -m idlelib -e idle_sample.py
+  cwd: ${workdir}
+  size: [800, 600]
+  env:
+    LANG: en_US.UTF-8
+    TZ: UTC
+  # IDLE reads its settings from .idlerc in the private home: a caret that
+  # does not blink.
+  fixtures:
+  - path: idle_sample.py
+    from: idle_sample.py
+  - path: home/.idlerc/config-main.cfg
+    content: |
+      [EditorWindow]
+      cursor-blink = False
+  timeout: 60s
+settling:
+  stable_for: 400ms
+  timeout: 15s
+scenarios:
+# The points lie inside the text on every platform: the menu bar is in the
+# window on Linux and Windows and in the screen's menu bar on macOS.
+- name: idle-editing
+  steps:
+  # A click makes the window the one that takes the keys on every desktop.
+  - click: [400, 200]
+  - shot: click-focus
+  - type: ' # Kago regression'
+  - shot: typed-ascii
+  - type: ' 日本語'
+  - shot: typed-japanese
+  - type: ' café'
+  - shot: typed-accented
+  - key: backspace
+  - shot: backspace
+  - click: [30, 300]
+    times: 2
+  - shot: double-click-selection
+  - drag: [20, 120, 150, 260]
+  - shot: drag-selection
+  # One notch a step: several at once are coalesced differently by each
+  # system.
+  - wheel: [400, 300, 1]
+  - wheel: [400, 300, 1]
+  - wheel: [400, 300, 1]
+  - shot: wheel-scrolled
+- name: idle-dialog
+  steps:
+  - click: [400, 200]
+  - type: x
+  # Run Module asks to save the changed file first.
+  - key: f5
+  - shot: save-prompt
+    window: active
+  # Escape cancels, so nothing is saved or run.
+  - key: esc
+    window: active
+  - shot: save-cancelled

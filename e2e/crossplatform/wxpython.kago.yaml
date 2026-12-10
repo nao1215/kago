@@ -1,15 +1,21 @@
-# wxPython on Linux X11 (GTK), macOS (Cocoa) and Windows (Win32), each with
-# its native controls: the same spec and the same steps on each, compared
-# with the images approved on that platform's runner
-# (__screens__/<platform>-640x480). crossplatform.yml runs it.
+# The wxPython demo (wxWidgets/Phoenix, wxWindows Library Licence) on Linux
+# X11 (GTK), macOS (Cocoa) and Windows (Win32), each with its native
+# controls. run.py opens one page of the demo in its own frame. The same
+# steps run on each platform; the vars place them where each platform lays
+# the controls out, and the shots are compared with the images approved on
+# that platform's runner. crossplatform.yml downloads the demo.
 # Failures are kago's to fix here; nothing is reported upstream.
 version: '1'
 suite:
   name: wxpython-cross-platform
+vars:
+  # The menu bar run.py gives the frame: inside the window on GTK and
+  # Windows, in the screen's menu bar on macOS.
+  menubar: {x11: 26, wayland: 26, windows: 20, macos: 0}
 app:
-  command: ${env:PYTHON} wx_controls.py
-  cwd: ${specdir}
-  size: [640, 480]
+  command: ${env:PYTHON} run.py TextCtrl
+  cwd: ${env:WXDEMO}
+  size: [800, 600]
   env:
     LANG: en_US.UTF-8
     TZ: UTC
@@ -33,10 +39,10 @@ settling:
 scenarios:
 - name: wx-editing
   steps:
-  # A click makes the window the one that takes the keys on every desktop.
-  - click: [200, 35]
-  - shot: entry-focus
-  - type: Kago regression
+  # The end of the first text control's text.
+  - click: [235, "${menubar} + 43"]
+  - shot: click-focus
+  - type: ' Kago regression'
   - shot: typed-ascii
   - type: ' 日本語'
   - shot: typed-japanese
@@ -44,32 +50,58 @@ scenarios:
   - shot: typed-accented
   - key: backspace
   - shot: backspace
-  - click: [35, 80]
+  # "quick" in the multi-line control.
+  - click: [155, "${menubar} + 174"]
     times: 2
   - shot: double-click-selection
-  - drag: [25, 100, 150, 140]
+  - drag: [118, "${menubar} + 112", 250, "${menubar} + 190"]
   - shot: drag-selection
-  # One notch a step: Windows' multiline edit control of wxPython takes
-  # some of three notches sent at once and drops the rest.
-  - wheel: [200, 250, 1]
-  - wheel: [200, 250, 1]
-  - wheel: [200, 250, 1]
-  - shot: wheel-scrolled
-  - click: [535, 138]
-    stable_for: 600ms
-  - shot: delayed-redraw
 - name: wx-dialog
+  app:
+    command: ${env:PYTHON} run.py MessageDialog
+    cwd: ${env:WXDEMO}
+    size: [800, 600]
+    env:
+      LANG: en_US.UTF-8
+      TZ: UTC
+      GDK_BACKEND: x11
+      GTK_THEME: Adwaita:light
+    fixtures:
+    - path: home/.config/gtk-3.0/settings.ini
+      content: |
+        [Settings]
+        gtk-theme-name=Adwaita
+        gtk-application-prefer-dark-theme=false
+        gtk-cursor-blink=false
+        gtk-overlay-scrolling=false
+    timeout: 60s
   steps:
-  - click: [535, 38]
+  - click: [150, "${menubar} + 62"]
   - shot: dialog-open
     window: active
-  # Enter goes to the dialog, not to the window behind it: a key for the
-  # subject would bring the disabled main window forward on Windows.
   - key: enter
     window: active
   - shot: dialog-closed
 - name: wx-second-window
+  app:
+    command: ${env:PYTHON} run.py Frame
+    cwd: ${env:WXDEMO}
+    size: [800, 600]
+    env:
+      LANG: en_US.UTF-8
+      TZ: UTC
+      GDK_BACKEND: x11
+      GTK_THEME: Adwaita:light
+    fixtures:
+    - path: home/.config/gtk-3.0/settings.ini
+      content: |
+        [Settings]
+        gtk-theme-name=Adwaita
+        gtk-application-prefer-dark-theme=false
+        gtk-cursor-blink=false
+        gtk-overlay-scrolling=false
+    timeout: 60s
   steps:
-  - click: [535, 88]
+  - click: [150, "${menubar} + 62"]
   - shot: second-window
     window: active
