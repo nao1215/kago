@@ -187,6 +187,7 @@ func registerClasses(a *cocoaApp) error {
 		// The client decides whether to close: the window never closes itself.
 		{Cmd: sel("windowShouldClose:"), Fn: func(objc.ID, objc.SEL, objc.ID) bool { a.fail(a.closeRequest()); return false }},
 		{Cmd: sel("windowDidResize:"), Fn: void(func(objc.ID) { a.checkSize() })},
+		{Cmd: sel("windowDidMove:"), Fn: void(func(objc.ID) { a.moved() })},
 		{Cmd: sel("change:"), Fn: void(func(objc.ID) { a.drainChanges() })},
 		{Cmd: sel("tick:"), Fn: void(func(objc.ID) { a.timerFired() })},
 	})

@@ -24,8 +24,9 @@ import (
 type cocoaApp struct {
 	// activity is the retained token of the latency-critical activity.
 	activity objc.ID
-	// slowStart is how long the first tick keeps the main thread busy.
-	slowStart time.Duration
+	// slowMove is how long the first move of the main window keeps the
+	// main thread busy.
+	slowMove time.Duration
 	// stderrGone is set once stderr took no more writes.
 	stderrGone      bool
 	state           uint32
@@ -122,8 +123,8 @@ func newCocoaApp() (*cocoaApp, error) {
 	if os.Getenv("KAGO_SPLASH") == "1" {
 		a.splashTicks = 15
 	}
-	if busy, err := time.ParseDuration(os.Getenv("KAGO_SLOW_START")); err == nil {
-		a.slowStart = busy
+	if busy, err := time.ParseDuration(os.Getenv("KAGO_SLOW_MOVE")); err == nil {
+		a.slowMove = busy
 	}
 	// Titled, closable unless the client has no close request, miniaturizable and resizable.
 	a.style = styleTitled | styleClosable | styleMiniaturizable | styleResizable
@@ -176,15 +177,6 @@ func (a *cocoaApp) startTimer() {
 func (a *cocoaApp) timerFired() {
 	if a.err != nil {
 		return
-	}
-	if a.slowStart > 0 {
-		// KAGO_SLOW_START keeps the main thread busy once its window is
-		// shown, as an application that loads its library at start does,
-		// so accessibility requests go unanswered meanwhile.
-		busy := a.slowStart
-		a.slowStart = 0
-		<-time.After(busy)
-		a.lastTick = time.Time{}
 	}
 	now := time.Now()
 	if !a.lastTick.IsZero() {
@@ -247,6 +239,19 @@ func (a *cocoaApp) checkSize() {
 	flush()
 	if first {
 		a.fail(a.signal("idle"))
+	}
+}
+
+// moved handles a move of the main window. KAGO_SLOW_MOVE keeps the main
+// thread busy in the first one, as an application that starts loading once
+// its window is placed does: the accessibility request that moved the
+// window, and every one after it meanwhile, goes unanswered.
+func (a *cocoaApp) moved() {
+	if a.slowMove > 0 {
+		busy := a.slowMove
+		a.slowMove = 0
+		<-time.After(busy)
+		a.lastTick = time.Time{}
 	}
 }
 

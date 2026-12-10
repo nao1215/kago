@@ -283,16 +283,17 @@ func TestMacOSDragAfterABusyPress(t *testing.T) {
 }
 
 // TestMacOSFitWaitsForABusyApplication checks that sizing the window of an
-// application busy on its main thread right after launch waits for it: the
-// test client answers no accessibility request for 8s, longer than the
-// request timeout, so setting its frame first fails with
-// kAXErrorCannotComplete. rosier, indexing its library at start, failed
-// launch with KGO4005 there.
+// application that turns busy on its main thread once its window is placed
+// waits for it: the test client, moved by the fit, answers no accessibility
+// request for 8s, longer than kago's request timeout, so setting its frame
+// fails with kAXErrorCannotComplete until it is free again. rosier, which
+// starts loading its library once its window is up, failed launch with
+// KGO4005 there.
 func TestMacOSFitWaitsForABusyApplication(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	session := macosSession(t, ctx, map[string]string{"KAGO_SLOW_START": "8s"})
-	frame := keepFrame(t, "busy-start", ctx, session)
+	session := macosSession(t, ctx, map[string]string{"KAGO_SLOW_MOVE": "8s"})
+	frame := keepFrame(t, "busy-move", ctx, session)
 	if frame.Rect.Dx() != 320 || frame.Rect.Dy() != 240 {
 		t.Fatalf("capture is %v, want 320x240", frame.Rect)
 	}
