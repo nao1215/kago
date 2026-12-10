@@ -37,8 +37,6 @@ type event struct {
 	Lines int
 	// Flags are the modifier flags the event carries.
 	Flags uint64
-	// Pause is how long post waits after the event, in milliseconds.
-	Pause int
 }
 
 // keyPress is a key a chord presses: a virtual key, the modifier flag it
@@ -161,9 +159,9 @@ func (s *session) Input(ctx context.Context, in driver.Input) error {
 			if err != nil {
 				return err
 			}
-			return s.post(ctx, events)
+			return s.post(events)
 		case driver.Type:
-			return s.post(ctx, typeEvents(in.Text))
+			return s.post(typeEvents(in.Text))
 		}
 		flags, codes, err := heldFlags(in.Modifiers)
 		if err != nil {
@@ -172,14 +170,14 @@ func (s *session) Input(ctx context.Context, in driver.Input) error {
 		var held uint64
 		for i, code := range codes {
 			held |= modifierKeys[string(in.Modifiers[i])].flag
-			if err := s.post(ctx, []event{{Kind: "key", Code: code, Down: true, Flags: held}}); err != nil {
+			if err := s.post([]event{{Kind: "key", Code: code, Down: true, Flags: held}}); err != nil {
 				return err
 			}
 		}
 		defer func() {
 			for i := len(codes) - 1; i >= 0; i-- {
 				held &^= modifierKeys[string(in.Modifiers[i])].flag
-				err = errors.Join(err, s.post(context.WithoutCancel(ctx), []event{{Kind: "key", Code: codes[i], Flags: held}}))
+				err = errors.Join(err, s.post([]event{{Kind: "key", Code: codes[i], Flags: held}}))
 			}
 		}()
 		return s.pointer(ctx, w, in, flags)
@@ -212,7 +210,7 @@ const sessionTap = 1
 // held, so the application reads them whatever the system's own state.
 // Events posted after the HID system do not move the cursor, so a move
 // warps it first.
-func (s *session) post(ctx context.Context, events []event) error {
+func (s *session) post(events []event) error {
 	for _, e := range events {
 		created, err := quartzEvent(e)
 		if err != nil {
@@ -221,11 +219,6 @@ func (s *session) post(ctx context.Context, events []event) error {
 		cgEventSetFlags(created, e.Flags)
 		cgEventPost(sessionTap, created)
 		cfRelease(created)
-		if e.Pause > 0 {
-			if err := driver.Pause(ctx, time.Duration(e.Pause)*time.Millisecond); err != nil {
-				return err
-			}
-		}
 	}
 	return nil
 }
@@ -284,8 +277,9 @@ func (s *session) dragRead(ctx context.Context) error {
 	return driver.Pause(ctx, dragGap)
 }
 
-// clickGap is the time, in milliseconds, between the presses of a
-// multi-click: well inside the double-click interval (500 ms by default).
+// clickGap is the time, in milliseconds, between the application's reading
+// of one click of a multi-click and the press of the next: well inside the
+// double-click interval (500 ms by default).
 const clickGap = 30
 
 // pointer moves to the first point in the client area of w and clicks,
@@ -311,11 +305,11 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input, fla
 			return fmt.Errorf("drag needs four coordinates")
 		}
 		left := string(driver.Left)
-		if err := s.post(ctx, []event{{Kind: "down", X: start.X, Y: start.Y, Button: left, Clicks: 1, Flags: flags}}); err != nil {
+		if err := s.post([]event{{Kind: "down", X: start.X, Y: start.Y, Button: left, Clicks: 1, Flags: flags}}); err != nil {
 			return err
 		}
-		release := func(ctx context.Context, end image.Point) error {
-			return s.post(ctx, []event{{Kind: "up", X: end.X, Y: end.Y, Button: left, Clicks: 1, Flags: flags}})
+		release := func(end image.Point) error {
+			return s.post([]event{{Kind: "up", X: end.X, Y: end.Y, Button: left, Clicks: 1, Flags: flags}})
 		}
 		// Each part waits until the application read the one before, as a
 		// hand's drag does: the motion after the press, every move after
@@ -325,7 +319,7 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input, fla
 		// press as a single move to its end. rosier, whose filmstrip covers
 		// that end, then saw the press and no motion at all.
 		if err := s.dragRead(ctx); err != nil {
-			return errors.Join(err, release(context.WithoutCancel(ctx), start))
+			return errors.Join(err, release(start))
 		}
 		end := start
 		for _, q := range driver.DragPath(p) {
@@ -335,39 +329,55 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input, fla
 				err = s.dragRead(ctx)
 			}
 			if err != nil {
-				return errors.Join(err, release(context.WithoutCancel(ctx), end))
+				return errors.Join(err, release(end))
 			}
 		}
-		return release(ctx, end)
+		return release(end)
 	case driver.Wheel:
 		if len(p) != 3 {
 			return fmt.Errorf("wheel needs three values")
 		}
 		return s.scroll(ctx, start, wheelEvents(p[2], flags))
 	case driver.Click:
-		return s.post(ctx, clickEvents(start, in.Button, in.Count, flags))
+		// Each further click waits until the application read the one
+		// before, then rests clickGap. The window server stamps an event
+		// when it delivers it, so a pause between posts alone could reach
+		// the application as a smaller gap: presses posted 30 ms apart
+		// arrived 17 ms apart on a CI runner (TestHeadlessDoubleClickGap).
+		for i, click := range clickEvents(start, in.Button, in.Count, flags) {
+			if i > 0 {
+				if err := s.fence(ctx); err != nil {
+					return err
+				}
+				if err := driver.Pause(ctx, clickGap*time.Millisecond); err != nil {
+					return err
+				}
+			}
+			if err := s.post(click); err != nil {
+				return err
+			}
+		}
+		return nil
 	default:
 		return fmt.Errorf("unknown input %q", in.Kind)
 	}
 }
 
-// clickEvents presses and releases b count times at the point, each press
-// numbered as the click count the application reads, clickGap apart.
-func clickEvents(at image.Point, b driver.Button, count int, flags uint64) []event {
+// clickEvents returns the press and the release of each of count clicks
+// of b at the point, each press numbered as the click count the application
+// reads.
+func clickEvents(at image.Point, b driver.Button, count int, flags uint64) [][]event {
 	if b == "" {
 		b = driver.Left
 	}
-	count = max(count, 1)
-	events := make([]event, 0, 2*count)
-	for i := 1; i <= count; i++ {
-		events = append(events,
-			event{Kind: "down", X: at.X, Y: at.Y, Button: string(b), Clicks: i, Flags: flags},
-			event{Kind: "up", X: at.X, Y: at.Y, Button: string(b), Clicks: i, Flags: flags})
-		if i < count {
-			events[len(events)-1].Pause = clickGap
-		}
+	clicks := make([][]event, 0, max(count, 1))
+	for i := 1; i <= max(count, 1); i++ {
+		clicks = append(clicks, []event{
+			{Kind: "down", X: at.X, Y: at.Y, Button: string(b), Clicks: i, Flags: flags},
+			{Kind: "up", X: at.X, Y: at.Y, Button: string(b), Clicks: i, Flags: flags},
+		})
 	}
-	return events
+	return clicks
 }
 
 // scroll posts wheel notches one at a time at the point. macOS joins a
@@ -385,11 +395,11 @@ func (s *session) scroll(ctx context.Context, at image.Point, notches []event) e
 			if err := s.fence(ctx); err != nil {
 				return err
 			}
-			if err := s.post(ctx, []event{{Kind: "move", X: at.X, Y: at.Y, Flags: notch.Flags}}); err != nil {
+			if err := s.post([]event{{Kind: "move", X: at.X, Y: at.Y, Flags: notch.Flags}}); err != nil {
 				return err
 			}
 		}
-		if err := s.post(ctx, []event{notch}); err != nil {
+		if err := s.post([]event{notch}); err != nil {
 			return err
 		}
 	}
@@ -413,7 +423,7 @@ func wheelEvents(notches int, flags uint64) []event {
 // moveTo moves the pointer to the screen point, as a drag of button when it
 // is set, and waits until the system reports it there.
 func (s *session) moveTo(ctx context.Context, to image.Point, button string, flags uint64) error {
-	if err := s.post(ctx, []event{{Kind: "move", X: to.X, Y: to.Y, Button: button, Flags: flags}}); err != nil {
+	if err := s.post([]event{{Kind: "move", X: to.X, Y: to.Y, Button: button, Flags: flags}}); err != nil {
 		return err
 	}
 	var at point
