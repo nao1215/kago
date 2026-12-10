@@ -24,6 +24,12 @@ app:
 settling:
   stable_for: 600ms
   timeout: 30s
+  # On macOS the main window keeps the focus at launch, and the caret of
+  # the Object Inspector's filter blinks: Qt draws its own caret and reads
+  # no blink setting there. The mask keeps that caret out of the launch's
+  # settling only; the shots are of the New Form dialog.
+  masks:
+  - [505, 55, 30, 30]
 scenarios:
 - name: designer-start
   steps:
