@@ -1,0 +1,28 @@
+# Qt Designer from PySide6-Essentials (Qt; LGPL-3.0) on Linux X11, macOS
+# and Windows: the same spec and the same steps on each, compared with the
+# images approved on that platform's runner (__screens__/<platform>-1024x768).
+# pyside6-designer starts Designer as its child process. crossplatform.yml
+# installs it.
+# Failures are kago's to fix here; nothing is reported upstream.
+version: '1'
+suite:
+  name: qt-designer-cross-platform
+app:
+  command: ${env:QT_PYTHON} -c "from PySide6.scripts.pyside_tool import designer; designer()"
+  cwd: ${workdir}
+  size: [1024, 768]
+  env:
+    LANG: en_US.UTF-8
+    TZ: UTC
+    # Linux only; macOS and Windows ignore both.
+    QT_QPA_PLATFORM: xcb
+    QT_STYLE_OVERRIDE: Fusion
+  timeout: 90s
+settling:
+  stable_for: 600ms
+  timeout: 30s
+scenarios:
+- name: designer-start
+  steps:
+  - shot: new-form
+    window: active
