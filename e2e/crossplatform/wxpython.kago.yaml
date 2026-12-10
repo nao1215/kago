@@ -9,9 +9,9 @@ version: '1'
 suite:
   name: wxpython-cross-platform
 vars:
-  # The menu bar run.py gives the frame: inside the window on GTK and
-  # Windows, in the screen's menu bar on macOS.
-  menubar: {x11: 26, wayland: 26, windows: 20, macos: 0}
+  # The menu bar run.py gives the frame: inside the client area on GTK,
+  # above it in the frame on Windows, in the screen's menu bar on macOS.
+  menubar: {x11: 26, wayland: 26, windows: 0, macos: 0}
 app:
   command: ${env:PYTHON} run.py TextCtrl
   cwd: ${env:WXDEMO}
