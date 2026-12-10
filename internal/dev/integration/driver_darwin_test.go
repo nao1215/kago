@@ -259,3 +259,25 @@ func postHIDMove(t *testing.T, x, y float64) {
 		}
 	}
 }
+
+// TestMacOSDragAfterABusyPress checks that every move of a drag reaches an
+// application still busy with the press as an event of its own. macOS joins
+// moves the application has not read into one at the last point: rosier,
+// busy with the press, read one move at the end of the drag, over its
+// filmstrip, and never panned.
+func TestMacOSDragAfterABusyPress(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	log := filepath.Join(t.TempDir(), "input")
+	session := macosSession(t, ctx, map[string]string{"KAGO_INPUT_LOG": log, "KAGO_SLOW_PRESS": "300ms"})
+	input(t, ctx, session, driver.Input{Kind: driver.Drag, Points: []int{20, 80, 200, 160}})
+	lines := awaitLog(t, ctx, log, func(line string) bool { return strings.HasPrefix(line, "button left release") })
+	for _, want := range []string{"motion 56 96", "motion 92 112", "motion 128 128", "motion 164 144", "motion 200 160"} {
+		if !slices.Contains(lines, want) {
+			t.Errorf("the client never read %q, one of the drag's five moves: %q", want, lines)
+		}
+	}
+	if !slices.ContainsFunc(lines, func(line string) bool { return strings.HasPrefix(line, "button left release 200 160") }) {
+		t.Errorf("the client read the release elsewhere than (200, 160): %q", lines)
+	}
+}

@@ -186,6 +186,11 @@ func (a *cocoaApp) button(e cocoaEvent) error {
 	if err := receipt("KAGO_EVENT_LOG", fmt.Sprintf("press@%d", e.Time)); err != nil {
 		return err
 	}
+	if busy, err := time.ParseDuration(os.Getenv("KAGO_SLOW_PRESS")); err == nil {
+		// KAGO_SLOW_PRESS keeps the main thread busy with the press, as an
+		// application that starts work on it does (rosier begins a pan).
+		<-time.After(busy)
+	}
 	switch e.Button {
 	case "left":
 		a.pressed = true

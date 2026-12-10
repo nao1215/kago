@@ -297,14 +297,30 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input, fla
 		if err := s.post(ctx, []event{{Kind: "down", X: start.X, Y: start.Y, Button: left, Clicks: 1, Flags: flags}}); err != nil {
 			return err
 		}
+		release := func(ctx context.Context, end image.Point) error {
+			return s.post(ctx, []event{{Kind: "up", X: end.X, Y: end.Y, Button: left, Clicks: 1, Flags: flags}})
+		}
+		// Each part waits until the application read the one before, as a
+		// hand's drag does: the motion after the press, every move after
+		// the last, the release after the motion. macOS joins the moves an
+		// application has not read yet into one at the last point, so a
+		// drag sent in one go reached an application still busy with the
+		// press as a single move to its end. rosier, whose filmstrip covers
+		// that end, then saw the press and no motion at all.
+		if err := s.fence(ctx); err != nil {
+			return errors.Join(err, release(context.WithoutCancel(ctx), start))
+		}
 		end := start
 		for i := 1; i <= 5; i++ {
 			end = at(p[0]+(p[2]-p[0])*i/5, p[1]+(p[3]-p[1])*i/5)
 			if err := s.moveTo(ctx, end, left, flags); err != nil {
-				return errors.Join(err, s.post(context.WithoutCancel(ctx), []event{{Kind: "up", X: end.X, Y: end.Y, Button: left, Clicks: 1, Flags: flags}}))
+				return errors.Join(err, release(context.WithoutCancel(ctx), end))
+			}
+			if err := s.fence(ctx); err != nil {
+				return errors.Join(err, release(context.WithoutCancel(ctx), end))
 			}
 		}
-		return s.post(ctx, []event{{Kind: "up", X: end.X, Y: end.Y, Button: left, Clicks: 1, Flags: flags}})
+		return release(ctx, end)
 	case driver.Wheel:
 		if len(p) != 3 {
 			return fmt.Errorf("wheel needs three values")
@@ -396,10 +412,14 @@ func (s *session) moveTo(ctx context.Context, to image.Point, button string, fla
 const pingTimeout = 1
 
 // AwaitInputRead returns once the frontmost application, when it is the
-// application's, answered an accessibility request sent after the input.
-// macOS serves the request on the application's main thread, so a thread
-// still busy with earlier input answers it only once it is free again. At
-// once when another application is in front.
+// application's, answered two accessibility requests sent after the input,
+// one after the other. macOS serves the requests on the application's main
+// thread, so a thread still busy with earlier input answers only once it is
+// free again. One answer is not enough: the run loop that delivers the
+// request can be the one that queued the input, and AppKit reads its queue
+// before it runs the loop again, so only the second answer comes after the
+// input was read (one answer let macOS join two moves of a drag in 1 of 10
+// runs). At once when another application is in front.
 func (s *session) AwaitInputRead(ctx context.Context) error {
 	return s.bounded(ctx, s.fence)
 }
@@ -414,6 +434,16 @@ func (s *session) fence(ctx context.Context) error {
 	if !slices.Contains(pids, front) {
 		return nil
 	}
+	for range 2 {
+		if err := ping(ctx, front); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ping waits until process front answers one accessibility request.
+func ping(ctx context.Context, front int) error {
 	return poll(ctx, func() (bool, error) {
 		switch axPing(front, pingTimeout) {
 		case axSuccess:
