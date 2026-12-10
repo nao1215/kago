@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-10
+
 ### Added
 
 - A `burst` step sends several inputs back to back: kago waits for `app.idle` once before the first, sends the others without settling between them, and settles once after the last, so a spec can test what an application does when input arrives faster than it draws, as when a key is held down. A burst holds only key, type, click, move, drag and wheel inputs.
@@ -219,7 +221,8 @@ Initial release.
 - Runs on Linux only: X11 applications under a headless labwc and Xwayland. kago builds on macOS and Windows, but `kago run` stops there with KGO3003.
 - Release archives for Linux amd64 and arm64 and a .deb package, with a cosign-signed `checksums.txt`, an SPDX SBOM per archive and SLSA build provenance.
 
-[Unreleased]: https://github.com/nao1215/kago/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/nao1215/kago/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/nao1215/kago/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/nao1215/kago/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/nao1215/kago/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/nao1215/kago/compare/v0.5.0...v0.6.0
