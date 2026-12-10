@@ -11,6 +11,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 - The spec reference and the diagnostics page on the website show, for every key in each place and every code, the kago release that introduced it (Since); "unreleased" marks one merged to main but not yet released.
 
+### Fixed
+
+- On macOS, every move of a drag reaches the application as an event of its own, and after an input kago waits until the application has read it. A drag was sent in one go, and macOS joined the moves an application busy with the press had not read into one move to the end of the drag; an application whose element at that end blocks the pointer, such as rosier's filmstrip, saw the press and no motion. The wait for an input to be read now takes two answers from the application, since the first could come before the input was read.
+
 ## [0.7.0] - 2026-12-10
 
 ### Added
