@@ -33,10 +33,13 @@ settling:
   timeout: 30s
   # On macOS the main window keeps the focus at launch, and the caret of
   # the Object Inspector's filter blinks: Qt draws its own caret and reads
-  # no blink setting there. The mask keeps that caret out of the settling
-  # and, on the shots of the main window, out of the comparison.
+  # no blink setting there. The masks keep the carets out of the settling,
+  # and the shots of the main window compare all but the filter's.
   masks:
   - [505, 55, 30, 30]
+  # The button the scenario drops, whose in-place text editor has the same
+  # blinking caret while it is open.
+  - [340, 170, 160, 70]
 scenarios:
 - name: designer-start
   steps:
@@ -59,14 +62,11 @@ scenarios:
       name: button-dropped
       masks:
       - [505, 55, 30, 30]
-  # A double-click on the button edits its text in place. One burst: the
-  # editor's caret blinks while it is open, as the filter's does, so no
-  # settling can end until Enter closes it.
-  - burst:
-    - click: [380, 200]
-      times: 2
-    - type: Kago 日本語 café
-    - key: enter
+  # A double-click on the button edits its text in place.
+  - click: [380, 200]
+    times: 2
+  - type: Kago 日本語 café
+  - key: enter
   - shot:
       name: button-text
       masks:
