@@ -1,0 +1,75 @@
+# wxPython on Linux X11 (GTK), macOS (Cocoa) and Windows (Win32), each with
+# its native controls: the same spec and the same steps on each, compared
+# with the images approved on that platform's runner
+# (__screens__/<platform>-640x480). crossplatform.yml runs it.
+# Failures are kago's to fix here; nothing is reported upstream.
+version: '1'
+suite:
+  name: wxpython-cross-platform
+app:
+  command: ${env:PYTHON} wx_controls.py
+  cwd: ${specdir}
+  size: [640, 480]
+  env:
+    LANG: en_US.UTF-8
+    TZ: UTC
+    # GTK only; macOS and Windows ignore both.
+    GDK_BACKEND: x11
+    GTK_THEME: Adwaita:light
+  # GTK reads its settings from XDG_CONFIG_HOME, which kago points at
+  # home/.config: no blinking caret, scroll bars that stay drawn.
+  fixtures:
+  - path: home/.config/gtk-3.0/settings.ini
+    content: |
+      [Settings]
+      gtk-theme-name=Adwaita
+      gtk-application-prefer-dark-theme=false
+      gtk-cursor-blink=false
+      gtk-overlay-scrolling=false
+  timeout: 60s
+settling:
+  stable_for: 400ms
+  timeout: 15s
+scenarios:
+- name: wx-editing
+  steps:
+  # A click makes the window the one that takes the keys on every desktop.
+  - click: [200, 35]
+  - shot: entry-focus
+  - type: Kago regression
+  - shot: typed-ascii
+  - type: ' 日本語'
+  - shot: typed-japanese
+  - type: ' café'
+  - shot: typed-accented
+  - key: backspace
+  - shot: backspace
+  - click: [35, 80]
+    times: 2
+  - shot: double-click-selection
+  - drag: [25, 100, 150, 140]
+  - shot: drag-selection
+  # One notch a step: Windows' multiline edit control of wxPython takes
+  # some of three notches sent at once and drops the rest.
+  - wheel: [200, 250, 1]
+  - wheel: [200, 250, 1]
+  - wheel: [200, 250, 1]
+  - shot: wheel-scrolled
+  - click: [535, 138]
+    stable_for: 600ms
+  - shot: delayed-redraw
+- name: wx-dialog
+  steps:
+  - click: [535, 38]
+  - shot: dialog-open
+    window: active
+  # Enter goes to the dialog, not to the window behind it: a key for the
+  # subject would bring the disabled main window forward on Windows.
+  - key: enter
+    window: active
+  - shot: dialog-closed
+- name: wx-second-window
+  steps:
+  - click: [535, 88]
+  - shot: second-window
+    window: active

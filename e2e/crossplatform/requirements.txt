@@ -1,0 +1,11 @@
+# wxPython for the macOS (arm64) and Windows (amd64) jobs of crossplatform.yml,
+# on the Python 3.13 that actions/setup-python installs there. Installed with
+# --require-hashes --only-binary :all:. Linux uses the distribution's
+# python3-wxgtk4.0 instead: PyPI has no Linux wheels of wxPython.
+wxpython==4.3.2 \
+    --hash=sha256:b77dc6c4932d1404f0816a60273db33905034a833ba572e74d13d039b586460b \
+    --hash=sha256:9ef2cec75f570ac09fbcfe31cd668bbf122dc650a2c43a9016aba668c557c725
+numpy==2.5.5 \
+    --hash=sha256:7e71ac4284c700afa654e2d15b1b174166710dca932f24045e5dc92001b5bda0 \
+    --hash=sha256:e0cf407a83118faf0463ade48a4533982f1737c7c58aac29e08855f7d9ad2977 \
+    --hash=sha256:e0608d1585557b68dcb6a70a41654f7536567960afad79d91752d2863b242b68
