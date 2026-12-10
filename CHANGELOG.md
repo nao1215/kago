@@ -10,10 +10,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Added
 
 - A `burst` step sends several inputs back to back: kago waits for `app.idle` once before the first, sends the others without settling between them, and settles once after the last, so a spec can test what an application does when input arrives faster than it draws, as when a key is held down. A burst holds only key, type, click, move, drag and wheel inputs.
-
-### Added
-
 - An Agent Skill for coding agents under `skills/kago`: how to write a spec, approve and review its screenshots, wait for the application, and read a failure, from the exit code to the flight recording. Its specs load and its commands run in the unit tests. Copy it to `~/.claude/skills/kago` (Claude Code) or `~/.codex/skills/kago` (Codex).
+
+### Fixed
+
+- The end of an application's output quoted by a failed `wait: {output: ...}` and of a command's output quoted by a failed `exec` starts on a whole character. Cutting by bytes could split a multibyte character, which the message then showed as `\x` escapes.
 
 ## [0.7.1] - 2026-12-10
 

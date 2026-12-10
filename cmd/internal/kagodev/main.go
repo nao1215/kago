@@ -228,32 +228,17 @@ func reportTests(data []byte) error {
 }
 
 func generate() error {
-	schema, err := spec.JSONSchema()
+	files, err := hygiene.Generated(".")
 	if err != nil {
 		return err
 	}
 	if err := os.MkdirAll("schema", 0750); err != nil {
 		return err
 	}
-	if err := os.WriteFile("schema/kago.schema.json", schema, 0600); err != nil {
-		return err
-	}
-	if err := os.WriteFile("schema/vocabulary.txt", spec.VocabularyReference(), 0600); err != nil {
-		return err
-	}
-	catalog, err := hygiene.DiagnosticCatalog()
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(hygiene.DiagnosticsPath, catalog, 0600); err != nil {
-		return err
-	}
-	snapshot, err := hygiene.LoadAtago(".")
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(hygiene.AlignmentPath, hygiene.AtagoAlignment(spec.Vocabulary(), snapshot), 0600); err != nil {
-		return err
+	for path, data := range files {
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			return err
+		}
 	}
 	return syncSince(hygiene.Since{})
 }

@@ -393,8 +393,12 @@ func scanAtago(root string) []string {
 	issues = append(issues, CheckAtagoKeys(snapshot, driver.ParseChord)...)
 	// #nosec G304 -- The reviewed alignment is inside the repository being checked.
 	got, err := os.ReadFile(filepath.Join(root, AlignmentPath))
+	var want []byte
 	if err == nil {
-		err = CheckGolden(AtagoAlignment(spec.Vocabulary(), snapshot), got)
+		want, err = generated(root, AlignmentPath)
+	}
+	if err == nil {
+		err = CheckGolden(want, got)
 	}
 	if err != nil {
 		issues = append(issues, AlignmentPath+": "+err.Error())

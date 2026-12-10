@@ -212,11 +212,7 @@ func unknownKey(key *ast.StringNode, scope string) error {
 	if reason := excluded[scope][key.Value]; reason != "" {
 		return nodeError(key, "%s", reason)
 	}
-	keys := make([]string, 0)
-	for _, w := range scopeWords(scope) {
-		keys = append(keys, w.Key)
-	}
-	if near := nearest(key.Value, keys); near != "" {
+	if near := nearest(key.Value, scopeKeys(scope)); near != "" {
 		return nodeError(key, "unknown key %q in %s; did you mean %q?", key.Value, scope, near)
 	}
 	return nodeError(key, "unknown key %q in %s", key.Value, scope)

@@ -1,9 +1,16 @@
 package hygiene
 
 import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/nao1215/kago/internal/cli"
 )
 
 func TestDocExamples(t *testing.T) { rule(t, "K037") }
@@ -49,5 +56,87 @@ func TestDocExamplesGuard(t *testing.T) {
 		if len(issues) != 1 || !strings.Contains(issues[0], c.want) {
 			t.Errorf("%s: want one issue containing %q, got %v", name, c.want, issues)
 		}
+	}
+}
+
+// TestSkillCommands runs every kago command of the agent skill, which coding
+// agents copy verbatim, in an empty directory: a renamed subcommand or flag
+// fails with KGO3001 there, while a run that finds no spec files is fine.
+// An output the page shows must be what the command prints.
+func TestSkillCommands(t *testing.T) {
+	pages, err := filepath.Glob(filepath.Join(repository(t), "skills", "kago", "*.md"))
+	if err == nil {
+		var refs []string
+		refs, err = filepath.Glob(filepath.Join(repository(t), "skills", "kago", "references", "*.md"))
+		pages = append(pages, refs...)
+	}
+	if err != nil || len(pages) < 2 {
+		t.Fatalf("skill pages: %v %v", pages, err)
+	}
+	texts := map[string]string{}
+	for _, page := range pages {
+		// #nosec G304 -- The glob enumerates the repository's skill pages.
+		data, err := os.ReadFile(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		texts[page] = string(data)
+	}
+	t.Chdir(t.TempDir())
+	commands, outputs := 0, 0
+	for _, page := range pages {
+		for _, c := range SkillCommands(texts[page]) {
+			if c.Args == nil {
+				t.Errorf("%s:%d: an output block without a kago command before it", page, c.Line)
+				continue
+			}
+			var out, stderr bytes.Buffer
+			code := cli.Run(context.Background(), c.Args, &out, &stderr)
+			if strings.HasPrefix(stderr.String(), "KGO3001") || code == 5 {
+				t.Errorf("%s:%d: kago %s: exit %d: %s", page, c.Line, strings.Join(c.Args, " "), code, stderr.String())
+			}
+			if c.Output != "" {
+				outputs++
+				if strings.TrimSpace(out.String()) != c.Output {
+					t.Errorf("%s:%d: kago %s prints\n%s\nnot what the page shows", page, c.Line, strings.Join(c.Args, " "), out.String())
+				}
+			}
+			commands++
+		}
+	}
+	if commands == 0 || outputs == 0 {
+		t.Fatalf("found %d commands and %d outputs; the parser or the pages are wrong", commands, outputs)
+	}
+}
+
+func TestSkillCommandsGuard(t *testing.T) {
+	page := strings.Join([]string{
+		"Run `kago fmt --resolved` first.", // 1
+		"",
+		"```shell", // 3
+		"kago run a.kago.yaml # comment",
+		"kago explain KGO2002",
+		"```",
+		"<!-- verify: output -->",
+		"```text", // 8
+		"shown",
+		"```",
+		"<!-- verify: output -->",
+		"```text", // 12: follows no command
+		"orphan",
+		"```",
+		"  ```shell", // 15: indented
+		"  kago version",
+		"  ```",
+	}, "\n")
+	want := []SkillCommand{
+		{Line: 3, Args: []string{"run", "a.kago.yaml"}},
+		{Line: 3, Args: []string{"explain", "KGO2002"}, Output: "shown"},
+		{Line: 12, Output: "orphan"},
+		{Line: 15, Args: []string{"version"}},
+		{Line: 1, Args: []string{"fmt", "--resolved"}},
+	}
+	if got := SkillCommands(page); !reflect.DeepEqual(got, want) {
+		t.Fatalf("commands %+v, want %+v", got, want)
 	}
 }

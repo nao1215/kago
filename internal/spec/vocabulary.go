@@ -115,6 +115,15 @@ func in(scopes []string, scope string) bool {
 	}
 	return false
 }
+
+// scopeKeys returns the keys of scope in vocabulary order.
+func scopeKeys(scope string) []string {
+	var keys []string
+	for _, w := range scopeWords(scope) {
+		keys = append(keys, w.Key)
+	}
+	return keys
+}
 func scopeWords(scope string) []Word {
 	var words []Word
 	for _, w := range vocabulary {
