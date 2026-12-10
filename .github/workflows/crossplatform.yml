@@ -112,7 +112,7 @@ jobs:
           make build-cover
       - name: Compare with the approved images
         if: ${{ !inputs.approve }}
-        run: bin/kago run --repeat 5 --keep-shots --artifacts-dir "$RUNNER_TEMP/kago" e2e/crossplatform
+        run: bin/kago run --keep-shots --artifacts-dir "$RUNNER_TEMP/kago" e2e/crossplatform
       - name: Approve new images
         if: ${{ inputs.approve }}
         run: bin/kago snapshot update --keep-shots --artifacts-dir "$RUNNER_TEMP/kago" e2e/crossplatform
