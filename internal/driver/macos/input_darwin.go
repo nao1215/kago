@@ -297,14 +297,28 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input, fla
 		if err := s.post(ctx, []event{{Kind: "down", X: start.X, Y: start.Y, Button: left, Clicks: 1, Flags: flags}}); err != nil {
 			return err
 		}
+		release := func(ctx context.Context, end image.Point) error {
+			return s.post(ctx, []event{{Kind: "up", X: end.X, Y: end.Y, Button: left, Clicks: 1, Flags: flags}})
+		}
+		// The motion waits until the application read the press, and the
+		// release until it read the motion, as a hand's drag does. An
+		// application may pass a press to code that reads the events queued
+		// behind it: gpui hands it to the window's input context, and rosier
+		// then read none of a drag sent in one go.
+		if err := s.fence(ctx); err != nil {
+			return errors.Join(err, release(context.WithoutCancel(ctx), start))
+		}
 		end := start
 		for i := 1; i <= 5; i++ {
 			end = at(p[0]+(p[2]-p[0])*i/5, p[1]+(p[3]-p[1])*i/5)
 			if err := s.moveTo(ctx, end, left, flags); err != nil {
-				return errors.Join(err, s.post(context.WithoutCancel(ctx), []event{{Kind: "up", X: end.X, Y: end.Y, Button: left, Clicks: 1, Flags: flags}}))
+				return errors.Join(err, release(context.WithoutCancel(ctx), end))
 			}
 		}
-		return s.post(ctx, []event{{Kind: "up", X: end.X, Y: end.Y, Button: left, Clicks: 1, Flags: flags}})
+		if err := s.fence(ctx); err != nil {
+			return errors.Join(err, release(context.WithoutCancel(ctx), end))
+		}
+		return release(ctx, end)
 	case driver.Wheel:
 		if len(p) != 3 {
 			return fmt.Errorf("wheel needs three values")
