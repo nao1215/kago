@@ -144,9 +144,15 @@ jobs:
       - name: probe drag moves (temporary)
         run: |
           go build -o bin/kago-testapp ./internal/dev/testapp
-          KAGO_TESTAPP=$PWD/bin/kago-testapp go test -tags=e2e -count=100 -timeout=20m -run '^TestMacOSDragAfterABusyPress$' -v ./internal/dev/integration > "$RUNNER_TEMP/p.log" 2>&1 || true
-          echo "pass: $(grep -c -- '--- PASS' "$RUNNER_TEMP/p.log") fail: $(grep -c -- '--- FAIL' "$RUNNER_TEMP/p.log")"
-          grep -m3 'never read' "$RUNNER_TEMP/p.log" | cut -c1-300 || true
+          git fetch -q --depth=1 origin main
+          cp internal/driver/macos/input_darwin.go "$RUNNER_TEMP/fixed.go"
+          git show FETCH_HEAD:internal/driver/macos/input_darwin.go > internal/driver/macos/input_darwin.go
+          for side in before after; do
+            if [ "$side" = after ]; then cp "$RUNNER_TEMP/fixed.go" internal/driver/macos/input_darwin.go; fi
+            KAGO_TESTAPP=$PWD/bin/kago-testapp go test -tags=e2e -count=100 -timeout=20m -run '^TestMacOSDragAfterABusyPress$' -v ./internal/dev/integration > "$RUNNER_TEMP/$side.log" 2>&1 || true
+            echo "$side pass: $(grep -c -- '--- PASS' "$RUNNER_TEMP/$side.log") fail: $(grep -c -- '--- FAIL' "$RUNNER_TEMP/$side.log")"
+            grep -m3 'never read' "$RUNNER_TEMP/$side.log" | cut -c1-300 || true
+          done
       - name: make e2e-macos
         run: |
           mkdir -p "$RUNNER_TEMP/coverage-macos"
