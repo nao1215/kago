@@ -151,7 +151,7 @@ e2e-macos:
 
 e2e-cli: e2e-cli-core
 	$(GO) build -o bin/kago-testapp ./internal/dev/testapp
-	$(ATAGO) run --parallel 1 --artifacts-dir $(CLI_ARTIFACTS)/gui e2e/atago/gui.atago.yaml
+	KAGO_GUI_EVIDENCE=$(abspath $(CLI_ARTIFACTS))/gui-kago $(ATAGO) run --parallel 1 --artifacts-dir $(CLI_ARTIFACTS)/gui e2e/atago/gui.atago.yaml
 
 .PHONY: thirdparty
 thirdparty: build
