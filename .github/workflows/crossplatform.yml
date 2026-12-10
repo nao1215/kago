@@ -138,7 +138,7 @@ jobs:
           make build-cover
       - name: Compare with the approved images
         if: ${{ !inputs.approve }}
-        run: bin/kago run --repeat 6 --debug-steps --keep-shots --artifacts-dir "$RUNNER_TEMP/kago" e2e/crossplatform/idle.kago.yaml
+        run: bin/kago run --repeat 3 --debug-steps --keep-shots --artifacts-dir "$RUNNER_TEMP/kago" e2e/crossplatform
       - name: Approve new images
         if: ${{ inputs.approve }}
         run: bin/kago snapshot update --keep-shots --artifacts-dir "$RUNNER_TEMP/kago" e2e/crossplatform
@@ -157,7 +157,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
       - name: Keep failure evidence
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: crossplatform-evidence-${{ matrix.platform }}
