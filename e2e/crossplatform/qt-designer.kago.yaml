@@ -1,0 +1,77 @@
+# Qt Designer from PySide6-Essentials (Qt; LGPL-3.0) on Linux X11, macOS
+# and Windows: the same spec and the same steps on each, compared with the
+# images approved on that platform's runner (__screens__/<platform>-1024x768).
+# pyside6-designer starts Designer as its child process. Designer's main
+# window is at least 694 pixels tall on Linux, so the window is larger than
+# the macOS and Windows runners' 1024x768 desktops, which crossplatform.yml
+# raises to 1920x1080. crossplatform.yml
+# installs it.
+# Failures are kago's to fix here; nothing is reported upstream.
+version: '1'
+suite:
+  name: qt-designer-cross-platform
+app:
+  # Designer keeps its state (the last template, the dialog's place) in
+  # QSettings: under the private home on Linux, but in the user's
+  # preferences on macOS and the registry on Windows, which kago does not
+  # isolate. Clearing them first makes every run start as the first did.
+  command: ${env:QT_PYTHON} -c "from PySide6.QtCore import QSettings; s = QSettings('QtProject', 'Designer'); s.clear(); s.sync(); from PySide6.scripts.pyside_tool import designer; designer()"
+  cwd: ${workdir}
+  size: [1024, 768]
+  env:
+    LANG: en_US.UTF-8
+    TZ: UTC
+    # Fusion draws the same widgets on every platform. kago's X11 driver
+    # sets QT_QPA_PLATFORM=xcb itself; macOS and Windows have no such plugin.
+    QT_STYLE_OVERRIDE: Fusion
+  timeout: 90s
+vars:
+  # The Widget template in the New Form dialog, which opens at a different
+  # place on each platform.
+  template_x: {x11: 322, wayland: 322, windows: 316, macos: 728}
+  template_y: {x11: 288, wayland: 288, windows: 285, macos: 340}
+  # Push Button in the Widget Box.
+  push_button_y: {x11: 328, wayland: 328, windows: 334, macos: 319}
+settling:
+  stable_for: 600ms
+  timeout: 30s
+  # On macOS the main window keeps the focus at launch, and the caret of
+  # the Object Inspector's filter blinks: Qt draws its own caret and reads
+  # no blink setting there. The masks keep the carets out of the settling,
+  # and the shots of the main window compare all but the filter's.
+  masks:
+  - [505, 55, 30, 30]
+  # The button the scenario drops, whose in-place text editor has the same
+  # blinking caret while it is open.
+  - [340, 170, 160, 70]
+scenarios:
+- name: designer-start
+  steps:
+  # The subject's shot draws the New Form dialog over the main window.
+  - shot:
+      name: new-form
+      masks:
+      - [505, 55, 30, 30]
+  # A double-click on a template creates the form, as Create does; the
+  # Create button lies outside the main window on macOS.
+  - click: ["${template_x}", "${template_y}"]
+    times: 2
+  - shot:
+      name: form-created
+      masks:
+      - [505, 55, 30, 30]
+  # Drag a push button from the Widget Box onto the form.
+  - drag: [65, "${push_button_y}", 380, 200]
+  - shot:
+      name: button-dropped
+      masks:
+      - [505, 55, 30, 30]
+  # A double-click on the button edits its text in place.
+  - click: [380, 200]
+    times: 2
+  - type: Kago 日本語 café
+  - key: enter
+  - shot:
+      name: button-text
+      masks:
+      - [505, 55, 30, 30]

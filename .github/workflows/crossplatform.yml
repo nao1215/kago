@@ -1,10 +1,10 @@
 name: Cross-platform applications
 
-# Runs the specs in e2e/crossplatform (IDLE and the wxPython demo, real
-# applications with permissive licences) with the same steps on Linux X11,
-# macOS and Windows, one job per platform, and compares every shot with the
-# image approved on that platform's runner. Failures belong to kago; nothing
-# is reported upstream.
+# Runs the specs in e2e/crossplatform (IDLE, the wxPython demo and Qt
+# Designer, real applications with permissive licences) with the same steps
+# on Linux X11, macOS and Windows, one job per platform, and compares every
+# shot with the image approved on that platform's runner. Failures belong to
+# kago; nothing is reported upstream.
 #
 # The applications are installed here, never committed. IDLE (PSF License)
 # comes with Python: from the distribution on Linux, from
@@ -12,7 +12,9 @@ name: Cross-platform applications
 # distribution on Linux and from PyPI (pinned by hash in
 # e2e/crossplatform/requirements.txt) elsewhere. The wxPython demo
 # (wxWindows Library Licence) is the release asset of wxWidgets/Phoenix,
-# checked against its SHA-256 below.
+# checked against its SHA-256 below. Qt Designer (LGPL-3.0) comes with
+# PySide6-Essentials from PyPI (pinned by hash in
+# e2e/crossplatform/qt-requirements.txt) on every platform.
 #
 # Approved images come from the runners, not from a workstation. To approve:
 #   gh workflow run crossplatform.yml -R nao1215/kago --ref <branch> -f approve=true
@@ -55,15 +57,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {platform: linux-x11, os: ubuntu-latest, python: /usr/bin/python3}
-          - {platform: macos, os: macos-15, python: python3}
+          # python runs IDLE and the wxPython demo: the distribution's on
+          # Linux, whose Tk and wxPython come from apt. qt_python runs Qt
+          # Designer from PyPI, on the Python actions/setup-python installs.
+          - {platform: linux-x11, os: ubuntu-latest, python: /usr/bin/python3, qt_python: python}
+          - {platform: macos, os: macos-15, python: python3, qt_python: python3}
           # pythonw opens no console window next to the application.
-          - {platform: windows, os: windows-2025, python: pythonw}
+          - {platform: windows, os: windows-2025, python: pythonw, qt_python: pythonw}
     defaults:
       run:
         shell: bash
     env:
       PYTHON: ${{ matrix.python }}
+      QT_PYTHON: ${{ matrix.qt_python }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,11 +77,19 @@ jobs:
       - uses: $/.github/actions/setup-kago
         with:
           gui: ${{ runner.os == 'Linux' }}
-          packages: idle python3-wxgtk4.0 fonts-noto-cjk
+          # The libraries Qt's xcb platform plugin loads (Qt for X11
+          # requirements); the runner image lacks some of them.
+          packages: >-
+            idle python3-wxgtk4.0 fonts-noto-cjk
+            libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0
+            libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0
+            libxcb-randr0 libxcb-xfixes0 libxcb-sync1 libxcb-xkb1 libegl1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: runner.os != 'Linux'
         with:
           python-version: "3.13"
+      - name: Install Qt Designer
+        run: |
+          python -m pip install --require-hashes --only-binary :all: -r e2e/crossplatform/qt-requirements.txt
       - name: Install wxPython
         if: runner.os != 'Linux'
         run: |
@@ -97,6 +111,18 @@ jobs:
             demo=$(cygpath -w "$demo")
           fi
           echo "WXDEMO=$demo" >> "$GITHUB_ENV"
+      # The macOS and Windows runners start with a 1024x768 desktop, too
+      # small for Qt Designer's 1024x768 window and its frame.
+      - name: Enlarge the desktop (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          # A mode set only for a process reverts when it exits;
+          # displaymode configures it for good and checks the result.
+          go run ./internal/dev/displaymode 1920 1080
+      - name: Enlarge the desktop (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
       # macOS draws the text caret blinking unless the desktop says otherwise.
       - name: Keep the caret from blinking (macOS)
         if: runner.os == 'macOS'
