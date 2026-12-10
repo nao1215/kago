@@ -149,8 +149,6 @@ jobs:
           make e2e-macos MACOS_ARTIFACTS="$RUNNER_TEMP/macos-artifacts" \
             BUILD_FLAGS='$(COVER_FLAGS)' E2E_TEST_FLAGS='$(COVER_FLAGS)' \
             E2E_TEST_ARGS="-args -test.gocoverdir=$RUNNER_TEMP/coverage-macos"
-      - name: TEMPORARY repeat the double-click gap
-        run: KAGO_BIN="$PWD/bin/kago" KAGO_TESTAPP="$PWD/bin/kago-testapp" go test -v -tags=e2e -count=15 -run '^TestHeadlessDoubleClickGap$' ./internal/dev/integration
       - name: Keep the evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
