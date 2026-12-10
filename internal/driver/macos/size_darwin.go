@@ -66,12 +66,12 @@ func (s *session) fit(ctx context.Context, w appWindow) (appWindow, error) {
 		asked, last = true, w.frame
 		to := cgRect{Origin: cgPoint{X: float64(want.Min.X), Y: float64(want.Min.Y)}, Size: cgSize{W: float64(want.Dx()), H: float64(want.Dy())}}
 		err = axPlace(w, to)
-		if errors.Is(err, errWindowGone) && !s.stillShown(ctx, w) {
-			return false, errLeftScreen
-		}
-		if refused := (*frameRefused)(nil); errors.As(err, &refused) && refused.busy() {
+		if errors.Is(err, errAppBusy) {
 			busy, asked = err, false
 			return false, nil
+		}
+		if errors.Is(err, errWindowGone) && !s.stillShown(ctx, w) {
+			return false, errLeftScreen
 		}
 		return false, err
 	}, func(err error) error {

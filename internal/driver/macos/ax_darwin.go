@@ -88,6 +88,9 @@ func withWindow(w appWindow, fn func(element uintptr) error) error {
 	app := axUIElementCreateApplication(int32(w.pid)) // #nosec G115 -- process ids fit int32.
 	defer cfRelease(app)
 	list, code := axCopy(app, "AXWindows")
+	if code == axCannotComplete {
+		return fmt.Errorf("process %d did not list its windows to accessibility (error %d): %w", w.pid, code, errAppBusy)
+	}
 	if code != axSuccess {
 		return fmt.Errorf("process %d lists no windows to accessibility (error %d): %w", w.pid, code, errWindowGone)
 	}
@@ -135,7 +138,11 @@ func axInset(w appWindow) (inset int, found bool) {
 // axRaise raises w among its application's windows and focuses it.
 func axRaise(w appWindow) error {
 	return withWindow(w, func(element uintptr) error {
-		if code := axUIElementPerformAction(element, cfString("AXRaise")); code != axSuccess {
+		code := axUIElementPerformAction(element, cfString("AXRaise"))
+		if code == axCannotComplete {
+			return fmt.Errorf("raising window %d: accessibility error %d: %w", w.id, code, errAppBusy)
+		}
+		if code != axSuccess {
 			return fmt.Errorf("raising window %d: accessibility error %d", w.id, code)
 		}
 		return nil
@@ -170,12 +177,19 @@ func (e *frameRefused) Error() string {
 	return fmt.Sprintf("window %d refused the frame: accessibility error %d for the position, %d for the size", e.window, e.moved, e.sized)
 }
 
-// busy reports whether the application only could not answer yet, as one
-// still busy on its main thread right after launch does: every error is
-// axCannotComplete, so asking again later can succeed.
-func (e *frameRefused) busy() bool {
-	return (e.moved == axSuccess || e.moved == axCannotComplete) && (e.sized == axSuccess || e.sized == axCannotComplete)
+// Unwrap is errAppBusy when the application only could not answer yet, as
+// one busy on its main thread does: every error is axCannotComplete, so
+// asking again later can succeed.
+func (e *frameRefused) Unwrap() error {
+	if (e.moved == axSuccess || e.moved == axCannotComplete) && (e.sized == axSuccess || e.sized == axCannotComplete) {
+		return errAppBusy
+	}
+	return nil
 }
+
+// errAppBusy reports an accessibility request the application did not
+// answer within accessibilityTimeout: it is busy on its main thread.
+var errAppBusy = errors.New("the application did not answer accessibility in time")
 
 // axFocused returns the number and frame of the focused window of pid, ok
 // false when it has none; the number is 0 on a system without numbers.
