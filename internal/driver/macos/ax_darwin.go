@@ -184,11 +184,11 @@ func axRaise(w appWindow) error {
 	})
 }
 
-// axPlace gives w the frame to, in global points from the top left. It
+// axPlace gives w the frame want, in global points from the top left. It
 // sets only the position or the size that differs: a window that is not
 // resizable refuses any size, also the one it has.
-func axPlace(w appWindow, to cgRect) error {
-	want := rectangleOf(to)
+func axPlace(w appWindow, want image.Rectangle) error {
+	to := cgRect{Origin: cgPoint{X: float64(want.Min.X), Y: float64(want.Min.Y)}, Size: cgSize{W: float64(want.Dx()), H: float64(want.Dy())}}
 	return withWindow(w, func(element uintptr) error {
 		moved, sized := int32(axSuccess), int32(axSuccess)
 		if want.Min != w.frame.Min {

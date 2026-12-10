@@ -19,8 +19,8 @@ jobs:
   coverage:
     name: Coverage (unit, e2e, e2e-cli, thirdparty, rosier)
     runs-on: ubuntu-latest
-    # The job runs make coverage, then waits for thirdparty.yml, rosier.yml
-    # and ci.yml of the same commit, whose rosier build is the long pole.
+    # The job runs make coverage, then waits for thirdparty.yml, rosier.yml,
+    # crossplatform.yml and ci.yml of the same commit, whose rosier build is the long pole.
     timeout-minutes: 45
     # octocov reads and writes the Actions-artifact datastore (report and diff
     # in .octocov.yml) and comments coverage on pull requests; the wait below
@@ -40,8 +40,8 @@ jobs:
           atago: "true"
           packages: sway foot
       - run: make coverage
-      # thirdparty.yml and rosier.yml run kago against real applications as a
-      # cover build and upload its data as coverage-* artifacts, and ci.yml's
+      # thirdparty.yml, rosier.yml and crossplatform.yml run kago against
+      # applications as a cover build and upload its data as coverage-* artifacts, and ci.yml's
       # e2e-windows and e2e-macos upload the Windows and macOS drivers'. A commit without such a run
       # (a dispatch on a branch nothing pushed to) is reported without that
       # part, with a warning.
@@ -50,7 +50,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          for workflow in thirdparty.yml rosier.yml ci.yml; do
+          for workflow in thirdparty.yml rosier.yml crossplatform.yml ci.yml; do
             id=""
             for _ in $(seq 18); do
               id=$(gh run list -R "$GITHUB_REPOSITORY" --workflow "$workflow" --commit "$SHA" \
