@@ -221,9 +221,21 @@ func TestWorkdirPaths(t *testing.T) {
 			t.Errorf("workdir_file %q: %v", path, err)
 		}
 	}
-	for path, ok := range map[string]bool{"sub": true, "/abs": true, "${workdir}": true, "../a": false} {
+	for path, ok := range map[string]bool{"sub": true, "/abs": true, "${workdir}": true, "../a": false, "${env:DEMO}": true, "${env:DEMO}/demo": true} {
 		if err := checkPath("dir")(reflect.ValueOf(path)); (err == nil) != ok {
 			t.Errorf("dir %q: %v", path, err)
+		}
+	}
+	// Parsing resolves no reference text: Windows rejects the colon of
+	// ${env:NAME} in a path, and a cwd of ${env:DEMO} failed there.
+	for path, want := range map[string]string{
+		"${env:DEMO}/demo":  placeholderReference + "/demo",
+		"${workdir}/a":      placeholderWorkdir + "/a",
+		"${scenario}.txt":   placeholderReference + ".txt",
+		"$${env:DEMO}/demo": "$${env:DEMO}/demo",
+	} {
+		if got := parsingPath(path); got != want {
+			t.Errorf("parsingPath(%q) = %q, want %q", path, got, want)
 		}
 	}
 }
