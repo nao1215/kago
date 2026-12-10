@@ -352,7 +352,12 @@ func (s *session) foreground(ctx context.Context, w appWindow) error {
 		if err := activate(ctx, s.dir, w.pid); err != nil {
 			return false, err
 		}
-		return false, axRaise(w)
+		// A busy application raises its window once it answers; the
+		// activation above is asked again meanwhile.
+		if err := axRaise(w); err != nil && !errors.Is(err, errAppBusy) {
+			return false, err
+		}
+		return false, nil
 	}, func(err error) error {
 		return fmt.Errorf("window %d of process %d did not come to the front; the frontmost process is %d: %w", w.id, w.pid, axFrontmost(), err)
 	})

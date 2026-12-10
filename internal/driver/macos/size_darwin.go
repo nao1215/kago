@@ -40,6 +40,9 @@ func (s *session) fit(ctx context.Context, w appWindow) (appWindow, error) {
 	}
 	var last image.Rectangle
 	asked := false
+	// busy is the last refusal of an application that could not answer
+	// yet; the fit asks again until its deadline and then reports it.
+	var busy error
 	err := poll(ctx, func() (bool, error) {
 		windows, err := s.listWindows(ctx)
 		if err != nil {
@@ -63,11 +66,20 @@ func (s *session) fit(ctx context.Context, w appWindow) (appWindow, error) {
 		asked, last = true, w.frame
 		to := cgRect{Origin: cgPoint{X: float64(want.Min.X), Y: float64(want.Min.Y)}, Size: cgSize{W: float64(want.Dx()), H: float64(want.Dy())}}
 		err = axPlace(w, to)
+		if errors.Is(err, errAppBusy) {
+			busy, asked = err, false
+			return false, nil
+		}
 		if errors.Is(err, errWindowGone) && !s.stillShown(ctx, w) {
 			return false, errLeftScreen
 		}
 		return false, err
-	}, nil)
+	}, func(err error) error {
+		if busy != nil {
+			return fmt.Errorf("%w; the application last answered: %w", err, busy)
+		}
+		return err
+	})
 	if errors.Is(err, errLeftScreen) {
 		return w, err
 	}

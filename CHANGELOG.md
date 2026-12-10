@@ -12,6 +12,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Every scenario leaves the application's standard output and error in `.kago/<scenario>/application.log`, whether it passed or failed, with a line where each step started and its time on the flight recording's clock (`--- kago: step 3 at 1234ms ---`).
 - A `wait.screen` that times out says how close it came, as the smallest share of changed pixels among the captures of the approved size, and what the application last said: the value of the `app.idle` file and the end of its output.
 
+### Fixed
+
+- On macOS, kago waits for an application that is busy on its main thread when it places the window at launch, instead of failing with KGO4005. Setting the window's position and size answered kAXErrorCannotComplete (-25204) while the application could not answer yet, as rosier does while it loads its library once its window is up, and kago stopped at the first such answer; it now asks again until the launch timeout and names the last answer if that runs out.
+
 ## [0.8.0] - 2026-12-10
 
 ### Added
