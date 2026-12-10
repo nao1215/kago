@@ -37,6 +37,7 @@ var (
 	procGetWindowRect                 = user32.NewProc("GetWindowRect")
 	procInternalGetWindowText         = user32.NewProc("InternalGetWindowText")
 	procIsIconic                      = user32.NewProc("IsIconic")
+	procIsWindowEnabled               = user32.NewProc("IsWindowEnabled")
 	procMapVirtualKeyW                = user32.NewProc("MapVirtualKeyW")
 	procPeekMessageW                  = user32.NewProc("PeekMessageW")
 	procPostMessageW                  = user32.NewProc("PostMessageW")

@@ -330,11 +330,16 @@ func (s *session) ActiveClient() uint64 {
 // to change the foreground. Alt goes to the window in front, so kago taps
 // it only while that window is another program's: in an application window
 // it can open the menu.
+//
+// A window disabled by its modal dialog cannot come to the foreground:
+// Windows keeps the dialog in front. When the dialog, or another window the
+// application owns through h, is the foreground window, h counts as there;
+// input then reaches the dialog, as a person's would.
 func (s *session) foreground(ctx context.Context, h win.HWND) error {
 	attempts := 0
 	var refused error
 	return poll(ctx, func() (bool, error) {
-		if win.GetForegroundWindow() == h {
+		if win.GetForegroundWindow() == h || s.heldByModal(h) {
 			return true, nil
 		}
 		var err error
@@ -342,7 +347,7 @@ func (s *session) foreground(ctx context.Context, h win.HWND) error {
 			return false, err
 		}
 		attempts++
-		return win.GetForegroundWindow() == h, nil
+		return win.GetForegroundWindow() == h || s.heldByModal(h), nil
 	}, func(err error) error {
 		foreground := win.GetForegroundWindow()
 		if refused != nil {
@@ -350,6 +355,27 @@ func (s *session) foreground(ctx context.Context, h win.HWND) error {
 		}
 		return fmt.Errorf("window %#x did not come to the foreground; the foreground window is %#x %q: %w", h, foreground, windowText(foreground), err)
 	})
+}
+
+// heldByModal reports whether h is disabled and the foreground window is
+// an application window owned, directly or through other owned windows, by
+// h: a modal dialog h waits on.
+func (s *session) heldByModal(h win.HWND) bool {
+	if value(procIsWindowEnabled, uintptr(h)) != 0 {
+		return false
+	}
+	foreground := win.HWND(s.ActiveClient())
+	if foreground == 0 || foreground == h {
+		return false
+	}
+	// The owner chain is short; the bound only guards against a cycle.
+	for owner, depth := foreground, 0; owner != 0 && depth < 32; depth++ {
+		owner = win.HWND(value(procGetWindow, uintptr(owner), ownerRelation))
+		if owner == h {
+			return true
+		}
+	}
+	return false
 }
 
 // raise asks Windows to put h in front from the input thread, attached to
