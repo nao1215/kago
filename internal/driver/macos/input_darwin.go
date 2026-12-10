@@ -267,16 +267,6 @@ func quartzEvent(e event) (uintptr, error) {
 	return 0, fmt.Errorf("unknown event %q", e.Kind)
 }
 
-// dragStep is the time a drag takes between two moves, about a frame, and
-// dragHold the time it rests at its end before the release. An application
-// that reads every move at once still drew none of them: with the moves
-// apart but not paced, gpui let three of five moves and no release through
-// to rosier.
-const (
-	dragStep = 20 * time.Millisecond
-	dragHold = 100 * time.Millisecond
-)
-
 // clickGap is the time, in milliseconds, between the presses of a
 // multi-click: well inside the double-click interval (500 ms by default).
 const clickGap = 30
@@ -310,13 +300,13 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input, fla
 		release := func(ctx context.Context, end image.Point) error {
 			return s.post(ctx, []event{{Kind: "up", X: end.X, Y: end.Y, Button: left, Clicks: 1, Flags: flags}})
 		}
-		// Each part waits until the application read the one before, and a
-		// frame more, as a hand's drag does: the motion after the press,
-		// every move after the last, the release after a rest at the end. Sent in one go, macOS
-		// joined the five moves into one, and gpui, which passes a press to
-		// the window's input context, dropped that move and the release:
-		// rosier read the press of a drag and nothing after it. One by one,
-		// each move is an event of its own.
+		// Each part waits until the application read the one before, as a
+		// hand's drag does: the motion after the press, every move after
+		// the last, the release after the motion. macOS joins the moves an
+		// application has not read yet into one at the last point, so a
+		// drag sent in one go reached an application still busy with the
+		// press as a single move to its end. rosier, whose filmstrip covers
+		// that end, then saw the press and no motion at all.
 		if err := s.fence(ctx); err != nil {
 			return errors.Join(err, release(context.WithoutCancel(ctx), start))
 		}
@@ -327,13 +317,6 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input, fla
 				return errors.Join(err, release(context.WithoutCancel(ctx), end))
 			}
 			if err := s.fence(ctx); err != nil {
-				return errors.Join(err, release(context.WithoutCancel(ctx), end))
-			}
-			pause := dragStep
-			if i == 5 {
-				pause = dragHold
-			}
-			if err := driver.Pause(ctx, pause); err != nil {
 				return errors.Join(err, release(context.WithoutCancel(ctx), end))
 			}
 		}
