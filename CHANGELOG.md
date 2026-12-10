@@ -7,10 +7,22 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-11
+
 ### Changed
 
+- On Windows, an application starts with `USERPROFILE`, `APPDATA` and `LOCALAPPDATA` pointing into the scenario workdir (`home`, `home/AppData/Roaming`, `home/AppData/Local`), as `HOME` and the XDG directories already do, unless `app.env` sets them. Windows programs, Python's `expanduser` among them, read their settings there, so they read and wrote the user's own profile. Linux and macOS are unchanged.
 - When kago cannot find the application's window at launch, its error quotes the last 500 bytes of the application's output instead of all of it, which could be a megabyte.
 - An `app.idle` or `wait.file` that times out quotes the end of the file's value, cut on a whole character, as a timed-out `wait.screen` does. It quoted the first 256 bytes, which could split a multibyte character.
+
+### Fixed
+
+- On Windows, `app.command` and `exec` with `shell: true` run the `sh` on the application's PATH, such as Git for Windows' on the GitHub runners. They ran `/bin/sh`, which Windows does not have, so every such spec failed to start. When the shell is not found, the error says to put a POSIX sh on the application's PATH.
+- On Windows, input reaches a window whose modal dialog is open. The window is disabled and Windows keeps the dialog in front, so kago waited for the window to come to the foreground until the step failed with KGO4002; it now sends the input, which the dialog receives as a person's would.
+- On Windows, a drag waits for the application to read the press and every move before the next part. Applications that drag with OLE, such as Qt's, dropped what was dragged only at the next click.
+- On Windows, a path key such as `app.cwd` may name an environment variable (`${env:DEMO}`). Loading the spec failed with KGO2002, since the reference's colon is not allowed in a Windows path.
+- On macOS, kago finds a sheet, such as the dialog Tk shows for its window, and does not set a size a window already has: a window that cannot be resized refused even that, and the launch failed with KGO4005.
+- On macOS, a capture taken while a window changed its size, as a dialog does while it zooms open, is taken again instead of failing.
 
 ## [0.9.0] - 2026-12-10
 
@@ -237,7 +249,8 @@ Initial release.
 - Runs on Linux only: X11 applications under a headless labwc and Xwayland. kago builds on macOS and Windows, but `kago run` stops there with KGO3003.
 - Release archives for Linux amd64 and arm64 and a .deb package, with a cosign-signed `checksums.txt`, an SPDX SBOM per archive and SLSA build provenance.
 
-[Unreleased]: https://github.com/nao1215/kago/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/nao1215/kago/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/nao1215/kago/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/nao1215/kago/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/nao1215/kago/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/nao1215/kago/compare/v0.7.0...v0.7.1
