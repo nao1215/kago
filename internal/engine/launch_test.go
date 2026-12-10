@@ -37,14 +37,14 @@ func TestSetupExpansion(t *testing.T) {
 	}
 }
 
-// TestPrivateHome gives every scenario its own HOME and XDG base
-// directories under the workdir, created before the fixtures are written, and
+// TestPrivateHome gives every scenario its own HOME, XDG base directories
+// and Windows profile directories under the workdir, created before the fixtures are written, and
 // lets app.env replace each of them.
 func TestPrivateHome(t *testing.T) {
 	suite, options := makeSpec(t)
 	options.Update = true
 	suite.App.Fixtures = []spec.Fixture{{Path: "home/.config/app/settings.ini", Content: "seeded"}}
-	want := map[string]string{"HOME": "home", "XDG_CONFIG_HOME": "home/.config", "XDG_DATA_HOME": "home/.local/share", "XDG_CACHE_HOME": "home/.cache", "XDG_STATE_HOME": "home/.local/state"}
+	want := map[string]string{"HOME": "home", "XDG_CONFIG_HOME": "home/.config", "XDG_DATA_HOME": "home/.local/share", "XDG_CACHE_HOME": "home/.cache", "XDG_STATE_HOME": "home/.local/state", "USERPROFILE": "home", "APPDATA": "home/AppData/Roaming", "LOCALAPPDATA": "home/AppData/Local"}
 	f := newFake()
 	f.launchHook = func(a driver.App) {
 		for key, rel := range want {

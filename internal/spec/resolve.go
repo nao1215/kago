@@ -45,6 +45,9 @@ func Defaults() map[string]map[string]any {
 // them, so the application neither reads nor changes the user's settings and
 // parallel scenarios do not share state. The XDG directories take the places
 // XDG gives them under HOME, so applications that ignore the variables agree.
+// Windows programs find the user's profile and settings through USERPROFILE,
+// APPDATA and LOCALAPPDATA instead (Python's expanduser among them), so those
+// point at the same home, where Windows keeps them under a profile.
 var PrivateHome = []struct {
 	// Key is the environment entry.
 	Key string
@@ -56,6 +59,9 @@ var PrivateHome = []struct {
 	{"XDG_DATA_HOME", "home/.local/share"},
 	{"XDG_CACHE_HOME", "home/.cache"},
 	{"XDG_STATE_HOME", "home/.local/state"},
+	{"USERPROFILE", "home"},
+	{"APPDATA", "home/AppData/Roaming"},
+	{"LOCALAPPDATA", "home/AppData/Local"},
 }
 
 // Settle is automatic settling with every default applied.
