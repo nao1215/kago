@@ -59,11 +59,14 @@ scenarios:
       name: button-dropped
       masks:
       - [505, 55, 30, 30]
-  # A double-click on the button edits its text in place.
-  - click: [380, 200]
-    times: 2
-  - type: Kago 日本語 café
-  - key: enter
+  # A double-click on the button edits its text in place. One burst: the
+  # editor's caret blinks while it is open, as the filter's does, so no
+  # settling can end until Enter closes it.
+  - burst:
+    - click: [380, 200]
+      times: 2
+    - type: Kago 日本語 café
+    - key: enter
   - shot:
       name: button-text
       masks:
