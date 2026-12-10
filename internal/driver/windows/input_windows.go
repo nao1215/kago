@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"time"
 	"unicode/utf16"
 	"unicode/utf8"
 	"unsafe"
@@ -237,30 +238,31 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input) err
 			return err
 		}
 		s.pointerEvent("drag press")
-		// Each part waits until the application read the one before, as a
-		// hand's drag does. An application that drags with OLE, as Qt
-		// does, enters DoDragDrop while it handles a move; a release it
-		// read before that left the drag loop waiting for more input, and
-		// Qt Designer dropped its widget only at the next click.
 		release := func() error {
 			err := s.inject([]input{button(mouseLeftUp, 0)})
 			s.pointerEvent("drag release")
 			return err
 		}
-		if err := s.fence(ctx); err != nil {
-			return errors.Join(err, release())
-		}
-		s.pointerEvent("drag press read")
 		for i, q := range driver.DragPath(p) {
-			err := s.moveTo(ctx, at(q.X, q.Y))
-			if err == nil {
-				s.pointerEvent(fmt.Sprintf("drag move %d", i+1))
-				err = s.fence(ctx)
-			}
-			if err != nil {
+			if err := s.moveTo(ctx, at(q.X, q.Y)); err != nil {
 				return errors.Join(err, release())
 			}
-			s.pointerEvent(fmt.Sprintf("drag move %d read", i+1))
+			s.pointerEvent(fmt.Sprintf("drag move %d", i+1))
+		}
+		// The press and the moves go through the attachment Input made, and
+		// the drag waits for no part to be read. With a fence after each
+		// part, which detaches the input thread and so changes the key state
+		// the application thread sees, IDLE's drag on the Windows runner now
+		// and then selected nothing although the press, the moves and the
+		// release reached it at the same points and times as in the drags
+		// that selected (run 48662538558). The release rests releaseGap
+		// after the moves instead, so an
+		// application that drags with OLE, as Qt does, is in DoDragDrop by
+		// then: one that read the release before left the drag loop waiting
+		// for more input, and Qt Designer dropped its widget only at the
+		// next click.
+		if err := driver.Pause(ctx, releaseGap); err != nil {
+			return errors.Join(err, release())
 		}
 		return release()
 	case driver.Wheel:
@@ -462,3 +464,7 @@ func (s *session) pointerEvent(part string) {
 	}
 	s.Event("pointer", detail)
 }
+
+// releaseGap is how long a drag rests after its last move before it
+// releases the button.
+const releaseGap = 50 * time.Millisecond
