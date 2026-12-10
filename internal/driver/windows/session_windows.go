@@ -45,6 +45,7 @@ func Factory(options Options) driver.Factory {
 }
 
 type session struct {
+	driver.Recording
 	width, height int
 	timeout       time.Duration
 	options       Options

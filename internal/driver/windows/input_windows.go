@@ -236,23 +236,31 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input) err
 		if err := s.inject([]input{button(mouseLeftDown, 0)}); err != nil {
 			return err
 		}
+		s.pointerEvent("drag press")
 		// Each part waits until the application read the one before, as a
 		// hand's drag does. An application that drags with OLE, as Qt
 		// does, enters DoDragDrop while it handles a move; a release it
 		// read before that left the drag loop waiting for more input, and
 		// Qt Designer dropped its widget only at the next click.
-		release := func() error { return s.inject([]input{button(mouseLeftUp, 0)}) }
+		release := func() error {
+			err := s.inject([]input{button(mouseLeftUp, 0)})
+			s.pointerEvent("drag release")
+			return err
+		}
 		if err := s.fence(ctx); err != nil {
 			return errors.Join(err, release())
 		}
-		for _, q := range driver.DragPath(p) {
+		s.pointerEvent("drag press read")
+		for i, q := range driver.DragPath(p) {
 			err := s.moveTo(ctx, at(q.X, q.Y))
 			if err == nil {
+				s.pointerEvent(fmt.Sprintf("drag move %d", i+1))
 				err = s.fence(ctx)
 			}
 			if err != nil {
 				return errors.Join(err, release())
 			}
+			s.pointerEvent(fmt.Sprintf("drag move %d read", i+1))
 		}
 		return release()
 	case driver.Wheel:
@@ -261,7 +269,9 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input) err
 		}
 		return s.inject(wheelEvents(p[2]))
 	case driver.Click:
-		return s.inject(clickEvents(in.Button, in.Count, tickCount()))
+		err := s.inject(clickEvents(in.Button, in.Count, tickCount()))
+		s.pointerEvent("click")
+		return err
 	default:
 		return fmt.Errorf("unknown input %q", in.Kind)
 	}
@@ -421,4 +431,34 @@ func (s *session) fence(ctx context.Context) error {
 		}
 		return nil
 	})
+}
+
+// virtualLeftButton is the virtual-key code of the left mouse button.
+const virtualLeftButton = 0x01
+
+// pointerEvent records, on the flight recording, where the pointer is and
+// whether the left button is down: on the system (GetAsyncKeyState) and in
+// the key state of the input thread, which while attached is the
+// application thread's. The two can differ while the application has not
+// read the input yet, or after an attachment changed; a drag that selects
+// nothing in one application but not another needs both to tell why.
+func (s *session) pointerEvent(part string) {
+	var at point
+	// #nosec G103 -- GetCursorPos writes the POINT it is given.
+	cursor := check(procGetCursorPos, uintptr(unsafe.Pointer(&at))) == nil
+	system := value(procGetAsyncKeyState, virtualLeftButton)&0x8000 != 0
+	var thread bool
+	var attached uint32
+	if err := s.input.do(func() error {
+		thread = value(procGetKeyState, virtualLeftButton)&0x8000 != 0
+		attached = s.input.attached
+		return nil
+	}); err != nil {
+		return
+	}
+	detail := map[string]any{"part": part, "button_down": system, "thread_button_down": thread, "attached_thread": attached}
+	if cursor {
+		detail["pointer"] = []int{int(at.x), int(at.y)}
+	}
+	s.Event("pointer", detail)
 }
