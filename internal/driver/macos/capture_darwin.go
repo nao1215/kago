@@ -35,6 +35,8 @@ func (s *session) Capture(ctx context.Context) (frame *image.RGBA, err error) {
 	var resized error
 	err = s.bounded(ctx, func(ctx context.Context) error {
 		return poll(ctx, func() (bool, error) {
+			// Only the last attempt explains a timeout.
+			resized = nil
 			w, err := s.target(ctx)
 			if err != nil {
 				return false, err

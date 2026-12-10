@@ -25,6 +25,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K040", "gui-workflows", "A workflow that ran kago against applications with a plain build left its drivers' code out of the coverage number, and without a weekly run a changed runner image first broke an unrelated pull request", "Build kago with make build-cover, upload GOCOVERDIR as a coverage-* artifact, add the workflow to coverage.yml's list and give it a weekly schedule", "TestGUIWorkflows/TestGUIWorkflowsGuard"},
 	{"K039", "output-quote", "A message that quoted the application's whole output could carry the megabyte a Log retains, while the engine quoted its last 500 bytes", "Quote the end of the output with Log.Tail or process.Tail(text, process.QuoteLimit) instead of passing appLog.String() to a format call", "TestOutputQuote/TestOutputQuoteGuard"},
 	{"K038", "step-walk", "Code that walked steps by hand and listed the input fields of a step missed the inputs of a burst, so a new step that holds others is walked in one place", "Walk steps with spec.EachStep and tell an input by Step.Input().Kind instead of reading Repeat.Steps or the key, type, click, move, drag and wheel fields", "TestStepWalk/TestStepWalkGuard"},
 	{"K037", "doc-examples", "A spec example in a hand-written document that no longer loads teaches users a spec kago rejects, so every yaml block says how it is verified and is loaded as kago run loads it", "Mark the block on the line above with <!-- verify: spec -->, <!-- verify: spec invalid -->, <!-- verify: part --> or <!-- verify: none: REASON -->, and correct an example that fails", "TestDocExamples/TestDocExamplesGuard"},
@@ -245,6 +246,9 @@ func Scan(root string) (map[string][]string, error) {
 	}
 	if issues := CheckInspectKeys(os.DirFS(root)); len(issues) > 0 {
 		all["K036"] = issues
+	}
+	if issues := CheckGUIWorkflows(os.DirFS(root)); len(issues) > 0 {
+		all["K040"] = issues
 	}
 	if issues := CheckDocExamples(os.DirFS(root), exampleDocuments); len(issues) > 0 {
 		all["K037"] = issues
