@@ -64,6 +64,8 @@ type execution struct {
 	// stepStart is when the previous step started; a failed step's
 	// recording starts there.
 	stepStart time.Time
+	// marks are where each step started in the application's output.
+	marks []outputMark
 }
 
 // Run executes one isolated scenario and always closes its driver.
@@ -103,6 +105,9 @@ func Run(ctx context.Context, suite *spec.Spec, scenario spec.Scenario, factory 
 		out.fail(err)
 		return result
 	}
+	// Registered before the stop, so it runs after it: the log holds
+	// everything the application wrote, its last words on quitting included.
+	defer func() { out.cleanup(e.writeApplicationLog()) }()
 	defer func() {
 		note, err := e.stop(ctx)
 		result.Forced = note
@@ -188,6 +193,8 @@ func (e *execution) step(ctx context.Context, index int, s spec.Step) (trace Tra
 	e.stepStart = start
 	trace.Step = s
 	e.recording.Note("step", map[string]any{"step": index + 1, "action": s})
+	output, _ := e.device.Output()
+	e.marks = append(e.marks, outputMark{step: index + 1, millis: e.recording.Elapsed(), offset: len(output)})
 	defer func() {
 		trace.Duration = time.Since(start)
 		if err != nil {

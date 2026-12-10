@@ -139,18 +139,30 @@ func (e *execution) awaitScreen(ctx context.Context, u spec.Wait, before *image.
 		}
 	}
 	var last image.Point
+	closest := -1.0
 	return holdScreen(ctx, frameWatch{changes: e.device.Changes(), capture: e.device.Capture, first: true, expired: func(err error) error {
 		if last != old.Rect.Size() {
-			return assertion{fmt.Sprintf("wait.screen %s: the capture is %dx%d, the approved image %dx%d: %v", u.Screen, last.X, last.Y, old.Rect.Dx(), old.Rect.Dy(), err)}
+			return assertion{fmt.Sprintf("wait.screen %s: the capture is %dx%d, the approved image %dx%d: %v%s", u.Screen, last.X, last.Y, old.Rect.Dx(), old.Rect.Dy(), err, e.clues())}
 		}
-		return assertion{fmt.Sprintf("wait.screen %s: %v", u.Screen, err)}
+		message := fmt.Sprintf("wait.screen %s: %v", u.Screen, err)
+		if closest >= 0 {
+			changed, limit := percentPair(closest, percent)
+			message += fmt.Sprintf("; the closest capture had %s%% changed, more than %s%%", changed, limit)
+		}
+		return assertion{message + e.clues()}
 	}}, u.Hold(), func(cur *image.RGBA) (bool, error) {
 		last = cur.Rect.Size()
-		matched, err := matches(cur)
+		if last != old.Rect.Size() {
+			return false, nil
+		}
+		comparison, err := compare(old, cur, masks, channel, percent)
 		if err != nil {
 			return false, assertion{err.Error()}
 		}
-		return matched, nil
+		if !comparison.Match && (closest < 0 || comparison.Percent < closest) {
+			closest = comparison.Percent
+		}
+		return comparison.Match, nil
 	})
 }
 
@@ -243,4 +255,26 @@ func (e *execution) extraBaselines() error {
 		}
 	}
 	return nil
+}
+
+// clues describes what the application last said about itself, for a wait
+// that timed out: the value of the app.idle file and the end of its output.
+func (e *execution) clues() string {
+	var b strings.Builder
+	if e.idle != nil {
+		if p, err := e.resolveProbe(*e.idle); err == nil {
+			data, absent, err := e.work.readProbe(p.Path, probeLimit)
+			value := "<" + absent + ">"
+			if absent == "" {
+				value = fmt.Sprintf("%q", tail(string(data), outputQuote))
+			}
+			if err == nil {
+				fmt.Fprintf(&b, "; app.idle.file %s holds %s", p.Path, value)
+			}
+		}
+	}
+	if text, _ := e.device.Output(); text != "" {
+		fmt.Fprintf(&b, "; the application's output ends with %q", tail(text, outputQuote))
+	}
+	return b.String()
 }

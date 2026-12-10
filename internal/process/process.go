@@ -278,13 +278,16 @@ type Log struct {
 // NewLog allocates a process output collector.
 func NewLog() *Log { return &Log{Changed: make(chan struct{}, 1)} }
 
-// Write appends output, retaining the last megabyte.
+// LogLimit is how much of a process's output a Log retains, from its end.
+const LogLimit = 1 << 20
+
+// Write appends output, retaining the last LogLimit bytes.
 func (l *Log) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.text += string(p)
-	if len(l.text) > 1<<20 {
-		l.text = l.text[len(l.text)-(1<<20):]
+	if len(l.text) > LogLimit {
+		l.text = l.text[len(l.text)-LogLimit:]
 	}
 	select {
 	case l.Changed <- struct{}{}:

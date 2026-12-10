@@ -78,7 +78,9 @@ When a key or a click seems to be lost, or a wait times out, read the flight rec
 - Frames kept changing until the timeout: something on the screen never stops. Mask it.
 - The right screen appeared, but later than the timeout: raise that wait's `timeout`, or wait for a better condition.
 
-`kago run --debug-steps` keeps the full frames before and after every step, and the windows kago saw, for passing steps too.
+`.kago/<scenario>/application.log` holds what the application printed, with a `--- kago: step N at Tms ---` line where each step started, on the same clock as the flight recording. A `wait.screen` that times out also says how close the closest capture came and what the application last wrote.
+
+`kago run --debug-steps` keeps the full frames before and after every step, a flight recording for every step, and the windows kago saw, for passing steps too. `kago run --repeat 20` keeps each earlier run's trace in `.kago/<scenario>.attempt-N`, so a passing run can be compared with a failing one.
 
 ## Flaky scenarios
 

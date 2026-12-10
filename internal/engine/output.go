@@ -3,9 +3,12 @@ package engine
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"regexp"
+	"strings"
 	"unicode/utf8"
 
+	"github.com/nao1215/kago/internal/process"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -47,4 +50,50 @@ func tail(text string, n int) string {
 		start++
 	}
 	return "..." + text[start:]
+}
+
+// outputMark is where a step started in the application's output.
+type outputMark struct {
+	step   int
+	millis float64
+	offset int
+}
+
+// applicationLog is the name of the application's output in a scenario's
+// artifacts directory.
+const applicationLog = "application.log"
+
+// writeApplicationLog writes what the application wrote to its standard
+// output and error during the scenario, with a line where each step started
+// and its time on the flight recording's clock, so a run's output can be read
+// beside its trace whether the scenario passed or failed.
+func (e *execution) writeApplicationLog() error {
+	output, _ := e.device.Output()
+	if output == "" {
+		return nil
+	}
+	return writeBytes(filepath.Join(e.artifacts, applicationLog), []byte(markSteps(output, e.marks)))
+}
+
+// markSteps inserts a line before the output of each step. The output keeps
+// only its last megabyte; when that dropped the start, the step lines would
+// fall in the wrong place, so the output is returned as it is.
+func markSteps(output string, marks []outputMark) string {
+	for _, m := range marks {
+		if m.offset > len(output) || len(output) >= process.LogLimit {
+			return output
+		}
+	}
+	var b strings.Builder
+	at := 0
+	for _, m := range marks {
+		b.WriteString(output[at:m.offset])
+		if m.offset > 0 && output[m.offset-1] != '\n' {
+			b.WriteByte('\n')
+		}
+		fmt.Fprintf(&b, "--- kago: step %d at %.0fms ---\n", m.step, m.millis)
+		at = m.offset
+	}
+	b.WriteString(output[at:])
+	return b.String()
 }

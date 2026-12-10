@@ -112,6 +112,10 @@ func (r *Recorder) keep(img *image.RGBA) bool {
 
 func millis(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
 
+// Elapsed returns the time since the recording started in milliseconds, the
+// clock of the recording's t_ms.
+func (r *Recorder) Elapsed() float64 { return millis(time.Since(r.start)) }
+
 // window returns the events at or after from, and the frames from the one
 // shown at from on: a frame is kept only when it changed, so the screen at
 // from can be a frame kept before it.

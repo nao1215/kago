@@ -58,7 +58,7 @@ kago writes every screenshot it captures, passed or failed, to `.kago/__screens_
 
 ## Reading a failure
 
-`.kago/report.html` lists every step with its duration. For a failed screenshot it shows the approved image, the actual capture and the difference. `--debug-steps` also records the application's windows and kago's state at each step. `kago explain CODE` describes the diagnostic code printed with the failure.
+`.kago/report.html` lists every step with its duration. `.kago/<scenario>/application.log` holds what the application wrote to its standard output and error, with a line where each step started, for passed scenarios too. For a failed screenshot it shows the approved image, the actual capture and the difference. `--debug-steps` also records the application's windows and kago's state at each step. `kago explain CODE` describes the diagnostic code printed with the failure.
 
 ## Flaky scenarios
 
