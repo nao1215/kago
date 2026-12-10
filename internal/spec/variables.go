@@ -307,13 +307,30 @@ func (v Variables) Path(kind, path string) (string, error) {
 // running accepts.
 func checkPath(kind string) func(reflect.Value) error {
 	return func(v reflect.Value) error {
-		text := varRef.ReplaceAllStringFunc(v.String(), func(m string) string {
-			if sub := varRef.FindStringSubmatch(m); sub[1] == "" && sub[2] == builtinWorkdir {
-				return placeholderWorkdir
-			}
-			return m
-		})
-		_, err := resolvers[kind](placeholderWorkdir, text)
+		_, err := resolvers[kind](placeholderWorkdir, parsingPath(v.String()))
 		return err
 	}
+}
+
+// placeholderReference stands for every other live reference while a spec is
+// parsed. Its value is known only when running, which checks the expanded
+// path; the reference's own text must not reach the resolver, since Windows
+// rejects the colon of ${env:NAME} in a path.
+const placeholderReference = "kago-reference"
+
+// parsingPath is text as checkPath resolves it: ${workdir} replaced by the
+// placeholder directory and every other live reference by
+// placeholderReference.
+func parsingPath(text string) string {
+	return varRef.ReplaceAllStringFunc(text, func(m string) string {
+		sub := varRef.FindStringSubmatch(m)
+		switch {
+		case sub[1] != "":
+			return m
+		case sub[2] == builtinWorkdir:
+			return placeholderWorkdir
+		default:
+			return placeholderReference
+		}
+	})
 }
