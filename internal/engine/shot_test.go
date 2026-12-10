@@ -498,3 +498,26 @@ func TestHoldScreen(t *testing.T) {
 		t.Fatal("a match interrupted every 40ms held for 80ms")
 	}
 }
+
+// TestScreenWaitTimeoutSaysHowCloseItCame proves a wait.screen that times out
+// on a capture of the right size reports the smallest share of changed pixels
+// it saw and what the application last wrote, so a near miss reads apart from
+// a screen that never came.
+func TestScreenWaitTimeoutSaysHowCloseItCame(t *testing.T) {
+	suite, options := makeSpec(t)
+	suite.Scenarios[0].Steps = []spec.Step{{Wait: &spec.Wait{Screen: "expanded", Timeout: dur("100ms")}}, {Shot: &spec.Shot{Name: "expanded"}}}
+	if err := savePNG(filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8", "test", "expanded.png"), painted(color.RGBA{G: 255, A: 255})); err != nil {
+		t.Fatal(err)
+	}
+	device := newFake()
+	device.Output()
+	if _, err := device.output.Write([]byte("decoding photo.heic\n")); err != nil {
+		t.Fatal(err)
+	}
+	r := runFake(t, suite, options, device)
+	for _, want := range []string{"wait.screen expanded:", "the closest capture had 100% changed, more than 0.05%", `the application's output ends with "decoding photo.heic\n"`} {
+		if !strings.Contains(r.Error, want) {
+			t.Errorf("error %q, want %q", r.Error, want)
+		}
+	}
+}

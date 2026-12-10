@@ -7,6 +7,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Every scenario leaves the application's standard output and error in `.kago/<scenario>/application.log`, whether it passed or failed, with a line where each step started and its time on the flight recording's clock (`--- kago: step 3 at 1234ms ---`).
+- A `wait.screen` that times out says how close it came, as the smallest share of changed pixels among the captures of the approved size, and what the application last said: the value of the `app.idle` file and the end of its output.
+
 ## [0.8.0] - 2026-12-10
 
 ### Added
