@@ -71,7 +71,7 @@ jobs:
       - uses: $/.github/actions/setup-kago
         with:
           gui: ${{ runner.os == 'Linux' }}
-          packages: idle3 python3-wxgtk4.0 fonts-noto-cjk
+          packages: idle python3-wxgtk4.0 fonts-noto-cjk
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: runner.os != 'Linux'
         with:
@@ -91,7 +91,12 @@ jobs:
           curl -fsSL --retry 3 -o demo.tar.gz "$DEMO_URL"
           echo "$DEMO_SHA256  demo.tar.gz" | sha256sum -c -
           tar -xzf demo.tar.gz
-          echo "WXDEMO=$RUNNER_TEMP/wxdemo/wxPython-demo-4.3.2/demo" >> "$GITHUB_ENV"
+          demo="$PWD/wxPython-demo-4.3.2/demo"
+          # kago on Windows needs a drive path, not Git Bash's /d/a/...
+          if [ "$RUNNER_OS" = Windows ]; then
+            demo=$(cygpath -w "$demo")
+          fi
+          echo "WXDEMO=$demo" >> "$GITHUB_ENV"
       # macOS draws the text caret blinking unless the desktop says otherwise.
       - name: Keep the caret from blinking (macOS)
         if: runner.os == 'macOS'
