@@ -111,6 +111,18 @@ jobs:
             demo=$(cygpath -w "$demo")
           fi
           echo "WXDEMO=$demo" >> "$GITHUB_ENV"
+      # The macOS and Windows runners start with a 1024x768 desktop, too
+      # small for Qt Designer's 1024x768 window and its frame.
+      - name: Enlarge the desktop (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          # A mode set only for a process reverts when it exits;
+          # displaymode configures it for good and checks the result.
+          go run ./internal/dev/displaymode 1920 1080
+      - name: Enlarge the desktop (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
       # macOS draws the text caret blinking unless the desktop says otherwise.
       - name: Keep the caret from blinking (macOS)
         if: runner.os == 'macOS'
