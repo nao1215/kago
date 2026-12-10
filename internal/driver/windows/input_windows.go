@@ -251,16 +251,16 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input) err
 			return errors.Join(err, release())
 		}
 		s.pointerEvent("drag press read")
-		for i := 1; i <= 5; i++ {
-			err := s.moveTo(ctx, at(p[0]+(p[2]-p[0])*i/5, p[1]+(p[3]-p[1])*i/5))
+		for i, q := range driver.DragPath(p) {
+			err := s.moveTo(ctx, at(q.X, q.Y))
 			if err == nil {
-				s.pointerEvent(fmt.Sprintf("drag move %d", i))
+				s.pointerEvent(fmt.Sprintf("drag move %d", i+1))
 				err = s.fence(ctx)
 			}
 			if err != nil {
 				return errors.Join(err, release())
 			}
-			s.pointerEvent(fmt.Sprintf("drag move %d read", i))
+			s.pointerEvent(fmt.Sprintf("drag move %d read", i+1))
 		}
 		return release()
 	case driver.Wheel:

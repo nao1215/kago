@@ -328,8 +328,8 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input, fla
 			return errors.Join(err, release(context.WithoutCancel(ctx), start))
 		}
 		end := start
-		for i := 1; i <= 5; i++ {
-			end = at(p[0]+(p[2]-p[0])*i/5, p[1]+(p[3]-p[1])*i/5)
+		for _, q := range driver.DragPath(p) {
+			end = at(q.X, q.Y)
 			err := s.moveTo(ctx, end, left, flags)
 			if err == nil {
 				err = s.dragRead(ctx)

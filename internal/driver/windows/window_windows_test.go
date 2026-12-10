@@ -39,3 +39,25 @@ func TestNextSubject(t *testing.T) {
 		}
 	}
 }
+
+// TestOwnedBy follows the owner chain from a dialog to the window it holds,
+// through an owned window between them, and stops at the end of a chain
+// or after a cycle.
+func TestOwnedBy(t *testing.T) {
+	owners := map[win.HWND]win.HWND{3: 2, 2: 1, 5: 6, 6: 5}
+	owner := func(w win.HWND) win.HWND { return owners[w] }
+	for _, c := range []struct {
+		w, target win.HWND
+		want      bool
+	}{
+		{3, 2, true},  // owned directly
+		{3, 1, true},  // through an owned window
+		{1, 3, false}, // an owner is not owned by what it owns
+		{4, 1, false}, // no owner
+		{5, 1, false}, // a cycle ends at the bound
+	} {
+		if got := ownedBy(c.w, c.target, owner); got != c.want {
+			t.Errorf("ownedBy(%d, %d) = %t, want %t", c.w, c.target, got, c.want)
+		}
+	}
+}

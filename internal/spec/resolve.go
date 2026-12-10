@@ -4,7 +4,6 @@ import (
 	"maps"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"strings"
 	"time"
 
@@ -47,7 +46,7 @@ func Defaults() map[string]map[string]any {
 // them, so the application neither reads nor changes the user's settings and
 // parallel scenarios do not share state. The XDG directories take the places
 // XDG gives them under HOME, so applications that ignore the variables agree.
-var PrivateHome = privateHome(runtime.GOOS)
+var PrivateHome = privateHome(thisHost.goos)
 
 // HomeEntry is one environment entry of the private home.
 type HomeEntry struct {
@@ -85,7 +84,7 @@ func privateHome(goos string) []HomeEntry {
 // HOMEPATH, which split the home's path the way cmd.exe expects, as atago's
 // sandbox_home does.
 func PrivateHomeEnv(workdir string) map[string]string {
-	return privateHomeEnv(runtime.GOOS, workdir)
+	return privateHomeEnv(thisHost.goos, workdir)
 }
 
 func privateHomeEnv(goos, workdir string) map[string]string {

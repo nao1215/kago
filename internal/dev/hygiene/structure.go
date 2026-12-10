@@ -252,3 +252,44 @@ func UncalledMethods(fset *token.FileSet, files []*ast.File, imports types.Impor
 	sort.Strings(missing)
 	return missing, nil
 }
+
+// hostOSFile is the one file of the spec and the engine that reads the
+// system kago runs on.
+const hostOSFile = "internal/spec/platform.go"
+
+// checkHostOS rejects runtime.GOOS in the spec and the engine outside
+// hostOSFile: the code that follows a system's rules takes the host, so a
+// test on Linux covers the Windows and macOS branches, which the unit tests
+// never run on.
+func checkHostOS(path string, f *ast.File, add func(string, string)) {
+	if strings.HasSuffix(path, "_test.go") || path == hostOSFile || !strings.HasPrefix(path, "internal/spec/") && !strings.HasPrefix(path, "internal/engine/") {
+		return
+	}
+	aliases := importAliases(f)
+	ast.Inspect(f, func(n ast.Node) bool {
+		if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "GOOS" {
+			if x, ok := sel.X.(*ast.Ident); ok && aliases[x.Name] == "runtime" {
+				add("K041", "reads runtime.GOOS; take the system from the host in "+hostOSFile)
+			}
+		}
+		return true
+	})
+}
+
+// checkDragPath rejects a drag interpolated by hand in a driver, a product
+// over the step counter i divided by the step count: driver.DragPath gives
+// every driver the same points.
+func checkDragPath(path string, f *ast.File, add func(string, string)) {
+	if strings.HasSuffix(path, "_test.go") || !strings.HasPrefix(path, "internal/driver/") || path == "internal/driver/drag.go" {
+		return
+	}
+	isI := func(e ast.Expr) bool { id, ok := e.(*ast.Ident); return ok && id.Name == "i" }
+	ast.Inspect(f, func(n ast.Node) bool {
+		if q, ok := n.(*ast.BinaryExpr); ok && q.Op == token.QUO {
+			if m, ok := q.X.(*ast.BinaryExpr); ok && m.Op == token.MUL && (isI(m.X) || isI(m.Y)) {
+				add("K042", "interpolates a drag by hand; move through driver.DragPath")
+			}
+		}
+		return true
+	})
+}

@@ -214,8 +214,8 @@ func (s *session) pointer(ctx context.Context, in driver.Input) error {
 			return fmt.Errorf("drag needs four coordinates")
 		}
 		return s.hold(ctx, 1, 0, func() error {
-			for i := 1; i <= 5; i++ {
-				if err := s.move(ctx, p[0]+(p[2]-p[0])*i/5, p[1]+(p[3]-p[1])*i/5); err != nil {
+			for _, q := range driver.DragPath(p) {
+				if err := s.move(ctx, q.X, q.Y); err != nil {
 					return err
 				}
 			}
