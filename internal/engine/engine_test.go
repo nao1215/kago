@@ -683,3 +683,36 @@ func TestTraceCaptureDoesNotWaitForAHiddenWindow(t *testing.T) {
 		t.Fatalf("a shot of the hidden subject did not wait for it: %+v", r)
 	}
 }
+
+// TestBurstSendsInputsWithoutWaiting proves a burst waits for app.idle once,
+// before its first input, and sends the rest while the application says busy:
+// load makes the application busy for the work, and the inputs after it in
+// the burst arrive within that time. The burst is one step that settles once.
+func TestBurstSendsInputsWithoutWaiting(t *testing.T) {
+	work := 300 * time.Millisecond
+	suite, options := readySpec(t)
+	suite.App.Idle.StableFor = dur("20ms")
+	suite.App.Idle.Timeout = dur("10s")
+	load, other, typed := "load", "other", "ab"
+	suite.Scenarios[0].Steps = []spec.Step{
+		{Burst: []spec.Burst{{Key: &load}, {Key: &other}, {Type: &typed}}},
+		{Shot: &spec.Shot{Name: "loaded"}},
+	}
+	device := &busyApp{fakeDriver: newFake(), work: work, idle: true}
+	result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+	if err := device.idleWriteError(); err != nil {
+		t.Fatal(err)
+	}
+	if result.Error != "" {
+		t.Fatal(result.Error)
+	}
+	if len(device.inputs) != 3 || device.busyInputs != 2 {
+		t.Fatalf("%d inputs, %d of them while busy; want 3 and the 2 after load", len(device.inputs), device.busyInputs)
+	}
+	if gap := device.inputs[2].Sub(device.inputs[0]); gap >= work {
+		t.Fatalf("the burst's last input came %s after its first, not before the %s work ended", gap, work)
+	}
+	if len(result.Steps) != 2 || result.Steps[0].Reason != "stable after input" {
+		t.Fatalf("steps %+v, want the burst as one settled step and the shot", result.Steps)
+	}
+}

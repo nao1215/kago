@@ -253,6 +253,7 @@ var kagoOnly = map[string]string{
 	"allow_blank":  "a uniform GUI capture usually means the window has not painted yet, so kago rejects it unless the checkpoint declares the blank frame intended; text output has no such state",
 	"vars_from":    "terminal output has the same text on every system, so atago has no per-display values to share; GUI specs of one application share the coordinate offsets of each display, which one file beside the specs defines once for the whole suite",
 	"shot":         "atago snapshots text; a GUI checkpoint captures the window as a PNG and compares it with an approved image under masks and thresholds",
+	"burst":        "atago's send writes its keys to a terminal in one go, and a terminal program reads them in order whenever it gets to them; kago settles after every GUI input, so input that reaches an application while it is still drawing, as a held key or fast typing does, needs a step that sends several inputs without settling between them",
 }
 
 // kagoBehaviours lists, for a key that keeps atago's kind and meaning, the

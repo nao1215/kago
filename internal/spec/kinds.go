@@ -266,6 +266,7 @@ var kinds = map[string]kind{
 	"Exec":       ref("Exec", reflect.TypeFor[Exec](), `rm a.txt`, `{command: 'touch a.txt', timeout: 1s}`, `{command: 'chmod 000 a'}`, `{}`, `{shell: true}`, `[x]`),
 	"Scenario[]": list("Scenario", reflect.TypeFor[[]Scenario](), `[]`),
 	"Step[]":     list("Step", reflect.TypeFor[[]Step](), `[{key: x}]`, `[]`, `x`),
+	"Burst[]":    list("Burst", reflect.TypeFor[[]Burst](), `[{key: x}, {click: [1, 1]}]`, `[]`, `[{shot: x}]`, `x`),
 }
 
 func checkIdentifier(v reflect.Value) error {

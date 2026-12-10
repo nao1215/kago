@@ -100,6 +100,17 @@ func validateStepFields(s Step, app App, settling Settle) error {
 	if s.Repeat != nil && s.Window != "" {
 		return fmt.Errorf("window belongs on individual repeated steps")
 	}
+	if s.Burst != nil {
+		keys := []struct {
+			name string
+			set  bool
+		}{{"window", s.Window != ""}, {"record", s.Record != nil}, {"after_input", s.AfterInput != nil}, {"stable_for", s.overridesQuiet()}}
+		for _, key := range keys {
+			if key.set {
+				return fmt.Errorf("burst takes no %s; its inputs go to the launch subject and settle once after the last", key.name)
+			}
+		}
+	}
 	input := s.Input()
 	if s.Record != nil && input.Kind == "" {
 		return fmt.Errorf("record requires input")
@@ -285,37 +296,6 @@ func (s Step) until() *Wait {
 	return (*Wait)(s.Record.Until)
 }
 
-// walkSteps visits every authored step once with the number of times it executes,
-// enforcing repeat nesting and the expanded step limit.
-func walkSteps(steps []Step, visit func(*Step, int) error) error {
-	total := 0
-	var walk func([]Step, int, int) error
-	walk = func(steps []Step, times, depth int) error {
-		for i := range steps {
-			step := &steps[i]
-			if err := visit(step, times); err != nil {
-				return err
-			}
-			r := step.Repeat
-			if r == nil {
-				total += times
-				if total > maxExpanded {
-					return at(step, fmt.Errorf("more than %d expanded steps", maxExpanded))
-				}
-				continue
-			}
-			if depth >= maxDepth || times > maxExpanded/r.Count {
-				return at(step, fmt.Errorf("repeat requires depth <= %d and <= %d expanded steps", maxDepth, maxExpanded))
-			}
-			if err := walk(r.Steps, times*r.Count, depth+1); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-	return walk(steps, 1, 0)
-}
-
 // Condition names the one condition a wait selects.
 type Condition string
 
@@ -351,32 +331,6 @@ func (w Wait) Condition() Condition {
 	default:
 		return ConditionPixels
 	}
-}
-
-// ExpandRepeats lists the steps in execution order with every repeat unrolled.
-func ExpandRepeats(steps []Step) []Step {
-	refs := expandedRefs(steps)
-	result := make([]Step, len(refs))
-	for i, step := range refs {
-		result[i] = *step
-	}
-	return result
-}
-
-// expandedRefs lists the authored steps in execution order with every repeat unrolled.
-func expandedRefs(steps []Step) []*Step {
-	var result []*Step
-	for i := range steps {
-		step := &steps[i]
-		if step.Repeat == nil {
-			result = append(result, step)
-			continue
-		}
-		for range step.Repeat.Count {
-			result = append(result, expandedRefs(step.Repeat.Steps)...)
-		}
-	}
-	return result
 }
 
 // overridesQuiet reports whether the step sets its own settling quiet interval.

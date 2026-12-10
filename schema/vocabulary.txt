@@ -35,20 +35,21 @@ repeat | Step | Repeat | required:  | choice: Step | Repeated action sequence.
 assert | Scenario | Assert | required:  | choice:  | Machine-independent assertions checked after the steps.
 rss_growth | Assert | RSSGrowth | required: Assert | choice:  | Relative resident memory growth between the first and last samples of one record.
 lte | RSSGrowth | ratio | required: RSSGrowth | choice:  | Largest last-to-first resident memory ratio accepted, inclusive.
-key | Step | chord | required:  | choice: Step | Named key or chord to send, keys joined with '-' (ctrl-a, ctrl-shift-n, f10).
-type | Step | string | required:  | choice: Step | Literal text to type. ${name} references expand.
-click | Step | point | required:  | choice: Step | Client position to click.
-button | Step | button | required:  | choice:  | Click button: left, right or middle.
-times | Step | clicks | required:  | choice:  | Presses the click button this many times as one click sequence: 1, or 2 for a double click.
+key | Burst, Step | chord | required:  | choice: Step, Burst | Named key or chord to send, keys joined with '-' (ctrl-a, ctrl-shift-n, f10).
+type | Burst, Step | string | required:  | choice: Step, Burst | Literal text to type. ${name} references expand.
+click | Burst, Step | point | required:  | choice: Step, Burst | Client position to click.
+button | Burst, Step | button | required:  | choice:  | Click button: left, right or middle.
+times | Burst, Step | clicks | required:  | choice:  | Presses the click button this many times as one click sequence: 1, or 2 for a double click.
 count | Repeat | iterations | required: Repeat | choice:  | Number of times the repeated steps run, 1 through 1000.
-move | Step | point | required:  | choice: Step | Client position to move the pointer to.
-drag | Step | drag | required:  | choice: Step | Client start and end coordinates [x1,y1,x2,y2].
-wheel | Step | wheel | required:  | choice: Step | Client coordinates and signed wheel notches [x,y,notches].
-mods | Step | modifiers | required:  | choice:  | Modifier keys held during a click, move, drag or wheel: ctrl, alt, shift or super. A key holds its modifiers in its chord.
+move | Burst, Step | point | required:  | choice: Step, Burst | Client position to move the pointer to.
+drag | Burst, Step | drag | required:  | choice: Step, Burst | Client start and end coordinates [x1,y1,x2,y2].
+wheel | Burst, Step | wheel | required:  | choice: Step, Burst | Client coordinates and signed wheel notches [x,y,notches].
+mods | Burst, Step | modifiers | required:  | choice:  | Modifier keys held during a click, move, drag or wheel: ctrl, alt, shift or super. A key holds its modifiers in its chord.
 wait | Step | Wait | required:  | choice: Step | One waiting condition: delay, pixels, screen, file or output; all but delay take timeout, and pixels, screen and file also stable_for.
 allow_blank | Shot | boolean | required:  | choice:  | Explicitly permit a uniform checkpoint or an entirely transparent approved image; ignores masks when checking for blank frames.
 exec | Step | Exec | required:  | choice: Step | Runs one command on the host while the application keeps running, in the scenario workdir with the application's environment, so a scenario can test what the application does when files change underneath it: a file removed, moved, touched or made unreadable. A command that exits with a non-zero status or outlives its timeout fails the step. The step does not settle; wait for the application's reaction with a later wait or shot. Write the command alone, or {command, shell, timeout}.
 restart | Step | Restart | required:  | choice: Step | Ends the application as kago does when the scenario ends, through app.quit or the close request, and starts it again in the same workdir, so a scenario can check what the application keeps across a restart: its saved state, its session, its database. kago removes the files of app.quit and app.idle first and waits for the restarted application as for the first launch. Write restart: {}.
+burst | Step | Burst[] | required:  | choice: Step | Inputs sent back to back, for what an application does when input arrives faster than it draws: kago waits for app.idle once before the first input, settles once after the last, and sends the others without waiting between them. Each input is key, type, click, move, drag or wheel, with its button, times and mods; a wait, shot, exec, restart, repeat or another burst does not belong in one.
 shot | Step | Shot | required:  | choice: Step | Approved image comparison or update. With app.idle, the capture waits for the idle file to hold, and settles the screen again after a busy period.
 pixels | Until, Wait | pixels | required:  | choice: Wait, Until | Visual condition: unchanged waits until the unmasked pixels stay unchanged for stable_for.
 output | Wait | regexp | required:  | choice: Wait | Go regular expression the application's standard output and error, written since the scenario started, must match; the wait ends when they do, or fails at timeout (default 5s) and quotes the end of the output. Use it for what the application reports only in its output, such as a save that failed.

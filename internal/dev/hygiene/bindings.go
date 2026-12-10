@@ -106,6 +106,10 @@ var bindingScopes = map[string]func(t *bindingTemplate, key, value string) locat
 		t.step = pairs{{"click", "[1, 1]"}, {"record", pairs{{"name", "r"}}.set(key, value).String()}}.String()
 		return func(s *spec.Spec) reflect.Value { return firstStep(s).FieldByName("Record").Elem() }
 	},
+	"Burst": func(t *bindingTemplate, key, value string) locator {
+		t.step = pairs{{"burst", "[" + pairs{{"click", "[1, 1]"}}.set(key, value).String() + "]"}}.String()
+		return func(s *spec.Spec) reflect.Value { return firstStep(s).FieldByName("Burst").Index(0) }
+	},
 	"Repeat": func(t *bindingTemplate, key, value string) locator {
 		t.step = pairs{{"repeat", pairs{{"count", "1"}, {"steps", "[{key: x}]"}}.set(key, value).String()}}.String()
 		return func(s *spec.Spec) reflect.Value { return firstStep(s).FieldByName("Repeat").Elem() }

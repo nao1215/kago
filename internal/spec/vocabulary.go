@@ -19,7 +19,7 @@ type Word struct {
 	Expands bool
 }
 
-var step, wait, condition = []string{"Step"}, []string{"Wait"}, []string{"Wait", "Until"}
+var step, input, wait, condition = []string{"Step"}, []string{"Step", "Burst"}, []string{"Wait"}, []string{"Wait", "Until"}
 
 var vocabulary = []Word{
 	{"version", map[string]string{"Spec": "Version"}, "version", "Schema version, currently 1.", []string{"Spec"}, nil, false},
@@ -59,20 +59,21 @@ var vocabulary = []Word{
 	{"assert", map[string]string{"Scenario": "Assert"}, "Assert", "Machine-independent assertions checked after the steps.", nil, nil, false},
 	{"rss_growth", map[string]string{"Assert": "RSSGrowth"}, "RSSGrowth", "Relative resident memory growth between the first and last samples of one record.", []string{"Assert"}, nil, false},
 	{"lte", map[string]string{"RSSGrowth": "Lte"}, "ratio", "Largest last-to-first resident memory ratio accepted, inclusive.", []string{"RSSGrowth"}, nil, false},
-	{"key", map[string]string{"Step": "Key"}, "chord", "Named key or chord to send, keys joined with '-' (ctrl-a, ctrl-shift-n, f10).", nil, step, false},
-	{"type", map[string]string{"Step": "Type"}, "string", "Literal text to type.", nil, step, true},
-	{"click", map[string]string{"Step": "Click"}, "point", "Client position to click.", nil, step, false},
-	{"button", map[string]string{"Step": "Button"}, "button", "Click button: left, right or middle.", nil, nil, false},
-	{"times", map[string]string{"Step": "Times"}, "clicks", "Presses the click button this many times as one click sequence: 1, or 2 for a double click.", nil, nil, false},
+	{"key", map[string]string{"Step": "Key", "Burst": "Key"}, "chord", "Named key or chord to send, keys joined with '-' (ctrl-a, ctrl-shift-n, f10).", nil, input, false},
+	{"type", map[string]string{"Step": "Type", "Burst": "Type"}, "string", "Literal text to type.", nil, input, true},
+	{"click", map[string]string{"Step": "Click", "Burst": "Click"}, "point", "Client position to click.", nil, input, false},
+	{"button", map[string]string{"Step": "Button", "Burst": "Button"}, "button", "Click button: left, right or middle.", nil, nil, false},
+	{"times", map[string]string{"Step": "Times", "Burst": "Times"}, "clicks", "Presses the click button this many times as one click sequence: 1, or 2 for a double click.", nil, nil, false},
 	{"count", map[string]string{"Repeat": "Count"}, "iterations", "Number of times the repeated steps run, 1 through 1000.", []string{"Repeat"}, nil, false},
-	{"move", map[string]string{"Step": "Move"}, "point", "Client position to move the pointer to.", nil, step, false},
-	{"drag", map[string]string{"Step": "Drag"}, "drag", "Client start and end coordinates [x1,y1,x2,y2].", nil, step, false},
-	{"wheel", map[string]string{"Step": "Wheel"}, "wheel", "Client coordinates and signed wheel notches [x,y,notches].", nil, step, false},
-	{"mods", map[string]string{"Step": "Mods"}, "modifiers", "Modifier keys held during a click, move, drag or wheel: ctrl, alt, shift or super. A key holds its modifiers in its chord.", nil, nil, false},
+	{"move", map[string]string{"Step": "Move", "Burst": "Move"}, "point", "Client position to move the pointer to.", nil, input, false},
+	{"drag", map[string]string{"Step": "Drag", "Burst": "Drag"}, "drag", "Client start and end coordinates [x1,y1,x2,y2].", nil, input, false},
+	{"wheel", map[string]string{"Step": "Wheel", "Burst": "Wheel"}, "wheel", "Client coordinates and signed wheel notches [x,y,notches].", nil, input, false},
+	{"mods", map[string]string{"Step": "Mods", "Burst": "Mods"}, "modifiers", "Modifier keys held during a click, move, drag or wheel: ctrl, alt, shift or super. A key holds its modifiers in its chord.", nil, nil, false},
 	{"wait", map[string]string{"Step": "Wait"}, "Wait", "One waiting condition: delay, pixels, screen, file or output; all but delay take timeout, and pixels, screen and file also stable_for.", nil, step, false},
 	{"allow_blank", map[string]string{"Shot": "AllowBlank"}, "boolean", "Explicitly permit a uniform checkpoint or an entirely transparent approved image; ignores masks when checking for blank frames.", nil, nil, false},
 	{"exec", map[string]string{"Step": "Exec"}, "Exec", "Runs one command on the host while the application keeps running, in the scenario workdir with the application's environment, so a scenario can test what the application does when files change underneath it: a file removed, moved, touched or made unreadable. A command that exits with a non-zero status or outlives its timeout fails the step. The step does not settle; wait for the application's reaction with a later wait or shot. Write the command alone, or {command, shell, timeout}.", nil, step, false},
 	{"restart", map[string]string{"Step": "Restart"}, "Restart", "Ends the application as kago does when the scenario ends, through app.quit or the close request, and starts it again in the same workdir, so a scenario can check what the application keeps across a restart: its saved state, its session, its database. kago removes the files of app.quit and app.idle first and waits for the restarted application as for the first launch. Write restart: {}.", nil, step, false},
+	{"burst", map[string]string{"Step": "Burst"}, "Burst[]", "Inputs sent back to back, for what an application does when input arrives faster than it draws: kago waits for app.idle once before the first input, settles once after the last, and sends the others without waiting between them. Each input is key, type, click, move, drag or wheel, with its button, times and mods; a wait, shot, exec, restart, repeat or another burst does not belong in one.", nil, step, false},
 	{"shot", map[string]string{"Step": "Shot"}, "Shot", "Approved image comparison or update. With app.idle, the capture waits for the idle file to hold, and settles the screen again after a busy period.", nil, step, false},
 	{"pixels", map[string]string{"Wait": "Pixels", "Until": "Pixels"}, "pixels", "Visual condition: unchanged waits until the unmasked pixels stay unchanged for stable_for.", nil, condition, false},
 	{"output", map[string]string{"Wait": "Output"}, "regexp", "Go regular expression the application's standard output and error, written since the scenario started, must match; the wait ends when they do, or fails at timeout (default 5s) and quotes the end of the output. Use it for what the application reports only in its output, such as a save that failed.", nil, wait, false},
