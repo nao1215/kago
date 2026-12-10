@@ -380,3 +380,53 @@ func inputFieldTests(e ast.Expr) map[string]bool {
 	})
 	return fields
 }
+
+// formatCalls are the fmt functions whose arguments end up in a message.
+var formatCalls = map[string]bool{"Errorf": true, "Sprintf": true, "Fprintf": true, "Printf": true}
+
+// checkOutputQuote rejects a format call that passes a driver's whole
+// application log, appLog.String(): the log retains up to a megabyte, so a
+// message quotes its end with Log.Tail. Inspect state maps keep the whole log.
+func checkOutputQuote(path string, f *ast.File, add func(string, string)) {
+	if strings.HasSuffix(path, "_test.go") || !strings.HasSuffix(path, ".go") {
+		return
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		fn, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || !formatCalls[fn.Sel.Name] {
+			return true
+		}
+		if pkg, ok := fn.X.(*ast.Ident); !ok || pkg.Name != "fmt" {
+			return true
+		}
+		for _, arg := range call.Args {
+			if wholeLog(arg) {
+				add("K039", "quotes the whole application log; use appLog.Tail()")
+			}
+		}
+		return true
+	})
+}
+
+// wholeLog reports whether e is a call of String on a field named appLog.
+func wholeLog(e ast.Expr) bool {
+	call, ok := e.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != "String" {
+		return false
+	}
+	switch x := sel.X.(type) {
+	case *ast.SelectorExpr:
+		return x.Sel.Name == "appLog"
+	case *ast.Ident:
+		return x.Name == "appLog"
+	}
+	return false
+}

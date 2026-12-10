@@ -256,25 +256,3 @@ func (e *execution) extraBaselines() error {
 	}
 	return nil
 }
-
-// clues describes what the application last said about itself, for a wait
-// that timed out: the value of the app.idle file and the end of its output.
-func (e *execution) clues() string {
-	var b strings.Builder
-	if e.idle != nil {
-		if p, err := e.resolveProbe(*e.idle); err == nil {
-			data, absent, err := e.work.readProbe(p.Path, probeLimit)
-			value := "<" + absent + ">"
-			if absent == "" {
-				value = fmt.Sprintf("%q", tail(string(data), outputQuote))
-			}
-			if err == nil {
-				fmt.Fprintf(&b, "; app.idle.file %s holds %s", p.Path, value)
-			}
-		}
-	}
-	if text, _ := e.device.Output(); text != "" {
-		fmt.Fprintf(&b, "; the application's output ends with %q", tail(text, outputQuote))
-	}
-	return b.String()
-}

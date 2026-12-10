@@ -7,6 +7,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- When kago cannot find the application's window at launch, its error quotes the last 500 bytes of the application's output instead of all of it, which could be a megabyte.
+- An `app.idle` or `wait.file` that times out quotes the end of the file's value, cut on a whole character, as a timed-out `wait.screen` does. It quoted the first 256 bytes, which could split a multibyte character.
+
 ## [0.9.0] - 2026-12-10
 
 ### Added

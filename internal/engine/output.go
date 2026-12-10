@@ -6,14 +6,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/nao1215/kago/internal/process"
 	"github.com/nao1215/kago/internal/spec"
 )
-
-// outputQuote bounds the end of the output a failed output wait quotes.
-const outputQuote = 500
 
 // waitOutput waits until the application's output since the scenario
 // started matches the wait's pattern, reading it again whenever the
@@ -33,23 +29,10 @@ func (e *execution) waitOutput(ctx context.Context, w spec.Wait) error {
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("wait.output %q: the application's output did not match within %s: %w (its output ends with %q)", w.Output, timeout, ctx.Err(), tail(text, outputQuote))
+			return fmt.Errorf("wait.output %q: the application's output did not match within %s: %w (its output ends with %q)", w.Output, timeout, ctx.Err(), process.Tail(text, process.QuoteLimit))
 		case <-changed:
 		}
 	}
-}
-
-// tail returns the last n bytes of text, or fewer so that it starts on a
-// whole character, behind "..." when text was longer.
-func tail(text string, n int) string {
-	if len(text) <= n {
-		return text
-	}
-	start := len(text) - n
-	for start < len(text) && !utf8.RuneStart(text[start]) {
-		start++
-	}
-	return "..." + text[start:]
 }
 
 // outputMark is where a step started in the application's output.
@@ -95,5 +78,23 @@ func markSteps(output string, marks []outputMark) string {
 		at = m.offset
 	}
 	b.WriteString(output[at:])
+	return b.String()
+}
+
+// clues describes what the application last said about itself, for a wait
+// that timed out: the value of the app.idle file and the end of its output.
+func (e *execution) clues() string {
+	var b strings.Builder
+	if e.idle != nil {
+		if p, err := e.resolveProbe(*e.idle); err == nil {
+			data, absent, err := e.work.readProbe(p.Path, probeLimit)
+			if err == nil {
+				fmt.Fprintf(&b, "; app.idle.file %s holds %s", p.Path, probeValue(data, absent))
+			}
+		}
+	}
+	if text, _ := e.device.Output(); text != "" {
+		fmt.Fprintf(&b, "; the application's output ends with %q", process.Tail(text, process.QuoteLimit))
+	}
 	return b.String()
 }

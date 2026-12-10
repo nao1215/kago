@@ -25,6 +25,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K039", "output-quote", "A message that quoted the application's whole output could carry the megabyte a Log retains, while the engine quoted its last 500 bytes", "Quote the end of the output with Log.Tail or process.Tail(text, process.QuoteLimit) instead of passing appLog.String() to a format call", "TestOutputQuote/TestOutputQuoteGuard"},
 	{"K038", "step-walk", "Code that walked steps by hand and listed the input fields of a step missed the inputs of a burst, so a new step that holds others is walked in one place", "Walk steps with spec.EachStep and tell an input by Step.Input().Kind instead of reading Repeat.Steps or the key, type, click, move, drag and wheel fields", "TestStepWalk/TestStepWalkGuard"},
 	{"K037", "doc-examples", "A spec example in a hand-written document that no longer loads teaches users a spec kago rejects, so every yaml block says how it is verified and is loaded as kago run loads it", "Mark the block on the line above with <!-- verify: spec -->, <!-- verify: spec invalid -->, <!-- verify: part --> or <!-- verify: none: REASON -->, and correct an example that fails", "TestDocExamples/TestDocExamplesGuard"},
 	{"K035", "identical-shots", "Two shots of a scenario with input between them whose approved images hold the same pixels do not check that input, as the foot spec's click and wheel once did not; scan-shots warns about each such pair", "Make the input change what the second shot shows, or drop the shot that repeats the first", "TestInputBetweenShots/TestIdenticalShotsGuard"},
@@ -92,6 +93,7 @@ func Check(root, path string, data []byte) map[string][]string {
 	checkSizeLimits(path, f, add)
 	checkWaitCondition(path, f, add)
 	checkStepWalk(path, f, add)
+	checkOutputQuote(path, f, add)
 	checkWorkdirJoins(path, f, add)
 	checkRetiredCode(path, f, add)
 	checkFileSize(path, data, add)

@@ -324,7 +324,7 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 		if s.titlePattern != nil {
 			pattern = s.titlePattern.String()
 		}
-		return fmt.Errorf("window discovery: %w; subject=%d window_title=%q windows=%s; application output: %s", err, s.subject, pattern, s.describeClients(), s.appLog.String())
+		return fmt.Errorf("window discovery: %w; subject=%d window_title=%q windows=%s; application output ends with %q", err, s.subject, pattern, s.describeClients(), s.appLog.Tail())
 	}
 	return nil
 }

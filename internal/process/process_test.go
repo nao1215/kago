@@ -251,3 +251,18 @@ func TestExitDescribesCleanExit(t *testing.T) {
 		}
 	}
 }
+
+// TestTailKeepsWholeCharacters checks that the quoted end of an output starts
+// on a whole character, so %q never shows half of one as \x bytes.
+func TestTailKeepsWholeCharacters(t *testing.T) {
+	for _, c := range []struct{ text, want string }{
+		{"four", "four"},
+		{"abcdef", "...cdef"},
+		{"a日本語", "...語"}, // the last 4 bytes start with the end of the second character
+		{"日本語", "...語"},  // the last 4 bytes start inside the second character
+	} {
+		if got := Tail(c.text, 4); got != c.want {
+			t.Errorf("Tail(%q, 4) = %q, want %q", c.text, got, c.want)
+		}
+	}
+}
