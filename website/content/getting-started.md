@@ -143,6 +143,13 @@ app:
 
 `${workdir}` is the scenario's working directory. `quit` creates `busy.quit` when the scenario ends and waits for the application to exit, so it can write coverage data and save its state. Without `quit`, kago closes the windows, waits a second, then sends SIGTERM and SIGKILL, and reports the forced stop.
 
+## Coding agents
+
+[skills/kago](https://github.com/nao1215/kago/tree/main/skills/kago) is an Agent Skill: a `SKILL.md` with short references for writing a spec, waiting for the application, and reading a failure. Its rule is the loop: write a spec, approve and review its screenshots, run `kago run`, and fix until it passes. Its specs load and its commands run in CI.
+
+- Claude Code: copy `skills/kago` to `~/.claude/skills/kago`.
+- Codex: copy `skills/kago` to `~/.codex/skills/kago`.
+
 ## Next
 
 - The [spec reference](/reference/) lists every key.

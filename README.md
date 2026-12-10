@@ -152,6 +152,8 @@ The specs are in [e2e/thirdparty](./e2e/thirdparty). [rosier.yml](./.github/work
 
 `kago run` takes `--parallel N`, `--keep-shots`, `--debug-steps`, `--report console|json|junit|gha|tap`, `--artifacts-dir DIR`, `--metrics-out FILE`, `--display x11|wayland`, and `--retry-failed N`, `--repeat N` and `--allow-flaky` for flaky scenarios; options may come before or after the paths. `--display wayland` keeps its approved images under `linux-wayland-<width>x<height>`. A failed step leaves a flight recording beside the report: the driver calls, the changes the driver reported and every changed frame at full size, from the start of the step before. `--metrics-out` writes input latency and memory measurements in the format [himorime](https://github.com/nao1215/himorime) compares between two commits. The [reference](https://nao1215.github.io/kago/reference/) lists every spec key, and [schema/kago.schema.json](./schema/kago.schema.json) is the JSON Schema for editors.
 
+An [Agent Skill](./skills/kago/SKILL.md) for Claude Code and Codex is in `skills/kago`: copy it to `~/.claude/skills/kago` or `~/.codex/skills/kago`.
+
 ## License
 
 [MIT](./LICENSE)
