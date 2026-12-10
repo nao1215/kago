@@ -25,6 +25,7 @@ var (
 	procCallNextHookEx                = user32.NewProc("CallNextHookEx")
 	procClientToScreen                = user32.NewProc("ClientToScreen")
 	procGetClientRect                 = user32.NewProc("GetClientRect")
+	procGetAsyncKeyState              = user32.NewProc("GetAsyncKeyState")
 	procGetCursorPos                  = user32.NewProc("GetCursorPos")
 	procGetDC                         = user32.NewProc("GetDC")
 	procGetDpiForWindow               = user32.NewProc("GetDpiForWindow")
