@@ -25,6 +25,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K037", "doc-examples", "A spec example in a hand-written document that no longer loads teaches users a spec kago rejects, so every yaml block says how it is verified and is loaded as kago run loads it", "Mark the block on the line above with <!-- verify: spec -->, <!-- verify: spec invalid -->, <!-- verify: part --> or <!-- verify: none: REASON -->, and correct an example that fails", "TestDocExamples/TestDocExamplesGuard"},
 	{"K035", "identical-shots", "Two shots of a scenario with input between them whose approved images hold the same pixels do not check that input, as the foot spec's click and wheel once did not; scan-shots warns about each such pair", "Make the input change what the second shot shows, or drop the shot that repeats the first", "TestInputBetweenShots/TestIdenticalShotsGuard"},
 	{"K034", "driver-parity", "Every driver stops an application and reports its end the same way, so the close grace, the signals and the exit status are handled once, in driver.Stop and process.Child.Ended", "Pass the driver's close request to driver.Stop and return its driver.Exit", "TestDriverParity/TestDriverParityGuard"},
 	{"K036", "inspect-keys", "Every driver's state for --debug-steps and the flight recording names the same things with the same keys, so a trace reads alike on every system", "Add the key to the driver's Inspect, or to inspectKeys in internal/dev/hygiene/inspect.go when every driver gains it", "TestInspectKeys/TestInspectKeysGuard"},
@@ -53,7 +54,7 @@ var Decisions = []Decision{
 	{"K009", "vocabulary-names", "Each concept has one spelling", "Remove duplicate or synonymous keys", "TestVocabularyNames/TestVocabularyNamesGuard"},
 	{"K010", "vocabulary-meaning", "Reused keys retain their value contract", "Use one type and meaning in every scope", "TestVocabularyMeaning/TestVocabularyMeaningGuard"},
 	{"K011", "vocabulary-coverage", "Every key is exercised by an E2E spec that CI runs, so no key ships untested", "Exercise the key in a spec under e2e/", "TestVocabularyCoverage/TestVocabularyCoverageGuard"},
-	{"K012", "vocabulary-golden", "Vocabulary changes must be reviewable", "Regenerate and review schema/vocabulary.txt", "TestVocabularyGolden/TestVocabularyGoldenGuard"},
+	{"K012", "vocabulary-golden", "Vocabulary changes must be reviewable, and schema/since.json names the release of every key and diagnostic the website lists", "Run go tool kagodev generate and review schema/vocabulary.txt and schema/since.json", "TestVocabularyGolden/TestVocabularyGoldenGuard/TestSince/TestSinceGuard"},
 	{"K001", "dependencies", "Application code is parseable and lives under internal; package edges are checked only by go-arch-lint and external bans only by depguard", "Fix the syntax or move the package under internal; change edges in .go-arch-lint.yml and bans in .golangci.yml", "TestDependencies/TestDependenciesGuard/TestArchitectureContract/TestDepguardContract"},
 	{"K002", "sleep", "Engine waits must observe events, so its only timers are the ones a spec asks for (wait.delay, a settling quiet interval, a file's or screen's stable_for), and the drivers of each system poll in one place", "Use notifications, or driver.Poll and driver.Pause in internal/driver/poll.go", "TestSleep/TestSleepGuard/TestDriverFamiliesGuard"},
 	{"K004", "cgo", "kago builds without a C toolchain on every system: the Windows driver calls Win32 through golang.org/x/sys/windows and the macOS driver calls the system frameworks through purego", "Call the system through golang.org/x/sys or purego instead of cgo", "TestCGO/TestCGOGuard"},
@@ -240,6 +241,9 @@ func Scan(root string) (map[string][]string, error) {
 	}
 	if issues := CheckInspectKeys(os.DirFS(root)); len(issues) > 0 {
 		all["K036"] = issues
+	}
+	if issues := CheckDocExamples(os.DirFS(root), exampleDocuments); len(issues) > 0 {
+		all["K037"] = issues
 	}
 	if issues := scanKeyReferences(root); len(issues) > 0 {
 		all["K027"] = issues

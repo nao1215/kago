@@ -27,6 +27,7 @@ Documentation: https://nao1215.github.io/kago/
 
 This spec, shortened from [doc/demo/rosier.kago.yaml](./doc/demo/rosier.kago.yaml), tests [rosier](https://github.com/nao1215/rosier), an image and video viewer. It opens the library, moves the selection to the barn owl, opens it and shows its info panel, taking a screenshot at three points. rosier writes `busy` or `idle` to the file named by `ROSIER_BUSY_FILE`; `idle` makes every input and screenshot wait for `idle`, and `quit` creates the file rosier exits on.
 
+<!-- verify: spec -->
 ```yaml
 version: "1"
 app:
@@ -88,6 +89,7 @@ sudo apt install sway
 
 In GitHub Actions, [setup-kago](https://github.com/nao1215/setup-kago) installs kago and the packages above on a Linux runner (add `packages: sway` for `--display wayland`):
 
+<!-- verify: none: GitHub Actions steps, not a kago spec -->
 ```yaml
 - uses: nao1215/setup-kago@v0
 - run: kago run tests/screens
@@ -103,6 +105,7 @@ GUI applications draw asynchronously, so kago waits after launch and after every
 
 When the application's content sits at another position on one display, for example because sway draws the window frame that the application draws itself under X11, define the offset once in `vars` (or in a file shared by `vars_from`) and use it in `click`, `move`, `drag`, `wheel` and `masks`:
 
+<!-- verify: part -->
 ```yaml
 vars:
   top: {x11: 36, wayland: 0, windows: 0, macos: 0}

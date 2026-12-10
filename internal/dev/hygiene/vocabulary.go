@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -202,7 +203,9 @@ func CheckGolden(want, got []byte) error {
 	return nil
 }
 
-// checkGenerated compares schema/vocabulary.txt and schema/kago.schema.json with the engine's output.
+// checkGenerated compares schema/vocabulary.txt and schema/kago.schema.json
+// with the engine's output, and requires schema/since.json to hold exactly
+// their keys and the registered diagnostics.
 func checkGenerated(root string) error {
 	schema, err := spec.JSONSchema()
 	if err != nil {
@@ -217,6 +220,18 @@ func checkGenerated(root string) error {
 		if err := CheckGolden(want, got); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
+	}
+	vocabulary, catalog, err := CurrentSinceSources()
+	if err != nil {
+		return err
+	}
+	// #nosec G304 -- The release record is inside the repository being checked.
+	since, err := os.ReadFile(filepath.Join(root, SincePath))
+	if err != nil {
+		return err
+	}
+	if issues := CheckSince(since, vocabulary, catalog); len(issues) > 0 {
+		return errors.New(strings.Join(issues, "\n"))
 	}
 	return nil
 }
