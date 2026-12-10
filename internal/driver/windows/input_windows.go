@@ -237,22 +237,22 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input) err
 			return err
 		}
 		release := func() error { return s.inject([]input{button(mouseLeftUp, 0)}) }
+		// Every move waits until the application read it, so the release
+		// comes last, as a hand's drag does: an application that drags with
+		// OLE, as Qt does, enters DoDragDrop while it handles a move, and a
+		// release it read before that left the drag loop waiting for more
+		// input; Qt Designer dropped its widget only at the next click. No
+		// fence comes between the press and the first move: one there
+		// detached the input thread while Tk had the press still to handle,
+		// and IDLE's drag then selected nothing.
 		for i := 1; i <= 5; i++ {
-			if err := s.moveTo(ctx, at(p[0]+(p[2]-p[0])*i/5, p[1]+(p[3]-p[1])*i/5)); err != nil {
+			err := s.moveTo(ctx, at(p[0]+(p[2]-p[0])*i/5, p[1]+(p[3]-p[1])*i/5))
+			if err == nil {
+				err = s.fence(ctx)
+			}
+			if err != nil {
 				return errors.Join(err, release())
 			}
-		}
-		// The release waits until the application read every move. An
-		// application that drags with OLE, as Qt does, enters DoDragDrop
-		// while it handles a move; a release it read before that left the
-		// drag loop waiting for more input, and Qt Designer dropped its
-		// widget only at the next click. A fence between the moves would
-		// detach the input thread while the button is down, which resets
-		// the key state the application sees, and Tk, which reads the
-		// buttons with GetKeyState, then took the later moves for moves
-		// with no button down and selected nothing.
-		if err := s.fence(ctx); err != nil {
-			return errors.Join(err, release())
 		}
 		return release()
 	case driver.Wheel:

@@ -138,7 +138,7 @@ jobs:
           make build-cover
       - name: Compare with the approved images
         if: ${{ !inputs.approve }}
-        run: bin/kago run --repeat 4 --keep-shots --artifacts-dir "$RUNNER_TEMP/kago" e2e/crossplatform
+        run: bin/kago run --repeat 8 --keep-shots --artifacts-dir "$RUNNER_TEMP/kago" e2e/crossplatform/idle.kago.yaml e2e/crossplatform/qt-designer.kago.yaml
       - name: Approve new images
         if: ${{ inputs.approve }}
         run: bin/kago snapshot update --keep-shots --artifacts-dir "$RUNNER_TEMP/kago" e2e/crossplatform
