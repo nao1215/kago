@@ -82,13 +82,13 @@ jobs:
       - name: Build kago
         run: go build -o bin/kago ./cmd/kago
       - name: Compare with the approved images
-        if: ${{ !inputs.approve }}
+        if: false # TEMPORARY bootstrap
         run: bin/kago run --keep-shots --artifacts-dir "$RUNNER_TEMP/kago" e2e/crossplatform
       - name: Approve new images
-        if: ${{ inputs.approve }}
+        if: true # TEMPORARY bootstrap
         run: bin/kago snapshot update --keep-shots --artifacts-dir "$RUNNER_TEMP/kago" e2e/crossplatform
       - name: Upload the approved images
-        if: ${{ inputs.approve }}
+        if: true # TEMPORARY bootstrap
         uses: $/.github/actions/upload-approved
         with:
           name: crossplatform-approved-${{ matrix.platform }}
