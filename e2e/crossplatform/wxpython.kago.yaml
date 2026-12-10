@@ -49,7 +49,11 @@ scenarios:
   - shot: double-click-selection
   - drag: [25, 100, 150, 140]
   - shot: drag-selection
-  - wheel: [200, 250, 3]
+  # One notch a step: Windows' multiline edit control of wxPython takes
+  # some of three notches sent at once and drops the rest.
+  - wheel: [200, 250, 1]
+  - wheel: [200, 250, 1]
+  - wheel: [200, 250, 1]
   - shot: wheel-scrolled
   - click: [535, 138]
     stable_for: 600ms
