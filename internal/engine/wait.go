@@ -7,7 +7,6 @@ import (
 	"image"
 	"time"
 
-	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -172,15 +171,6 @@ func sampledChanges(watched func() (uint64, bool)) func() bool {
 	}
 }
 
-// frameChanges returns the device's count of frame changes, nil when the
-// device keeps none.
-func (e *execution) frameChanges() func() (uint64, bool) {
-	if w, ok := e.device.(driver.FrameWatcher); ok {
-		return w.FrameChanges
-	}
-	return nil
-}
-
 func (e *execution) wait(ctx context.Context, w spec.Wait, t *Trace) error {
 	c := w.Condition()
 	t.Reason = reason(c)
@@ -247,7 +237,7 @@ func (e *execution) stable(ctx context.Context, s spec.Settle) error {
 			last = frame
 		}
 		return frame, err
-	}, e.frameChanges(), s.Masks, s.Quiet, s.Timeout, nil, time.Now())
+	}, e.device.FrameChanges, s.Masks, s.Quiet, s.Timeout, nil, time.Now())
 	if err != nil && last != nil {
 		var path string
 		if writeErr := e.artifact("unstable-actual.png", last, &path); writeErr != nil {

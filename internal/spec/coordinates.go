@@ -243,15 +243,12 @@ func (s *Spec) eachCoordinateKey(visit func(coordinateKey) error) error {
 			err = visit(masksKey(scenario.Settling.Masks, scenario.Settling))
 		}
 		size := s.Resolve(*scenario).App.Size
-		if err == nil {
-			err = walkSteps(scenario.Steps, func(step *Step, _ int) error {
-				for _, k := range step.coordinateKeys(size) {
-					if err := visit(k); err != nil {
-						return err
-					}
+		for step := range EachStep(scenario.Steps) {
+			for _, k := range step.coordinateKeys(size) {
+				if err == nil {
+					err = visit(k)
 				}
-				return nil
-			})
+			}
 		}
 		if err != nil {
 			return fmt.Errorf("%s: %w", scenario.Name, err)

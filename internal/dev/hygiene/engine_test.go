@@ -62,3 +62,8 @@ func TestExpansionTableGuard(t *testing.T) {
 		}
 	}
 }
+func TestStepWalk(t *testing.T) { rule(t, "K038") }
+func TestStepWalkGuard(t *testing.T) {
+	guard(t, "K038", "internal/dev/hygiene/shots.go", "package hygiene\nfunc walk(s spec.Step) []spec.Step { return s.Repeat.Steps }")
+	guard(t, "K038", "internal/cli/console.go", "package cli\nfunc input(s spec.Step) bool { return s.Key != nil || s.Click != nil }")
+}

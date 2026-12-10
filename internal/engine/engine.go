@@ -44,7 +44,7 @@ type execution struct {
 	settling  spec.Settle
 	idle      *spec.Probe
 	options   Options
-	device    driver.Driver
+	device    flight.Device
 	work      *workdir
 	vars      spec.Variables
 	baselines string
@@ -237,45 +237,44 @@ func (e *execution) action(ctx context.Context, s spec.Step, t *Trace) error {
 		if _, err := e.deliver(ctx, s, t); err != nil {
 			return err
 		}
-		if e.settling.After(s) {
-			t.Reason = "stable after input"
-			waitStart := time.Now()
-			err := e.settleAfterInput(ctx, e.settling.Of(s))
-			t.WaitDuration = time.Since(waitStart)
-			return err
-		}
-		return nil
+		return e.settleInput(ctx, s, t)
 	}
 	switch {
 	case s.Burst != nil:
 		return e.burst(ctx, s, t)
 	case s.Restart != nil:
 		t.Reason = "restart"
-		start := time.Now()
-		err := e.restart(ctx)
-		t.WaitDuration = time.Since(start)
-		return err
+		return timed(t, func() error { return e.restart(ctx) })
 	case s.Exec != nil:
 		t.Reason = "exec"
-		start := time.Now()
-		err := e.exec(ctx, *s.Exec)
-		t.WaitDuration = time.Since(start)
-		return err
+		return timed(t, func() error { return e.exec(ctx, *s.Exec) })
 	case s.Wait != nil:
-		start := time.Now()
-		err := e.wait(ctx, *s.Wait, t)
-		t.WaitDuration = time.Since(start)
-		return err
+		return timed(t, func() error { return e.wait(ctx, *s.Wait, t) })
 	case s.Shot != nil:
-		start := time.Now()
-		err := e.awaitIdle(ctx, t)
-		t.WaitDuration = time.Since(start)
-		if err != nil {
+		if err := timed(t, func() error { return e.awaitIdle(ctx, t) }); err != nil {
 			return err
 		}
 		return e.shot(ctx, *s.Shot, t, s.Window != driver.Active)
 	}
 	return fmt.Errorf("missing action")
+}
+
+// timed runs wait and records its duration as the step's wait.
+func timed(t *Trace, wait func() error) error {
+	start := time.Now()
+	err := wait()
+	t.WaitDuration = time.Since(start)
+	return err
+}
+
+// settleInput settles after the step's input unless the step or the
+// scenario turned that off.
+func (e *execution) settleInput(ctx context.Context, s spec.Step, t *Trace) error {
+	if !e.settling.After(s) {
+		return nil
+	}
+	t.Reason = "stable after input"
+	return timed(t, func() error { return e.settleAfterInput(ctx, e.settling.Of(s)) })
 }
 
 // burst waits for app.idle once, sends the burst's inputs without waiting
@@ -292,14 +291,7 @@ func (e *execution) burst(ctx context.Context, s spec.Step, t *Trace) error {
 		sent += t.InputDuration
 	}
 	t.InputDuration = sent
-	if !e.settling.After(s) {
-		return nil
-	}
-	t.Reason = "stable after input"
-	waitStart := time.Now()
-	err := e.settleAfterInput(ctx, e.settling.Of(s))
-	t.WaitDuration = time.Since(waitStart)
-	return err
+	return e.settleInput(ctx, s, t)
 }
 
 // deliver sends the step's input and returns when delivery started.

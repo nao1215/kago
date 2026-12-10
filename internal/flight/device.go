@@ -19,8 +19,17 @@ type device struct {
 	changes chan struct{}
 }
 
+// Device is a driver whose calls are recorded. It counts frame changes and
+// reports the driver's state whether or not the driver does: without them
+// the count is not kept and the state is nil.
+type Device interface {
+	driver.Driver
+	driver.FrameWatcher
+	driver.Inspector
+}
+
 // Wrap returns d recording its calls, change notifications and frames into r.
-func Wrap(d driver.Driver, r *Recorder) driver.Driver {
+func Wrap(d driver.Driver, r *Recorder) Device {
 	return &device{Driver: d, rec: r}
 }
 

@@ -1,6 +1,91 @@
 package spec
 
-import "fmt"
+import (
+	"fmt"
+	"iter"
+
+	"github.com/nao1215/kago/internal/driver"
+)
+
+// Step holds exactly one action plus optional input modifiers.
+type Step struct {
+	// Window selects subject or active for this step; omission always returns to the subject.
+	Window driver.Window `json:"window,omitempty"`
+	// Record measures this input's latency and resident memory.
+	Record *Record `json:"record,omitempty"`
+	// Repeat executes a nested sequence a bounded number of times.
+	Repeat *Repeat `json:"repeat,omitempty"`
+	// AfterInput overrides automatic stabilization for this input action.
+	AfterInput *bool `json:"after_input,omitempty"`
+	// StableFor overrides the settling quiet interval after this input.
+	StableFor Duration `json:"stable_for,omitzero"`
+
+	// Key sends a named key or chord.
+	Key *string `json:"key,omitempty"`
+	// Type sends literal text.
+	Type *string `json:"type,omitempty"`
+	// Click presses the primary button at a client point.
+	Click []Coordinate `json:"click,omitempty"`
+	// Button selects left, right or middle for click.
+	Button driver.Button `json:"button,omitempty"`
+	// Times presses the button once or twice in one click sequence; 2 is a double click.
+	Times int `json:"times,omitempty"`
+	// Move moves the isolated pointer.
+	Move []Coordinate `json:"move,omitempty"`
+	// Drag holds the primary button between two points.
+	Drag []Coordinate `json:"drag,omitempty"`
+	// Wheel sends notches at a client point.
+	Wheel []Coordinate `json:"wheel,omitempty"`
+	// Mods holds modifier keys during a pointer action.
+	Mods []driver.Modifier `json:"mods,omitempty"`
+	// Wait selects one waiting contract.
+	Wait *Wait `json:"wait,omitempty"`
+	// Shot compares or approves a frame.
+	Shot *Shot `json:"shot,omitempty"`
+	// Exec runs a command on the host while the application keeps running.
+	Exec *Exec `json:"exec,omitempty"`
+	// Restart ends the application and starts it again in the same workdir.
+	Restart *Restart `json:"restart,omitempty"`
+	// Burst sends its inputs back to back, settling only after the last.
+	Burst []Burst `json:"burst,omitempty"`
+}
+
+// Burst is one input of a burst: a step that holds only an input action and
+// its button, times and mods.
+type Burst Step
+
+// Input is the driver input the step sends; its Kind is empty for a wait or shot.
+func (s Step) Input() driver.Input {
+	in := driver.Input{Modifiers: s.Mods, Button: s.Button, Count: s.Times}
+	if s.Key != nil {
+		in.Kind = driver.Key
+		in.Text = *s.Key
+	}
+	if s.Type != nil {
+		in.Kind = driver.Type
+		in.Text = *s.Type
+	}
+	if key, points := s.pointerAction(); key != "" {
+		in.Kind, in.Points = pointerKinds[key], ints(points)
+	}
+	return in
+}
+
+// Shot identifies a baseline and optional comparison overrides.
+type Shot struct {
+	// AllowBlank permits a uniform capture or an entirely transparent approved image.
+	AllowBlank bool `json:"allow_blank,omitempty"`
+	// Name identifies the approved PNG.
+	Name string `json:"name,omitempty"`
+	// Masks contains ignored [x,y,width,height] rectangles.
+	Masks Rectangles `json:"masks,omitempty"`
+	// Threshold overrides suite comparison settings.
+	Threshold Threshold `json:"threshold,omitempty"`
+}
+
+// Restart is a restart step: kago ends the application as it does when the
+// scenario ends and starts it again in the same workdir.
+type Restart struct{}
 
 // walkSteps visits every authored step once with the number of times it
 // executes, a burst's inputs after the burst, enforcing repeat nesting and
@@ -66,4 +151,31 @@ func expandedRefs(steps []Step) []*Step {
 		}
 	}
 	return result
+}
+
+// EachStep yields the authored steps in written order: a repeat's steps
+// once, after the repeat, and a burst's inputs, as steps, after the burst.
+// Code outside this package walks steps only through it, so a new step that
+// holds others is walked everywhere at once.
+func EachStep(steps []Step) iter.Seq[*Step] {
+	return func(yield func(*Step) bool) { eachStep(steps, yield) }
+}
+
+// eachStep yields the steps as EachStep does and reports whether to go on.
+func eachStep(steps []Step, yield func(*Step) bool) bool {
+	for i := range steps {
+		step := &steps[i]
+		if !yield(step) {
+			return false
+		}
+		for j := range step.Burst {
+			if !yield((*Step)(&step.Burst[j])) {
+				return false
+			}
+		}
+		if step.Repeat != nil && !eachStep(step.Repeat.Steps, yield) {
+			return false
+		}
+	}
+	return true
 }

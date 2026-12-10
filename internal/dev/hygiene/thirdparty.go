@@ -179,32 +179,29 @@ func collectCoverage(steps []spec.Step, app spec.App, settles bool, found map[st
 	pending := map[string]bool{}
 	action, waited := false, false
 	dialog := false
-	for _, step := range steps {
-		if step.Repeat != nil {
-			collectCoverage(step.Repeat.Steps, app, settles, found)
-			continue
-		}
-		if step.Wait != nil {
+	for step := range spec.EachStep(steps) {
+		switch {
+		case step.Repeat != nil || step.Burst != nil:
+			// Their steps follow; a burst settles after its last input, as each input does.
+		case step.Wait != nil:
 			waited = step.Wait.Delay.IsZero()
-			continue
-		}
-		if step.Shot == nil {
-			inputCoverage(step, pending)
+		case step.Shot == nil:
+			inputCoverage(*step, pending)
 			action = true
 			if step.AfterInput != nil {
 				waited = *step.AfterInput
 			} else {
 				waited = settles
 			}
-			continue
+		default:
+			for row := range pending {
+				found[row] = true
+			}
+			name := strings.TrimPrefix(step.Shot.Name, "feature-")
+			dialog = checkpointCoverage(name, *step, app, action, waited, dialog, found)
+			pending = map[string]bool{}
+			action, waited = false, false
 		}
-		for row := range pending {
-			found[row] = true
-		}
-		name := strings.TrimPrefix(step.Shot.Name, "feature-")
-		dialog = checkpointCoverage(name, step, app, action, waited, dialog, found)
-		pending = map[string]bool{}
-		action, waited = false, false
 	}
 }
 func checkpointCoverage(name string, step spec.Step, app spec.App, action, waited, dialog bool, found map[string]bool) bool {

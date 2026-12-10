@@ -143,22 +143,20 @@ func (e *execution) writeFlight(ctx context.Context, index int, from time.Time, 
 	if err := e.recording.Write(dir, from); err != nil {
 		return unsaved(err)
 	}
-	if inspector, ok := e.device.(driver.Inspector); ok {
-		state, err := inspector.Inspect(driver.WithoutWindowWait(ctx))
-		if err != nil {
-			// A driver whose display ended returns what it still knows.
-			if state == nil {
-				state = map[string]any{}
-			}
-			state["inspect_error"] = err.Error()
+	state, err := e.device.Inspect(driver.WithoutWindowWait(ctx))
+	if err != nil {
+		// A driver whose display ended returns what it still knows.
+		if state == nil {
+			state = map[string]any{}
 		}
-		data, err := json.MarshalIndent(state, "", "  ")
-		if err != nil {
-			return err
-		}
-		if err := writeBytes(filepath.Join(dir, "state.json"), data); err != nil {
-			return unsaved(err)
-		}
+		state["inspect_error"] = err.Error()
+	}
+	data, err := json.MarshalIndent(state, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := writeBytes(filepath.Join(dir, "state.json"), data); err != nil {
+		return unsaved(err)
 	}
 	t.Flight = filepath.Join(e.scenario.Name, name, "index.html")
 	return nil
@@ -193,12 +191,9 @@ func (e *execution) traceFrame(ctx context.Context, index int, phase string, t *
 	if err := e.artifact(fmt.Sprintf("%03d-%s.png", index+1, phase), frame, &debug); err != nil {
 		return err
 	}
-	var state map[string]any
-	if inspector, ok := e.device.(driver.Inspector); ok {
-		state, err = inspector.Inspect(ctx)
-		if err != nil {
-			return err
-		}
+	state, err := e.device.Inspect(ctx)
+	if err != nil {
+		return err
 	}
 	data, err := json.Marshal(state)
 	if err != nil {

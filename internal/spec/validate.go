@@ -348,12 +348,15 @@ func (s *Spec) CheckEnvironment(scenario Scenario) error {
 	if err := requireEnvironment("app.cwd", app.Dir()); err != nil {
 		return err
 	}
-	return walkSteps(scenario.Steps, func(step *Step, _ int) error {
+	for step := range EachStep(scenario.Steps) {
 		if step.Type == nil {
-			return nil
+			continue
 		}
-		return requireEnvironment("type", *step.Type)
-	})
+		if err := requireEnvironment("type", *step.Type); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ScenarioName is a scenario name and the line that defines it.
@@ -412,22 +415,18 @@ var metricPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]*$`)
 // normalization collisions among them.
 func MetricNames(scenario Scenario) ([]string, error) {
 	names := []string{MetricName(scenario.Name, "rss_end")}
-	err := walkSteps(scenario.Steps, func(step *Step, _ int) error {
+	for step := range EachStep(scenario.Steps) {
 		if step.Record == nil {
-			return nil
+			continue
 		}
 		// Metric names already start with the scenario name and a dot; a
 		// label that repeats them is rejected, one that only shares leading
 		// characters with the name, such as zoom-in in zoom, is not.
 		prefix, label := strings.ToLower(scenario.Name), strings.ToLower(step.Record.Name)
 		if label == prefix || strings.HasPrefix(label, prefix+".") {
-			return at(step, fmt.Errorf("record %q must not start with its scenario name %q", step.Record.Name, scenario.Name))
+			return nil, at(step, fmt.Errorf("record %q must not start with its scenario name %q", step.Record.Name, scenario.Name))
 		}
 		names = append(names, MetricName(scenario.Name, label), MetricName(scenario.Name, label)+".rss")
-		return nil
-	})
-	if err != nil {
-		return nil, err
 	}
 	seen := map[string]bool{}
 	for _, name := range names {

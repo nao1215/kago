@@ -30,6 +30,8 @@ scenarios:
       - wheel: [1, 1, 1]
       - shot: f
         window: active
+      - burst: [{key: x}, {key: y}]
+      - shot: g
   - name: t
     steps:
       - key: x
@@ -39,7 +41,7 @@ scenarios:
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := [][2]string{{"s/b", "s/c"}, {"s/c", "s/d"}, {"s/e", "s/f"}}
+	want := [][2]string{{"s/b", "s/c"}, {"s/c", "s/d"}, {"s/e", "s/f"}, {"s/f", "s/g"}}
 	if got := InputBetweenShots(suite); !reflect.DeepEqual(got, want) {
 		t.Fatalf("pairs %v, want %v", got, want)
 	}
