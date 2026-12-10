@@ -5,11 +5,14 @@ package cli
 import (
 	"bytes"
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/process"
+	"github.com/nao1215/kago/internal/spec"
 )
 
 // TestWindowsRunsOneScenarioAtATime refuses --parallel above 1 instead of
@@ -40,5 +43,19 @@ func TestWindowsDisplayVars(t *testing.T) {
 	selected, err := platformDriver(platformOptions{})
 	if err != nil || selected.display != driver.DisplayWindows {
 		t.Fatalf("%q %v", selected.display, err)
+	}
+}
+
+// TestWindowsShellCommand runs a shell: true command line on Windows, where
+// /bin/sh does not exist: the sh on the PATH runs it, as Git for Windows'
+// does on the runners.
+func TestWindowsShellCommand(t *testing.T) {
+	name, args, err := spec.CommandLine("echo kago | tr a-z A-Z", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	output, err := process.Run(context.Background(), t.TempDir(), os.Environ(), name, args...)
+	if err != nil || strings.TrimSpace(string(output)) != "KAGO" {
+		t.Fatalf("%s %q: %q %v", name, args, output, err)
 	}
 }

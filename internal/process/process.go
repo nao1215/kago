@@ -375,3 +375,6 @@ func CheckExecutable(name string) error {
 	_, err := exec.LookPath(name)
 	return err
 }
+
+// NotFound reports whether err says the program to start was not found.
+func NotFound(err error) bool { return errors.Is(err, exec.ErrNotFound) }

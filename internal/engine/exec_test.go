@@ -3,9 +3,12 @@
 package engine
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 
+	"github.com/nao1215/kago/internal/process"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -44,5 +47,24 @@ func TestExecRunsInTheWorkdir(t *testing.T) {
 				t.Fatalf("error %q (execution %t), want an assertion containing %q", r.Error, r.Execution, test.want)
 			}
 		})
+	}
+}
+
+// TestShellMissing names the shell shell: true needs when it is not found,
+// and leaves other failures and commands without a shell as they were.
+func TestShellMissing(t *testing.T) {
+	_, notFound := process.Run(context.Background(), t.TempDir(), nil, "kago-no-such-program")
+	if !process.NotFound(notFound) {
+		t.Fatalf("a missing program: %v", notFound)
+	}
+	if err := shellMissing(notFound, true, "sh"); !process.NotFound(err) || !strings.Contains(err.Error(), "put a POSIX sh on the application's PATH") {
+		t.Fatalf("shell not found: %v", err)
+	}
+	if err := shellMissing(notFound, false, "viewer"); !errors.Is(err, notFound) || strings.Contains(err.Error(), "POSIX sh") {
+		t.Fatalf("no shell: %v", err)
+	}
+	other := errors.New("exit status 2")
+	if err := shellMissing(other, true, "sh"); !errors.Is(err, other) || strings.Contains(err.Error(), "POSIX sh") {
+		t.Fatalf("other failure: %v", err)
 	}
 }

@@ -90,7 +90,7 @@ func (e *execution) launch(ctx context.Context) error {
 	}
 	app := driver.App{WindowTitle: e.app.Title(), Command: command, Args: args, Env: env, Dir: dir}
 	if err := e.device.Launch(ctx, app); err != nil {
-		return err
+		return shellMissing(err, e.app.RunsInShell(), command)
 	}
 	if e.idle != nil {
 		idle, err := e.resolveProbe(*e.idle)

@@ -41,8 +41,15 @@ func TestCommandLineMatchesAtago(t *testing.T) {
 		}
 	}
 	name, args, err := CommandLine("echo hi | wc -l", true)
-	if err != nil || name != "/bin/sh" || !reflect.DeepEqual(args, []string{"-c", "echo hi | wc -l"}) {
+	if err != nil || name != shellPath || !reflect.DeepEqual(args, []string{"-c", "echo hi | wc -l"}) {
 		t.Fatalf("shell command line: %s %q %v", name, args, err)
+	}
+	// Windows has no /bin/sh; rosier's shell: true specs failed there to
+	// start /bin/sh until it took the sh on the PATH.
+	for goos, want := range map[string]string{"linux": "/bin/sh", "darwin": "/bin/sh", "windows": "sh"} {
+		if got := shellFor(goos); got != want {
+			t.Errorf("shellFor(%q) = %q, want %q", goos, got, want)
+		}
 	}
 }
 
