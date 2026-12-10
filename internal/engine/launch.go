@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"time"
@@ -61,10 +62,7 @@ func (e *execution) fixture(f spec.Fixture) error {
 // appEnv is the environment the application starts with over kago's own:
 // the private HOME and XDG directories, then app.env.
 func (e *execution) appEnv() map[string]string {
-	env := map[string]string{}
-	for _, entry := range spec.PrivateHome {
-		env[entry.Key] = filepath.Join(e.work.dir, entry.Dir)
-	}
+	env := spec.PrivateHomeEnv(e.work.dir)
 	for k, v := range e.app.Env {
 		env[k] = e.expandField("env", v)
 	}
@@ -79,7 +77,7 @@ func (e *execution) launch(ctx context.Context) error {
 	if err := e.vars.Guard("app.cwd", e.app.Dir(), false); err != nil {
 		return err
 	}
-	command, args, err := spec.CommandLine(e.expandField("command", e.app.Cmd()), e.app.RunsInShell())
+	command, err := spec.CommandLine(e.expandField("command", e.app.Cmd()), e.app.RunsInShell())
 	if err != nil {
 		// The command as written: the expanded one can hold secret values.
 		return fmt.Errorf("app.command %q does not tokenize after expanding its references: %w", e.app.Cmd(), err)
@@ -88,9 +86,10 @@ func (e *execution) launch(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	app := driver.App{WindowTitle: e.app.Title(), Command: command, Args: args, Env: env, Dir: dir}
+	maps.Copy(env, command.Env)
+	app := driver.App{WindowTitle: e.app.Title(), Command: command.Name, Args: command.Args, Env: env, Dir: dir}
 	if err := e.device.Launch(ctx, app); err != nil {
-		return shellMissing(err, e.app.RunsInShell(), command)
+		return shellMissing(err, e.app.RunsInShell(), command.Name)
 	}
 	if e.idle != nil {
 		idle, err := e.resolveProbe(*e.idle)

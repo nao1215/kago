@@ -50,7 +50,7 @@
         },
         "shell": {
           "default": false,
-          "description": "Runs command through /bin/sh -c, for pipes, redirects and shell expansion. On Windows the shell is the sh on the application's PATH, such as Git for Windows'.",
+          "description": "Runs command through /bin/sh -c, for pipes, redirects and shell expansion; on Windows through %SystemRoot%\\System32\\cmd.exe /S /C, which receives the command as written. KAGO_SHELL, kago's own environment variable, names another shell by its absolute path; a POSIX shell on Windows reads the command from KAGO_SHELL_COMMAND, since Git for Windows' sh would glob an argument and lose its backslashes.",
           "type": "boolean"
         },
         "size": {
@@ -306,7 +306,7 @@
               "type": "string"
             },
             "shell": {
-              "description": "Runs command through /bin/sh -c, for pipes, redirects and shell expansion. On Windows the shell is the sh on the application's PATH, such as Git for Windows'.",
+              "description": "Runs command through /bin/sh -c, for pipes, redirects and shell expansion; on Windows through %SystemRoot%\\System32\\cmd.exe /S /C, which receives the command as written. KAGO_SHELL, kago's own environment variable, names another shell by its absolute path; a POSIX shell on Windows reads the command from KAGO_SHELL_COMMAND, since Git for Windows' sh would glob an argument and lose its backslashes.",
               "type": "boolean"
             },
             "timeout": {

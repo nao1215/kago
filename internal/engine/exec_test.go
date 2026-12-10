@@ -57,14 +57,14 @@ func TestShellMissing(t *testing.T) {
 	if !process.NotFound(notFound) {
 		t.Fatalf("a missing program: %v", notFound)
 	}
-	if err := shellMissing(notFound, true, "sh"); !process.NotFound(err) || !strings.Contains(err.Error(), "put a POSIX sh on the application's PATH") {
+	if err := shellMissing(notFound, true, "sh"); !process.NotFound(err) || !strings.Contains(err.Error(), "set KAGO_SHELL to the absolute path of a shell") {
 		t.Fatalf("shell not found: %v", err)
 	}
-	if err := shellMissing(notFound, false, "viewer"); !errors.Is(err, notFound) || strings.Contains(err.Error(), "POSIX sh") {
+	if err := shellMissing(notFound, false, "viewer"); !errors.Is(err, notFound) || strings.Contains(err.Error(), "KAGO_SHELL") {
 		t.Fatalf("no shell: %v", err)
 	}
 	other := errors.New("exit status 2")
-	if err := shellMissing(other, true, "sh"); !errors.Is(err, other) || strings.Contains(err.Error(), "POSIX sh") {
+	if err := shellMissing(other, true, "sh"); !errors.Is(err, other) || strings.Contains(err.Error(), "KAGO_SHELL") {
 		t.Fatalf("other failure: %v", err)
 	}
 }

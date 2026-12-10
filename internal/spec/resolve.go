@@ -2,6 +2,7 @@ package spec
 
 import (
 	"maps"
+	"path/filepath"
 	"reflect"
 	"runtime"
 	"strings"
@@ -77,6 +78,25 @@ func privateHome(goos string) []HomeEntry {
 		)
 	}
 	return entries
+}
+
+// PrivateHomeEnv is the environment of the private home under workdir,
+// before app.env: the entries of PrivateHome and, on Windows, HOMEDRIVE and
+// HOMEPATH, which split the home's path the way cmd.exe expects, as atago's
+// sandbox_home does.
+func PrivateHomeEnv(workdir string) map[string]string {
+	return privateHomeEnv(runtime.GOOS, workdir)
+}
+
+func privateHomeEnv(goos, workdir string) map[string]string {
+	env := map[string]string{}
+	for _, entry := range privateHome(goos) {
+		env[entry.Key] = filepath.Join(workdir, entry.Dir)
+	}
+	if home := env["USERPROFILE"]; goos == "windows" && windowsAbsolute(home) {
+		env["HOMEDRIVE"], env["HOMEPATH"] = home[:2], home[2:]
+	}
+	return env
 }
 
 // Settle is automatic settling with every default applied.

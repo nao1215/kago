@@ -63,7 +63,7 @@ func Start(ctx context.Context, name string, args, env []string, dir string, out
 	if len(options) > 0 {
 		owner = options[0]
 	}
-	cmd.SysProcAttr = owner.Attributes
+	cmd.SysProcAttr = verbatimShell(owner.Attributes, path, args)
 	if owner.Stdin != nil {
 		cmd.Stdin = owner.Stdin
 	}
