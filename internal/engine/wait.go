@@ -123,21 +123,27 @@ func settle(ctx context.Context, changes <-chan struct{}, capture func(context.C
 		// A notification's frame is captured at once: delaying it can miss a
 		// frame that changes and changes back. A wake captures once more so
 		// damage queued at the deadline cannot hide a visible change.
-		changed := true
 		// A resize is a visible change: compositors may adjust a new window before it settles.
+		visible := true
 		if previous.Rect.Size() == current.Rect.Size() {
 			result, err := compare(previous, current, masks, 0, 0)
 			if err != nil {
 				return false, err
 			}
-			// The count can move without a visible change, as after a long
-			// gap between samples: it keeps the frame from settling, but
-			// only pixels show the first reaction to the input.
-			changed = !result.Match || seen && !unchanged()
+			visible = !result.Match
 		}
+		// The count can move without a visible change, as after a long gap
+		// between samples: it keeps the frame from settling, but only pixels
+		// show the first reaction to the input and the last change, where a
+		// measurement ends. A capture stalled for 270 ms on a macOS runner
+		// moved the count twice after the redraw, and the measurement ran
+		// 600 ms past it.
+		changed := visible || seen && !unchanged()
 		previous = current
-		if changed {
+		if visible {
 			last = captured
+		}
+		if changed {
 			quietClock.Reset(quiet)
 		}
 		if woke && !changed && unchanged() {
