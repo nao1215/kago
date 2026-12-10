@@ -59,7 +59,10 @@ scenarios:
   - click: [535, 38]
   - shot: dialog-open
     window: active
+  # Enter goes to the dialog, not to the window behind it: a key for the
+  # subject would bring the disabled main window forward on Windows.
   - key: enter
+    window: active
   - shot: dialog-closed
 - name: wx-second-window
   steps:

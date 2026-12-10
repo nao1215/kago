@@ -28,8 +28,11 @@ const screencapture = "/usr/sbin/screencapture"
 // Capture returns the client area of the addressed window with the
 // application's windows above it drawn over it, each captured by the window
 // server on its own. Windows above it contribute their whole frames. A
-// window hidden or closed after it was found is waited for again.
+// window hidden or closed after it was found is waited for again, and a
+// capture during which a window changed its size, as a dialog does while
+// it zooms open, is taken again.
 func (s *session) Capture(ctx context.Context) (frame *image.RGBA, err error) {
+	var resized error
 	err = s.bounded(ctx, func(ctx context.Context) error {
 		return poll(ctx, func() (bool, error) {
 			w, err := s.target(ctx)
@@ -45,11 +48,24 @@ func (s *session) Capture(ctx context.Context) (frame *image.RGBA, err error) {
 			if errors.Is(err, errWindowGone) && !s.stillShown(ctx, w) {
 				return false, nil
 			}
+			if errors.Is(err, errResized) {
+				resized = err
+				return false, nil
+			}
 			return err == nil, err
-		}, nil)
+		}, func(err error) error {
+			if resized != nil {
+				return fmt.Errorf("%w; the last capture: %w", err, resized)
+			}
+			return err
+		})
 	})
 	return frame, err
 }
+
+// errResized reports a window whose size changed between the listing and
+// the window server's copy of it.
+var errResized = errors.New("the window changed its size during the capture")
 
 // composite draws target's client area and then, bottom to top, the shown
 // windows above it that overlap it. A window above it that closed meanwhile
@@ -146,7 +162,7 @@ func copyWindow(w appWindow) (*image.RGBA, error) {
 		return nil, fmt.Errorf("window %d: %w", w.id, err)
 	}
 	if image.Pt(c.W, c.H) != w.frame.Size() {
-		return nil, fmt.Errorf("window %d: copy is %dx%d, the window is %v", w.id, c.W, c.H, w.frame.Size())
+		return nil, fmt.Errorf("window %d: copy is %dx%d, the window is %v: %w", w.id, c.W, c.H, w.frame.Size(), errResized)
 	}
 	img, err := c.rgba(c.data)
 	if err != nil {
