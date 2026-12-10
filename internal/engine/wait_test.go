@@ -338,3 +338,52 @@ func TestSettleWaitsForPixelsAfterInputDespiteTheCount(t *testing.T) {
 		t.Fatalf("settle = %v, want no visible change", err)
 	}
 }
+
+// TestSettleEndsAtTheLastVisibleChange pins that a moving count after the
+// reaction keeps the frame from settling but does not move the time a
+// measurement ends: on a macOS runner a stalled sample moved the count
+// twice after the redraw, and the latency ran 600 ms past the redraw.
+func TestSettleEndsAtTheLastVisibleChange(t *testing.T) {
+	before := image.NewRGBA(image.Rect(0, 0, 2, 1))
+	after := image.NewRGBA(image.Rect(0, 0, 2, 1))
+	after.Pix[0] = 255
+	start := time.Now()
+	var drawn time.Time
+	capture := func(context.Context) (*image.RGBA, error) {
+		if drawn.IsZero() {
+			drawn = time.Now()
+		}
+		return after, nil
+	}
+	changes := make(chan struct{}, 1)
+	changes <- struct{}{}
+	var count atomic.Uint64
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		// The count moves for 100 ms after the redraw without a visible change.
+		for i := 0; i < 10; i++ {
+			select {
+			case <-stop:
+				return
+			case <-time.After(10 * time.Millisecond):
+			}
+			count.Add(1)
+			select {
+			case changes <- struct{}{}:
+			default:
+			}
+		}
+	}()
+	watched := func() (uint64, bool) { return count.Load(), true }
+	last, err := settle(context.Background(), changes, capture, watched, nil, 40*time.Millisecond, 5*time.Second, before, start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !last.After(start) || last.Sub(drawn) > 5*time.Millisecond {
+		t.Fatalf("ended %v after the redraw's capture, want it", last.Sub(drawn))
+	}
+	if since := time.Since(start); since < 100*time.Millisecond {
+		t.Fatalf("settled after %v, before the count stopped moving", since)
+	}
+}
