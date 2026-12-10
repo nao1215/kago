@@ -152,10 +152,29 @@ func axPlace(w appWindow, to cgRect) error {
 		moved := axUIElementSetAttributeValue(element, cfString("AXPosition"), at)
 		sized := axUIElementSetAttributeValue(element, cfString("AXSize"), size)
 		if moved != axSuccess || sized != axSuccess {
-			return fmt.Errorf("window %d refused the frame: accessibility error %d for the position, %d for the size", w.id, moved, sized)
+			return &frameRefused{window: w.id, moved: moved, sized: sized}
 		}
 		return nil
 	})
+}
+
+// frameRefused reports the accessibility errors of setting a window's
+// position and size.
+type frameRefused struct {
+	window       uint32
+	moved, sized int32
+}
+
+// Error names the window and the two accessibility errors.
+func (e *frameRefused) Error() string {
+	return fmt.Sprintf("window %d refused the frame: accessibility error %d for the position, %d for the size", e.window, e.moved, e.sized)
+}
+
+// busy reports whether the application only could not answer yet, as one
+// still busy on its main thread right after launch does: every error is
+// axCannotComplete, so asking again later can succeed.
+func (e *frameRefused) busy() bool {
+	return (e.moved == axSuccess || e.moved == axCannotComplete) && (e.sized == axSuccess || e.sized == axCannotComplete)
 }
 
 // axFocused returns the number and frame of the focused window of pid, ok
