@@ -59,3 +59,20 @@ func TestWindowsShellCommand(t *testing.T) {
 		t.Fatalf("%s %q: %q %v", name, args, output, err)
 	}
 }
+
+// TestWindowsShellKeepsBackslashes passes a shell: true command with a
+// wildcard character and backslashes to the shell unchanged. Git for
+// Windows' sh globs an argument holding ? or * and takes a backslash pair
+// for one while it does, so rosier's printf '\\\\?\\%s' wrote \?\ instead
+// of \\?\.
+func TestWindowsShellKeepsBackslashes(t *testing.T) {
+	const want = `\\?\C:\a b\*.txt`
+	name, args, err := spec.CommandLine(`printf '%s' '`+want+`'`, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	output, err := process.Run(context.Background(), t.TempDir(), os.Environ(), name, args...)
+	if err != nil || string(output) != want {
+		t.Fatalf("%s %q: %q %v, want %q", name, args, output, err, want)
+	}
+}
