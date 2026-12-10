@@ -81,8 +81,9 @@ func axWindowNumber(element uintptr) (uint32, bool) {
 	return n, true
 }
 
-// withWindow calls fn with the accessibility element of w: by its window
-// number, or by its frame where the system lacks numbers. It returns
+// withWindow calls fn with the accessibility element of w, one of the
+// application's windows or a sheet of one: by its window number, or by its
+// frame where the system lacks numbers. It returns
 // errWindowGone while the application does not list w, and errAppBusy while
 // it is too busy to list its windows.
 func withWindow(w appWindow, fn func(element uintptr) error) error {
@@ -97,18 +98,51 @@ func withWindow(w appWindow, fn func(element uintptr) error) error {
 	}
 	defer cfRelease(list)
 	for i := range cfArrayGetCount(list) {
-		element := cfArrayGetValueAtIndex(list, i)
-		if n, ok := axWindowNumber(element); ok {
-			if n == w.id {
-				return fn(element)
-			}
-			continue
-		}
-		if frame, ok := axFrame(element); ok && rectangleOf(frame) == w.frame {
+		if element := cfArrayGetValueAtIndex(list, i); isWindow(element, w) {
 			return fn(element)
 		}
 	}
+	// A sheet, such as the dialog Tk shows for a parent window, is a child
+	// of its window, not one of AXWindows.
+	for i := range cfArrayGetCount(list) {
+		if found, err := withSheet(cfArrayGetValueAtIndex(list, i), w, fn); found {
+			return err
+		}
+	}
 	return fmt.Errorf("process %d does not list window %d to accessibility: %w", w.pid, w.id, errWindowGone)
+}
+
+// isWindow reports whether element is w: by its window number, or by its
+// frame where the system lacks numbers.
+func isWindow(element uintptr, w appWindow) bool {
+	if n, ok := axWindowNumber(element); ok {
+		return n == w.id
+	}
+	frame, ok := axFrame(element)
+	return ok && rectangleOf(frame) == w.frame
+}
+
+// withSheet calls fn with the sheet of window that is w and reports whether
+// it found one.
+func withSheet(window uintptr, w appWindow, fn func(element uintptr) error) (bool, error) {
+	children, code := axCopy(window, "AXChildren")
+	if code != axSuccess {
+		return false, nil
+	}
+	defer cfRelease(children)
+	for i := range cfArrayGetCount(children) {
+		child := cfArrayGetValueAtIndex(children, i)
+		role, code := axCopy(child, "AXRole")
+		if code != axSuccess {
+			continue
+		}
+		sheet := goString(role) == "AXSheet"
+		cfRelease(role)
+		if sheet && isWindow(child, w) {
+			return true, fn(child)
+		}
+	}
+	return false, nil
 }
 
 // titleBar is the height of the standard title bar on this system, from
@@ -150,15 +184,23 @@ func axRaise(w appWindow) error {
 	})
 }
 
-// axPlace gives w the frame to, in global points from the top left.
+// axPlace gives w the frame to, in global points from the top left. It
+// sets only the position or the size that differs: a window that is not
+// resizable refuses any size, also the one it has.
 func axPlace(w appWindow, to cgRect) error {
+	want := rectangleOf(to)
 	return withWindow(w, func(element uintptr) error {
-		at := axValueCreate(axValueCGPoint, unsafe.Pointer(&to.Origin)) // #nosec G103 -- AXValueCreate copies a CGPoint.
-		defer cfRelease(at)
-		size := axValueCreate(axValueCGSize, unsafe.Pointer(&to.Size)) // #nosec G103 -- AXValueCreate copies a CGSize.
-		defer cfRelease(size)
-		moved := axUIElementSetAttributeValue(element, cfString("AXPosition"), at)
-		sized := axUIElementSetAttributeValue(element, cfString("AXSize"), size)
+		moved, sized := int32(axSuccess), int32(axSuccess)
+		if want.Min != w.frame.Min {
+			at := axValueCreate(axValueCGPoint, unsafe.Pointer(&to.Origin)) // #nosec G103 -- AXValueCreate copies a CGPoint.
+			defer cfRelease(at)
+			moved = axUIElementSetAttributeValue(element, cfString("AXPosition"), at)
+		}
+		if want.Size() != w.frame.Size() {
+			size := axValueCreate(axValueCGSize, unsafe.Pointer(&to.Size)) // #nosec G103 -- AXValueCreate copies a CGSize.
+			defer cfRelease(size)
+			sized = axUIElementSetAttributeValue(element, cfString("AXSize"), size)
+		}
 		if moved != axSuccess || sized != axSuccess {
 			return &frameRefused{window: w.id, moved: moved, sized: sized}
 		}

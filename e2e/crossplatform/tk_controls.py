@@ -27,6 +27,9 @@ def second_window():
     window.title('Second window')
     window.geometry('320x160+120+120')
     tk.Label(window, text='Independent top-level').place(x=20, y=20)
+    # Tk on Windows leaves a new top-level behind the one that has the
+    # focus; the other platforms bring it to the front on their own.
+    window.focus_force()
 
 
 buttons = [
