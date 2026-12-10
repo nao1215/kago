@@ -338,8 +338,9 @@ func (s *session) ActiveClient() uint64 {
 func (s *session) foreground(ctx context.Context, h win.HWND) error {
 	attempts := 0
 	var refused error
+	inFront := func() bool { return win.GetForegroundWindow() == h || s.heldByModal(h) }
 	return poll(ctx, func() (bool, error) {
-		if win.GetForegroundWindow() == h || s.heldByModal(h) {
+		if inFront() {
 			return true, nil
 		}
 		var err error
@@ -347,7 +348,7 @@ func (s *session) foreground(ctx context.Context, h win.HWND) error {
 			return false, err
 		}
 		attempts++
-		return win.GetForegroundWindow() == h || s.heldByModal(h), nil
+		return inFront(), nil
 	}, func(err error) error {
 		foreground := win.GetForegroundWindow()
 		if refused != nil {
@@ -365,13 +366,18 @@ func (s *session) heldByModal(h win.HWND) bool {
 		return false
 	}
 	foreground := win.HWND(s.ActiveClient())
-	if foreground == 0 || foreground == h {
-		return false
-	}
-	// The owner chain is short; the bound only guards against a cycle.
-	for owner, depth := foreground, 0; owner != 0 && depth < 32; depth++ {
-		owner = win.HWND(value(procGetWindow, uintptr(owner), ownerRelation))
-		if owner == h {
+	return foreground != 0 && foreground != h && ownedBy(foreground, h, func(w win.HWND) win.HWND {
+		return win.HWND(value(procGetWindow, uintptr(w), ownerRelation))
+	})
+}
+
+// ownedBy reports whether owner, read through the owner function, leads
+// from w to target. The owner chain is short; the bound only guards against
+// a cycle.
+func ownedBy(w, target win.HWND, owner func(win.HWND) win.HWND) bool {
+	for depth := 0; w != 0 && depth < 32; depth++ {
+		w = owner(w)
+		if w == target {
 			return true
 		}
 	}

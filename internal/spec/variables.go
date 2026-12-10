@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
-	"runtime"
 	"sort"
 	"strings"
 
@@ -189,20 +188,6 @@ const ShellCommandVariable = "KAGO_SHELL_COMMAND"
 // not app.env, that selects the shell for shell: true by its absolute path,
 // as ATAGO_SHELL does for atago.
 const ShellVariable = "KAGO_SHELL"
-
-// host is what shell resolution reads of the machine kago runs on.
-type host struct {
-	goos   string
-	getenv func(string) string
-	isFile func(string) bool
-}
-
-// thisHost is the machine kago runs on.
-var thisHost = host{goos: runtime.GOOS, getenv: os.Getenv, isFile: func(path string) bool {
-	// #nosec G703 -- SystemRoot, COMSPEC and KAGO_SHELL are machine configuration, not spec input; Stat only reads metadata.
-	info, err := os.Stat(path)
-	return err == nil && info.Mode().IsRegular()
-}}
 
 // shellCommand is how h runs command with shell: true, as atago does: the
 // shell KAGO_SHELL names, or else /bin/sh, and on Windows

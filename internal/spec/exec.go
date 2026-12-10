@@ -7,7 +7,7 @@ import "time"
 type Exec struct {
 	// Command is the command to run.
 	Command string `json:"command,omitempty"`
-	// Shell runs the command through /bin/sh -c.
+	// Shell runs the command through the shell of shell: true (see CommandLine).
 	Shell bool `json:"shell,omitempty"`
 	// Timeout bounds the command; zero means ExecTimeout.
 	Timeout Duration `json:"timeout,omitzero"`

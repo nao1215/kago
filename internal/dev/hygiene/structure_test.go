@@ -109,3 +109,21 @@ func TestDriverParityGuard(t *testing.T) {
 		}
 	}
 }
+
+func TestHostOS(t *testing.T) { rule(t, "K041") }
+func TestHostOSGuard(t *testing.T) {
+	for _, path := range []string{"internal/spec/resolve.go", "internal/engine/launch.go"} {
+		guard(t, "K041", path, "package p\nimport \"runtime\"\nvar goos = runtime.GOOS\n")
+		guard(t, "K041", path, "package p\nimport rt \"runtime\"\nfunc windows() bool { return rt.GOOS == \"windows\" }\n")
+	}
+	if got := Check(t.TempDir(), hostOSFile, []byte("package spec\nimport \"runtime\"\nvar goos = runtime.GOOS\n")); len(got["K041"]) != 0 {
+		t.Fatalf("the host file was rejected: %v", got["K041"])
+	}
+}
+
+func TestDragPathRule(t *testing.T) { rule(t, "K042") }
+func TestDragPathRuleGuard(t *testing.T) {
+	for _, path := range []string{"internal/driver/linux/input_linux.go", "internal/driver/windows/input_windows.go", "internal/driver/macos/input_darwin.go"} {
+		guard(t, "K042", path, "package d\nfunc drag(p []int) {\n\tfor i := 1; i <= 5; i++ {\n\t\t_ = p[0] + (p[2]-p[0])*i/5\n\t}\n}\n")
+	}
+}

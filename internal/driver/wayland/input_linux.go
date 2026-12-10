@@ -13,9 +13,6 @@ import (
 	"github.com/nao1215/kago/internal/driver/linuxhost"
 )
 
-// dragSteps is how many pointer motions a drag sends between its ends.
-const dragSteps = 5
-
 // clickGapMS is the event-time gap between the presses of a multi-click.
 // Wayland events carry the times kago writes, so the gap does not depend
 // on how fast kago sends them.
@@ -126,8 +123,8 @@ func (s *session) pointer(client rect, in driver.Input) error {
 			return errors.New("drag needs four coordinates")
 		}
 		return s.hold(btnLeft, func() error {
-			for i := 1; i <= dragSteps; i++ {
-				if err := moveTo(p[0]+(p[2]-p[0])*i/dragSteps, p[1]+(p[3]-p[1])*i/dragSteps); err != nil {
+			for _, q := range driver.DragPath(p) {
+				if err := moveTo(q.X, q.Y); err != nil {
 					return err
 				}
 			}

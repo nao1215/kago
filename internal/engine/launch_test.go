@@ -191,7 +191,11 @@ func TestLaunchResolvesCommandAndCwd(t *testing.T) {
 	suite.App.Command, suite.App.Shell = new("app | tee ${workdir}/log"), new(true)
 	f := newFake()
 	runFake(t, suite, options, f)
-	if f.launched.Command != "/bin/sh" || f.launched.Args[0] != "-c" || !strings.HasPrefix(f.launched.Args[1], "app | tee /") {
+	shell, err := spec.CommandLine("", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.launched.Command != shell.Name || f.launched.Args[0] != "-c" || !strings.HasPrefix(f.launched.Args[1], "app | tee /") {
 		t.Fatalf("shell launch %s %q", f.launched.Command, f.launched.Args)
 	}
 	suite.App.Command = new("app ${env:KAGO_TEST_UNSET_X}")

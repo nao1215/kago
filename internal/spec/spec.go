@@ -57,7 +57,7 @@ type App struct {
 	// Command is tokenized and executed directly, as atago's run.command,
 	// unless Shell is set; nil leaves it to the suite.
 	Command *string
-	// Shell runs Command through /bin/sh -c when true; nil leaves it to the suite.
+	// Shell runs Command through the shell of shell: true (see CommandLine) when true; nil leaves it to the suite.
 	Shell *bool
 	// Env overrides environment entries.
 	Env map[string]string
