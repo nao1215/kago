@@ -24,6 +24,8 @@ import (
 type cocoaApp struct {
 	// activity is the retained token of the latency-critical activity.
 	activity objc.ID
+	// slowStart is how long the first tick keeps the main thread busy.
+	slowStart time.Duration
 	// stderrGone is set once stderr took no more writes.
 	stderrGone      bool
 	state           uint32
@@ -120,6 +122,9 @@ func newCocoaApp() (*cocoaApp, error) {
 	if os.Getenv("KAGO_SPLASH") == "1" {
 		a.splashTicks = 15
 	}
+	if busy, err := time.ParseDuration(os.Getenv("KAGO_SLOW_START")); err == nil {
+		a.slowStart = busy
+	}
 	// Titled, closable unless the client has no close request, miniaturizable and resizable.
 	a.style = styleTitled | styleClosable | styleMiniaturizable | styleResizable
 	if os.Getenv("KAGO_DELETE") == "none" {
@@ -171,6 +176,15 @@ func (a *cocoaApp) startTimer() {
 func (a *cocoaApp) timerFired() {
 	if a.err != nil {
 		return
+	}
+	if a.slowStart > 0 {
+		// KAGO_SLOW_START keeps the main thread busy once its window is
+		// shown, as an application that loads its library at start does,
+		// so accessibility requests go unanswered meanwhile.
+		busy := a.slowStart
+		a.slowStart = 0
+		<-time.After(busy)
+		a.lastTick = time.Time{}
 	}
 	now := time.Now()
 	if !a.lastTick.IsZero() {
