@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The spec reference and the diagnostics page on the website show, for every key in each place and every code, the kago release that introduced it (Since); "unreleased" marks one merged to main but not yet released.
+
 ## [0.7.0] - 2026-12-10
 
 ### Added

@@ -41,8 +41,14 @@ func run() error {
 	if len(os.Args) == 3 && os.Args[1] == "atago-vocabulary" {
 		return atagoVocabulary(ctx, os.Args[2])
 	}
+	if len(os.Args) == 4 && os.Args[1] == "since" && os.Args[2] == "--stamp" {
+		return stampSince(os.Args[3])
+	}
+	if len(os.Args) == 2 && os.Args[1] == "since" {
+		return backfillSince(ctx)
+	}
 	if len(os.Args) != 2 {
-		return fmt.Errorf("usage: go tool kagodev lint|deadcode|generate|scan-shots|atago-vocabulary VERSION")
+		return fmt.Errorf("usage: go tool kagodev lint|deadcode|generate|scan-shots|atago-vocabulary VERSION|since [--stamp VERSION]")
 	}
 	if os.Args[1] == "scan-shots" {
 		return scanShots()
@@ -246,7 +252,72 @@ func generate() error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(hygiene.AlignmentPath, hygiene.AtagoAlignment(spec.Vocabulary(), snapshot), 0600)
+	if err := os.WriteFile(hygiene.AlignmentPath, hygiene.AtagoAlignment(spec.Vocabulary(), snapshot), 0600); err != nil {
+		return err
+	}
+	return syncSince(hygiene.Since{})
+}
+
+// syncSince rewrites schema/since.json to hold the current keys and
+// diagnostics: released stamps stay, a new entry takes its release from
+// released or is unreleased, and a removed entry is dropped.
+func syncSince(released hygiene.Since) error {
+	old, err := readSince()
+	if err != nil {
+		return err
+	}
+	vocabulary, catalog, err := hygiene.CurrentSinceSources()
+	if err != nil {
+		return err
+	}
+	synced, err := hygiene.SyncSince(old, released, vocabulary, catalog)
+	if err != nil {
+		return err
+	}
+	return writeSince(synced)
+}
+
+// backfillSince is syncSince with the release of each entry taken from the
+// schema files of the repository's release tags.
+func backfillSince(ctx context.Context) error {
+	out, err := process.Run(ctx, "", os.Environ(), "git", "tag", "--list", "v*")
+	if err != nil {
+		return fmt.Errorf("git tag: %w\n%s", err, out)
+	}
+	read := func(tag, file string) ([]byte, error) {
+		return process.Run(ctx, "", os.Environ(), "git", "show", tag+":"+file)
+	}
+	return syncSince(hygiene.ReleasedSince(strings.Fields(string(out)), read))
+}
+
+// stampSince replaces every unreleased entry of schema/since.json with
+// version; the release pull request runs it.
+func stampSince(version string) error {
+	s, err := readSince()
+	if err != nil {
+		return err
+	}
+	if err := hygiene.StampSince(s, version); err != nil {
+		return err
+	}
+	return writeSince(s)
+}
+
+// readSince reads schema/since.json; a missing file is an empty record.
+func readSince() (hygiene.Since, error) {
+	data, err := os.ReadFile(hygiene.SincePath)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return hygiene.Since{}, err
+	}
+	return hygiene.ParseSince(data)
+}
+
+func writeSince(s hygiene.Since) error {
+	data, err := hygiene.MarshalSince(s)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(hygiene.SincePath, data, 0600)
 }
 
 // atagoVocabulary downloads the atago module at version and snapshots its schema keys.

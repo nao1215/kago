@@ -2,12 +2,17 @@
      `go tool kagodev generate` writes from the spec package. Each line is
        key | scopes | kind | required: S | choice: S | meaning
      and every scope (Spec, App, Step, ...) gets one section listing its keys.
+     The Since column is the release schema/since.json records for the key in
+     that scope.
      The order below puts the sections in reading order; a scope it leaves out
      is appended under its own name, so a new object cannot go missing. Use as
      {{% vocabulary %}} so the output is Markdown and joins the table of
      contents. */ -}}
 {{- $src := resources.Get "schema/vocabulary.txt" -}}
 {{- if not $src }}{{ errorf "vocabulary shortcode: schema/vocabulary.txt is not mounted" }}{{ end -}}
+{{- $sinceSrc := resources.Get "schema/since.json" -}}
+{{- if not $sinceSrc }}{{ errorf "vocabulary shortcode: schema/since.json is not mounted" }}{{ end -}}
+{{- $since := ($sinceSrc | transform.Unmarshal).keys -}}
 {{- $order := slice "Spec" "Suite" "Scenario" "App" "Fixture" "Idle" "Quit" "Settling" "Threshold" "Step" "Repeat" "Shot" "Wait" "Record" "Until" "Assert" "RSSGrowth" -}}
 {{- $rows := slice -}}
 {{- $scopes := slice -}}
@@ -40,7 +45,7 @@
   {{- with $choices -}}
     {{- $out = printf "%sSets exactly one of %s.\n\n" $out (delimit . ", " " or ") -}}
   {{- end -}}
-  {{- $out = printf "%s| Key | Kind | Meaning |\n|---|---|---|\n" $out -}}
+  {{- $out = printf "%s| Key | Kind | Since | Meaning |\n|---|---|---|---|\n" $out -}}
   {{- range $r := $rows -}}
     {{- if in $r.scopes $scope -}}
       {{- $kind := $r.kind -}}
@@ -52,7 +57,9 @@
       {{- $notes := "" -}}
       {{- if in $r.required $scope }}{{ $notes = "**Required.** " }}{{ end -}}
       {{- if in $r.choice $scope }}{{ $notes = printf "%s**Choice.** " $notes }}{{ end -}}
-      {{- $out = printf "%s| `%s` | %s | %s%s |\n" $out $r.key $kindCell $notes (partial "md-cell.html" $r.meaning) -}}
+      {{- $release := index $since (printf "%s.%s" $scope $r.key) -}}
+      {{- if not $release }}{{ errorf "vocabulary shortcode: schema/since.json lacks %s.%s; run go tool kagodev generate" $scope $r.key }}{{ end -}}
+      {{- $out = printf "%s| `%s` | %s | %s | %s%s |\n" $out $r.key $kindCell $release $notes (partial "md-cell.html" $r.meaning) -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}

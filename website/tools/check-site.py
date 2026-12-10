@@ -8,8 +8,10 @@ built site directory:
 
 Each generated page must contain, in its rendered HTML:
 
-  /reference/     every key of schema/vocabulary.txt under every scope listing it
-  /diagnostics/   every code, summary and fix of schema/diagnostics.json
+  /reference/     every key of schema/vocabulary.txt under every scope listing it,
+                  in a row showing its release from schema/since.json
+  /diagnostics/   every code, summary and fix of schema/diagnostics.json, and
+                  each code's release from schema/since.json in the index
   /atago/         every key of schema/atago-alignment.txt
   /applications/  every spec under e2e/thirdparty, and every scenario name
                   in them
@@ -42,10 +44,25 @@ def sections(text):
     return out
 
 
+def load_since(root):
+    with open(os.path.join(root, "schema", "since.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def row_of(body, first_cell):
+    """The table row of body whose first cell is first_cell, or None.
+    Attribute quotes are dropped, as the minifier drops them."""
+    for row in re.split(r"<tr>", body.replace('"', ""))[1:]:
+        if row.startswith(f"<td>{first_cell}"):
+            return row
+    return None
+
+
 def check_reference(root, public):
     errors = []
     text = page_text(public, "reference")
     found = sections(text)
+    since = load_since(root)["keys"]
     with open(os.path.join(root, "schema", "vocabulary.txt"), encoding="utf-8") as f:
         lines = [line for line in f.read().splitlines() if line.strip() and not line.startswith("#")]
     if not lines:
@@ -62,6 +79,13 @@ def check_reference(root, public):
                 errors.append(f"/reference/: no section for scope {scope}")
             elif f"<code>{key}</code>" not in body:
                 errors.append(f"/reference/: key {key} missing under {scope}")
+            else:
+                release = since.get(f"{scope}.{key}")
+                row = row_of(body, f"<code>{key}</code>")
+                if release is None:
+                    errors.append(f"schema/since.json: no release for {scope}.{key}")
+                elif row is None or f"<td>{release}<" not in row:
+                    errors.append(f"/reference/: key {key} under {scope} does not show since {release}")
     if "<table>" not in text:
         errors.append("/reference/: no table rendered")
     return errors
@@ -75,7 +99,15 @@ def check_diagnostics(root, public):
     if not entries:
         errors.append("schema/diagnostics.json lists no diagnostics")
     found = sections(text)
+    since = load_since(root)["diagnostics"]
+    index = text.split("<h2", 1)[0]
     for entry in entries:
+        release = since.get(entry["code"])
+        row = row_of(index, f'<a href=#{entry["code"].lower()}>{entry["code"]}</a>')
+        if release is None:
+            errors.append(f"schema/since.json: no release for {entry['code']}")
+        elif row is None or f"<td>{release}<" not in row:
+            errors.append(f"/diagnostics/: {entry['code']} does not show since {release}")
         body = found.get(entry["code"].lower())
         if body is None:
             errors.append(f"/diagnostics/: no section for {entry['code']}")

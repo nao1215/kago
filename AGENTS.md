@@ -42,5 +42,6 @@ When you move or replace behavior, delete the superseded code, duplicate logic a
 - Run `make test`, `make lint` and `make e2e` before every push.
 - Verify GUI behaviour on CI. `ci.yml`, `thirdparty.yml` and `rosier.yml` run the real applications on the runner image; a local run does not prove a CI result. Dispatch a workflow on your branch with `gh workflow run <file> -R nao1215/kago --ref <branch>` and read the uploaded evidence when it fails.
 - Never re-approve images to make a failure go away. Approve only when a change makes a scenario legitimately show something else, and name in the commit the images that changed and why.
+- `go tool kagodev generate` keeps `schema/since.json` in step with the vocabulary and the diagnostics: a new key or code is recorded as `unreleased`. The release pull request, on a branch named `release/vX.Y.Z`, runs `go tool kagodev since --stamp vX.Y.Z` and commits the result; CI fails a release branch whose `schema/since.json` still holds `unreleased`.
 - Report the commits, the commands you ran and their results, limitations, and remaining work.
 - Do not use `pkill` or `pgrep -f`; stop only the processes you started.

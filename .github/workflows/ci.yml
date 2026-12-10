@@ -163,6 +163,27 @@ jobs:
           path: ${{ runner.temp }}/coverage-macos
           retention-days: 7
 
+  # A release pull request stamps the keys and diagnostics merged since the
+  # last release with the new version, so the website's Since column never
+  # shows "unreleased" for a released key.
+  release-since:
+    name: release stamps schema/since.json
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'release/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: No unreleased entries
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if grep -q '"unreleased"' schema/since.json; then
+            echo "::error file=schema/since.json::$HEAD_REF is a release branch but schema/since.json still holds \"unreleased\"; run go tool kagodev since --stamp vX.Y.Z with the version being released and commit the result"
+            exit 1
+          fi
+
   cross-build:
     name: cross-build (darwin and windows)
     runs-on: ubuntu-latest
