@@ -71,11 +71,9 @@ func TestTypeEvents(t *testing.T) {
 
 func TestClickEventsCountTheClicks(t *testing.T) {
 	events := clickEvents(image.Pt(3, 4), "", 2, flagShift)
-	want := []event{
-		{Kind: "down", X: 3, Y: 4, Button: "left", Clicks: 1, Flags: flagShift},
-		{Kind: "up", X: 3, Y: 4, Button: "left", Clicks: 1, Flags: flagShift, Pause: clickGap},
-		{Kind: "down", X: 3, Y: 4, Button: "left", Clicks: 2, Flags: flagShift},
-		{Kind: "up", X: 3, Y: 4, Button: "left", Clicks: 2, Flags: flagShift},
+	want := [][]event{
+		{{Kind: "down", X: 3, Y: 4, Button: "left", Clicks: 1, Flags: flagShift}, {Kind: "up", X: 3, Y: 4, Button: "left", Clicks: 1, Flags: flagShift}},
+		{{Kind: "down", X: 3, Y: 4, Button: "left", Clicks: 2, Flags: flagShift}, {Kind: "up", X: 3, Y: 4, Button: "left", Clicks: 2, Flags: flagShift}},
 	}
 	if !reflect.DeepEqual(events, want) {
 		t.Fatalf("events %+v, want %+v", events, want)

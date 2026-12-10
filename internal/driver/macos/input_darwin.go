@@ -37,8 +37,6 @@ type event struct {
 	Lines int
 	// Flags are the modifier flags the event carries.
 	Flags uint64
-	// Pause is how long post waits after the event, in milliseconds.
-	Pause int
 }
 
 // keyPress is a key a chord presses: a virtual key, the modifier flag it
@@ -221,11 +219,6 @@ func (s *session) post(ctx context.Context, events []event) error {
 		cgEventSetFlags(created, e.Flags)
 		cgEventPost(sessionTap, created)
 		cfRelease(created)
-		if e.Pause > 0 {
-			if err := driver.Pause(ctx, time.Duration(e.Pause)*time.Millisecond); err != nil {
-				return err
-			}
-		}
 	}
 	return nil
 }
@@ -284,8 +277,9 @@ func (s *session) dragRead(ctx context.Context) error {
 	return driver.Pause(ctx, dragGap)
 }
 
-// clickGap is the time, in milliseconds, between the presses of a
-// multi-click: well inside the double-click interval (500 ms by default).
+// clickGap is the time, in milliseconds, between the application's reading
+// of one click of a multi-click and the press of the next: well inside the
+// double-click interval (500 ms by default).
 const clickGap = 30
 
 // pointer moves to the first point in the client area of w and clicks,
@@ -345,29 +339,45 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input, fla
 		}
 		return s.scroll(ctx, start, wheelEvents(p[2], flags))
 	case driver.Click:
-		return s.post(ctx, clickEvents(start, in.Button, in.Count, flags))
+		// Each further click waits until the application read the one
+		// before, then rests clickGap. The window server stamps an event
+		// when it delivers it, so a pause between posts alone could reach
+		// the application as a smaller gap: presses posted 30 ms apart
+		// arrived 17 ms apart on a CI runner (TestHeadlessDoubleClickGap).
+		for i, click := range clickEvents(start, in.Button, in.Count, flags) {
+			if i > 0 {
+				if err := s.fence(ctx); err != nil {
+					return err
+				}
+				if err := driver.Pause(ctx, clickGap*time.Millisecond); err != nil {
+					return err
+				}
+			}
+			if err := s.post(ctx, click); err != nil {
+				return err
+			}
+		}
+		return nil
 	default:
 		return fmt.Errorf("unknown input %q", in.Kind)
 	}
 }
 
-// clickEvents presses and releases b count times at the point, each press
-// numbered as the click count the application reads, clickGap apart.
-func clickEvents(at image.Point, b driver.Button, count int, flags uint64) []event {
+// clickEvents returns the press and the release of each of count clicks
+// of b at the point, each press numbered as the click count the application
+// reads.
+func clickEvents(at image.Point, b driver.Button, count int, flags uint64) [][]event {
 	if b == "" {
 		b = driver.Left
 	}
-	count = max(count, 1)
-	events := make([]event, 0, 2*count)
-	for i := 1; i <= count; i++ {
-		events = append(events,
-			event{Kind: "down", X: at.X, Y: at.Y, Button: string(b), Clicks: i, Flags: flags},
-			event{Kind: "up", X: at.X, Y: at.Y, Button: string(b), Clicks: i, Flags: flags})
-		if i < count {
-			events[len(events)-1].Pause = clickGap
-		}
+	clicks := make([][]event, 0, max(count, 1))
+	for i := 1; i <= max(count, 1); i++ {
+		clicks = append(clicks, []event{
+			{Kind: "down", X: at.X, Y: at.Y, Button: string(b), Clicks: i, Flags: flags},
+			{Kind: "up", X: at.X, Y: at.Y, Button: string(b), Clicks: i, Flags: flags},
+		})
 	}
-	return events
+	return clicks
 }
 
 // scroll posts wheel notches one at a time at the point. macOS joins a
