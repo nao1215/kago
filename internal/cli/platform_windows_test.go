@@ -72,6 +72,10 @@ func TestWindowsShellCommand(t *testing.T) {
 func TestWindowsShellKeepsBackslashes(t *testing.T) {
 	const bash = `C:\Program Files\Git\bin\bash.exe`
 	if _, err := os.Stat(bash); err != nil {
+		// The GitHub runners have it, so the check runs there for sure.
+		if os.Getenv("GITHUB_ACTIONS") == "true" {
+			t.Fatalf("no Git for Windows bash on the runner: %v", err)
+		}
 		t.Skipf("no Git for Windows bash: %v", err)
 	}
 	t.Setenv(spec.ShellVariable, bash)
