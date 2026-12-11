@@ -34,8 +34,10 @@ func TestThirdpartyMatrixGuard(t *testing.T) {
 		"status":    "ascii/GTK4: missing or invalid cell",
 		"spec":      "code.kago.yaml",
 		"matrix":    "unknown field",
+		"repeat":    "iced.kago.yaml: iced-child-process app repeats the suite's Cwd",
+		"repeatEnv": "iced.kago.yaml: iced-child-process app repeats the suite's env LANG",
 	}
-	for _, change := range []string{"input", "shot", "toolkit", "reason", "waiver", "mask", "delay", "header", "ownership", "isolation", "locale", "version", "duplicate", "row", "status", "spec", "matrix"} {
+	for _, change := range []string{"input", "shot", "toolkit", "reason", "waiver", "mask", "delay", "header", "ownership", "isolation", "locale", "version", "duplicate", "row", "status", "spec", "matrix", "repeat", "repeatEnv"} {
 		t.Run(change, func(t *testing.T) {
 			fixture := fstest.MapFS{}
 			paths, err := fs.Glob(original, "*")
@@ -85,8 +87,11 @@ func TestThirdpartyMatrixGuard(t *testing.T) {
 	}
 }
 
+// iceChild is the command line of iced's child-process scenario app.
+const iceChild = "    command: /usr/bin/python3 fixtures/launch.py --child -- ../../bin/thirdparty/rust/release/kago-iced-example\n"
+
 // changeThirdpartyFile breaks one header, environment entry or matrix field of
-// the code spec or the matrix for the guard case change.
+// the code or iced spec or the matrix for the guard case change.
 func changeThirdpartyFile(change, path, text string) string {
 	edits := map[string]map[string][2]string{
 		"code.kago.yaml": {
@@ -95,6 +100,11 @@ func changeThirdpartyFile(change, path, text string) string {
 			"isolation": {"HOME: '${workdir}/home'", "HOME: '/tmp/home'"},
 			"locale":    {"LANG: C.UTF-8", "LANG: en_US.UTF-8"},
 			"spec":      {"version: '1'", "version: '9'"},
+		},
+		"iced.kago.yaml": {
+			// A scenario app copying the suite's values instead of inheriting them.
+			"repeat":    {iceChild, iceChild + "    cwd: ${specdir}\n"},
+			"repeatEnv": {iceChild, iceChild + "    env:\n      LANG: C.UTF-8\n"},
 		},
 		"matrix.yaml": {
 			"version":   {"version: 1", "version: 2"},
