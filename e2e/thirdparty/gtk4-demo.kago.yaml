@@ -101,29 +101,6 @@ scenarios:
 - name: gtk4-demo-cursor
   app:
     command: gtk4-demo --run=entry_undo
-    cwd: ${specdir}
-    size:
-    - 1024
-    - 768
-    env:
-      HOME: '${workdir}/home'
-      XDG_CONFIG_HOME: '${workdir}/config'
-      XDG_DATA_HOME: '${workdir}/data'
-      XDG_CACHE_HOME: '${workdir}/cache'
-      XDG_STATE_HOME: '${workdir}/state'
-      LANG: C.UTF-8
-      LC_ALL: C.UTF-8
-      TZ: UTC
-      GTK_THEME: Adwaita:light
-      GDK_BACKEND: x11
-      QT_QPA_PLATFORM: xcb
-      QT_STYLE_OVERRIDE: Fusion
-      QT_SCALE_FACTOR: '1'
-      GDK_SCALE: '1'
-      GSETTINGS_BACKEND: memory
-      SDL_VIDEODRIVER: x11
-      WINIT_UNIX_BACKEND: x11
-      DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
     fixtures:
     - path: home/.keep
     - path: config/.keep
@@ -142,7 +119,6 @@ scenarios:
         gtk-theme-name=Adwaita
         gtk-application-prefer-dark-theme=false
         gtk-cursor-blink=true
-    timeout: 60s
   settling:
     stable_for: 800ms
     timeout: 5s
@@ -165,95 +141,11 @@ scenarios:
 - name: gtk4-demo-child-process
   app:
     command: /usr/bin/python3 fixtures/launch.py --child -- gtk4-demo --run=entry_undo
-    cwd: ${specdir}
-    size:
-    - 1024
-    - 768
-    env:
-      HOME: '${workdir}/home'
-      XDG_CONFIG_HOME: '${workdir}/config'
-      XDG_DATA_HOME: '${workdir}/data'
-      XDG_CACHE_HOME: '${workdir}/cache'
-      XDG_STATE_HOME: '${workdir}/state'
-      LANG: C.UTF-8
-      LC_ALL: C.UTF-8
-      TZ: UTC
-      GTK_THEME: Adwaita:light
-      GDK_BACKEND: x11
-      QT_QPA_PLATFORM: xcb
-      QT_STYLE_OVERRIDE: Fusion
-      QT_SCALE_FACTOR: '1'
-      GDK_SCALE: '1'
-      GSETTINGS_BACKEND: memory
-      SDL_VIDEODRIVER: x11
-      WINIT_UNIX_BACKEND: x11
-      DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
-    fixtures:
-    - path: home/.keep
-    - path: config/.keep
-    - path: data/.keep
-    - path: cache/.keep
-    - path: state/.keep
-    - path: config/gtk-3.0/settings.ini
-      content: |
-        [Settings]
-        gtk-theme-name=Adwaita
-        gtk-application-prefer-dark-theme=false
-        gtk-cursor-blink=false
-    - path: config/gtk-4.0/settings.ini
-      content: |
-        [Settings]
-        gtk-theme-name=Adwaita
-        gtk-application-prefer-dark-theme=false
-        gtk-cursor-blink=false
-    timeout: 60s
   steps:
   - shot: feature-child-process
 - name: gtk4-demo-splash
   app:
     command: /usr/bin/python3 fixtures/launch.py --child --splash GTK4 -- gtk4-demo --run=entry_undo
-    cwd: ${specdir}
-    size:
-    - 1024
-    - 768
-    env:
-      HOME: '${workdir}/home'
-      XDG_CONFIG_HOME: '${workdir}/config'
-      XDG_DATA_HOME: '${workdir}/data'
-      XDG_CACHE_HOME: '${workdir}/cache'
-      XDG_STATE_HOME: '${workdir}/state'
-      LANG: C.UTF-8
-      LC_ALL: C.UTF-8
-      TZ: UTC
-      GTK_THEME: Adwaita:light
-      GDK_BACKEND: x11
-      QT_QPA_PLATFORM: xcb
-      QT_STYLE_OVERRIDE: Fusion
-      QT_SCALE_FACTOR: '1'
-      GDK_SCALE: '1'
-      GSETTINGS_BACKEND: memory
-      SDL_VIDEODRIVER: x11
-      WINIT_UNIX_BACKEND: x11
-      DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
-    fixtures:
-    - path: home/.keep
-    - path: config/.keep
-    - path: data/.keep
-    - path: cache/.keep
-    - path: state/.keep
-    - path: config/gtk-3.0/settings.ini
-      content: |
-        [Settings]
-        gtk-theme-name=Adwaita
-        gtk-application-prefer-dark-theme=false
-        gtk-cursor-blink=false
-    - path: config/gtk-4.0/settings.ini
-      content: |
-        [Settings]
-        gtk-theme-name=Adwaita
-        gtk-application-prefer-dark-theme=false
-        gtk-cursor-blink=false
-    timeout: 60s
   steps:
   - shot: feature-splash
   - wait:
@@ -266,48 +158,6 @@ scenarios:
     # gtk4-demo-application cannot build its window with this GTK (invalid
     # property session-id); the print editor example has a GtkPopoverMenuBar.
     command: gtk4-print-editor
-    cwd: ${specdir}
-    size:
-    - 1024
-    - 768
-    env:
-      HOME: '${workdir}/home'
-      XDG_CONFIG_HOME: '${workdir}/config'
-      XDG_DATA_HOME: '${workdir}/data'
-      XDG_CACHE_HOME: '${workdir}/cache'
-      XDG_STATE_HOME: '${workdir}/state'
-      LANG: C.UTF-8
-      LC_ALL: C.UTF-8
-      TZ: UTC
-      GTK_THEME: Adwaita:light
-      GDK_BACKEND: x11
-      QT_QPA_PLATFORM: xcb
-      QT_STYLE_OVERRIDE: Fusion
-      QT_SCALE_FACTOR: '1'
-      GDK_SCALE: '1'
-      GSETTINGS_BACKEND: memory
-      SDL_VIDEODRIVER: x11
-      WINIT_UNIX_BACKEND: x11
-      DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
-    fixtures:
-    - path: home/.keep
-    - path: config/.keep
-    - path: data/.keep
-    - path: cache/.keep
-    - path: state/.keep
-    - path: config/gtk-3.0/settings.ini
-      content: |
-        [Settings]
-        gtk-theme-name=Adwaita
-        gtk-application-prefer-dark-theme=false
-        gtk-cursor-blink=false
-    - path: config/gtk-4.0/settings.ini
-      content: |
-        [Settings]
-        gtk-theme-name=Adwaita
-        gtk-application-prefer-dark-theme=false
-        gtk-cursor-blink=false
-    timeout: 60s
   steps:
   - key: f10
     stable_for: 600ms
@@ -315,48 +165,6 @@ scenarios:
 - name: gtk4-demo-dialog
   app:
     command: gtk4-demo --run=dialog
-    cwd: ${specdir}
-    size:
-    - 1024
-    - 768
-    env:
-      HOME: '${workdir}/home'
-      XDG_CONFIG_HOME: '${workdir}/config'
-      XDG_DATA_HOME: '${workdir}/data'
-      XDG_CACHE_HOME: '${workdir}/cache'
-      XDG_STATE_HOME: '${workdir}/state'
-      LANG: C.UTF-8
-      LC_ALL: C.UTF-8
-      TZ: UTC
-      GTK_THEME: Adwaita:light
-      GDK_BACKEND: x11
-      QT_QPA_PLATFORM: xcb
-      QT_STYLE_OVERRIDE: Fusion
-      QT_SCALE_FACTOR: '1'
-      GDK_SCALE: '1'
-      GSETTINGS_BACKEND: memory
-      SDL_VIDEODRIVER: x11
-      WINIT_UNIX_BACKEND: x11
-      DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
-    fixtures:
-    - path: home/.keep
-    - path: config/.keep
-    - path: data/.keep
-    - path: cache/.keep
-    - path: state/.keep
-    - path: config/gtk-3.0/settings.ini
-      content: |
-        [Settings]
-        gtk-theme-name=Adwaita
-        gtk-application-prefer-dark-theme=false
-        gtk-cursor-blink=false
-    - path: config/gtk-4.0/settings.ini
-      content: |
-        [Settings]
-        gtk-theme-name=Adwaita
-        gtk-application-prefer-dark-theme=false
-        gtk-cursor-blink=false
-    timeout: 60s
   steps:
   # GTK 4 hides the keyboard focus ring of the main window three seconds
   # after its last key press there, alt-m; the esc goes to the dialog. Whether
@@ -375,48 +183,6 @@ scenarios:
 - name: gtk4-demo-second-window
   app:
     command: gtk4-demo
-    cwd: ${specdir}
-    size:
-    - 1024
-    - 768
-    env:
-      HOME: '${workdir}/home'
-      XDG_CONFIG_HOME: '${workdir}/config'
-      XDG_DATA_HOME: '${workdir}/data'
-      XDG_CACHE_HOME: '${workdir}/cache'
-      XDG_STATE_HOME: '${workdir}/state'
-      LANG: C.UTF-8
-      LC_ALL: C.UTF-8
-      TZ: UTC
-      GTK_THEME: Adwaita:light
-      GDK_BACKEND: x11
-      QT_QPA_PLATFORM: xcb
-      QT_STYLE_OVERRIDE: Fusion
-      QT_SCALE_FACTOR: '1'
-      GDK_SCALE: '1'
-      GSETTINGS_BACKEND: memory
-      SDL_VIDEODRIVER: x11
-      WINIT_UNIX_BACKEND: x11
-      DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
-    fixtures:
-    - path: home/.keep
-    - path: config/.keep
-    - path: data/.keep
-    - path: cache/.keep
-    - path: state/.keep
-    - path: config/gtk-3.0/settings.ini
-      content: |
-        [Settings]
-        gtk-theme-name=Adwaita
-        gtk-application-prefer-dark-theme=false
-        gtk-cursor-blink=false
-    - path: config/gtk-4.0/settings.ini
-      content: |
-        [Settings]
-        gtk-theme-name=Adwaita
-        gtk-application-prefer-dark-theme=false
-        gtk-cursor-blink=false
-    timeout: 60s
   # gtk4-demo-application, the GtkApplication example, cannot build its window
   # with this GTK (invalid property session-id). The demo browser's Run button
   # opens the selected demo as a second top-level instead.
@@ -431,48 +197,6 @@ scenarios:
 - name: gtk4-demo-animation
   app:
     command: gtk4-demo --run=stack
-    cwd: ${specdir}
-    size:
-    - 1024
-    - 768
-    env:
-      HOME: '${workdir}/home'
-      XDG_CONFIG_HOME: '${workdir}/config'
-      XDG_DATA_HOME: '${workdir}/data'
-      XDG_CACHE_HOME: '${workdir}/cache'
-      XDG_STATE_HOME: '${workdir}/state'
-      LANG: C.UTF-8
-      LC_ALL: C.UTF-8
-      TZ: UTC
-      GTK_THEME: Adwaita:light
-      GDK_BACKEND: x11
-      QT_QPA_PLATFORM: xcb
-      QT_STYLE_OVERRIDE: Fusion
-      QT_SCALE_FACTOR: '1'
-      GDK_SCALE: '1'
-      GSETTINGS_BACKEND: memory
-      SDL_VIDEODRIVER: x11
-      WINIT_UNIX_BACKEND: x11
-      DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
-    fixtures:
-    - path: home/.keep
-    - path: config/.keep
-    - path: data/.keep
-    - path: cache/.keep
-    - path: state/.keep
-    - path: config/gtk-3.0/settings.ini
-      content: |
-        [Settings]
-        gtk-theme-name=Adwaita
-        gtk-application-prefer-dark-theme=false
-        gtk-cursor-blink=false
-    - path: config/gtk-4.0/settings.ini
-      content: |
-        [Settings]
-        gtk-theme-name=Adwaita
-        gtk-application-prefer-dark-theme=false
-        gtk-cursor-blink=false
-    timeout: 60s
   steps:
   - click:
     - 120
@@ -482,50 +206,11 @@ scenarios:
 - name: gtk4-demo-delayed-redraw
   app:
     command: gtk4-demo --run=search_entry
-    cwd: ${specdir}
     # The search_entry demo window is not resizable; GTK restores its natural
     # size (356x175 under the CI fonts) after the first relayout.
     size:
     - 356
     - 175
-    env:
-      HOME: '${workdir}/home'
-      XDG_CONFIG_HOME: '${workdir}/config'
-      XDG_DATA_HOME: '${workdir}/data'
-      XDG_CACHE_HOME: '${workdir}/cache'
-      XDG_STATE_HOME: '${workdir}/state'
-      LANG: C.UTF-8
-      LC_ALL: C.UTF-8
-      TZ: UTC
-      GTK_THEME: Adwaita:light
-      GDK_BACKEND: x11
-      QT_QPA_PLATFORM: xcb
-      QT_STYLE_OVERRIDE: Fusion
-      QT_SCALE_FACTOR: '1'
-      GDK_SCALE: '1'
-      GSETTINGS_BACKEND: memory
-      SDL_VIDEODRIVER: x11
-      WINIT_UNIX_BACKEND: x11
-      DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
-    fixtures:
-    - path: home/.keep
-    - path: config/.keep
-    - path: data/.keep
-    - path: cache/.keep
-    - path: state/.keep
-    - path: config/gtk-3.0/settings.ini
-      content: |
-        [Settings]
-        gtk-theme-name=Adwaita
-        gtk-application-prefer-dark-theme=false
-        gtk-cursor-blink=false
-    - path: config/gtk-4.0/settings.ini
-      content: |
-        [Settings]
-        gtk-theme-name=Adwaita
-        gtk-application-prefer-dark-theme=false
-        gtk-cursor-blink=false
-    timeout: 60s
   steps:
   - type: search text
     stable_for: 600ms

@@ -3,6 +3,7 @@ package hygiene
 import (
 	"fmt"
 	"io/fs"
+	"reflect"
 	"slices"
 	"strings"
 	"unicode"
@@ -59,15 +60,9 @@ func CheckThirdparty(root fs.FS) []string {
 		}
 		issues = append(issues, checkThirdpartySpec(path, source, suite)...)
 		for _, scenario := range suite.Scenarios {
-			app := suite.App
-			if scenario.App != nil {
-				app = *scenario.App
-			}
-			settles := suite.Settling.AfterInput == nil || *suite.Settling.AfterInput
-			if scenario.Settling != nil && scenario.Settling.AfterInput != nil {
-				settles = *scenario.Settling.AfterInput
-			}
-			collectCoverage(scenario.Steps, app, settles, found[toolkit])
+			// The app and settling kago runs: a scenario's app merges over the suite's.
+			resolved := suite.Resolve(scenario)
+			collectCoverage(scenario.Steps, resolved.App, resolved.Settling.AfterInput, found[toolkit])
 		}
 	}
 	return append(issues, checkCoverageCells(matrix, found)...)
@@ -93,7 +88,8 @@ func checkThirdpartySpec(path string, source []byte, suite *spec.Spec) []string 
 	apps := []spec.App{suite.App}
 	for _, scenario := range suite.Scenarios {
 		if scenario.App != nil {
-			apps = append(apps, *scenario.App)
+			apps = append(apps, suite.Resolve(scenario).App)
+			issues = append(issues, repeatedAppKeys(path, scenario.Name, suite.App, *scenario.App)...)
 		}
 	}
 	for _, app := range apps {
@@ -111,6 +107,32 @@ func checkThirdpartySpec(path string, source []byte, suite *spec.Spec) []string 
 	}
 	return issues
 }
+
+// repeatedAppKeys names what a scenario's app writes again with the suite's
+// value. kago merges a scenario's env over the suite's and keeps every key the
+// scenario leaves out, so a copy only drifts from the suite unnoticed.
+func repeatedAppKeys(path, scenario string, suite, app spec.App) []string {
+	var issues []string
+	for key, value := range app.Env {
+		if suiteValue, ok := suite.Env[key]; ok && suiteValue == value {
+			issues = append(issues, path+": "+scenario+" app repeats the suite's env "+key)
+		}
+	}
+	suiteValue, value := reflect.ValueOf(suite), reflect.ValueOf(app)
+	for i := range value.NumField() {
+		name := value.Type().Field(i).Name
+		field := value.Field(i)
+		if name == "Command" || name == "Env" || field.IsZero() {
+			continue
+		}
+		if reflect.DeepEqual(field.Interface(), suiteValue.Field(i).Interface()) {
+			issues = append(issues, path+": "+scenario+" app repeats the suite's "+name)
+		}
+	}
+	slices.Sort(issues)
+	return issues
+}
+
 func checkCoverageCells(matrix coverageMatrix, found map[string]map[string]bool) []string {
 	var issues []string
 	if matrix.Version != 1 {
