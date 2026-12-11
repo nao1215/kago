@@ -161,10 +161,9 @@ scenarios:
   - shot: drag-selection
   - click: [150, 238]
     button: right
+  # Swing draws a menu that fits inside the window as part of it.
   - shot: context-menu
-    window: active
   - key: esc
-    window: active
   - shot: context-dismissed
   - wheel: [500, 400, 3]
   - shot: wheel-scrolled
@@ -172,9 +171,7 @@ scenarios:
   steps:
   - click: [17, 9]
   - shot: menu-open
-    window: active
   - key: esc
-    window: active
   - shot: menu-dismissed
 - name: jedit-dialog
   settling:
@@ -192,6 +189,7 @@ scenarios:
       - [12, 28, 362, 32]
       - [84, 389, 318, 22]
     window: active
-  - key: esc
+  # Its Close button: Escape leaves the dialog open.
+  - click: [450, 172]
     window: active
   - shot: dialog-closed
