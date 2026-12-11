@@ -1,6 +1,7 @@
 """Offline contracts for approval order, failure retention and app selection."""
 import importlib.util
 import io
+import re
 import json
 import socket
 from pathlib import Path
@@ -9,6 +10,11 @@ import unittest
 from unittest.mock import patch
 
 import yaml
+
+class Response(io.BytesIO):
+    """A urlopen result serving fixed bytes."""
+    def __enter__(self): return self
+    def __exit__(self, *error): self.close()
 
 module = importlib.util.spec_from_file_location('thirdparty_runner', Path(__file__).with_name('run.py'))
 runner = importlib.util.module_from_spec(module)
@@ -25,6 +31,26 @@ class RunnerContracts(unittest.TestCase):
             for other in tables[number+1:]:
                 self.assertEqual(set(), table & other)
 
+    def test_every_download_is_where_its_spec_runs_it(self):
+        # The pinned version names the release in the URL, and the spec's
+        # command lies below bin/thirdparty/<app> where fetch puts it.
+        for name, download in runner.DOWNLOADS.items():
+            with self.subTest(name):
+                self.assertIn(download['version'].split()[-1], download['url'])
+                document = yaml.safe_load((runner.SPECS/(name+'.kago.yaml')).read_text())
+                command = (runner.SPECS/runner.argv_of(document['app'])[0]).resolve()
+                self.assertTrue(command.is_relative_to(runner.BIN/name), command)
+                if 'executable' in download:
+                    self.assertEqual(runner.BIN/name/download['executable'], command)
+
+    def test_workflow_builds_rust_for_every_crate(self):
+        # thirdparty.yml installs the toolchain only for the apps it names.
+        workflow = yaml.safe_load((runner.ROOT/'.github/workflows/thirdparty.yml').read_text())
+        steps = [step for step in workflow['jobs']['app']['steps'] if 'Rust' in step.get('name', '')]
+        self.assertEqual(2, len(steps))
+        for step in steps:
+            self.assertEqual(set(runner.CRATES), set(re.findall(r"matrix\.app == '([^']+)'", step['if'])))
+
     def test_fetch_unpacks_only_an_archive_with_the_pinned_digest(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -34,9 +60,6 @@ class RunnerContracts(unittest.TestCase):
             with runner.tarfile.open(archive, 'w:gz') as tar:
                 tar.add(source/'bin', arcname='./bin')
             data = archive.read_bytes()
-            class Response(io.BytesIO):
-                def __enter__(self): return self
-                def __exit__(self, *error): self.close()
             pinned = {'version': 'app 1', 'url': 'https://example.invalid/app.tar.gz', 'sha256': '0'*64}
             with patch.multiple(runner, BIN=root/'bin', DOWNLOADS={'app': pinned}), \
                  patch.object(runner.urllib.request, 'urlopen', side_effect=lambda *a, **k: Response(data)):
@@ -53,9 +76,6 @@ class RunnerContracts(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             data = b'\x7fELF'
-            class Response(io.BytesIO):
-                def __enter__(self): return self
-                def __exit__(self, *error): self.close()
             pinned = {'version': 'tool 1', 'url': 'https://example.invalid/tool', 'executable': 'bin/tool',
                       'sha256': runner.hashlib.sha256(data).hexdigest()}
             with patch.multiple(runner, BIN=root/'bin', DOWNLOADS={'tool': pinned}), \
