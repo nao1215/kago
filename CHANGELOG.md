@@ -7,6 +7,24 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-11
+
+### Added
+
+- On Windows, the flight recording holds a `pointer` event after a click and after every part of a drag: where the pointer is, and whether the left button is down on the system and in the application thread's key state.
+
+### Changed
+
+- `shell: true` chooses its shell as atago does. The `KAGO_SHELL` environment variable of kago itself names a shell by its absolute path, as `ATAGO_SHELL` does for atago; otherwise it is `/bin/sh`, and on Windows `%SystemRoot%\System32\cmd.exe /S /C`, then `COMSPEC`. On Windows, v0.10.0 ran the `sh` it found on the application's PATH, so a spec whose commands need a POSIX shell there now sets `KAGO_SHELL`, for example to `C:\Program Files\Git\bin\bash.exe`. kago no longer takes the shell from the PATH, which the program under test could put first.
+- On Windows, the private home also sets `HOMEDRIVE` and `HOMEPATH`, as atago's `sandbox_home` does.
+
+### Fixed
+
+- On Windows, a `shell: true` command keeps its backslashes. Git for Windows' sh globs an argument that holds `?` or `*` and takes a pair of backslashes in it for one, so `printf '\\\\?\\%s'` printed `\?\`; a POSIX shell on Windows now reads the command from `KAGO_SHELL_COMMAND`, and `cmd.exe` receives it as written.
+- On Windows, a drag selects in Tk applications such as IDLE: since v0.10.0 it now and then selected nothing. The press and the moves go through one attachment to the application's thread, and the release follows once the application read the moves, so Qt applications still drop what was dragged.
+- On macOS, the clicks of a double-click reach the application apart: each further click waits until the application read the one before. Clicks posted 30 ms apart arrived 17 ms apart.
+- A recorded input's latency ends at the last change the screen shows. A long gap between the driver's samples, which keeps a frame from settling, moved the end too: on a macOS runner a measurement ran 600 ms past the redraw.
+
 ## [0.10.0] - 2026-12-11
 
 ### Changed
@@ -249,7 +267,8 @@ Initial release.
 - Runs on Linux only: X11 applications under a headless labwc and Xwayland. kago builds on macOS and Windows, but `kago run` stops there with KGO3003.
 - Release archives for Linux amd64 and arm64 and a .deb package, with a cosign-signed `checksums.txt`, an SPDX SBOM per archive and SLSA build provenance.
 
-[Unreleased]: https://github.com/nao1215/kago/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/nao1215/kago/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/nao1215/kago/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/nao1215/kago/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/nao1215/kago/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/nao1215/kago/compare/v0.7.1...v0.8.0
