@@ -1,0 +1,195 @@
+# Mask justification: jedit-dialog's Search And Replace dialog blinks the caret of its Search for field, a Swing text field jEdit's caretBlink setting does not reach ([12,28,362,32]), and shows the run's workdir in its Directory field ([84,389,318,22]); both are masked in that scenario's settling and in dialog-open. No typed text is masked.
+# Toolkit: Swing
+# Install: sudo apt install jedit
+# Approved-with: jedit 5.5.0+dfsg-2build1
+# Covers: jedit-document, jedit-menu, jedit-dialog
+# jEdit, a text editor written with Swing (GPL-2.0), beside swing.kago.yaml's probe.
+# Failures are kago's to fix here; nothing is reported upstream.
+# Host approval and five checks are required; no sandbox GUI result is claimed.
+version: '1'
+suite:
+  name: jedit-third-party-contracts
+app:
+  # Settings in the workdir, no splash and no edit server, so every run
+  # starts as the first one with nothing left from another.
+  command: jedit -settings=${workdir}/jedit -nosplash -noserver ${workdir}/home/document.txt
+  cwd: ${specdir}
+  size:
+  - 1024
+  - 768
+  env:
+    # labwc does not reparent X11 clients; without this AWT never paints its
+    # frames and guesses decoration insets (1014x738 for a 1024x768 frame).
+    _JAVA_AWT_WM_NONREPARENTING: '1'
+    HOME: '${workdir}/home'
+    XDG_CONFIG_HOME: '${workdir}/config'
+    XDG_DATA_HOME: '${workdir}/data'
+    XDG_CACHE_HOME: '${workdir}/cache'
+    XDG_STATE_HOME: '${workdir}/state'
+    LANG: C.UTF-8
+    LC_ALL: C.UTF-8
+    TZ: UTC
+    GTK_THEME: Adwaita:light
+    GDK_BACKEND: x11
+    QT_QPA_PLATFORM: xcb
+    QT_STYLE_OVERRIDE: Fusion
+    QT_SCALE_FACTOR: '1'
+    GDK_SCALE: '1'
+    GSETTINGS_BACKEND: memory
+    SDL_VIDEODRIVER: x11
+    WINIT_UNIX_BACKEND: x11
+    DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+  fixtures:
+  - path: home/.keep
+  # jEdit's settings: not its first start, which opens the help viewer over
+  # the editor, a status bar without the memory and the clock widgets, and
+  # a caret that does not blink; all three change the screen on their own.
+  # The view geometry is app.size: jEdit restores its last geometry after
+  # the window is shown, and without one it took its default 752x497.
+  - path: jedit/properties
+    content: |
+      firstTime=false
+      tip.show=false
+      view.status=mode fold encoding wrap multiSelect rectSelect overwrite lineSep
+      view.status.memory=false
+      view.caretBlink=false
+      view.x=0
+      view.y=0
+      view.width=1024
+      view.height=768
+  - path: home/document.txt
+    content: |
+      Line 00: deterministic editor input
+      Line 01: deterministic editor input
+      Line 02: deterministic editor input
+      Line 03: deterministic editor input
+      Line 04: deterministic editor input
+      Line 05: deterministic editor input
+      Line 06: deterministic editor input
+      Line 07: deterministic editor input
+      Line 08: deterministic editor input
+      Line 09: deterministic editor input
+      Line 10: deterministic editor input
+      Line 11: deterministic editor input
+      Line 12: deterministic editor input
+      Line 13: deterministic editor input
+      Line 14: deterministic editor input
+      Line 15: deterministic editor input
+      Line 16: deterministic editor input
+      Line 17: deterministic editor input
+      Line 18: deterministic editor input
+      Line 19: deterministic editor input
+      Line 20: deterministic editor input
+      Line 21: deterministic editor input
+      Line 22: deterministic editor input
+      Line 23: deterministic editor input
+      Line 24: deterministic editor input
+      Line 25: deterministic editor input
+      Line 26: deterministic editor input
+      Line 27: deterministic editor input
+      Line 28: deterministic editor input
+      Line 29: deterministic editor input
+      Line 30: deterministic editor input
+      Line 31: deterministic editor input
+      Line 32: deterministic editor input
+      Line 33: deterministic editor input
+      Line 34: deterministic editor input
+      Line 35: deterministic editor input
+      Line 36: deterministic editor input
+      Line 37: deterministic editor input
+      Line 38: deterministic editor input
+      Line 39: deterministic editor input
+      Line 40: deterministic editor input
+      Line 41: deterministic editor input
+      Line 42: deterministic editor input
+      Line 43: deterministic editor input
+      Line 44: deterministic editor input
+      Line 45: deterministic editor input
+      Line 46: deterministic editor input
+      Line 47: deterministic editor input
+      Line 48: deterministic editor input
+      Line 49: deterministic editor input
+      Line 50: deterministic editor input
+      Line 51: deterministic editor input
+      Line 52: deterministic editor input
+      Line 53: deterministic editor input
+      Line 54: deterministic editor input
+      Line 55: deterministic editor input
+      Line 56: deterministic editor input
+      Line 57: deterministic editor input
+      Line 58: deterministic editor input
+      Line 59: deterministic editor input
+  - path: config/.keep
+  - path: data/.keep
+  - path: cache/.keep
+  - path: state/.keep
+  - path: config/gtk-3.0/settings.ini
+    content: |
+      [Settings]
+      gtk-theme-name=Adwaita
+      gtk-application-prefer-dark-theme=false
+      gtk-cursor-blink=false
+  - path: config/gtk-4.0/settings.ini
+    content: |
+      [Settings]
+      gtk-theme-name=Adwaita
+      gtk-application-prefer-dark-theme=false
+      gtk-cursor-blink=false
+  timeout: 60s
+settling:
+  stable_for: 600ms
+  timeout: 30s
+scenarios:
+- name: jedit-document
+  steps:
+  # The end of the first line.
+  - click: [400, 88]
+  - shot: click-focus
+  - type: ' Kago regression'
+  - shot: typed-ascii
+  - type: ' 日本語'
+  - shot: typed-japanese
+  - type: ' café'
+  - shot: typed-accented
+  - key: ctrl-a
+  - shot: shortcut-selection
+  # "editor" on line 3.
+  - click: [235, 118]
+    times: 2
+  - shot: double-click-selection
+  - drag: [60, 148, 200, 208]
+  - shot: drag-selection
+  - click: [150, 238]
+    button: right
+  # Swing draws a menu that fits inside the window as part of it.
+  - shot: context-menu
+  - key: esc
+  - shot: context-dismissed
+  - wheel: [500, 400, 3]
+  - shot: wheel-scrolled
+- name: jedit-menu
+  steps:
+  - click: [17, 9]
+  - shot: menu-open
+  - key: esc
+  - shot: menu-dismissed
+- name: jedit-dialog
+  settling:
+    stable_for: 600ms
+    timeout: 30s
+    masks:
+    - [12, 28, 362, 32]
+    - [84, 389, 318, 22]
+  steps:
+  - click: [400, 88]
+  - key: ctrl-f
+  - shot:
+      name: dialog-open
+      masks:
+      - [12, 28, 362, 32]
+      - [84, 389, 318, 22]
+    window: active
+  # Its Close button: Escape leaves the dialog open.
+  - click: [450, 172]
+    window: active
+  - shot: dialog-closed

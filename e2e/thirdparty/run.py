@@ -28,6 +28,7 @@ PACKAGES = {
     'gnome-calculator': 'gnome-calculator', 'gnome-text-editor': 'gnome-text-editor',
     'gedit': 'gedit', 'featherpad': 'featherpad', 'xeyes': 'x11-apps',
     'code': 'code', 'google-chrome': 'google-chrome-stable', 'gimp': 'gimp',
+    'jedit': 'jedit',
 }
 
 
