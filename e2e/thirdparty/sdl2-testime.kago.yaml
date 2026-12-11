@@ -1,6 +1,6 @@
 # Toolkit: SDL2
 # Install: sudo apt install libsdl2-tests unifont xfonts-base
-# Approved-with: libsdl2-tests 2.32.10+dfsg-6, unifont 1:16.0.04-1build1, xfonts-base 1:1.0.5+nmu1build1
+# Approved-with: libsdl2-tests 2.32.10+dfsg-6
 # Covers: sdl2-testime-message-box
 # SDL's testime (zlib licence) as Debian ships it, beside sdl2.kago.yaml's probe, drawing with GNU Unifont. A space opens SDL's X11 message box, which SDL shows from a child process while the application waits for it without reading its window's events. The box draws with X core fonts, which xfonts-base installs; without them it does not open.
 # Failures are kago's to fix here; nothing is reported upstream.
