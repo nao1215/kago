@@ -445,9 +445,13 @@ func TestHeadlessWindowLifecycle(t *testing.T) {
 	if app == "" {
 		t.Fatal("KAGO_TESTAPP must identify the built test application")
 	}
-	for _, mode := range []string{"KAGO_NO_PID", "KAGO_LAUNCH_CHILD", "KAGO_SPLASH", "KAGO_CHILD_FOCUS"} {
+	// KAGO_DIALOG_HIDE closes the dialog by unmapping it: the step selected
+	// it with window: active and must return to the subject, not wait for
+	// the hidden dialog until the timeout, as jEdit's Swing dialogs made kago
+	// do.
+	for _, mode := range []string{"KAGO_NO_PID", "KAGO_LAUNCH_CHILD", "KAGO_SPLASH", "KAGO_CHILD_FOCUS", "KAGO_DIALOG_HIDE"} {
 		t.Run(mode, func(t *testing.T) {
-			if mode == "KAGO_NO_PID" || mode == "KAGO_CHILD_FOCUS" {
+			if mode == "KAGO_NO_PID" || mode == "KAGO_CHILD_FOCUS" || mode == "KAGO_DIALOG_HIDE" {
 				skipOn(t, "wayland", "X11 window properties and child windows")
 				skipOn(t, "windows", "X11 window properties and child windows")
 				skipOn(t, "macos", "X11 window properties and child windows")

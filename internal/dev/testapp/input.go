@@ -104,7 +104,8 @@ func (a *application) handleKey(code xproto.Keycode, target xproto.Window) error
 
 // secondaryKey handles the keys that act on the second client and reports
 // whether sym was one: F10 hides the main window while the second client is
-// open, like a wizard that replaces it, Escape closes the second client and
+// open, like a wizard that replaces it, Escape closes (or, with
+// KAGO_DIALOG_HIDE, hides) the second client and
 // maps a hidden main window again, and any other key to the second client
 // paints it blue.
 func (a *application) secondaryKey(sym xproto.Keysym, target xproto.Window) (bool, error) {
@@ -115,7 +116,14 @@ func (a *application) secondaryKey(sym xproto.Keysym, target xproto.Window) (boo
 		a.hidden = true
 		return true, xproto.UnmapWindowChecked(a.c, a.window).Check()
 	case sym == 0xff1b:
-		err := xproto.DestroyWindowChecked(a.c, a.secondary).Check()
+		// KAGO_DIALOG_HIDE unmaps the second client instead, as a toolkit
+		// that keeps a closed dialog for later, such as Swing, does.
+		var err error
+		if os.Getenv("KAGO_DIALOG_HIDE") == "1" {
+			err = xproto.UnmapWindowChecked(a.c, a.secondary).Check()
+		} else {
+			err = xproto.DestroyWindowChecked(a.c, a.secondary).Check()
+		}
 		a.secondary = 0
 		if a.hidden {
 			a.hidden = false

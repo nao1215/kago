@@ -180,7 +180,10 @@ func (s *session) observe(windows []appWindow) {
 	if next := nextSubject(s.sel.subject, exists(s.sel.subject, s.sel.subjectMark), windows, s.sel.title); next != s.sel.subject {
 		s.sel.subject, s.sel.subjectMark = next, s.monitor.mark()
 	}
-	if s.sel.selected != 0 && !exists(s.sel.selected, s.sel.selectedMark) {
+	// A selected window that is gone or hidden, as a dialog an application
+	// hides to close it, returns the step to the subject, as on macOS.
+	shown := slices.ContainsFunc(windows, func(w appWindow) bool { return w.hwnd == s.sel.selected && w.shown })
+	if s.sel.selected != 0 && (!exists(s.sel.selected, s.sel.selectedMark) || !shown) {
 		s.sel.selected = 0
 	}
 }

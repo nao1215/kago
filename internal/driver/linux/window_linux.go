@@ -193,11 +193,14 @@ func (s *session) refreshIdentity() (bool, error) {
 	}
 	s.subject = nextSubject(top, clients)
 	if s.explicitWindow {
-		exists, _, err := s.windowState(s.window)
+		// A selected client that is gone or hidden, as a dialog an
+		// application unmaps to close it, returns the step to the subject:
+		// waiting for it to be mapped again would wait out the timeout.
+		exists, mapped, err := s.windowState(s.window)
 		if err != nil {
 			return false, err
 		}
-		if !exists {
+		if !exists || !mapped {
 			s.explicitWindow = false
 		}
 	}
