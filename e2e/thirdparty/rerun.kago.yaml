@@ -1,0 +1,125 @@
+# Toolkit: Rust-winit
+# Install: sudo apt install libxkbcommon-x11-0 libvulkan1 mesa-vulkan-drivers
+# Approved-with: rerun 0.46.0
+# Covers: rerun-menu, rerun-command-palette
+# The Rerun Viewer (MIT OR Apache-2.0) is built on egui. run.py downloads its
+# release executable pinned by sha256 (DOWNLOADS); it runs on CI only. The
+# welcome screen, which loads examples from the network, is hidden.
+# Failures are kago's to fix here; nothing is reported upstream.
+version: '1'
+suite:
+  name: rerun-third-party-contracts
+app:
+  command: ../../bin/thirdparty/rerun/bin/rerun --hide-welcome-screen --renderer vulkan
+  cwd: ${specdir}
+  size:
+  - 1024
+  - 768
+  env:
+    HOME: '${workdir}/home'
+    XDG_CONFIG_HOME: '${workdir}/config'
+    XDG_DATA_HOME: '${workdir}/data'
+    XDG_CACHE_HOME: '${workdir}/cache'
+    XDG_STATE_HOME: '${workdir}/state'
+    LANG: C.UTF-8
+    LC_ALL: C.UTF-8
+    TZ: UTC
+    GTK_THEME: Adwaita:light
+    GDK_BACKEND: x11
+    QT_QPA_PLATFORM: xcb
+    QT_STYLE_OVERRIDE: Fusion
+    QT_SCALE_FACTOR: '1'
+    GDK_SCALE: '1'
+    GSETTINGS_BACKEND: memory
+    SDL_VIDEODRIVER: x11
+    WINIT_UNIX_BACKEND: x11
+    # Rerun records no analytics when CI is set.
+    CI: 'true'
+    DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+  fixtures:
+  - path: home/.keep
+  - path: config/.keep
+  - path: data/.keep
+  - path: cache/.keep
+  - path: state/.keep
+  - path: config/gtk-3.0/settings.ini
+    content: |
+      [Settings]
+      gtk-theme-name=Adwaita
+      gtk-application-prefer-dark-theme=false
+      gtk-cursor-blink=false
+  - path: config/gtk-4.0/settings.ini
+    content: |
+      [Settings]
+      gtk-theme-name=Adwaita
+      gtk-application-prefer-dark-theme=false
+      gtk-cursor-blink=false
+  timeout: 60s
+settling:
+  stable_for: 400ms
+  timeout: 15s
+scenarios:
+- name: rerun-menu
+  steps:
+  # Rerun shows five startup toasts, one naming the Mesa version, and they
+  # do not close on a fixed schedule. They stack from the top, so closing the
+  # top one five times closes them all; a click where none is left lands on
+  # the empty viewer.
+  - wait:
+      pixels: unchanged
+      stable_for: 2s
+      timeout: 60s
+  - click:
+    - 994
+    - 54
+  - click:
+    - 994
+    - 54
+  - click:
+    - 994
+    - 54
+  - click:
+    - 994
+    - 54
+  - click:
+    - 994
+    - 54
+  - click:
+    - 32
+    - 18
+  - shot: menu
+  - key: esc
+  - shot: menu-closed
+- name: rerun-command-palette
+  steps:
+  # Rerun shows five startup toasts, one naming the Mesa version, and they
+  # do not close on a fixed schedule. They stack from the top, so closing the
+  # top one five times closes them all; a click where none is left lands on
+  # the empty viewer.
+  - wait:
+      pixels: unchanged
+      stable_for: 2s
+      timeout: 60s
+  - click:
+    - 994
+    - 54
+  - click:
+    - 994
+    - 54
+  - click:
+    - 994
+    - 54
+  - click:
+    - 994
+    - 54
+  - click:
+    - 994
+    - 54
+  - key: ctrl-p
+  - shot: command-palette
+  - type: settings
+  - shot: typed-ascii
+  - type: ' 日本語'
+  - shot: typed-japanese
+  - key: esc
+  - shot: command-palette-closed

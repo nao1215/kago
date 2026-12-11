@@ -35,13 +35,20 @@ PACKAGES = {
 }
 # The apps built with cargo from a pinned crate rather than installed by apt.
 CRATES = {'egui': 'egui 0.31.1 / eframe 0.31.1', 'iced': 'iced 0.13.1'}
-# The apps taken from a vendor's release archive, pinned by its digest, and
-# unpacked under bin/thirdparty/<app>. They run on CI only.
+# The apps taken from a vendor's release, pinned by its digest, and put under
+# bin/thirdparty/<app>: a .tar.gz is unpacked there, and a lone executable is
+# saved as its 'executable' path. They run on CI only.
 DOWNLOADS = {
     'halloy': {
         'version': 'halloy 2026.10.1',
         'url': 'https://github.com/squidowl/halloy/releases/download/2026.10.1/halloy-2026.10.1-x86_64-linux.tar.gz',
         'sha256': '98c24a195bcb8c5f1038a1f275f282b63f67842589d3c624c5a4b996c047bf15',
+    },
+    'rerun': {
+        'version': 'rerun 0.46.0',
+        'url': 'https://github.com/rerun-io/rerun/releases/download/0.46.0/rerun-cli-0.46.0-x86_64-unknown-linux-gnu',
+        'sha256': '84f97ca27ca8b9089568586d524a16864d187d700b03882e4d8a7953a19ed8eb',
+        'executable': 'bin/rerun',
     },
 }
 
@@ -155,10 +162,16 @@ def fetch(name):
         raise RuntimeError(f'{name}: archive sha256 {digest} does not match the pinned {download["sha256"]}')
     shutil.rmtree(destination, ignore_errors=True)
     destination.mkdir(parents=True)
-    with tempfile.TemporaryFile() as archive:
-        archive.write(data); archive.seek(0)
-        with tarfile.open(fileobj=archive, mode='r:gz') as tar:
-            tar.extractall(destination, filter='data')
+    if 'executable' in download:
+        executable = destination / download['executable']
+        executable.parent.mkdir(parents=True, exist_ok=True)
+        executable.write_bytes(data)
+        executable.chmod(0o755)
+    else:
+        with tempfile.TemporaryFile() as archive:
+            archive.write(data); archive.seek(0)
+            with tarfile.open(fileobj=archive, mode='r:gz') as tar:
+                tar.extractall(destination, filter='data')
     stamp.write_text(digest+'\n')
 
 
