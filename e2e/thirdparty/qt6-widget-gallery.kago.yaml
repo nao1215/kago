@@ -1,4 +1,4 @@
-# Mask justification: the stock gallery shows the current date and time in its date-time edit ([527,174,475,26]), the root directory's modification time in its tree view ([19,445,482,22]), and a progress bar its timer advances ([11,699,1002,26]); they are masked in settling and in every shot. No typed text is masked.
+# Mask justification: the stock gallery shows the current date and time in its date-time edit ([527,156,475,32]), the root directory's modification time in its tree view ([19,437,482,26]), and a progress bar its timer advances ([11,699,1002,32]); they are masked in settling and in every shot. No typed text is masked.
 # Toolkit: Qt6
 # Install: sudo apt install qt6-base-examples qt6-gtk-platformtheme
 # Approved-with: qt6-base-examples 6.10.2+dfsg-7
@@ -60,9 +60,9 @@ settling:
   stable_for: 600ms
   timeout: 15s
   masks:
-  - [527, 174, 475, 26]
-  - [19, 445, 482, 22]
-  - [11, 699, 1002, 26]
+  - [527, 156, 475, 32]
+  - [19, 437, 482, 26]
+  - [11, 699, 1002, 32]
 scenarios:
 - name: qt6-widget-gallery-editing
   steps:
@@ -70,49 +70,49 @@ scenarios:
   - click: [880, 610]
   - shot:
       name: click-focus
-      masks: [[527, 174, 475, 26], [19, 445, 482, 22], [11, 699, 1002, 26]]
+      masks: [[527, 156, 475, 32], [19, 437, 482, 26], [11, 699, 1002, 32]]
   - type: Kago regression
   - shot:
       name: typed-ascii
-      masks: [[527, 174, 475, 26], [19, 445, 482, 22], [11, 699, 1002, 26]]
+      masks: [[527, 156, 475, 32], [19, 437, 482, 26], [11, 699, 1002, 32]]
   - type: ' 日本語'
   - shot:
       name: typed-japanese
-      masks: [[527, 174, 475, 26], [19, 445, 482, 22], [11, 699, 1002, 26]]
+      masks: [[527, 156, 475, 32], [19, 437, 482, 26], [11, 699, 1002, 32]]
   - type: ' café'
   - shot:
       name: typed-accented
-      masks: [[527, 174, 475, 26], [19, 445, 482, 22], [11, 699, 1002, 26]]
+      masks: [[527, 156, 475, 32], [19, 437, 482, 26], [11, 699, 1002, 32]]
   - key: ctrl-a
   - shot:
       name: shortcut-selection
-      masks: [[527, 174, 475, 26], [19, 445, 482, 22], [11, 699, 1002, 26]]
+      masks: [[527, 156, 475, 32], [19, 437, 482, 26], [11, 699, 1002, 32]]
   - click: [720, 438]
     times: 2
   - shot:
       name: double-click-selection
-      masks: [[527, 174, 475, 26], [19, 445, 482, 22], [11, 699, 1002, 26]]
+      masks: [[527, 156, 475, 32], [19, 437, 482, 26], [11, 699, 1002, 32]]
   - drag: [690, 456, 840, 492]
   - shot:
       name: drag-selection
-      masks: [[527, 174, 475, 26], [19, 445, 482, 22], [11, 699, 1002, 26]]
+      masks: [[527, 156, 475, 32], [19, 437, 482, 26], [11, 699, 1002, 32]]
   - click: [760, 470]
     button: right
   - shot:
       name: context-menu
-      masks: [[527, 174, 475, 26], [19, 445, 482, 22], [11, 699, 1002, 26]]
+      masks: [[527, 156, 475, 32], [19, 437, 482, 26], [11, 699, 1002, 32]]
   - key: esc
   - shot:
       name: context-dismissed
-      masks: [[527, 174, 475, 26], [19, 445, 482, 22], [11, 699, 1002, 26]]
+      masks: [[527, 156, 475, 32], [19, 437, 482, 26], [11, 699, 1002, 32]]
 - name: qt6-widget-gallery-menu
   steps:
   # The Menu Button's menu.
-  - click: [160, 217]
+  - click: [167, 202]
   - shot:
       name: menu-open
-      masks: [[527, 174, 475, 26], [19, 445, 482, 22], [11, 699, 1002, 26]]
+      masks: [[527, 156, 475, 32], [19, 437, 482, 26], [11, 699, 1002, 32]]
   - key: esc
   - shot:
       name: menu-dismissed
-      masks: [[527, 174, 475, 26], [19, 445, 482, 22], [11, 699, 1002, 26]]
+      masks: [[527, 156, 475, 32], [19, 437, 482, 26], [11, 699, 1002, 32]]
