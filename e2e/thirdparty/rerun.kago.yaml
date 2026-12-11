@@ -61,13 +61,29 @@ settling:
 scenarios:
 - name: rerun-menu
   steps:
-  # Rerun's startup toasts (one names the Mesa version) count down only
-  # while it draws frames, and it draws none without input, so they stay up
-  # until the first input. No shot is taken before one.
+  # Rerun shows five startup toasts, one naming the Mesa version, and they
+  # do not close on a fixed schedule. They stack from the top, so closing the
+  # top one five times closes them all; a click where none is left lands on
+  # the empty viewer.
   - wait:
       pixels: unchanged
       stable_for: 2s
       timeout: 60s
+  - click:
+    - 994
+    - 54
+  - click:
+    - 994
+    - 54
+  - click:
+    - 994
+    - 54
+  - click:
+    - 994
+    - 54
+  - click:
+    - 994
+    - 54
   - click:
     - 32
     - 18
@@ -76,13 +92,29 @@ scenarios:
   - shot: menu-closed
 - name: rerun-command-palette
   steps:
-  # Rerun's startup toasts (one names the Mesa version) count down only
-  # while it draws frames, and it draws none without input, so they stay up
-  # until the first input. No shot is taken before one.
+  # Rerun shows five startup toasts, one naming the Mesa version, and they
+  # do not close on a fixed schedule. They stack from the top, so closing the
+  # top one five times closes them all; a click where none is left lands on
+  # the empty viewer.
   - wait:
       pixels: unchanged
       stable_for: 2s
       timeout: 60s
+  - click:
+    - 994
+    - 54
+  - click:
+    - 994
+    - 54
+  - click:
+    - 994
+    - 54
+  - click:
+    - 994
+    - 54
+  - click:
+    - 994
+    - 54
   - key: ctrl-p
   - shot: command-palette
   - type: settings
