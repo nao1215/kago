@@ -40,7 +40,15 @@ app:
     DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
   fixtures:
   - path: home/.keep
-  - path: jedit/.keep
+  # jEdit's settings: not its first start, which opens the help viewer over
+  # the editor, and a status bar without the memory and the clock widgets,
+  # which change on their own.
+  - path: jedit/properties
+    content: |
+      firstTime=false
+      tip.show=false
+      view.status=mode fold encoding wrap multiSelect rectSelect overwrite lineSep
+      view.status.memory=false
   - path: home/document.txt
     content: |
       Line 00: deterministic editor input
