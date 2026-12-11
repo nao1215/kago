@@ -41,14 +41,15 @@ app:
   fixtures:
   - path: home/.keep
   # jEdit's settings: not its first start, which opens the help viewer over
-  # the editor, and a status bar without the memory and the clock widgets,
-  # which change on their own.
+  # the editor, a status bar without the memory and the clock widgets, and
+  # a caret that does not blink; all three change the screen on their own.
   - path: jedit/properties
     content: |
       firstTime=false
       tip.show=false
       view.status=mode fold encoding wrap multiSelect rectSelect overwrite lineSep
       view.status.memory=false
+      view.caretBlink=false
   - path: home/document.txt
     content: |
       Line 00: deterministic editor input
