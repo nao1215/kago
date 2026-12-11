@@ -136,7 +136,7 @@ def build_commands(name):
                 ['c++', '-std=c++17', '-Wall', '-Wextra', '-Werror', '-I'+str(gallery),
                  fixture / 'qt6.cpp', gallery / 'widgetgallery.cpp', generated,
                  '-o', BIN / 'qt6-probe', *flags]]
-    if name in ('egui', 'iced'):
+    if name in CRATES:
         return [['cargo', 'build', '--locked', '--release', '--manifest-path', fixture / 'rust/Cargo.toml', '-j', '4']]
     if name == 'wxpython':
         return [['/usr/bin/python3', '-c', f'import sys; sys.path.insert(0, {str(fixture)!r}); import wx; print(wx.version())']]
@@ -155,21 +155,25 @@ def fetch(name):
     stamp = destination / '.sha256'
     if stamp.is_file() and stamp.read_text().strip() == download['sha256']: return
     if not download['url'].startswith('https://'): raise ValueError(name+': the archive URL must use https')
-    with urllib.request.urlopen(download['url'], timeout=120) as response:
-        data = response.read()
-    digest = hashlib.sha256(data).hexdigest()
-    if digest != download['sha256']:
-        raise RuntimeError(f'{name}: archive sha256 {digest} does not match the pinned {download["sha256"]}')
-    shutil.rmtree(destination, ignore_errors=True)
-    destination.mkdir(parents=True)
-    if 'executable' in download:
-        executable = destination / download['executable']
-        executable.parent.mkdir(parents=True, exist_ok=True)
-        executable.write_bytes(data)
-        executable.chmod(0o755)
-    else:
-        with tempfile.TemporaryFile() as archive:
-            archive.write(data); archive.seek(0)
+    with tempfile.TemporaryFile() as archive:
+        # Hash while writing, so a large executable is held on disk once, never in memory.
+        digest = hashlib.sha256()
+        with urllib.request.urlopen(download['url'], timeout=120) as response:
+            while chunk := response.read(1 << 20):
+                digest.update(chunk); archive.write(chunk)
+        digest = digest.hexdigest()
+        if digest != download['sha256']:
+            raise RuntimeError(f'{name}: archive sha256 {digest} does not match the pinned {download["sha256"]}')
+        archive.seek(0)
+        shutil.rmtree(destination, ignore_errors=True)
+        destination.mkdir(parents=True)
+        if 'executable' in download:
+            executable = destination / download['executable']
+            executable.parent.mkdir(parents=True, exist_ok=True)
+            with executable.open('wb') as output:
+                shutil.copyfileobj(archive, output)
+            executable.chmod(0o755)
+        else:
             with tarfile.open(fileobj=archive, mode='r:gz') as tar:
                 tar.extractall(destination, filter='data')
     stamp.write_text(digest+'\n')
@@ -177,7 +181,6 @@ def fetch(name):
 
 def prepare(name, output):
     BIN.mkdir(parents=True, exist_ok=True)
-    if name in DOWNLOADS: fetch(name)
     if name not in ('sdl2', 'xeyes') and not Path('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc').is_file():
         raise FileNotFoundError('install fonts-noto-cjk for Japanese glyph coverage')
     if name == 'featherpad' and not query(['dpkg-query', '-W', '-f=${Version}', 'featherpad']).startswith('1.6.3'):
@@ -191,6 +194,8 @@ def prepare(name, output):
         (output / f'build-{number}.json').write_text(json.dumps(record, indent=2)+'\n')
         if record['exit'] or record['timeout']:
             raise RuntimeError(f'build failed; see {record["log"]}')
+    # After the cheap checks, so a host that cannot run the app downloads nothing.
+    if name in DOWNLOADS: fetch(name)
     document = yaml.safe_load((SPECS / (name+'.kago.yaml')).read_text())
     apps = [document['app']] + [scenario['app'] for scenario in document['scenarios'] if 'app' in scenario]
     missing = [argv_of(app)[0] for app in apps if not available(argv_of(app)[0])]

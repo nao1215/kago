@@ -79,6 +79,8 @@ jobs:
     env:
       APP: ${{ matrix.app }}
       PYTHONDONTWRITEBYTECODE: "1"
+      # The Rust toolchain the CRATES apps in run.py are built with.
+      RUST_TOOLCHAIN: "1.100.0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -125,8 +127,8 @@ jobs:
       - name: Install the pinned Rust toolchain
         if: matrix.app == 'egui' || matrix.app == 'iced'
         run: |
-          rustup toolchain install 1.100.0 --profile minimal --no-self-update
-          echo RUSTUP_TOOLCHAIN=1.100.0 >> "$GITHUB_ENV"
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          echo "RUSTUP_TOOLCHAIN=$RUST_TOOLCHAIN" >> "$GITHUB_ENV"
           echo "CARGO_HOME=$HOME/.cargo" >> "$GITHUB_ENV"
 
       - name: Cache the Rust fixtures
@@ -138,7 +140,7 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             bin/thirdparty/rust
-          key: thirdparty-rust-1.100.0-${{ hashFiles('e2e/thirdparty/fixtures/rust/**') }}
+          key: thirdparty-rust-${{ env.RUST_TOOLCHAIN }}-${{ hashFiles('e2e/thirdparty/fixtures/rust/**') }}
 
       # A cover build: every kago run writes coverage data that coverage.yml
       # merges into the reported number.
