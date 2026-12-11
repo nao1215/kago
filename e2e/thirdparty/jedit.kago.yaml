@@ -182,7 +182,12 @@ scenarios:
     - [84, 389, 318, 22]
   steps:
   - click: [400, 88]
+  # The dialog's caret blinks outside these masks in the main window's
+  # coordinates, so settling the main window after the key never ended when
+  # the dialog opened within it (run 48727427168). The shot settles the
+  # dialog itself.
   - key: ctrl-f
+    after_input: false
   - shot:
       name: dialog-open
       masks:
