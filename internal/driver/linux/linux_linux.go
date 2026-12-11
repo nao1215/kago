@@ -52,6 +52,7 @@ type session struct {
 	watched          map[xproto.Window]bool
 	tracked          map[xproto.Window]bool
 	destroyed        destroyed
+	mapped           mapped
 	owner            xproto.Window
 	syncAtom         xproto.Atom
 	damageEvents     atomic.Uint64
@@ -77,7 +78,10 @@ type session struct {
 	window  xproto.Window
 	subject xproto.Window
 	// recipient is the client that received the last input, 0 when unknown.
-	recipient      xproto.Window
+	recipient xproto.Window
+	// inputMapped marks the windows mapped before the current input, so
+	// the input fence can tell the dialogs the input opened.
+	inputMapped    uint64
 	titlePattern   *regexp.Regexp
 	explicitWindow bool
 	capturedWindow xproto.Window

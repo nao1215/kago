@@ -1,0 +1,72 @@
+# Toolkit: SDL2
+# Install: sudo apt install libsdl2-tests unifont
+# Approved-with: libsdl2-tests 2.32.10+dfsg-6, unifont 1:16.0.04-1build1
+# Covers: sdl2-testime-message-box
+# SDL's testime (zlib licence) as Debian ships it, beside sdl2.kago.yaml's probe, drawing with GNU Unifont. A space opens SDL's X11 message box, which SDL shows from a child process while the application waits for it without reading its window's events.
+# Failures are kago's to fix here; nothing is reported upstream.
+# Host approval and five checks are required; no sandbox GUI result is claimed.
+version: '1'
+suite:
+  name: sdl2-testime-third-party-contracts
+app:
+  # SDL's own text input test, as libsdl2-tests installs it, with the font
+  # the unifont package installs.
+  command: /usr/libexec/installed-tests/SDL2/testime --font /usr/share/unifont/unifont.hex
+  cwd: ${specdir}
+  size:
+  - 640
+  - 480
+  env:
+    HOME: '${workdir}/home'
+    XDG_CONFIG_HOME: '${workdir}/config'
+    XDG_DATA_HOME: '${workdir}/data'
+    XDG_CACHE_HOME: '${workdir}/cache'
+    XDG_STATE_HOME: '${workdir}/state'
+    LANG: C.UTF-8
+    LC_ALL: C.UTF-8
+    TZ: UTC
+    GTK_THEME: Adwaita:light
+    GDK_BACKEND: x11
+    QT_QPA_PLATFORM: xcb
+    QT_STYLE_OVERRIDE: Fusion
+    QT_SCALE_FACTOR: '1'
+    GDK_SCALE: '1'
+    GSETTINGS_BACKEND: memory
+    SDL_VIDEODRIVER: x11
+    WINIT_UNIX_BACKEND: x11
+    DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+  fixtures:
+  - path: home/.keep
+  - path: config/.keep
+  - path: data/.keep
+  - path: cache/.keep
+  - path: state/.keep
+  - path: config/gtk-3.0/settings.ini
+    content: |
+      [Settings]
+      gtk-theme-name=Adwaita
+      gtk-application-prefer-dark-theme=false
+      gtk-cursor-blink=false
+  - path: config/gtk-4.0/settings.ini
+    content: |
+      [Settings]
+      gtk-theme-name=Adwaita
+      gtk-application-prefer-dark-theme=false
+      gtk-cursor-blink=false
+  timeout: 60s
+settling:
+  stable_for: 600ms
+  timeout: 15s
+scenarios:
+- name: sdl2-testime-message-box
+  steps:
+  - click: [320, 240]
+  - type: Kago
+  - shot: typed
+  # testime shows the last mouse position in a message box on a space.
+  - key: space
+  - shot: message-box
+    window: active
+  - key: enter
+    window: active
+  - shot: closed

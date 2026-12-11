@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/jezek/xgb/damage"
@@ -56,7 +57,11 @@ func (s *session) events() {
 		case damage.NotifyEvent:
 			s.damageEvents.Add(1)
 		case shape.NotifyEvent:
-		case xproto.MapNotifyEvent, xproto.UnmapNotifyEvent, xproto.PropertyNotifyEvent:
+		case xproto.MapNotifyEvent:
+			if e.Event == s.root {
+				s.mapped.add(e.Window)
+			}
+		case xproto.UnmapNotifyEvent, xproto.PropertyNotifyEvent:
 		default:
 			continue
 		}
@@ -123,6 +128,43 @@ func (d *destroyed) take() []xproto.Window {
 	windows := d.windows
 	d.windows = nil
 	return windows
+}
+
+// mapped numbers the top-level windows the event loop saw mapped, so an
+// operation can ask which were mapped after a point it marked. It keeps the
+// last mappedKept of them; an operation asks about a few at most.
+type mapped struct {
+	mu      sync.Mutex
+	count   uint64
+	windows []xproto.Window
+}
+
+const mappedKept = 64
+
+func (m *mapped) add(window xproto.Window) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.count++
+	m.windows = append(m.windows, window)
+	if len(m.windows) > mappedKept {
+		m.windows = m.windows[len(m.windows)-mappedKept:]
+	}
+}
+
+// mark returns the number of windows mapped so far.
+func (m *mapped) mark() uint64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.count
+}
+
+// since returns the windows mapped after mark, oldest first, as far as it
+// still keeps them.
+func (m *mapped) since(mark uint64) []xproto.Window {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := min(m.count-mark, uint64(len(m.windows)))
+	return slices.Clone(m.windows[uint64(len(m.windows))-n:])
 }
 
 // forgetDestroyed drops the per-window state of every window destroyed
