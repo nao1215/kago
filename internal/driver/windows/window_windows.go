@@ -171,8 +171,8 @@ func nextSubject(subject win.HWND, exists bool, windows []appWindow, title *rege
 // observe applies the identity rule to the listed windows. A window exists
 // while it is listed and no destroy event came for it since it was chosen:
 // a hide event leaves it in place, and a destroy event also covers a handle
-// Windows reused. A selected window that is gone gives the step back to the
-// subject.
+// Windows reused. A selected window that is gone or hidden gives the step
+// back to the subject.
 func (s *session) observe(windows []appWindow) {
 	exists := func(h win.HWND, mark uint64) bool {
 		return h != 0 && slices.ContainsFunc(windows, func(w appWindow) bool { return w.hwnd == h }) && !s.monitor.destroyedSince(h, mark)
@@ -182,8 +182,9 @@ func (s *session) observe(windows []appWindow) {
 	}
 	// A selected window that is gone or hidden, as a dialog an application
 	// hides to close it, returns the step to the subject, as on macOS.
+	// A listed, shown window can still be one whose handle Windows reused.
 	shown := slices.ContainsFunc(windows, func(w appWindow) bool { return w.hwnd == s.sel.selected && w.shown })
-	if s.sel.selected != 0 && (!exists(s.sel.selected, s.sel.selectedMark) || !shown) {
+	if s.sel.selected != 0 && (!shown || s.monitor.destroyedSince(s.sel.selected, s.sel.selectedMark)) {
 		s.sel.selected = 0
 	}
 }
@@ -214,7 +215,9 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 		}
 		s.sel.title = pattern
 	}
-	child, err := process.Start(ctx, app.Command, app.Args, process.Environment(os.Environ(), app.Env), app.Dir, s.appLog, s.job.owned())
+	owned := s.job.owned()
+	owned.Verbatim = app.Verbatim
+	child, err := process.Start(ctx, app.Command, app.Args, process.Environment(os.Environ(), app.Env), app.Dir, s.appLog, owned)
 	if err != nil {
 		return err
 	}

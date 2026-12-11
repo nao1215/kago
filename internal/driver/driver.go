@@ -214,6 +214,8 @@ type App struct {
 	Env map[string]string
 	// Dir is the application's working directory.
 	Dir string
+	// Verbatim starts Command as process.Options.Verbatim describes.
+	Verbatim bool
 }
 
 // Input describes an action in logical client coordinates.
@@ -258,7 +260,8 @@ type Driver interface {
 	// not replaced, and operations that need it wait for it to map again.
 	// Only a subject that is gone is replaced, by an application client
 	// whose title matches App.WindowTitle. A selected client that is gone
-	// returns the step to the subject.
+	// or hidden, such as a dialog the application closed, returns the step
+	// to the subject.
 	SelectWindow(context.Context, Window) error
 	// Capture returns owned RGBA pixels within the client bounds, including
 	// owned overlapping windows. It addresses the client SelectWindow chose,

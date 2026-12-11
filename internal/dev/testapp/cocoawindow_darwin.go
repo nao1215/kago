@@ -174,7 +174,11 @@ func (a *cocoaApp) closeSecond() {
 	a.second = false
 	if a.secondWindow != 0 {
 		a.secondWindow.Send(sel("orderOut:"), objc.ID(0))
-		a.secondWindow.Send(sel("close"))
+		// KAGO_DIALOG_HIDE only orders it out, as a toolkit that keeps a
+		// closed dialog for later, such as Swing, does.
+		if os.Getenv("KAGO_DIALOG_HIDE") != "1" {
+			a.secondWindow.Send(sel("close"))
+		}
 	}
 	a.secondWindow, a.secondView = 0, 0
 	a.note("close")

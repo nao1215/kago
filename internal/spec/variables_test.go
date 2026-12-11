@@ -64,10 +64,10 @@ func TestShellMatchesAtago(t *testing.T) {
 	}{
 		"unix":                     {on("linux", nil), Command{Name: "/bin/sh", Args: []string{"-c", command}}},
 		"unix override":            {on("darwin", map[string]string{"KAGO_SHELL": "/bin/bash"}), Command{Name: "/bin/bash", Args: []string{"-c", command}}},
-		"windows":                  {on("windows", map[string]string{"SystemRoot": `C:\Windows`, "COMSPEC": `D:\cmd\cmd.exe`}), Command{Name: `C:\Windows\System32\cmd.exe`, Args: []string{"/S", "/C", command}}},
-		"windows comspec":          {on("windows", map[string]string{"SystemRoot": `C:\Nowhere`, "COMSPEC": `D:\cmd\cmd.exe`}), Command{Name: `D:\cmd\cmd.exe`, Args: []string{"/S", "/C", command}}},
-		"windows relative comspec": {on("windows", map[string]string{"COMSPEC": `cmd.exe`}), Command{Name: "cmd.exe", Args: []string{"/S", "/C", command}}},
-		"windows bash":             {on("windows", map[string]string{"KAGO_SHELL": `C:\Program Files\Git\bin\bash.exe`}), Command{Name: `C:\Program Files\Git\bin\bash.exe`, Args: []string{"-c", `eval "$KAGO_SHELL_COMMAND"`}, Env: map[string]string{ShellCommandVariable: command}}},
+		"windows":                  {on("windows", map[string]string{"SystemRoot": `C:\Windows`, "COMSPEC": `D:\cmd\cmd.exe`}), Command{Name: `C:\Windows\System32\cmd.exe`, Args: []string{"/S", "/C", command}, Verbatim: true}},
+		"windows comspec":          {on("windows", map[string]string{"SystemRoot": `C:\Nowhere`, "COMSPEC": `D:\cmd\cmd.exe`}), Command{Name: `D:\cmd\cmd.exe`, Args: []string{"/S", "/C", command}, Verbatim: true}},
+		"windows relative comspec": {on("windows", map[string]string{"COMSPEC": `cmd.exe`}), Command{Name: "cmd.exe", Args: []string{"/S", "/C", command}, Verbatim: true}},
+		"windows bash":             {on("windows", map[string]string{"KAGO_SHELL": `C:\Program Files\Git\bin\bash.exe`}), Command{Name: `C:\Program Files\Git\bin\bash.exe`, Args: []string{"-c", `eval "$KAGO_SHELL_COMMAND"`}, Env: map[string]string{shellCommandVariable: command}}},
 		"windows powershell":       {on("windows", map[string]string{"KAGO_SHELL": `C:\Program Files\PowerShell\7\pwsh.exe`}), Command{Name: `C:\Program Files\PowerShell\7\pwsh.exe`, Args: []string{"-c", command}}},
 	} {
 		if got := shellCommand(c.h, command); !reflect.DeepEqual(got, c.want) {

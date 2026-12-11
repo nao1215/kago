@@ -31,6 +31,8 @@ PACKAGES = {
     'code': 'code', 'google-chrome': 'google-chrome-stable', 'gimp': 'gimp',
     'jedit': 'jedit',
 }
+# The apps built with cargo from a pinned crate rather than installed by apt.
+CRATES = {'egui': 'egui 0.31.1 / eframe 0.31.1', 'iced': 'iced 0.13.1'}
 
 
 def argv_of(app):
@@ -82,8 +84,10 @@ def versions(name):
             result['package'] = query(['dpkg-query', '-W', '-f=${Package} ${Version}', package])
         except (OSError, subprocess.SubprocessError):
             result['package'] = 'not installed: ' + package
+    elif name in CRATES:
+        result['package'] = CRATES[name]
     else:
-        result['package'] = 'egui 0.31.1 / eframe 0.31.1' if name == 'egui' else 'iced 0.13.1'
+        raise SystemExit(f'{name}: add its package to PACKAGES or CRATES in run.py')
     if name == 'swing':
         try: result['compiler'] = query(['javac', '-version'])
         except (OSError, subprocess.SubprocessError): result['compiler'] = 'unavailable'

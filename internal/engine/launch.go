@@ -83,7 +83,7 @@ func (e *execution) launch(ctx context.Context) error {
 		return err
 	}
 	maps.Copy(env, command.Env)
-	app := driver.App{WindowTitle: e.app.Title(), Command: command.Name, Args: command.Args, Env: env, Dir: dir}
+	app := driver.App{WindowTitle: e.app.Title(), Command: command.Name, Args: command.Args, Env: env, Dir: dir, Verbatim: command.Verbatim}
 	if err := e.device.Launch(ctx, app); err != nil {
 		return shellMissing(err, e.app.RunsInShell(), command.Name)
 	}

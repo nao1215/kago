@@ -24,7 +24,7 @@ func (e *execution) exec(ctx context.Context, x spec.Exec) error {
 	run, cancel := context.WithTimeout(ctx, x.Timeout.Or(spec.ExecTimeout))
 	defer cancel()
 	env := process.Environment(process.Environment(os.Environ(), e.appEnv()), command.Env)
-	output, err := process.Run(run, e.work.dir, env, command.Name, command.Args...)
+	output, err := process.RunWith(run, e.work.dir, env, process.Options{Verbatim: command.Verbatim}, command.Name, command.Args...)
 	if err == nil {
 		return nil
 	}

@@ -78,7 +78,7 @@ func watchFrames(ctx context.Context, w frameWatch) error {
 }
 
 // settle waits until the frame stays unchanged for quiet and returns when it
-// last changed. With previous, the frame captured before an input delivered at
+// last visibly changed (its pixels or its size). With previous, the frame captured before an input delivered at
 // last, it first waits, until the timeout, for a frame that differs from it:
 // a quiet interval before the application's first reaction to the input does
 // not end the wait. watched, when not nil, is the driver's
