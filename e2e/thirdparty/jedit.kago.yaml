@@ -43,6 +43,8 @@ app:
   # jEdit's settings: not its first start, which opens the help viewer over
   # the editor, a status bar without the memory and the clock widgets, and
   # a caret that does not blink; all three change the screen on their own.
+  # The view geometry is app.size: jEdit restores its last geometry after
+  # the window is shown, and without one it took its default 752x497.
   - path: jedit/properties
     content: |
       firstTime=false
@@ -50,6 +52,10 @@ app:
       view.status=mode fold encoding wrap multiSelect rectSelect overwrite lineSep
       view.status.memory=false
       view.caretBlink=false
+      view.x=0
+      view.y=0
+      view.width=1024
+      view.height=768
   - path: home/document.txt
     content: |
       Line 00: deterministic editor input
