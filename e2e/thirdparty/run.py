@@ -24,7 +24,7 @@ PACKAGES = {
     'qt6-gallery': 'qt6-base-examples', 'qt6-dialogs': 'qt6-base-examples',
     'qt6-widget-gallery': 'qt6-base-examples',
     'tk-widgets': 'tk8.6-doc', 'wxpython': 'python3-wxgtk4.0',
-    'swing': 'default-jdk', 'sdl2': 'libsdl2-dev',
+    'swing': 'default-jdk', 'sdl2': 'libsdl2-dev', 'sdl2-testmouse': 'libsdl2-tests',
     'gnome-calculator': 'gnome-calculator', 'gnome-text-editor': 'gnome-text-editor',
     'gedit': 'gedit', 'featherpad': 'featherpad', 'xeyes': 'x11-apps',
     'code': 'code', 'google-chrome': 'google-chrome-stable', 'gimp': 'gimp',
