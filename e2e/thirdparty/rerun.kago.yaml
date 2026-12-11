@@ -61,9 +61,21 @@ settling:
 scenarios:
 - name: rerun-start
   steps:
+  # Rerun's startup toasts (one names the Mesa version) close 4 s after they
+  # are shown; no screen holds still for 6 s while they are up.
+  - wait:
+      pixels: unchanged
+      stable_for: 6s
+      timeout: 60s
   - shot: started
 - name: rerun-command-palette
   steps:
+  # Rerun's startup toasts (one names the Mesa version) close 4 s after they
+  # are shown; no screen holds still for 6 s while they are up.
+  - wait:
+      pixels: unchanged
+      stable_for: 6s
+      timeout: 60s
   - key: ctrl-p
   - shot: command-palette
   - type: settings
