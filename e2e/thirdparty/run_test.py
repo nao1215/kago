@@ -14,6 +14,13 @@ runner = importlib.util.module_from_spec(module)
 module.loader.exec_module(runner)
 
 class RunnerContracts(unittest.TestCase):
+    def test_every_spec_names_its_package(self):
+        # The approval metadata records the package of each app; an app
+        # missing from both tables once got another app's version.
+        specs = {path.name.removesuffix('.kago.yaml') for path in Path(__file__).parent.glob('*.kago.yaml')}
+        self.assertEqual(set(), specs - runner.PACKAGES.keys() - runner.CRATES.keys())
+        self.assertEqual(set(), runner.PACKAGES.keys() & runner.CRATES.keys())
+
     def test_short_socket_directory_and_template_working_directory(self):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary)/('long-artifacts-'*12)

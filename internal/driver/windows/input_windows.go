@@ -471,7 +471,7 @@ func (s *session) pointerEvent(part string) {
 	}
 	detail := map[string]any{"part": part, "button_down": system, "thread_button_down": thread, "attached_thread": attached}
 	if cursor {
-		detail["pointer"] = []int{int(at.x), int(at.y)}
+		detail["root"] = []int{int(at.x), int(at.y)}
 	}
 	s.Event("pointer", detail)
 }

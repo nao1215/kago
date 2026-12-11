@@ -178,11 +178,14 @@ type Command struct {
 	// Env holds the entries the command needs, such as the shell command a
 	// Windows shell reads; nil when it needs none.
 	Env map[string]string
+	// Verbatim marks cmd.exe's /S /C start: its last argument must reach
+	// cmd.exe as typed, inside one pair of quotes (see process.Options).
+	Verbatim bool
 }
 
-// ShellCommandVariable is the environment entry that carries a shell: true
+// shellCommandVariable is the environment entry that carries a shell: true
 // command to a POSIX shell on Windows.
-const ShellCommandVariable = "KAGO_SHELL_COMMAND"
+const shellCommandVariable = "KAGO_SHELL_COMMAND"
 
 // ShellVariable names the environment entry, of kago's own environment and
 // not app.env, that selects the shell for shell: true by its absolute path,
@@ -195,11 +198,11 @@ const ShellVariable = "KAGO_SHELL"
 // application's PATH, which the program under test could put first.
 //
 // cmd.exe takes the command after /S /C, and kago hands it the command line
-// verbatim (see process.Start), since cmd.exe does not undo the escaping Go
+// verbatim (Command.Verbatim), since cmd.exe does not undo the escaping Go
 // writes. Another shell takes it after -c, except a POSIX shell on Windows:
 // Git for Windows' and MSYS2's sh glob an argument that holds ? or * and take
 // a pair of backslashes in it for one, so the command travels in
-// ShellCommandVariable and the shell runs eval "$KAGO_SHELL_COMMAND".
+// shellCommandVariable and the shell runs eval "$KAGO_SHELL_COMMAND".
 func shellCommand(h host, command string) Command {
 	shell := h.getenv(ShellVariable)
 	if shell == "" {
@@ -208,10 +211,10 @@ func shellCommand(h host, command string) Command {
 	switch {
 	case h.goos != "windows":
 		return Command{Name: shell, Args: []string{"-c", command}}
-	case IsCmdExe(shell):
-		return Command{Name: shell, Args: []string{"/S", "/C", command}}
+	case isCmdExe(shell):
+		return Command{Name: shell, Args: []string{"/S", "/C", command}, Verbatim: true}
 	case posixShell(shell):
-		return Command{Name: shell, Args: []string{"-c", `eval "$` + ShellCommandVariable + `"`}, Env: map[string]string{ShellCommandVariable: command}}
+		return Command{Name: shell, Args: []string{"-c", `eval "$` + shellCommandVariable + `"`}, Env: map[string]string{shellCommandVariable: command}}
 	default:
 		return Command{Name: shell, Args: []string{"-c", command}}
 	}
@@ -246,8 +249,8 @@ func shellBase(shell string) string {
 	return strings.TrimSuffix(base, ".exe")
 }
 
-// IsCmdExe reports whether shell names the Windows command interpreter.
-func IsCmdExe(shell string) bool { return shellBase(shell) == "cmd" }
+// isCmdExe reports whether shell names the Windows command interpreter.
+func isCmdExe(shell string) bool { return shellBase(shell) == "cmd" }
 
 // posixShell reports whether shell names a POSIX shell.
 func posixShell(shell string) bool {

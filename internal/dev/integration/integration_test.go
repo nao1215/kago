@@ -451,7 +451,10 @@ func TestHeadlessWindowLifecycle(t *testing.T) {
 	// do.
 	for _, mode := range []string{"KAGO_NO_PID", "KAGO_LAUNCH_CHILD", "KAGO_SPLASH", "KAGO_CHILD_FOCUS", "KAGO_DIALOG_HIDE"} {
 		t.Run(mode, func(t *testing.T) {
-			if mode == "KAGO_NO_PID" || mode == "KAGO_CHILD_FOCUS" || mode == "KAGO_DIALOG_HIDE" {
+			if mode == "KAGO_DIALOG_HIDE" {
+				skipOn(t, "wayland", "the Wayland test client destroys its dialog")
+			}
+			if mode == "KAGO_NO_PID" || mode == "KAGO_CHILD_FOCUS" {
 				skipOn(t, "wayland", "X11 window properties and child windows")
 				skipOn(t, "windows", "X11 window properties and child windows")
 				skipOn(t, "macos", "X11 window properties and child windows")

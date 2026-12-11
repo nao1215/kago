@@ -63,7 +63,10 @@ func Start(ctx context.Context, name string, args, env []string, dir string, out
 	if len(options) > 0 {
 		owner = options[0]
 	}
-	cmd.SysProcAttr = verbatimShell(owner.Attributes, path, args)
+	cmd.SysProcAttr = owner.Attributes
+	if owner.Verbatim {
+		cmd.SysProcAttr = verbatimShell(owner.Attributes, path, args)
+	}
 	if owner.Stdin != nil {
 		cmd.Stdin = owner.Stdin
 	}
@@ -259,8 +262,13 @@ func (c *Child) record(err error) {
 
 // Run returns combined output after a bounded command completes.
 func Run(ctx context.Context, dir string, env []string, name string, args ...string) ([]byte, error) {
+	return RunWith(ctx, dir, env, Options{}, name, args...)
+}
+
+// RunWith is Run with the options Start takes, such as Verbatim.
+func RunWith(ctx context.Context, dir string, env []string, options Options, name string, args ...string) ([]byte, error) {
 	var out bytes.Buffer
-	c, err := Start(ctx, name, args, env, dir, &out)
+	c, err := Start(ctx, name, args, env, dir, &out, options)
 	if err != nil {
 		return nil, err
 	}
@@ -338,6 +346,12 @@ type Options struct {
 	// put a child started suspended into the driver's job and resume it.
 	// When it fails, Start kills and reaps the child and returns the error.
 	Started func(pid int) error
+	// Verbatim starts cmd.exe's "/S /C command" with the command as typed,
+	// as spec.Command.Verbatim asks: Go writes the command line with the
+	// escaping of the C runtime, which cmd.exe does not undo, so an
+	// embedded double quote would reach the command as \". It changes
+	// nothing outside Windows.
+	Verbatim bool
 }
 
 // ignoreExit drops the exit status of a child kago killed itself, keeping

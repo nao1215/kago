@@ -55,10 +55,10 @@ func TestWindowsShellCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !spec.IsCmdExe(command.Name) {
-		t.Fatalf("shell %q, want cmd.exe", command.Name)
+	if !command.Verbatim || !strings.EqualFold(filepath.Base(command.Name), "cmd.exe") {
+		t.Fatalf("shell %+v, want cmd.exe started verbatim", command)
 	}
-	output, err := process.Run(context.Background(), t.TempDir(), process.Environment(os.Environ(), command.Env), command.Name, command.Args...)
+	output, err := process.RunWith(context.Background(), t.TempDir(), process.Environment(os.Environ(), command.Env), process.Options{Verbatim: true}, command.Name, command.Args...)
 	if got := strings.ReplaceAll(string(output), "\r\n", "\n"); err != nil || got != "kago\n\"a b\"\n" {
 		t.Fatalf("%+v: %q %v", command, output, err)
 	}

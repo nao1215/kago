@@ -298,7 +298,13 @@ func (a *w32App) openSecondary(dialog bool) error {
 func (a *w32App) closeSecondary() error {
 	h := a.secondary
 	a.secondary = 0
-	w32(procDestroyWindow, uintptr(h))
+	// KAGO_DIALOG_HIDE hides the second window instead, as a toolkit that
+	// keeps a closed dialog for later, such as Swing, does.
+	if os.Getenv("KAGO_DIALOG_HIDE") == "1" {
+		w32(procShowWindow, uintptr(h), showHide)
+	} else {
+		w32(procDestroyWindow, uintptr(h))
+	}
 	if a.hidden {
 		a.hidden = false
 		w32(procShowWindow, uintptr(a.main), showNormal)
