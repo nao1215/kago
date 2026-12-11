@@ -1,3 +1,4 @@
+# Mask justification: jedit-dialog's Search And Replace dialog blinks the caret of its Search for field, a Swing text field jEdit's caretBlink setting does not reach ([12,28,362,32]), and shows the run's workdir in its Directory field ([84,389,318,22]); both are masked in that scenario's settling and in dialog-open. No typed text is masked.
 # Toolkit: Swing
 # Install: sudo apt install jedit
 # Approved-with: jedit 5.5.0+dfsg-2build1
@@ -176,10 +177,20 @@ scenarios:
     window: active
   - shot: menu-dismissed
 - name: jedit-dialog
+  settling:
+    stable_for: 600ms
+    timeout: 30s
+    masks:
+    - [12, 28, 362, 32]
+    - [84, 389, 318, 22]
   steps:
   - click: [400, 88]
   - key: ctrl-f
-  - shot: dialog-open
+  - shot:
+      name: dialog-open
+      masks:
+      - [12, 28, 362, 32]
+      - [84, 389, 318, 22]
     window: active
   - key: esc
     window: active
