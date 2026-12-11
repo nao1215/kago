@@ -49,6 +49,22 @@ class RunnerContracts(unittest.TestCase):
                 with patch.object(runner.urllib.request, 'urlopen', side_effect=AssertionError('fetched twice')):
                     runner.fetch('app')
 
+    def test_fetch_saves_a_lone_executable(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            data = b'\x7fELF'
+            class Response(io.BytesIO):
+                def __enter__(self): return self
+                def __exit__(self, *error): self.close()
+            pinned = {'version': 'tool 1', 'url': 'https://example.invalid/tool', 'executable': 'bin/tool',
+                      'sha256': runner.hashlib.sha256(data).hexdigest()}
+            with patch.multiple(runner, BIN=root/'bin', DOWNLOADS={'tool': pinned}), \
+                 patch.object(runner.urllib.request, 'urlopen', side_effect=lambda *a, **k: Response(data)):
+                runner.fetch('tool')
+            executable = root/'bin'/'tool'/'bin'/'tool'
+            self.assertEqual(data, executable.read_bytes())
+            self.assertTrue(runner.os.access(executable, runner.os.X_OK))
+
     def test_short_socket_directory_and_template_working_directory(self):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary)/('long-artifacts-'*12)
