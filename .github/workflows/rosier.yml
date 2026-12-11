@@ -159,6 +159,18 @@ jobs:
         with:
           name: rosier-build
           path: ${{ github.workspace }}/../../rosier/rosier
+      # The artifact unpacks each file at the time it is written. rosier
+      # sorts a file without a date taken by its modification time, in
+      # seconds, so an unpack that crossed a second put the files written
+      # after it first (library's sorted-by-taken, run 48724597487). One
+      # time for every file gives the order of equal times, as in a
+      # one-second unpack.
+      - name: Give rosier's test files one modification time
+        shell: bash
+        run: |
+          # touch -r, as BSD touch on macOS reads no @seconds date.
+          reference=$(mktemp)
+          find "$GITHUB_WORKSPACE/../../rosier/rosier/tests" -exec touch -h -r "$reference" {} +
       # rosier's run-time libraries: libmpv2 plays and thumbnails the video,
       # Noto CJK draws the language menu and the Japanese screen.
       - uses: $/.github/actions/setup-kago
