@@ -1,5 +1,6 @@
 """Offline contracts for approval order, failure retention and app selection."""
 import importlib.util
+import io
 import json
 import socket
 from pathlib import Path
@@ -18,8 +19,35 @@ class RunnerContracts(unittest.TestCase):
         # The approval metadata records the package of each app; an app
         # missing from both tables once got another app's version.
         specs = {path.name.removesuffix('.kago.yaml') for path in Path(__file__).parent.glob('*.kago.yaml')}
-        self.assertEqual(set(), specs - runner.PACKAGES.keys() - runner.CRATES.keys())
-        self.assertEqual(set(), runner.PACKAGES.keys() & runner.CRATES.keys())
+        tables = [runner.PACKAGES.keys(), runner.CRATES.keys(), runner.DOWNLOADS.keys()]
+        self.assertEqual(set(), specs - set().union(*tables))
+        for number, table in enumerate(tables):
+            for other in tables[number+1:]:
+                self.assertEqual(set(), table & other)
+
+    def test_fetch_unpacks_only_an_archive_with_the_pinned_digest(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root/'source'; (source/'bin').mkdir(parents=True)
+            (source/'bin'/'app').write_text('#!/bin/sh\n')
+            archive = root/'app.tar.gz'
+            with runner.tarfile.open(archive, 'w:gz') as tar:
+                tar.add(source/'bin', arcname='./bin')
+            data = archive.read_bytes()
+            class Response(io.BytesIO):
+                def __enter__(self): return self
+                def __exit__(self, *error): self.close()
+            pinned = {'version': 'app 1', 'url': 'https://example.invalid/app.tar.gz', 'sha256': '0'*64}
+            with patch.multiple(runner, BIN=root/'bin', DOWNLOADS={'app': pinned}), \
+                 patch.object(runner.urllib.request, 'urlopen', side_effect=lambda *a, **k: Response(data)):
+                with self.assertRaisesRegex(RuntimeError, 'does not match'):
+                    runner.fetch('app')
+                self.assertFalse((root/'bin'/'app').exists())
+                pinned['sha256'] = runner.hashlib.sha256(data).hexdigest()
+                runner.fetch('app')
+                self.assertTrue((root/'bin'/'app'/'bin'/'app').is_file())
+                with patch.object(runner.urllib.request, 'urlopen', side_effect=AssertionError('fetched twice')):
+                    runner.fetch('app')
 
     def test_short_socket_directory_and_template_working_directory(self):
         with tempfile.TemporaryDirectory() as temporary:

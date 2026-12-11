@@ -1,0 +1,81 @@
+# Toolkit: Rust-winit
+# Install: sudo apt install libasound2t64 libxkbcommon-x11-0 libegl1 libvulkan1 mesa-vulkan-drivers
+# Approved-with: halloy 2026.10.1
+# Covers: halloy-start, halloy-command-bar
+# Halloy (GPL-3.0) is an IRC client built on iced. run.py downloads its release
+# archive pinned by sha256 (DOWNLOADS); it runs on CI only.
+# Failures are kago's to fix here; nothing is reported upstream.
+version: '1'
+suite:
+  name: halloy-third-party-contracts
+app:
+  command: ../../bin/thirdparty/halloy/bin/halloy
+  cwd: ${specdir}
+  size:
+  - 1024
+  - 768
+  env:
+    HOME: '${workdir}/home'
+    XDG_CONFIG_HOME: '${workdir}/config'
+    XDG_DATA_HOME: '${workdir}/data'
+    XDG_CACHE_HOME: '${workdir}/cache'
+    XDG_STATE_HOME: '${workdir}/state'
+    LANG: C.UTF-8
+    LC_ALL: C.UTF-8
+    TZ: UTC
+    GTK_THEME: Adwaita:light
+    GDK_BACKEND: x11
+    QT_QPA_PLATFORM: xcb
+    QT_STYLE_OVERRIDE: Fusion
+    QT_SCALE_FACTOR: '1'
+    GDK_SCALE: '1'
+    GSETTINGS_BACKEND: memory
+    SDL_VIDEODRIVER: x11
+    WINIT_UNIX_BACKEND: x11
+    DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+  fixtures:
+  - path: home/.keep
+  - path: config/.keep
+  - path: data/.keep
+  - path: cache/.keep
+  - path: state/.keep
+  # No servers, so Halloy connects nowhere; no update check either.
+  - path: config/halloy/config.toml
+    content: |
+      check_for_update_on_launch = false
+  - path: config/gtk-3.0/settings.ini
+    content: |
+      [Settings]
+      gtk-theme-name=Adwaita
+      gtk-application-prefer-dark-theme=false
+      gtk-cursor-blink=false
+  - path: config/gtk-4.0/settings.ini
+    content: |
+      [Settings]
+      gtk-theme-name=Adwaita
+      gtk-application-prefer-dark-theme=false
+      gtk-cursor-blink=false
+  timeout: 60s
+settling:
+  stable_for: 400ms
+  timeout: 15s
+scenarios:
+- name: halloy-start
+  steps:
+  - shot: started
+  - click:
+    - 20
+    - 749
+  - shot: menu
+  - key: esc
+  - shot: menu-closed
+- name: halloy-command-bar
+  steps:
+  - key: ctrl-k
+  - shot: command-bar
+  - type: theme
+  - shot: typed-ascii
+  - type: ' 日本語'
+  - shot: typed-japanese
+  - key: esc
+  - shot: command-bar-closed

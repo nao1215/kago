@@ -1,0 +1,11 @@
+{
+  "app": "halloy",
+  "approved": true,
+  "platform": "linux",
+  "locale": "C.UTF-8",
+  "gtk_theme": "Adwaita:light",
+  "qt_style": "Fusion",
+  "package": "halloy 2026.10.1",
+  "spec_sha256": "06d37a240b3ebba03406ebb9bcf64303a50db6aabc9c7130c4a186362c4236d8",
+  "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlabwc 0.9.3-1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nxwayland 2:24.1.10-1ubuntu0.1"
+}
