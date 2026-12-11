@@ -22,6 +22,7 @@ BIN = ROOT / 'bin/thirdparty'
 PACKAGES = {
     'gtk4-demo': 'gtk-4-examples', 'gtk3-demo': 'gtk-3-examples',
     'qt6-gallery': 'qt6-base-examples', 'qt6-dialogs': 'qt6-base-examples',
+    'qt6-widget-gallery': 'qt6-base-examples',
     'tk-widgets': 'tk8.6-doc', 'wxpython': 'python3-wxgtk4.0',
     'swing': 'default-jdk', 'sdl2': 'libsdl2-dev',
     'gnome-calculator': 'gnome-calculator', 'gnome-text-editor': 'gnome-text-editor',

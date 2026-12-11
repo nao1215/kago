@@ -1,0 +1,118 @@
+# Mask justification: the stock gallery shows the current date and time in its date-time edit ([527,156,475,32]), the root directory's modification time in its tree view ([19,437,482,26]), and a progress bar its timer advances ([11,699,1002,32]); they are masked in settling and in every shot. No typed text is masked.
+# Toolkit: Qt6
+# Install: sudo apt install qt6-base-examples qt6-gtk-platformtheme
+# Approved-with: qt6-base-examples 6.10.2+dfsg-7
+# Covers: qt6-widget-gallery-editing, qt6-widget-gallery-menu
+# The stock Widgets Gallery example as Qt ships it, beside qt6-gallery's probe built from its sources with the timers stopped.
+# Failures are kago's to fix here; nothing is reported upstream.
+# Host approval and five checks are required; no sandbox GUI result is claimed.
+version: '1'
+suite:
+  name: qt6-widget-gallery-third-party-contracts
+app:
+  command: /usr/lib/x86_64-linux-gnu/qt6/examples/widgets/gallery/bin/gallery
+  cwd: ${specdir}
+  size:
+  - 1024
+  - 768
+  env:
+    HOME: '${workdir}/home'
+    XDG_CONFIG_HOME: '${workdir}/config'
+    XDG_DATA_HOME: '${workdir}/data'
+    XDG_CACHE_HOME: '${workdir}/cache'
+    XDG_STATE_HOME: '${workdir}/state'
+    LANG: C.UTF-8
+    LC_ALL: C.UTF-8
+    TZ: UTC
+    GTK_THEME: Adwaita:light
+    GDK_BACKEND: x11
+    QT_QPA_PLATFORM: xcb
+    QT_STYLE_OVERRIDE: Fusion
+    # The GTK3 platform theme reads gtk-cursor-blink=false from the isolated
+    # settings.ini, so the text edit's caret does not blink.
+    QT_QPA_PLATFORMTHEME: gtk3
+    QT_SCALE_FACTOR: '1'
+    GDK_SCALE: '1'
+    GSETTINGS_BACKEND: memory
+    SDL_VIDEODRIVER: x11
+    WINIT_UNIX_BACKEND: x11
+    DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+  fixtures:
+  - path: home/.keep
+  - path: config/.keep
+  - path: data/.keep
+  - path: cache/.keep
+  - path: state/.keep
+  - path: config/gtk-3.0/settings.ini
+    content: |
+      [Settings]
+      gtk-theme-name=Adwaita
+      gtk-application-prefer-dark-theme=false
+      gtk-cursor-blink=false
+  - path: config/gtk-4.0/settings.ini
+    content: |
+      [Settings]
+      gtk-theme-name=Adwaita
+      gtk-application-prefer-dark-theme=false
+      gtk-cursor-blink=false
+  timeout: 60s
+settling:
+  stable_for: 600ms
+  timeout: 15s
+  masks:
+  - [527, 156, 475, 32]
+  - [19, 437, 482, 26]
+  - [11, 699, 1002, 32]
+scenarios:
+- name: qt6-widget-gallery-editing
+  steps:
+  # The Text Edit pane, at the end of its last line.
+  - click: [880, 610]
+  - shot:
+      name: click-focus
+      masks: [[527, 156, 475, 32], [19, 437, 482, 26], [11, 699, 1002, 32]]
+  - type: Kago regression
+  - shot:
+      name: typed-ascii
+      masks: [[527, 156, 475, 32], [19, 437, 482, 26], [11, 699, 1002, 32]]
+  - type: ' 日本語'
+  - shot:
+      name: typed-japanese
+      masks: [[527, 156, 475, 32], [19, 437, 482, 26], [11, 699, 1002, 32]]
+  - type: ' café'
+  - shot:
+      name: typed-accented
+      masks: [[527, 156, 475, 32], [19, 437, 482, 26], [11, 699, 1002, 32]]
+  - key: ctrl-a
+  - shot:
+      name: shortcut-selection
+      masks: [[527, 156, 475, 32], [19, 437, 482, 26], [11, 699, 1002, 32]]
+  - click: [720, 438]
+    times: 2
+  - shot:
+      name: double-click-selection
+      masks: [[527, 156, 475, 32], [19, 437, 482, 26], [11, 699, 1002, 32]]
+  - drag: [690, 456, 840, 492]
+  - shot:
+      name: drag-selection
+      masks: [[527, 156, 475, 32], [19, 437, 482, 26], [11, 699, 1002, 32]]
+  - click: [760, 470]
+    button: right
+  - shot:
+      name: context-menu
+      masks: [[527, 156, 475, 32], [19, 437, 482, 26], [11, 699, 1002, 32]]
+  - key: esc
+  - shot:
+      name: context-dismissed
+      masks: [[527, 156, 475, 32], [19, 437, 482, 26], [11, 699, 1002, 32]]
+- name: qt6-widget-gallery-menu
+  steps:
+  # The Menu Button's menu.
+  - click: [167, 202]
+  - shot:
+      name: menu-open
+      masks: [[527, 156, 475, 32], [19, 437, 482, 26], [11, 699, 1002, 32]]
+  - key: esc
+  - shot:
+      name: menu-dismissed
+      masks: [[527, 156, 475, 32], [19, 437, 482, 26], [11, 699, 1002, 32]]
