@@ -1,7 +1,7 @@
 # Toolkit: Rust-winit
 # Install: sudo apt install libxkbcommon-x11-0 libvulkan1 mesa-vulkan-drivers
 # Approved-with: rerun 0.46.0
-# Covers: rerun-start, rerun-command-palette
+# Covers: rerun-menu, rerun-command-palette
 # The Rerun Viewer (MIT OR Apache-2.0) is built on egui. run.py downloads its
 # release executable pinned by sha256 (DOWNLOADS); it runs on CI only. The
 # welcome screen, which loads examples from the network, is hidden.
@@ -59,22 +59,29 @@ settling:
   stable_for: 400ms
   timeout: 15s
 scenarios:
-- name: rerun-start
+- name: rerun-menu
   steps:
-  # Rerun's startup toasts (one names the Mesa version) close 4 s after they
-  # are shown; no screen holds still for 6 s while they are up.
+  # Rerun's startup toasts (one names the Mesa version) count down only
+  # while it draws frames, and it draws none without input, so they stay up
+  # until the first input. No shot is taken before one.
   - wait:
       pixels: unchanged
-      stable_for: 6s
+      stable_for: 2s
       timeout: 60s
-  - shot: started
+  - click:
+    - 32
+    - 18
+  - shot: menu
+  - key: esc
+  - shot: menu-closed
 - name: rerun-command-palette
   steps:
-  # Rerun's startup toasts (one names the Mesa version) close 4 s after they
-  # are shown; no screen holds still for 6 s while they are up.
+  # Rerun's startup toasts (one names the Mesa version) count down only
+  # while it draws frames, and it draws none without input, so they stay up
+  # until the first input. No shot is taken before one.
   - wait:
       pixels: unchanged
-      stable_for: 6s
+      stable_for: 2s
       timeout: 60s
   - key: ctrl-p
   - shot: command-palette
