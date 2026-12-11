@@ -94,6 +94,7 @@ runs:
         # mirror the download of a whole list took 2 to 48 seconds (gimp
         # the slowest); a stalled one ran until cancelled. Three attempts of at most 3 minutes stay inside the 10 and
         # 12 minute job timeouts.
+        "$GITHUB_ACTION_PATH/../../scripts/apt-sources.sh"
         fetch() {
           timeout -k 10 60 sudo apt-get update -o Acquire::Retries=3 -o Acquire::http::Timeout=30 \
             && timeout -k 10 120 sudo apt-get install -y --download-only --no-install-recommends "${apt_opts[@]}" "${packages[@]}"
@@ -110,12 +111,6 @@ runs:
           if [ -f /etc/apt/apt-mirrors.txt ]; then
             echo "http://archive.ubuntu.com/ubuntu/" | sudo tee /etc/apt/apt-mirrors.txt
           fi
-          # A runner once came without the Ubuntu sources, so apt read only
-          # Microsoft's repository and found none of the packages; name the
-          # archive explicitly. A source listed twice only warns.
-          codename=$(. /etc/os-release && echo "$VERSION_CODENAME")
-          printf 'Types: deb\nURIs: http://archive.ubuntu.com/ubuntu/\nSuites: %s %s-updates %s-security\nComponents: main universe\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' \
-            "$codename" "$codename" "$codename" | sudo tee /etc/apt/sources.list.d/kago-archive.sources
         done
         sudo apt-get install -y --no-install-recommends "${apt_opts[@]}" "${packages[@]}"
         sudo rm -rf "$DEBS/partial" "$DEBS/lock"
