@@ -1,7 +1,7 @@
-# Toolkit: Rust-iced
+# Toolkit: Rust-winit
 # Install: sudo apt install libasound2t64 libxkbcommon-x11-0 libegl1 libvulkan1 mesa-vulkan-drivers
 # Approved-with: halloy 2026.10.1
-# Covers: halloy-start
+# Covers: halloy-start, halloy-command-bar
 # Halloy (GPL-3.0) is an IRC client built on iced. run.py downloads its release
 # archive pinned by sha256 (DOWNLOADS); it runs on CI only.
 # Failures are kago's to fix here; nothing is reported upstream.
@@ -63,3 +63,19 @@ scenarios:
 - name: halloy-start
   steps:
   - shot: started
+  - click:
+    - 20
+    - 749
+  - shot: menu
+  - key: esc
+  - shot: menu-closed
+- name: halloy-command-bar
+  steps:
+  - key: ctrl-k
+  - shot: command-bar
+  - type: theme
+  - shot: typed-ascii
+  - type: ' 日本語'
+  - shot: typed-japanese
+  - key: esc
+  - shot: command-bar-closed
