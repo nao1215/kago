@@ -1,10 +1,12 @@
 name: Cross-platform applications
 
-# Runs the specs in e2e/crossplatform (IDLE, the wxPython demo and Qt
-# Designer, real applications with permissive licences) with the same steps
-# on Linux X11, macOS and Windows, one job per platform, and compares every
-# shot with the image approved on that platform's runner. Failures belong to
-# kago; nothing is reported upstream.
+# Runs the specs in e2e/crossplatform with the same steps on Linux X11,
+# macOS and Windows, one job per platform, and compares every shot with the
+# image approved on that platform's runner: real applications with
+# permissive licences (IDLE, the wxPython demo, Qt Designer) and two fixed
+# layouts of Tk and wxPython controls (tk_controls.py, wx_controls.py) that
+# pin the toolkits' editing, dialog and second window at known points.
+# Failures belong to kago; nothing is reported upstream.
 #
 # The applications are installed here, never committed. IDLE (PSF License)
 # comes with Python: from the distribution on Linux, from
