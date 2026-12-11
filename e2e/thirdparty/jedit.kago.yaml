@@ -1,7 +1,7 @@
 # Toolkit: Swing
 # Install: sudo apt install jedit
 # Approved-with: jedit 5.5.0+dfsg-2build1
-# Covers: jedit-start
+# Covers: jedit-document, jedit-menu, jedit-dialog
 # jEdit, a text editor written with Swing (GPL-2.0), beside swing.kago.yaml's probe.
 # Failures are kago's to fix here; nothing is reported upstream.
 # Host approval and five checks are required; no sandbox GUI result is claimed.
@@ -139,6 +139,48 @@ settling:
   stable_for: 600ms
   timeout: 30s
 scenarios:
-- name: jedit-start
+- name: jedit-document
   steps:
-  - shot: start
+  # The end of the first line.
+  - click: [400, 88]
+  - shot: click-focus
+  - type: ' Kago regression'
+  - shot: typed-ascii
+  - type: ' 日本語'
+  - shot: typed-japanese
+  - type: ' café'
+  - shot: typed-accented
+  - key: ctrl-a
+  - shot: shortcut-selection
+  # "editor" on line 3.
+  - click: [235, 118]
+    times: 2
+  - shot: double-click-selection
+  - drag: [60, 148, 200, 208]
+  - shot: drag-selection
+  - click: [150, 238]
+    button: right
+  - shot: context-menu
+    window: active
+  - key: esc
+    window: active
+  - shot: context-dismissed
+  - wheel: [500, 400, 3]
+  - shot: wheel-scrolled
+- name: jedit-menu
+  steps:
+  - click: [17, 9]
+  - shot: menu-open
+    window: active
+  - key: esc
+    window: active
+  - shot: menu-dismissed
+- name: jedit-dialog
+  steps:
+  - click: [400, 88]
+  - key: ctrl-f
+  - shot: dialog-open
+    window: active
+  - key: esc
+    window: active
+  - shot: dialog-closed
