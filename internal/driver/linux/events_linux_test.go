@@ -7,6 +7,7 @@ import (
 	"errors"
 	"image"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -187,5 +188,29 @@ func TestCaptureReadsAfterTheRepairs(t *testing.T) {
 	})
 	if err != nil || frame == nil || !read {
 		t.Fatalf("capture with no repair pending: %v", err)
+	}
+}
+
+// TestMappedSince returns the windows mapped after a mark, oldest first, and
+// only the last mappedKept of them once more were mapped.
+func TestMappedSince(t *testing.T) {
+	t.Parallel()
+	var m mapped
+	m.add(1)
+	mark := m.mark()
+	if got := m.since(mark); len(got) != 0 {
+		t.Fatalf("since(mark) right after the mark = %v, want none", got)
+	}
+	m.add(2)
+	m.add(3)
+	if got := m.since(mark); !slices.Equal(got, []xproto.Window{2, 3}) {
+		t.Fatalf("since(mark) = %v, want [2 3]", got)
+	}
+	for i := range mappedKept + 5 {
+		m.add(xproto.Window(100 + i))
+	}
+	got := m.since(mark)
+	if len(got) != mappedKept || got[len(got)-1] != xproto.Window(100+mappedKept+4) {
+		t.Fatalf("since(mark) after overflow kept %d windows ending at %v, want the last %d", len(got), got[len(got)-1], mappedKept)
 	}
 }
