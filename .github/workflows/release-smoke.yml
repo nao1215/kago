@@ -74,6 +74,7 @@ jobs:
       - name: Install the .deb on Ubuntu 24.04
         run: |
           set -euo pipefail
+          .github/scripts/apt-sources.sh
           sudo apt-get update
           sudo apt-get install -y ./dist/kago_*_linux_amd64.deb
           kago version

@@ -64,6 +64,13 @@ jobs:
           ref: ${{ env.ROSIER_COMMIT }}
           path: rosier
           persist-credentials: false
+      # kago's apt-sources.sh, which the Linux build below runs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: runner.os == 'Linux'
+        with:
+          path: kago
+          sparse-checkout: .github/scripts
+          persist-credentials: false
       - name: List the specs
         id: list
         env:
@@ -86,13 +93,7 @@ jobs:
       - name: Install the build dependencies
         if: runner.os == 'Linux'
         run: |
-          # A runner came without the Ubuntu sources, so apt read only
-          # Microsoft's repository and found none of the packages; name the
-          # archive explicitly, as setup-kago does. A source listed twice
-          # only warns.
-          codename=$(. /etc/os-release && echo "$VERSION_CODENAME")
-          printf 'Types: deb\nURIs: http://archive.ubuntu.com/ubuntu/\nSuites: %s %s-updates %s-security\nComponents: main universe\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' \
-            "$codename" "$codename" "$codename" | sudo tee /etc/apt/sources.list.d/kago-archive.sources
+          kago/.github/scripts/apt-sources.sh
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libxkbcommon-dev libxkbcommon-x11-dev \
             libwayland-dev libvulkan-dev libfontconfig-dev libfreetype-dev libx11-xcb-dev cmake nasm
