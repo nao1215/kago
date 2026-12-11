@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-12
+
+### Fixed
+
+- On Linux and Windows, a step that selected a dialog with `window: active` and closed it returns to the subject when the application hides the dialog instead of destroying it, as Swing does. kago waited for the hidden window until the step failed with KGO4002; macOS already returned.
+- On Linux under X11, a key or click that opens a modal dialog no longer fails with KGO4002 when the application waits for the dialog without reading its window's events, as SDL's message box does. A dialog mapped since the input over the window ends the wait for the window's answer, as its answer would.
+
 ## [0.11.0] - 2026-12-11
 
 ### Added
@@ -267,7 +274,8 @@ Initial release.
 - Runs on Linux only: X11 applications under a headless labwc and Xwayland. kago builds on macOS and Windows, but `kago run` stops there with KGO3003.
 - Release archives for Linux amd64 and arm64 and a .deb package, with a cosign-signed `checksums.txt`, an SPDX SBOM per archive and SLSA build provenance.
 
-[Unreleased]: https://github.com/nao1215/kago/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/nao1215/kago/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/nao1215/kago/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/nao1215/kago/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/nao1215/kago/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/nao1215/kago/compare/v0.8.0...v0.9.0
