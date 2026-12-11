@@ -11,8 +11,10 @@ import shutil
 import signal
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
+import urllib.request
 
 import yaml
 
@@ -33,6 +35,15 @@ PACKAGES = {
 }
 # The apps built with cargo from a pinned crate rather than installed by apt.
 CRATES = {'egui': 'egui 0.31.1 / eframe 0.31.1', 'iced': 'iced 0.13.1'}
+# The apps taken from a vendor's release archive, pinned by its digest, and
+# unpacked under bin/thirdparty/<app>. They run on CI only.
+DOWNLOADS = {
+    'halloy': {
+        'version': 'halloy 2026.10.1',
+        'url': 'https://github.com/squidowl/halloy/releases/download/2026.10.1/halloy-2026.10.1-x86_64-linux.tar.gz',
+        'sha256': '98c24a195bcb8c5f1038a1f275f282b63f67842589d3c624c5a4b996c047bf15',
+    },
+}
 
 
 def argv_of(app):
@@ -86,8 +97,10 @@ def versions(name):
             result['package'] = 'not installed: ' + package
     elif name in CRATES:
         result['package'] = CRATES[name]
+    elif name in DOWNLOADS:
+        result['package'] = DOWNLOADS[name]['version']
     else:
-        raise SystemExit(f'{name}: add its package to PACKAGES or CRATES in run.py')
+        raise SystemExit(f'{name}: add its package to PACKAGES, CRATES or DOWNLOADS in run.py')
     if name == 'swing':
         try: result['compiler'] = query(['javac', '-version'])
         except (OSError, subprocess.SubprocessError): result['compiler'] = 'unavailable'
@@ -128,8 +141,30 @@ def build_commands(name):
     return []
 
 
+def fetch(name):
+    """Unpack the pinned release archive of name under BIN, once its digest matches."""
+    download = DOWNLOADS[name]
+    destination = BIN / name
+    stamp = destination / '.sha256'
+    if stamp.is_file() and stamp.read_text().strip() == download['sha256']: return
+    if not download['url'].startswith('https://'): raise ValueError(name+': the archive URL must use https')
+    with urllib.request.urlopen(download['url'], timeout=120) as response:
+        data = response.read()
+    digest = hashlib.sha256(data).hexdigest()
+    if digest != download['sha256']:
+        raise RuntimeError(f'{name}: archive sha256 {digest} does not match the pinned {download["sha256"]}')
+    shutil.rmtree(destination, ignore_errors=True)
+    destination.mkdir(parents=True)
+    with tempfile.TemporaryFile() as archive:
+        archive.write(data); archive.seek(0)
+        with tarfile.open(fileobj=archive, mode='r:gz') as tar:
+            tar.extractall(destination, filter='data')
+    stamp.write_text(digest+'\n')
+
+
 def prepare(name, output):
     BIN.mkdir(parents=True, exist_ok=True)
+    if name in DOWNLOADS: fetch(name)
     if name not in ('sdl2', 'xeyes') and not Path('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc').is_file():
         raise FileNotFoundError('install fonts-noto-cjk for Japanese glyph coverage')
     if name == 'featherpad' and not query(['dpkg-query', '-W', '-f=${Version}', 'featherpad']).startswith('1.6.3'):
