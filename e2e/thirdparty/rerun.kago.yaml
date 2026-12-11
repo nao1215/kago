@@ -1,5 +1,5 @@
 # Toolkit: Rust-winit
-# Install: sudo apt install libegl1 libgl1-mesa-dri libxkbcommon-x11-0 libvulkan1 mesa-vulkan-drivers
+# Install: sudo apt install libxkbcommon-x11-0 libvulkan1 mesa-vulkan-drivers
 # Approved-with: rerun 0.46.0
 # Covers: rerun-start, rerun-command-palette
 # The Rerun Viewer (MIT OR Apache-2.0) is built on egui. run.py downloads its
@@ -10,7 +10,7 @@ version: '1'
 suite:
   name: rerun-third-party-contracts
 app:
-  command: ../../bin/thirdparty/rerun/bin/rerun --hide-welcome-screen --renderer gl
+  command: ../../bin/thirdparty/rerun/bin/rerun --hide-welcome-screen --renderer vulkan
   cwd: ${specdir}
   size:
   - 1024
