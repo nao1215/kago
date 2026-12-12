@@ -6,16 +6,17 @@ import (
 	"slices"
 
 	"github.com/nao1215/kago/internal/diag"
+	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/spec"
 )
 
 // scenarioLayout places the files of one scenario run: approved images beside
-// the spec under __screens__/<platform>-<width>x<height>/<scenario>, captured
+// the spec under __screens__/<platform>-<width>x<height>[@<scale>]/<scenario>, captured
 // images in the same layout under the artifacts directory, and the trace under
 // <artifacts>/<scenario>. The scenario name alone keys every path, which is
 // why CheckRun rejects a name that repeats in a run or in a spec directory.
-func scenarioLayout(specPath, artifacts, platform string, size []int, scenario string) (baselines, screens, trace string) {
-	shots := filepath.Join("__screens__", fmt.Sprintf("%s-%dx%d", platform, size[0], size[1]), scenario)
+func scenarioLayout(specPath, artifacts, platform string, scale driver.Scale, size []int, scenario string) (baselines, screens, trace string) {
+	shots := filepath.Join("__screens__", fmt.Sprintf("%s-%dx%d%s", platform, size[0], size[1], scale.Suffix()), scenario)
 	return filepath.Join(filepath.Dir(specPath), shots), filepath.Join(artifacts, shots), filepath.Join(artifacts, scenario)
 }
 

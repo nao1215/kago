@@ -243,7 +243,7 @@ func (e *execution) stable(ctx context.Context, s spec.Settle) error {
 			last = frame
 		}
 		return frame, err
-	}, e.device.FrameChanges, s.Masks, s.Quiet, s.Timeout, nil, time.Now())
+	}, e.device.FrameChanges, e.options.Scale.Rectangles(s.Masks), s.Quiet, s.Timeout, nil, time.Now())
 	if err != nil && last != nil {
 		var path string
 		if writeErr := e.artifact("unstable-actual.png", last, &path); writeErr != nil {
