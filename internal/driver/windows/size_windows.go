@@ -3,6 +3,7 @@
 package windows
 
 import (
+	"os"
 	"context"
 	"fmt"
 	"image"
@@ -62,7 +63,8 @@ func (s *session) fit(ctx context.Context, h win.HWND) (image.Rectangle, error) 
 		return image.Rectangle{}, err
 	}
 	outer := image.Rect(int(frame.Left), int(frame.Top), int(frame.Right), int(frame.Bottom))
-	p := placement{want: want, outer: outer, slack: slack(s.scale, want, outer)}
+	p := placement{want: want, outer: outer, slack: 0}
+	fmt.Fprintf(os.Stderr, "PROBE fit hwnd=%#x windowDPI=%d scale=%d want=%v outer=%v\n", h, dpi, s.scale, want, outer)
 	if err := place(h, p.outer); err != nil {
 		return image.Rectangle{}, err
 	}
@@ -70,6 +72,7 @@ func (s *session) fit(ctx context.Context, h win.HWND) (image.Rectangle, error) 
 		if steady, err := p.read(h); err != nil || !steady {
 			return false, err
 		}
+		fmt.Fprintf(os.Stderr, "PROBE read hwnd=%#x client=%v window=%v outer=%v dpi=%d\n", h, p.client, p.window, p.outer, value(procGetDpiForWindow, uintptr(h)))
 		done, next := p.step()
 		if next == nil {
 			return done, nil

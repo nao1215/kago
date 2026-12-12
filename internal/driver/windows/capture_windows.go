@@ -3,6 +3,7 @@
 package windows
 
 import (
+	"os"
 	"context"
 	"errors"
 	"fmt"
@@ -108,6 +109,7 @@ func render(ctx context.Context, w appWindow, dpi int) (*image.RGBA, error) {
 func printClient(h win.HWND, size image.Point, dpi int) (*image.RGBA, error) {
 	// #nosec G115 -- A DPI is far below the range of int.
 	own := int(value(procGetDpiForWindow, uintptr(h)))
+	fmt.Fprintf(os.Stderr, "PROBE print hwnd=%#x ownDPI=%d monitorDPI=%d size=%v\n", h, own, dpi, size)
 	if own == 0 || own == dpi {
 		return printWindow(h, size.X, size.Y)
 	}
