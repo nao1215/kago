@@ -372,6 +372,14 @@ func capturedStack(shown []appWindow, id uint32) []appWindow {
 	return stack(target, shown)
 }
 
+// samplePixels is the resolution the watch hashes at, on any display. On a
+// HiDPI runner, hashing every backing pixel took a sample 55 ms at the
+// median (2026-12-12), longer than sampleGap, so every sample counted as a
+// change and the screen never settled. A change of one backing pixel
+// vanishes in the downscale only when it moves the average of its four by
+// less than one level; a capture still holds every backing pixel.
+const samplePixels = 1
+
 // windowSum hashes w's id, frame and pixels; a window without an image
 // counts by its id and frame alone.
 func (s *session) windowSum(ctx context.Context, w appWindow) (uint64, error) {
@@ -385,7 +393,7 @@ func (s *session) windowSum(ctx context.Context, w appWindow) (uint64, error) {
 		h.Write(img.Pix)
 	} else {
 		failed, err := driver.Call(ctx, windowServer, func() error {
-			return withWindowImage(w.id, s.pixels, func(_ copiedImage, data []byte) { h.Write(data) })
+			return withWindowImage(w.id, samplePixels, func(_ copiedImage, data []byte) { h.Write(data) })
 		})
 		if err == nil {
 			err = failed

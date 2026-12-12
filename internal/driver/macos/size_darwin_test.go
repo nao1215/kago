@@ -19,9 +19,10 @@ func TestDisplayPixels(t *testing.T) {
 	}
 }
 
-// TestImageOptions asks for the backing pixels on a HiDPI display only.
+// TestImageOptions asks for every backing pixel at 2 and for one pixel a
+// point at 1, on any display.
 func TestImageOptions(t *testing.T) {
-	if got := imageOptions(1); got != ignoreFraming {
+	if got := imageOptions(1); got != ignoreFraming|nominalResolution {
 		t.Errorf("1x: %#x", got)
 	}
 	if got := imageOptions(2); got != ignoreFraming|bestResolution {
