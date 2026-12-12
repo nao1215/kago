@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	win "golang.org/x/sys/windows"
+	"pgregory.net/rapid"
 )
 
 // TestCaptureLayers checks the layering of composite: the target
@@ -29,4 +30,39 @@ func TestCaptureLayers(t *testing.T) {
 	if !slices.Equal(got, []win.HWND{2, 3}) {
 		t.Fatalf("layers %v, want the target and the shown overlapping window above it", got)
 	}
+}
+
+// TestStretch checks stretch: the same size keeps every pixel, a uniform
+// image stays uniform, and every value lies between its neighbours in src.
+func TestStretch(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		w, h := rapid.IntRange(1, 12).Draw(t, "w"), rapid.IntRange(1, 12).Draw(t, "h")
+		src := image.NewRGBA(image.Rect(0, 0, w, h))
+		for i := range src.Pix {
+			src.Pix[i] = rapid.Byte().Draw(t, "pixel")
+		}
+		if got := stretch(src, src.Rect.Size()); !slices.Equal(got.Pix, src.Pix) {
+			t.Fatalf("stretch to the same size changed pixels")
+		}
+		size := image.Pt(rapid.IntRange(1, 30).Draw(t, "to w"), rapid.IntRange(1, 30).Draw(t, "to h"))
+		got := stretch(src, size)
+		if got.Rect.Size() != size {
+			t.Fatalf("stretch made %v, want %v", got.Rect.Size(), size)
+		}
+		lowest, highest := slices.Min(src.Pix), slices.Max(src.Pix)
+		for _, v := range got.Pix {
+			if v < lowest || v > highest {
+				t.Fatalf("value %d outside the source's %d..%d", v, lowest, highest)
+			}
+		}
+		uniform := image.NewRGBA(image.Rect(0, 0, w, h))
+		for i := range uniform.Pix {
+			uniform.Pix[i] = 77
+		}
+		for _, v := range stretch(uniform, size).Pix {
+			if v != 77 {
+				t.Fatalf("uniform image stretched to %d", v)
+			}
+		}
+	})
 }
