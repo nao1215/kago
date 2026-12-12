@@ -71,20 +71,22 @@ func systemWindows(pids []int, onScreen bool) []appWindow {
 }
 
 // Window image options: the one window named, its bounds without the
-// shadow, and at the window's backing scale.
+// shadow, and the resolution: every backing pixel, or one pixel a point.
 const (
-	includingWindow = 8
-	ignoreFraming   = 1
-	bestResolution  = 8
+	includingWindow   = 8
+	ignoreFraming     = 1
+	bestResolution    = 8
+	nominalResolution = 16
 )
 
-// imageOptions are the window image options for a display of pixels
-// pixels a point: on a HiDPI display the copy holds every backing pixel.
+// imageOptions are the window image options for an image of pixels pixels
+// a point: 2 asks a HiDPI display for every backing pixel, 1 for one pixel
+// a point on any display.
 func imageOptions(pixels int) uint32 {
 	if pixels > 1 {
 		return ignoreFraming | bestResolution
 	}
-	return ignoreFraming
+	return ignoreFraming | nominalResolution
 }
 
 // windowCopy is the window server's copy of a window: its pixels as the

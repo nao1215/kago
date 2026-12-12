@@ -76,7 +76,7 @@ func (s *session) fit(ctx context.Context, h win.HWND) (image.Rectangle, error) 
 		return false, place(h, *next)
 	}, nil)
 	if err != nil {
-		err = fmt.Errorf("%w; the client area is %v in a frame of %v, kago last asked for the frame %v", err, p.client, p.window, p.outer)
+		err = fmt.Errorf("%w; the client area is %v in a frame of %v, kago last asked for the frame %v; window class %q, style %#x, extended style %#x, DPI %d", err, p.client, p.window, p.outer, className(h), style, exStyle, dpi)
 		return p.client, &driver.SizeError{Requested: [2]int{want.Dx(), want.Dy()}, Observed: [2]int{p.client.Dx(), p.client.Dy()}, Err: err}
 	}
 	return p.client, nil

@@ -30,7 +30,7 @@ coverage:
 	rm -rf $(COVERAGE_DIR)/data
 	mkdir -p $(COVERAGE_DIR)/data/unit $(COVERAGE_DIR)/data/e2e
 	$(GO) test -count=1 $(COVER_FLAGS) ./... -args -test.gocoverdir=$(COVERAGE_DIR)/data/unit
-	GOCOVERDIR=$(COVERAGE_DIR)/data/e2e $(MAKE) e2e e2e-cli e2e-wayland BUILD_FLAGS='$(COVER_FLAGS)' E2E_TEST_FLAGS='$(COVER_FLAGS)' E2E_TEST_ARGS='-args -test.gocoverdir=$(COVERAGE_DIR)/data/e2e'
+	GOCOVERDIR=$(COVERAGE_DIR)/data/e2e $(MAKE) e2e e2e-cli e2e-wayland CLI_PARALLEL=1 BUILD_FLAGS='$(COVER_FLAGS)' E2E_TEST_FLAGS='$(COVER_FLAGS)' E2E_TEST_ARGS='-args -test.gocoverdir=$(COVERAGE_DIR)/data/e2e'
 	$(MAKE) build
 	$(MAKE) coverage-merge
 # Merge every coverage data directory under $(COVERAGE_DIR)/data into cover.out.
@@ -88,8 +88,12 @@ website-serve:
 atago-vocabulary:
 	$(GO) tool kagodev atago-vocabulary $(ATAGO_VERSION)
 
+# Cover builds of kago run one at a time: two finishing together raced on the
+# coverage metadata file and one failed to rename its own temporary file
+# (coverage.yml run 48957228377).
+CLI_PARALLEL ?= 4
 e2e-cli-core: build
-	$(ATAGO) run --parallel 4 --artifacts-dir $(CLI_ARTIFACTS)/cli e2e/atago/cli.atago.yaml
+	$(ATAGO) run --parallel $(CLI_PARALLEL) --artifacts-dir $(CLI_ARTIFACTS)/cli e2e/atago/cli.atago.yaml
 
 # The native Wayland driver under headless sway; needs sway and foot. The
 # integration tests run the Wayland tests and the X11 ones that hold for both
