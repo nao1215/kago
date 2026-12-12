@@ -99,18 +99,23 @@ func TestHeadlessContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	artifacts := filepath.Join(dir, "trace")
-	if code := approve(t, path, artifacts); code != 0 {
+	// The approval keeps its own trace: when a repeat fails, the approved
+	// image can be the wrong one (on sway, once, a shot of an animation's
+	// first frame), and the repeats' traces would overwrite how it was taken.
+	if code := approve(t, path, filepath.Join(dir, "trace-approve")); code != 0 {
 		if _, err := os.Stat(filepath.Join(dir, "__screens__", screens, "input", "key.png")); err == nil {
 			t.Run("input-pixels", func(t *testing.T) { verifyPixels(t, filepath.Join(dir, "__screens__", screens, "input")) })
 		}
 		t.Fatalf("approval exit %d", code)
 	}
+	// The approved images first, so that a wrong one fails as the approval's
+	// fault and not as a difference in the repeats.
+	verifyPixels(t, filepath.Join(dir, "__screens__", screens, "input"))
 	for range 2 {
 		if code := invoke(t, path, artifacts); code != 0 {
 			t.Fatalf("repeat exit %d", code)
 		}
 	}
-	verifyPixels(t, filepath.Join(dir, "__screens__", screens, "input"))
 	verifyTrace(t, artifacts)
 	verifyPopup(t, filepath.Join(dir, "__screens__", screens, "popup", "open.png"))
 	t.Run("changed-masked-region", func(t *testing.T) {

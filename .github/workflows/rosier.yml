@@ -10,7 +10,7 @@ name: rosier screens
 # a kago change that alters the capture is a kago bug, a rosier change is
 # fixed in rosier and reaches kago when ROSIER_COMMIT moves.
 #
-# x11 runs on every push and pull request; wayland and macos run on
+# x11 runs on every push and pull request; wayland, macos and windows run on
 # workflow_dispatch. Each compares with the images rosier approved for that
 # display. The titlebar spec clicks rosier's own title bar, which only X11
 # has, so it runs on x11 only, as in rosier's screens.yml.
@@ -29,9 +29,9 @@ on:
         type: string
         default: ""
       display:
-        description: Where kago drives rosier, x11 or wayland (kago run --display on Linux) or macos (the macOS driver on a macOS runner).
+        description: Where kago drives rosier, x11 or wayland (kago run --display on Linux), macos or windows (the desktop of a macOS or Windows runner).
         type: choice
-        options: [x11, wayland, macos]
+        options: [x11, wayland, macos, windows]
         default: x11
       debug:
         description: Keep before/after frames and the driver's window state for every step (kago --debug-steps).
@@ -53,8 +53,12 @@ env:
 jobs:
   build:
     name: build rosier
-    runs-on: ${{ inputs.display == 'macos' && 'macos-15' || 'ubuntu-latest' }}
-    timeout-minutes: 30
+    runs-on: ${{ inputs.display == 'macos' && 'macos-15' || inputs.display == 'windows' && 'windows-2025' || 'ubuntu-latest' }}
+    # rosier's own screens.yml gives the Windows build 60 minutes.
+    timeout-minutes: ${{ inputs.display == 'windows' && 60 || 30 }}
+    defaults:
+      run:
+        shell: bash
     outputs:
       specs: ${{ steps.list.outputs.specs }}
     steps:
@@ -107,6 +111,14 @@ jobs:
           if ! xcrun -sdk macosx metal --version >/dev/null 2>&1; then
             xcodebuild -downloadComponent MetalToolchain
           fi
+      # cmake ships with the Windows image; NASM comes from Chocolatey, as in
+      # rosier's .github/actions/setup-build.
+      - name: Install the build dependencies (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install nasm --no-progress -y
+          "C:\Program Files\NASM" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       # Only the toolchain rust-toolchain.toml names stays installed, so the
       # cache key does not change with the image's other toolchains.
       - name: Install Rust from rust-toolchain.toml
@@ -124,6 +136,14 @@ jobs:
       - name: Build
         working-directory: rosier
         run: cargo build --release --locked --features devtools,vendored-turbojpeg
+      # libmpv-2.dll beside rosier.exe, where rosier looks first, as in its
+      # release zip and its screens.yml.
+      - name: Fetch libmpv (Windows)
+        if: runner.os == 'Windows'
+        working-directory: rosier
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: packaging/windows/fetch-libmpv.sh target/release
       # The files spec copies its pictures from tests/fixtures, next to
       # tests/screens.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -131,6 +151,8 @@ jobs:
           name: rosier-build
           path: |
             rosier/target/release/rosier
+            rosier/target/release/rosier.exe
+            rosier/target/release/libmpv-2.dll
             rosier/tests/screens
             rosier/tests/fixtures
           if-no-files-found: error
@@ -139,8 +161,11 @@ jobs:
   spec:
     name: ${{ matrix.spec }}
     needs: build
-    runs-on: ${{ inputs.display == 'macos' && 'macos-15' || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.display == 'macos' && 'macos-15' || inputs.display == 'windows' && 'windows-2025' || 'ubuntu-latest' }}
     timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
       matrix:
@@ -187,6 +212,14 @@ jobs:
           # A mode set only for a process reverts when it exits;
           # displaymode configures it for good and checks the result.
           go run ./internal/dev/displaymode 1920 1080
+      # The Windows runner also starts at 1024x768. The specs' commands are
+      # POSIX shell, and kago runs them with cmd.exe on Windows unless
+      # KAGO_SHELL names another shell, as rosier's screens.yml sets it.
+      - name: Prepare the Windows desktop
+        if: runner.os == 'Windows'
+        run: |
+          printf '%s\n' 'KAGO_SHELL=C:\Program Files\Git\bin\bash.exe' >> "$GITHUB_ENV"
+          powershell -NoProfile -Command 'Set-DisplayResolution -Width 1920 -Height 1080 -Force'
       # A cover build: every kago run writes coverage data that coverage.yml
       # merges into the reported number.
       - name: Build kago with coverage
@@ -201,8 +234,16 @@ jobs:
           ROSIER_BIN: ${{ github.workspace }}/../../rosier/rosier/target/release/rosier
           SPECS: ${{ github.workspace }}/../../rosier/rosier/tests/screens
         run: |
-          chmod +x "$ROSIER_BIN"
-          spec="$(realpath "$SPECS")/$SPEC.kago.yaml"
+          # kago and the specs' shell on Windows take a drive path with
+          # forward slashes, as rosier's screens.yml passes them.
+          if [ "$RUNNER_OS" = Windows ]; then
+            ROSIER_BIN=$(cygpath -m "$ROSIER_BIN.exe")
+            spec="$(cygpath -m "$(realpath "$SPECS")")/$SPEC.kago.yaml"
+          else
+            chmod +x "$ROSIER_BIN"
+            spec="$(realpath "$SPECS")/$SPEC.kago.yaml"
+          fi
+          export ROSIER_BIN
           # One scenario at a time, as rosier runs them: the timed steps
           # (tooltips, the controls fading) do not share the CPU.
           args=(--parallel 1 --artifacts-dir "$RUNNER_TEMP/kago")
