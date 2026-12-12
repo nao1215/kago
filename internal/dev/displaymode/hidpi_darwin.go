@@ -83,8 +83,14 @@ func runHiDPI(width, height int) error {
 	id := objc.Send[uint32](virtual, objc.RegisterName("displayID"))
 	settings := class("CGVirtualDisplaySettings").Send(objc.RegisterName("new"))
 	settings.Send(objc.RegisterName("setHiDPI:"), uint32(1))
-	mode := class("CGVirtualDisplayMode").Send(objc.RegisterName("alloc")).Send(objc.RegisterName("initWithWidth:height:refreshRate:"), uint(2*width), uint(2*height), 60.0)
-	settings.Send(objc.RegisterName("setModes:"), class("NSArray").Send(objc.RegisterName("arrayWithObject:"), mode))
+	// Given only the 2x mode, the display listed no HiDPI mode of it;
+	// given the probe's four, 2, 5/3, 3/2 and 4/3 of the size, it did.
+	modes := class("NSMutableArray").Send(objc.RegisterName("array"))
+	for _, m := range [][2]int{{2, 1}, {5, 3}, {3, 2}, {4, 3}} {
+		mode := class("CGVirtualDisplayMode").Send(objc.RegisterName("alloc")).Send(objc.RegisterName("initWithWidth:height:refreshRate:"), uint(width*m[0]/m[1]), uint(height*m[0]/m[1]), 60.0)
+		modes.Send(objc.RegisterName("addObject:"), mode)
+	}
+	settings.Send(objc.RegisterName("setModes:"), modes)
 	if !objc.Send[bool](virtual, objc.RegisterName("applySettings:"), settings) {
 		return fmt.Errorf("the virtual display refused a %dx%d HiDPI mode", width, height)
 	}
