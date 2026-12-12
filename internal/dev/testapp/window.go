@@ -90,6 +90,9 @@ func (a *application) growToMinimum() error {
 }
 
 func (a *application) identify(window xproto.Window) error {
+	if err := setClass(a.c, window); err != nil {
+		return err
+	}
 	if os.Getenv("KAGO_MIN_SIZE") == "1" {
 		if err := a.minimumHints(window); err != nil {
 			return err
@@ -208,6 +211,19 @@ func (a *application) togglePopup() error {
 	return xproto.MapWindowChecked(a.c, window).Check()
 }
 
+// x11Class is the WM_CLASS of every top-level: instance and class, each
+// ending in a zero byte. Toolkits set one on every top-level, and labwc before
+// 0.8 (0.7.1 in Ubuntu 24.04) applies its window rules, kago's "no server
+// decoration" among them, only to a window that has one: without it a window
+// mapped at the output size kept a title bar and shrank to 318x215 at 320x240.
+const x11Class = "kago-testapp\x00Kago-testapp\x00"
+
+// setClass sets WM_CLASS on window.
+func setClass(c *xgb.Conn, window xproto.Window) error {
+	// #nosec G115 -- The class is a short constant.
+	return xproto.ChangePropertyChecked(c, xproto.PropModeReplace, window, xproto.AtomWmClass, xproto.AtomString, 8, uint32(len(x11Class)), []byte(x11Class)).Check()
+}
+
 // wrap moves the mapped main window into a new top-level wrapper and maps the
 // wrapper, as Tk does with every toplevel: the window kago saw first as a
 // top-level becomes a child of the client the window manager manages.
@@ -221,6 +237,9 @@ func (a *application) wrap() error {
 		return err
 	}
 	if err := a.supportPing(wrapper); err != nil {
+		return err
+	}
+	if err := setClass(a.c, wrapper); err != nil {
 		return err
 	}
 	name := "kago wrapper"

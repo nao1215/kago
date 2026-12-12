@@ -85,7 +85,10 @@ func TestScreencaptureMatchesTheCopy(t *testing.T) {
 	if captured.Rect != copied.Rect {
 		t.Fatalf("screencapture gave %v, the copy %v", captured.Rect, copied.Rect)
 	}
-	const corner = 20
+	// The window's rounded corners differ between the two: screencapture
+	// draws what lies behind them. macOS 26 rounds them more than macOS 15,
+	// out to 24 pixels from the bottom corners of a 320x240 window.
+	const corner = 32
 	var differing []image.Point
 	for y := range copied.Rect.Dy() {
 		for x := range copied.Rect.Dx() {
