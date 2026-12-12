@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-12
+
 ### Fixed
 
 - The Windows zips of a release have a GitHub build provenance attestation, as the other archives do. The zips of v0.12.0 have none, so `gh attestation verify` finds nothing for them; checksums.txt, signed with cosign, and the SLSA provenance in multiple.intoto.jsonl cover them all the same.
@@ -289,7 +291,8 @@ Initial release.
 - Runs on Linux only: X11 applications under a headless labwc and Xwayland. kago builds on macOS and Windows, but `kago run` stops there with KGO3003.
 - Release archives for Linux amd64 and arm64 and a .deb package, with a cosign-signed `checksums.txt`, an SPDX SBOM per archive and SLSA build provenance.
 
-[Unreleased]: https://github.com/nao1215/kago/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/nao1215/kago/compare/v0.12.1...HEAD
+[0.12.1]: https://github.com/nao1215/kago/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/nao1215/kago/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/nao1215/kago/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/nao1215/kago/compare/v0.10.0...v0.11.0
