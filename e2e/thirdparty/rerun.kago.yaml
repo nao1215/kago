@@ -6,7 +6,7 @@
 # release executable pinned by sha256 (DOWNLOADS); it runs on CI only. The
 # welcome screen, which loads examples from the network, is hidden.
 # Failures are kago's to fix here; nothing is reported upstream.
-# Mask justification: egui blinks the text caret every 500 ms and has no setting to stop it, so the command palette sometimes never settled (4 of 30 runs); rerun-command-palette masks only the caret, in the empty field and after "settings" and " 日本語", right of the typed text.
+# Mask justification: egui blinks the text caret every 500 ms and has no setting to stop it, so the command palette sometimes never settled (4 of 30 runs); rerun-command-palette masks only the caret, in the empty field and after "settings" and " 日本語"; the caret overlaps the last column of the typed text.
 version: '1'
 suite:
   name: rerun-third-party-contracts
@@ -95,8 +95,8 @@ scenarios:
   settling:
     masks:
     - [220, 232, 4, 19]
-    - [269, 232, 4, 19]
-    - [310, 232, 4, 19]
+    - [267, 232, 4, 19]
+    - [308, 232, 4, 19]
   steps:
   # Rerun shows five startup toasts, one naming the Mesa version, and they
   # do not close on a fixed schedule. They stack from the top, so closing the
@@ -130,11 +130,11 @@ scenarios:
   - shot:
       name: typed-ascii
       masks:
-      - [269, 232, 4, 19]
+      - [267, 232, 4, 19]
   - type: ' 日本語'
   - shot:
       name: typed-japanese
       masks:
-      - [310, 232, 4, 19]
+      - [308, 232, 4, 19]
   - key: esc
   - shot: command-palette-closed

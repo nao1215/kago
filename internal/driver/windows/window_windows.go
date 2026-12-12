@@ -264,7 +264,12 @@ func (s *session) target(ctx context.Context) (appWindow, error) {
 	}
 	client, err := s.fit(ctx, found.hwnd)
 	if err != nil {
-		return found, err
+		// A window that never took kago's frame may not be the one the
+		// application went on to show; name every window it had.
+		if listed, lerr := s.listWindows(); lerr == nil {
+			windows = listed
+		}
+		return found, fmt.Errorf("%w; windows %s", err, describe(windows))
 	}
 	s.sel.sized[found.hwnd] = true
 	found.client = client
