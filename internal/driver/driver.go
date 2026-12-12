@@ -13,9 +13,10 @@ import (
 )
 
 const (
-	// MaxSide is the largest client width or height in logical pixels.
+	// MaxSide is the largest width or height of a client area, in logical
+	// pixels, and of a captured or approved frame, in device pixels.
 	MaxSide = 8192
-	// MaxPixels bounds the client area, and so every captured or approved frame.
+	// MaxPixels bounds the area of the same client areas and frames.
 	MaxPixels = 32_000_000
 )
 
@@ -304,6 +305,16 @@ type Factory func(context.Context, int, int) (Driver, error)
 type Inspector interface {
 	// Inspect records input routing and display state without changing it.
 	Inspect(context.Context) (map[string]any, error)
+}
+
+// Scaled is a driver that captures at a display scale other than 100%.
+// The engine reads the scale once, after the factory made the driver, and
+// converts masks and the expected capture size with it and keeps the
+// approved images apart; a driver without it captures logical pixels. The
+// driver checks that the display keeps the scale while it runs.
+type Scaled interface {
+	// Scale is the display scale the driver's captures are at.
+	Scale() Scale
 }
 
 // FrameWatcher is a driver that samples the captured frame between the

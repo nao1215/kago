@@ -81,3 +81,23 @@ func TestScaleRectanglesCover(t *testing.T) {
 		}
 	})
 }
+
+// TestScaleOfDPI maps Windows' DPI steps to percents.
+func TestScaleOfDPI(t *testing.T) {
+	for dpi, want := range map[int]Scale{96: 100, 120: 125, 144: 150, 168: 175, 192: 200, 106: 110} {
+		if got := ScaleOfDPI(dpi); got != want {
+			t.Errorf("ScaleOfDPI(%d) = %d, want %d", dpi, got, want)
+		}
+	}
+}
+
+// TestLogical inverts Length for the sizes kago asks for.
+func TestLogical(t *testing.T) {
+	for _, s := range []Scale{0, 100, 125, 150, 200} {
+		for _, v := range []int{1, 640, 799, 800, 1024} {
+			if got := s.Logical(s.Length(v)); got != v {
+				t.Errorf("scale %d: Logical(Length(%d)) = %d", s, v, got)
+			}
+		}
+	}
+}

@@ -31,6 +31,7 @@ components:
 deps:
   cmd: {mayDependOn: [cli]}
   devcmd: {mayDependOn: [hygiene, process, spec, engine]}
+  displaymode: {mayDependOn: [driver]}
   cli: {mayDependOn: [spec, engine, driver, linux, wayland, windows, macos, diag]}
   spec: {mayDependOn: [driver, diag]}
   engine: {mayDependOn: [spec, driver, diag, flight, process]}

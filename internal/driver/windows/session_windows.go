@@ -10,6 +10,7 @@ package windows
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 	"unsafe"
 
@@ -21,10 +22,27 @@ import (
 // Platform names the baseline namespace of approved images this driver captures.
 const Platform = "windows"
 
+// Scale is the display scale the session captures at.
+func (s *session) Scale() driver.Scale { return s.scale }
+
+// checkDPI fails once the monitor left the DPI the session started at:
+// approved images, masks and the subject's size all assume that one.
+func (s *session) checkDPI() error {
+	dpi, err := monitorDPI()
+	if err != nil {
+		return err
+	}
+	if dpi != s.dpi {
+		return fmt.Errorf("the display changed from %d DPI (%d%%) to %d DPI (%d%%) during the run; kago compares images at the scale a run starts at", s.dpi, s.scale, dpi, driver.ScaleOfDPI(dpi))
+	}
+	return nil
+}
+
 // The session implements the driver contract and its optional debug state.
 var (
 	_ driver.Driver    = (*session)(nil)
 	_ driver.Inspector = (*session)(nil)
+	_ driver.Scaled    = (*session)(nil)
 )
 
 // Options configures the sessions a Factory creates.
@@ -49,19 +67,23 @@ type session struct {
 	// width and height are the client size in logical pixels; scale
 	// converts them and input coordinates to device pixels.
 	width, height int
-	scale         driver.Scale
-	timeout       time.Duration
-	options       Options
-	job           *job
-	monitor       *monitor
-	input         *sender
-	app           *process.Child
-	appLog        *process.Log
-	sel           selection
-	changes       chan struct{}
-	stopWatch     context.CancelFunc
-	watched       chan struct{}
-	closed        chan struct{}
+	// dpi is the monitor's DPI when the session started; scale is its
+	// percent, rounded, which converts coordinates. Captures render at dpi
+	// itself: at a custom DPI the percent does not round-trip.
+	dpi       int
+	scale     driver.Scale
+	timeout   time.Duration
+	options   Options
+	job       *job
+	monitor   *monitor
+	input     *sender
+	app       *process.Child
+	appLog    *process.Log
+	sel       selection
+	changes   chan struct{}
+	stopWatch context.CancelFunc
+	watched   chan struct{}
+	closed    chan struct{}
 }
 
 // New prepares a session whose application client area is width by height:
@@ -71,11 +93,11 @@ func New(ctx context.Context, width, height int, options Options) (driver.Driver
 	if err := driver.CheckSize(width, height); err != nil {
 		return nil, err
 	}
-	scale, err := DisplayScale()
+	dpi, err := monitorDPI()
 	if err != nil {
 		return nil, err
 	}
-	s := &session{width: width, height: height, scale: scale, timeout: driver.OperationTimeout(ctx), options: options, appLog: process.NewLog(), changes: make(chan struct{}, 1), closed: make(chan struct{})}
+	s := &session{width: width, height: height, dpi: dpi, scale: driver.ScaleOfDPI(dpi), timeout: driver.OperationTimeout(ctx), options: options, appLog: process.NewLog(), changes: make(chan struct{}, 1), closed: make(chan struct{})}
 	if s.job, err = newJob(); err != nil {
 		return nil, err
 	}

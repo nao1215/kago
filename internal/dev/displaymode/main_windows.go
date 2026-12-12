@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"unsafe"
 
+	"github.com/nao1215/kago/internal/driver"
 	win "golang.org/x/sys/windows"
 )
 
@@ -169,5 +170,5 @@ func primaryScale() (int, error) {
 	if code, _, _ := procGetDpiForMonitor.Call(monitor, 0, uintptr(unsafe.Pointer(&x)), uintptr(unsafe.Pointer(&y))); code != 0 {
 		return 0, fmt.Errorf("GetDpiForMonitor: HRESULT %#x", code)
 	}
-	return (int(x)*100 + 48) / 96, nil
+	return int(driver.ScaleOfDPI(int(x))), nil
 }

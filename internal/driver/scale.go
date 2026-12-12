@@ -22,6 +22,21 @@ func (s Scale) Or() Scale {
 	return s
 }
 
+// baseDPI is the DPI of a display at 100%.
+const baseDPI = 96
+
+// ScaleOfDPI returns the scale of a display at dpi, rounded to the nearest
+// percent; Windows reports the DPI of a scale in steps of 25%.
+func ScaleOfDPI(dpi int) Scale {
+	return Scale((dpi*100 + baseDPI/2) / baseDPI)
+}
+
+// Logical converts a length in device pixels back to logical pixels,
+// rounded to the nearest, for messages about logical sizes.
+func (s Scale) Logical(v int) int {
+	return (v*100 + int(s.Or())/2) / int(s.Or())
+}
+
 // Length converts a logical length to device pixels, rounded to the nearest.
 func (s Scale) Length(v int) int {
 	return (v*int(s.Or()) + 50) / 100

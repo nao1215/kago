@@ -32,16 +32,16 @@ var (
 	_ driver.Driver       = (*session)(nil)
 	_ driver.Inspector    = (*session)(nil)
 	_ driver.FrameWatcher = (*session)(nil)
+	_ driver.Scaled       = (*session)(nil)
 )
 
 type session struct {
 	// Recording reports the driver's own events to the flight recording.
 	driver.Recording
-	// width and height are the client size in points; pixels is the
-	// number of device pixels a point takes on each axis, which captures
-	// hold.
+	// width and height are the client size in points; scale is the main
+	// display's, 100 or 200, at which captures hold device pixels.
 	width, height int
-	pixels        int
+	scale         driver.Scale
 	timeout       time.Duration
 	// dir is kago's private directory for screencapture's files.
 	dir    string
@@ -94,7 +94,7 @@ func New(ctx context.Context, width, height int) (driver.Driver, error) {
 	if err != nil {
 		return nil, errors.Join(err, os.RemoveAll(dir))
 	}
-	s := &session{width: width, height: height, pixels: pixels, timeout: driver.OperationTimeout(ctx), dir: dir, appLog: process.NewLog(), insets: map[uint32]int{}, changes: make(chan struct{}, 1), closed: make(chan struct{})}
+	s := &session{width: width, height: height, scale: driver.Scale(100 * pixels), timeout: driver.OperationTimeout(ctx), dir: dir, appLog: process.NewLog(), insets: map[uint32]int{}, changes: make(chan struct{}, 1), closed: make(chan struct{})}
 	s.hidBaseline = readHID()
 	s.slowCapture.Store(!haveCGWindowListCreateImage)
 	watch, stop := context.WithCancel(context.WithoutCancel(ctx))
@@ -215,7 +215,7 @@ func (s *session) Inspect(ctx context.Context) (state map[string]any, err error)
 		}
 		addressed := s.addressed()
 		state = map[string]any{
-			"application_log": s.appLog.String(), "capture_rule": "addressed window with the application's windows above it", "size": []int{s.width, s.height}, "scale": 100 * s.pixels,
+			"application_log": s.appLog.String(), "capture_rule": "addressed window with the application's windows above it", "size": []int{s.width, s.height}, "scale": int(s.scale),
 			"subject_window": uint64(s.sel.subject), "window": uint64(addressed), "captured_window": uint64(s.sel.captured.Load()),
 			"active_window": s.ActiveClient(), "input_focus": s.ActiveClient(), "window_exists": false, "application_windows": describe(windows),
 		}

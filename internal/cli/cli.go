@@ -40,7 +40,8 @@ Run options: --parallel N --keep-shots --debug-steps
              --report console|json|junit|gha|tap (default console)
              --artifacts-dir DIR (default .kago; every captured shot is also written to
                DIR/__screens__/<platform>-<width>x<height>/<scenario>/<shot>.png,
-               the layout of approved images)
+               the layout of approved images; a Windows or macOS display not
+               at 100% adds @<scale> to the directory, such as @125 or @200)
              --metrics-out FILE (himorime-metrics/1; forces serial execution)
              --retry-failed N (run a failed scenario up to N more times; one that
                then passes is flaky, and each earlier run's trace stays in
@@ -224,7 +225,7 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 		progress = newProgress(out)
 	}
 	start := time.Now()
-	results := execute(ctx, jobs, *parallel, selected.factory, engine.Options{Platform: selected.name, Scale: selected.scale, Update: update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir}, policy{retries: *retries, repeat: *repeat}, progress.scenario)
+	results := execute(ctx, jobs, *parallel, selected.factory, engine.Options{Platform: selected.name, Update: update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir}, policy{retries: *retries, repeat: *repeat}, progress.scenario)
 	elapsed := time.Since(start)
 	progress.done()
 	if err := engine.WriteReport(dir, results); err != nil {
@@ -427,8 +428,6 @@ type platform struct {
 	serial bool
 	// display is the key of the driver's values in a spec's vars.
 	display driver.Display
-	// scale is the display scale the driver captures at; zero is unscaled.
-	scale driver.Scale
 }
 
 // The --display values: the Linux display server a run drives.

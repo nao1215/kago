@@ -31,7 +31,11 @@ type fakeDriver struct {
 	launchHook func(driver.App)
 	// output is what the application wrote.
 	output *process.Log
+	// scale is the display scale the fake reports; zero is unscaled.
+	scale driver.Scale
 }
+
+func (f *fakeDriver) Scale() driver.Scale { return f.scale }
 
 func (f *fakeDriver) Launch(_ context.Context, a driver.App) error {
 	f.launched = a

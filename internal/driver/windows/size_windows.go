@@ -12,13 +12,10 @@ import (
 	win "golang.org/x/sys/windows"
 )
 
-// baseDPI is 100% scale.
-const baseDPI = 96
-
-// DisplayScale returns the scale of the monitor that shows clientOrigin,
-// where kago places the subject. kago reads and sets window rectangles in
-// the monitor's device pixels, whatever DPI a window reports.
-func DisplayScale() (driver.Scale, error) {
+// monitorDPI returns the DPI of the monitor that shows clientOrigin, where
+// kago places the subject. kago reads and sets window rectangles in the
+// monitor's device pixels, whatever DPI a window reports.
+func monitorDPI() (int, error) {
 	// Physical pixels everywhere: a process that is not DPI aware reads 96 for every monitor.
 	// The call fails when the process already chose an awareness, which is fine.
 	value(procSetProcessDpiAwarenessContext, awarenessPerMonV2)
@@ -33,8 +30,7 @@ func DisplayScale() (driver.Scale, error) {
 	if x == 0 {
 		return 0, fmt.Errorf("GetDpiForMonitor reported 0 DPI")
 	}
-	// #nosec G115 -- A DPI is far below the range of int.
-	return driver.Scale((int(x)*100 + baseDPI/2) / baseDPI), nil
+	return int(x), nil
 }
 
 // fit places h so its client area starts at clientOrigin and has the
@@ -77,7 +73,8 @@ func (s *session) fit(ctx context.Context, h win.HWND) (image.Rectangle, error) 
 	}, nil)
 	if err != nil {
 		err = fmt.Errorf("%w; the client area is %v in a frame of %v, kago last asked for the frame %v; window class %q, style %#x, extended style %#x, DPI %d", err, p.client, p.window, p.outer, className(h), style, exStyle, dpi)
-		return p.client, &driver.SizeError{Requested: [2]int{want.Dx(), want.Dy()}, Observed: [2]int{p.client.Dx(), p.client.Dy()}, Err: err}
+		// The diagnostic names app.size, so the sizes are logical; err keeps the device pixels.
+		return p.client, &driver.SizeError{Requested: [2]int{s.width, s.height}, Observed: [2]int{s.scale.Logical(p.client.Dx()), s.scale.Logical(p.client.Dy())}, Err: err}
 	}
 	return p.client, nil
 }

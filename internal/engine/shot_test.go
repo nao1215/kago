@@ -189,9 +189,9 @@ func TestShotRejectsResizedSubject(t *testing.T) {
 // subject in device pixels and masks the device pixels a logical mask covers.
 func TestShotAtDisplayScale(t *testing.T) {
 	suite, options := makeSpec(t)
-	options.Scale = 200
 	scaled := func() *fakeDriver {
 		f := newFake()
+		f.scale = 200
 		f.frame = image.NewRGBA(image.Rect(0, 0, 16, 16))
 		f.frame.SetRGBA(1, 1, color.RGBA{R: 255, A: 255})
 		return f
@@ -206,7 +206,9 @@ func TestShotAtDisplayScale(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8")); !os.IsNotExist(err) {
 		t.Fatal("scaled approval wrote the unscaled directory", err)
 	}
-	if r := runFake(t, suite, options, newFake()); !strings.Contains(r.Error, "KGO4005") || !strings.Contains(r.Error, "16x16") {
+	logical := newFake()
+	logical.scale = 200
+	if r := runFake(t, suite, options, logical); !strings.Contains(r.Error, "KGO4005") || !strings.Contains(r.Error, "16x16") {
 		t.Fatal("logical-size capture at 200%:", r.Error)
 	}
 	options.Update = false
