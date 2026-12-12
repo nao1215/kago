@@ -17,5 +17,9 @@ func platformDriver(o platformOptions) (platform, error) {
 	if o.blockInput {
 		return platform{}, diag.Invocation.Errorf("--block-input applies to the Windows driver")
 	}
-	return platform{name: macos.Platform, factory: macos.New, serial: true, display: driver.DisplayMacOS}, nil
+	scale, err := macos.DisplayScale()
+	if err != nil {
+		return platform{}, diag.Platform.Errorf("reading the display scale: %w", err)
+	}
+	return platform{name: macos.Platform, factory: macos.New, serial: true, display: driver.DisplayMacOS, scale: scale}, nil
 }

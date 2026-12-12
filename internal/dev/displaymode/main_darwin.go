@@ -4,6 +4,11 @@
 // of the width and height its arguments give, for good: a mode set only for
 // the process reverts when it exits. It prints the size the display then
 // has, and fails when the display has no such mode or does not take it.
+//
+// With -scale 200 it makes the main display a HiDPI (Retina) one of that
+// size in points instead, which the runners' displays cannot be: see
+// hidpi_darwin.go. That display lasts while the command runs, so the
+// command stays after printing the size and the scale.
 package main
 
 import (
@@ -42,8 +47,12 @@ func main() {
 }
 
 func run(args []string) error {
+	hidpi := len(args) == 4 && args[0] == "-scale" && args[1] == "200"
+	if hidpi {
+		args = args[2:]
+	}
 	if len(args) != 2 {
-		return fmt.Errorf("usage: displaymode WIDTH HEIGHT")
+		return fmt.Errorf("usage: displaymode [-scale 200] WIDTH HEIGHT")
 	}
 	width, err := strconv.Atoi(args[0])
 	if err != nil {
@@ -55,6 +64,9 @@ func run(args []string) error {
 	}
 	if err := bind(); err != nil {
 		return err
+	}
+	if hidpi {
+		return runHiDPI(width, height)
 	}
 	display := cgMainDisplayID()
 	modes := cgDisplayCopyAllDisplayModes(display, 0)

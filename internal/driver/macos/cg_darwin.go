@@ -63,11 +63,22 @@ func systemWindows(pids []int, onScreen bool) []appWindow {
 	return windows
 }
 
-// Window image options: the one window named, its bounds without the shadow.
+// Window image options: the one window named, its bounds without the
+// shadow, and at the window's backing scale.
 const (
 	includingWindow = 8
 	ignoreFraming   = 1
+	bestResolution  = 8
 )
+
+// imageOptions are the window image options for a display of pixels
+// pixels a point: on a HiDPI display the copy holds every backing pixel.
+func imageOptions(pixels int) uint32 {
+	if pixels > 1 {
+		return ignoreFraming | bestResolution
+	}
+	return ignoreFraming
+}
 
 // windowCopy is the window server's copy of a window: its pixels as the
 // image lays them out.
@@ -84,18 +95,19 @@ var errNoImage = fmt.Errorf("the window has no image: %w", errWindowGone)
 // function is deprecated since macOS 14 yet answers within about 10 ms,
 // ten times faster than screencapture; the caller falls back to
 // screencapture on a system without it.
-func copyWindowImage(id uint32) (windowCopy, error) {
+func copyWindowImage(id uint32, pixels int) (windowCopy, error) {
 	var c windowCopy
-	err := withWindowImage(id, func(layout copiedImage, pixels []byte) {
+	err := withWindowImage(id, pixels, func(layout copiedImage, pixels []byte) {
 		c = windowCopy{copiedImage: layout, data: append([]byte(nil), pixels...)}
 	})
 	return c, err
 }
 
 // withWindowImage calls fn with the layout and pixels of the window
-// server's copy of window id, which live until fn returns.
-func withWindowImage(id uint32, fn func(layout copiedImage, pixels []byte)) error {
-	image := cgWindowListCreateImage(cgRectNull, includingWindow, id, ignoreFraming)
+// server's copy of window id at pixels pixels a point, which live until fn
+// returns.
+func withWindowImage(id uint32, pixels int, fn func(layout copiedImage, data []byte)) error {
+	image := cgWindowListCreateImage(cgRectNull, includingWindow, id, imageOptions(pixels))
 	if image == 0 {
 		return errNoImage
 	}
