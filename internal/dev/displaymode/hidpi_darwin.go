@@ -106,7 +106,7 @@ func runHiDPI(width, height int) error {
 		hidpi = findMode(id, uintptr(options), width, height)
 	}
 	if hidpi == 0 {
-		return fmt.Errorf("the virtual display lists no %dx%d mode at 2 pixels a point", width, height)
+		return fmt.Errorf("the virtual display %d (main %d) lists no %dx%d mode at 2 pixels a point; it lists %s", id, cgMainDisplayID(), width, height, listModes(id, uintptr(options)))
 	}
 	if code := cgBeginDisplayConfiguration(&config); code != 0 {
 		return fmt.Errorf("beginning the mode configuration: error %d", code)
@@ -155,6 +155,21 @@ func findMode(id uint32, options uintptr, width, height int) uintptr {
 	}
 	cfRelease(modes)
 	return 0
+}
+
+// listModes describes the modes of display id, for an error.
+func listModes(id uint32, options uintptr) string {
+	modes := cgDisplayCopyAllDisplayModes(id, options)
+	if modes == 0 {
+		return "no modes"
+	}
+	defer cfRelease(modes)
+	text := ""
+	for i := range cfArrayGetCount(modes) {
+		m := cfArrayGetValueAtIndex(modes, i)
+		text += fmt.Sprintf(" %dx%d (%dx%d px)", cgDisplayModeGetWidth(m), cgDisplayModeGetHeight(m), cgDisplayModeGetPixelWidth(m), cgDisplayModeGetPixelHeight(m))
+	}
+	return text
 }
 
 // bindHiDPI binds what runHiDPI calls beyond bind's functions.
