@@ -13,7 +13,8 @@ Run options: --parallel N --keep-shots --debug-steps
              --report console|json|junit|gha|tap (default console)
              --artifacts-dir DIR (default .kago; every captured shot is also written to
                DIR/__screens__/<platform>-<width>x<height>/<scenario>/<shot>.png,
-               the layout of approved images)
+               the layout of approved images; a Windows or macOS display not
+               at 100% adds @<scale> to the directory, such as @125 or @200)
              --metrics-out FILE (himorime-metrics/1; forces serial execution)
              --retry-failed N (run a failed scenario up to N more times; one that
                then passes is flaky, and each earlier run's trace stays in
