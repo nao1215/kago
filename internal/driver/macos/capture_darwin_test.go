@@ -86,19 +86,19 @@ func TestScreencaptureMatchesTheCopy(t *testing.T) {
 		t.Fatalf("screencapture gave %v, the copy %v", captured.Rect, copied.Rect)
 	}
 	const corner = 20
-	differing := 0
+	var differing []image.Point
 	for y := range copied.Rect.Dy() {
 		for x := range copied.Rect.Dx() {
 			if (x < corner || x >= copied.Rect.Dx()-corner) && (y < corner || y >= copied.Rect.Dy()-corner) {
 				continue
 			}
 			if copied.RGBAAt(x, y) != captured.RGBAAt(x, y) {
-				differing++
+				differing = append(differing, image.Pt(x, y))
 			}
 		}
 	}
-	if differing > 0 {
-		t.Fatalf("%d pixels differ between screencapture and the window server's copy", differing)
+	if len(differing) > 0 {
+		t.Fatalf("%d pixels of the %v image differ between screencapture and the window server's copy, first %v", len(differing), copied.Rect.Size(), differing[:min(len(differing), 20)])
 	}
 }
 

@@ -88,7 +88,7 @@ runs:
         apt_opts=(-o Dir::Cache::Archives="$DEBS" -o APT::Keep-Downloaded-Packages=true
           -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
         # The network part (index and .deb downloads) runs under a time
-        # limit and again on failure, the later attempts from
+        # limit and again on failure, the later attempts on amd64 from
         # archive.ubuntu.com instead of the runner's mirror. What one attempt
         # downloaded stays in $DEBS. The install itself is local. On a healthy
         # mirror the download of a whole list took 2 to 48 seconds (gimp
@@ -107,8 +107,10 @@ runs:
             echo "::error::apt could not download the packages in 3 attempts"
             exit 1
           fi
-          echo "::warning::apt download did not finish (attempt $attempt); trying again from archive.ubuntu.com"
-          if [ -f /etc/apt/apt-mirrors.txt ]; then
+          echo "::warning::apt download did not finish (attempt $attempt); trying again"
+          # archive.ubuntu.com holds amd64 only; arm64 already reads
+          # ports.ubuntu.com through apt-sources.sh.
+          if [ -f /etc/apt/apt-mirrors.txt ] && [ "$(dpkg --print-architecture)" = amd64 ]; then
             echo "http://archive.ubuntu.com/ubuntu/" | sudo tee /etc/apt/apt-mirrors.txt
           fi
         done

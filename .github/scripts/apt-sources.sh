@@ -11,8 +11,20 @@
 #
 # A runner once came without the Ubuntu sources, so apt read only
 # Microsoft's repository and found none of the packages; the archive is named
-# explicitly. A source listed twice only warns.
+# explicitly. A source listed twice only warns. archive.ubuntu.com holds amd64
+# only: an arm64 runner (ubuntu-24.04-arm) reads ports.ubuntu.com, and the
+# archive's 404 for arm64 failed apt-get update there.
 set -euo pipefail
+
+# ubuntu_archive prints the Ubuntu archive that holds this runner's
+# architecture.
+ubuntu_archive() {
+  case "$(dpkg --print-architecture)" in
+    amd64 | i386) echo "http://archive.ubuntu.com/ubuntu/" ;;
+    *) echo "http://ports.ubuntu.com/ubuntu-ports/" ;;
+  esac
+}
+
 for source in /etc/apt/sources.list.d/*; do
   [ -f "$source" ] || continue
   if grep -q 'packages\.microsoft\.com/ubuntu/' "$source"; then
@@ -21,5 +33,5 @@ for source in /etc/apt/sources.list.d/*; do
   fi
 done
 codename=$(. /etc/os-release && echo "$VERSION_CODENAME")
-printf 'Types: deb\nURIs: http://archive.ubuntu.com/ubuntu/\nSuites: %s %s-updates %s-security\nComponents: main universe\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' \
-  "$codename" "$codename" "$codename" | sudo tee /etc/apt/sources.list.d/kago-archive.sources > /dev/null
+printf 'Types: deb\nURIs: %s\nSuites: %s %s-updates %s-security\nComponents: main universe\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' \
+  "$(ubuntu_archive)" "$codename" "$codename" "$codename" | sudo tee /etc/apt/sources.list.d/kago-archive.sources > /dev/null
