@@ -128,7 +128,7 @@ func (s *session) shoot(ctx context.Context, w appWindow) (*image.RGBA, error) {
 	if s.slowCapture.Load() {
 		return s.screencapture(ctx, w)
 	}
-	return copyWindow(w, s.pixels)
+	return copyWindow(ctx, w, s.pixels)
 }
 
 // copiedImage is the layout of a window image's pixels.
@@ -158,8 +158,19 @@ const (
 
 // copyWindow captures w from the window server's copy of it at pixels
 // pixels a point.
-func copyWindow(w appWindow, pixels int) (*image.RGBA, error) {
-	c, err := copyWindowImage(w.id, pixels)
+func copyWindow(ctx context.Context, w appWindow, pixels int) (*image.RGBA, error) {
+	type copied struct {
+		c   windowCopy
+		err error
+	}
+	got, err := driver.Call(ctx, windowServer, func() copied {
+		c, err := copyWindowImage(w.id, pixels)
+		return copied{c, err}
+	})
+	if err == nil {
+		err = got.err
+	}
+	c := got.c
 	if err != nil {
 		return nil, fmt.Errorf("window %d: %w", w.id, err)
 	}
@@ -327,7 +338,7 @@ func (s *session) FrameChanges() (uint64, bool) { return s.frameChanges.Load(), 
 func (s *session) sample(ctx context.Context) (all, framed uint64, err error) {
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
-	windows, err := s.listed(true)
+	windows, err := s.listed(ctx, true)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -372,8 +383,16 @@ func (s *session) windowSum(ctx context.Context, w appWindow) (uint64, error) {
 			return 0, err
 		}
 		h.Write(img.Pix)
-	} else if err := withWindowImage(w.id, s.pixels, func(_ copiedImage, data []byte) { h.Write(data) }); err != nil && !errors.Is(err, errNoImage) {
-		return 0, err
+	} else {
+		failed, err := driver.Call(ctx, windowServer, func() error {
+			return withWindowImage(w.id, s.pixels, func(_ copiedImage, data []byte) { h.Write(data) })
+		})
+		if err == nil {
+			err = failed
+		}
+		if err != nil && !errors.Is(err, errNoImage) {
+			return 0, err
+		}
 	}
 	return h.Sum64(), nil
 }
