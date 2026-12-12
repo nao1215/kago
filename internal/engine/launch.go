@@ -26,7 +26,6 @@ func (e *execution) prepare() error {
 			return fmt.Errorf("private %s: %w", entry.Key, err)
 		}
 	}
-	e.baselines, e.screens, e.artifacts = scenarioLayout(e.suite.Path, e.options.Artifacts, e.options.Platform, e.options.Scale, e.app.Size, e.scenario.Name)
 	for _, f := range e.app.Fixtures {
 		if err := e.fixture(f); err != nil {
 			return err

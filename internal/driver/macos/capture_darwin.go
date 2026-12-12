@@ -42,6 +42,9 @@ func (s *session) Capture(ctx context.Context) (frame *image.RGBA, err error) {
 				return false, err
 			}
 			s.sel.captured.Store(w.id)
+			if _, err := s.checkScale(ctx); err != nil {
+				return false, err
+			}
 			windows, err := s.listWindows(ctx)
 			if err != nil {
 				return false, err
@@ -74,10 +77,11 @@ var errResized = errors.New("the window changed its size during the capture")
 // is left out. Every pixel ends opaque: the rounded corners of a window are
 // transparent in its capture.
 func (s *session) composite(ctx context.Context, target appWindow, windows []appWindow) (*image.RGBA, error) {
-	if err := driver.CheckSize(target.client.Dx(), target.client.Dy()); err != nil {
-		return nil, fmt.Errorf("window %d client area: %w", target.id, err)
+	size := target.client.Size().Mul(s.pixels())
+	if err := driver.CheckSize(size.X, size.Y); err != nil {
+		return nil, fmt.Errorf("window %d client area in device pixels: %w", target.id, err)
 	}
-	frame := image.NewRGBA(image.Rectangle{Max: target.client.Size().Mul(s.pixels)})
+	frame := image.NewRGBA(image.Rectangle{Max: size})
 	for i, w := range stack(target, windows) {
 		img, err := s.shoot(ctx, w)
 		if err != nil {
@@ -91,7 +95,7 @@ func (s *session) composite(ctx context.Context, target appWindow, windows []app
 		if i == 0 {
 			op = draw.Src
 		}
-		draw.Draw(frame, image.Rectangle{Min: w.frame.Min.Sub(target.client.Min).Mul(s.pixels), Max: w.frame.Max.Sub(target.client.Min).Mul(s.pixels)}, img, image.Point{}, op)
+		draw.Draw(frame, image.Rectangle{Min: w.frame.Min.Sub(target.client.Min).Mul(s.pixels()), Max: w.frame.Max.Sub(target.client.Min).Mul(s.pixels())}, img, image.Point{}, op)
 	}
 	for i := 3; i < len(frame.Pix); i += 4 {
 		frame.Pix[i] = 0xff
@@ -122,13 +126,13 @@ func stack(target appWindow, windows []appWindow) []appWindow {
 }
 
 // shoot captures the frame of w, without its shadow, as RGBA of the
-// frame's size in device pixels, s.pixels a point. The window server's copy
+// frame's size in device pixels, s.pixels() a point. The window server's copy
 // makes it; on a system without CGWindowListCreateImage, screencapture does.
 func (s *session) shoot(ctx context.Context, w appWindow) (*image.RGBA, error) {
 	if s.slowCapture.Load() {
 		return s.screencapture(ctx, w)
 	}
-	return copyWindow(ctx, w, s.pixels)
+	return copyWindow(ctx, w, s.pixels())
 }
 
 // copiedImage is the layout of a window image's pixels.
@@ -242,7 +246,7 @@ func (s *session) screencapture(ctx context.Context, w appWindow) (img *image.RG
 	if err != nil {
 		return nil, fmt.Errorf("screencapture of window %d: %w", w.id, err)
 	}
-	want := w.frame.Size().Mul(s.pixels)
+	want := w.frame.Size().Mul(s.pixels())
 	if decoded.Bounds().Size() != want {
 		return nil, fmt.Errorf("screencapture of window %d is %v, the window is %v points, %v pixels", w.id, decoded.Bounds().Size(), w.frame.Size(), want)
 	}

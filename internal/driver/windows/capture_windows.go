@@ -34,7 +34,10 @@ func (s *session) Capture(ctx context.Context) (frame *image.RGBA, err error) {
 		if err != nil {
 			return err
 		}
-		frame, err = composite(ctx, w, windows, int(s.scale.Or())*baseDPI/100)
+		if err := s.checkDPI(); err != nil {
+			return err
+		}
+		frame, err = composite(ctx, w, windows, s.dpi)
 		return err
 	})
 	return frame, err

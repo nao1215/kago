@@ -4,6 +4,7 @@ package windows
 
 import (
 	"context"
+	"errors"
 	"image"
 	"runtime"
 	"testing"
@@ -51,6 +52,33 @@ func TestFitWaitsForItsPlacement(t *testing.T) {
 		if len(moved) > 0 {
 			t.Fatalf("delay %s: the client area left %v after fit returned: %v", delay, want, moved)
 		}
+	}
+}
+
+// TestFitReportsLogicalSizes names app.size, not the device pixels it
+// asked for, when the window does not take the size: the engine turns
+// Requested into "raise app.size to at least", which at 125% read 400x300
+// for an app.size of 320x240.
+func TestFitReportsLogicalSizes(t *testing.T) {
+	// The window reads no message before fit gives up.
+	h := slowWindow(t, 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	s := &session{width: 320, height: 240, scale: 125}
+	_, err := s.fit(ctx, h)
+	var size *driver.SizeError
+	if !errors.As(err, &size) {
+		t.Fatalf("fit = %v, want a SizeError", err)
+	}
+	if size.Requested != [2]int{320, 240} {
+		t.Errorf("Requested = %v, want app.size [320 240]", size.Requested)
+	}
+	client, err := clientRect(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := [2]int{s.scale.Logical(client.Dx()), s.scale.Logical(client.Dy())}; size.Observed != want {
+		t.Errorf("Observed = %v, want the %v device client area in logical pixels, %v", size.Observed, client.Size(), want)
 	}
 }
 

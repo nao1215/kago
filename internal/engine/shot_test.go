@@ -189,9 +189,9 @@ func TestShotRejectsResizedSubject(t *testing.T) {
 // subject in device pixels and masks the device pixels a logical mask covers.
 func TestShotAtDisplayScale(t *testing.T) {
 	suite, options := makeSpec(t)
-	options.Scale = 200
 	scaled := func() *fakeDriver {
 		f := newFake()
+		f.scale = 200
 		f.frame = image.NewRGBA(image.Rect(0, 0, 16, 16))
 		f.frame.SetRGBA(1, 1, color.RGBA{R: 255, A: 255})
 		return f
@@ -206,7 +206,9 @@ func TestShotAtDisplayScale(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8")); !os.IsNotExist(err) {
 		t.Fatal("scaled approval wrote the unscaled directory", err)
 	}
-	if r := runFake(t, suite, options, newFake()); !strings.Contains(r.Error, "KGO4005") || !strings.Contains(r.Error, "16x16") {
+	logical := newFake()
+	logical.scale = 200
+	if r := runFake(t, suite, options, logical); !strings.Contains(r.Error, "KGO4005") || !strings.Contains(r.Error, "16x16") {
 		t.Fatal("logical-size capture at 200%:", r.Error)
 	}
 	options.Update = false
@@ -220,6 +222,25 @@ func TestShotAtDisplayScale(t *testing.T) {
 		if r := runFake(t, suite, options, f); (r.Error == "") != c.pass {
 			t.Fatalf("change at %v: pass %t, error %q", c.at, c.pass, r.Error)
 		}
+	}
+}
+
+// unscaledDriver hides the fake's Scale, as a driver that is not
+// driver.Scaled, such as the Linux ones.
+type unscaledDriver struct{ driver.Driver }
+
+// TestShotWithoutScaledDriver keeps a driver without a scale in the
+// directory without a suffix.
+func TestShotWithoutScaledDriver(t *testing.T) {
+	suite, options := makeSpec(t)
+	options.Update = true
+	f := newFake()
+	result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return unscaledDriver{f}, nil }, options)
+	if result.Error != "" {
+		t.Fatal(result.Error)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8", "test", "initial.png")); err != nil {
+		t.Fatal("approval without a scale:", err)
 	}
 }
 

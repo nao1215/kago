@@ -81,3 +81,31 @@ func TestScaleRectanglesCover(t *testing.T) {
 		}
 	})
 }
+
+// TestScaleOfDPI maps Windows' DPI steps to percents.
+func TestScaleOfDPI(t *testing.T) {
+	for dpi, want := range map[int]Scale{96: 100, 120: 125, 144: 150, 168: 175, 192: 200, 106: 110} {
+		if got := ScaleOfDPI(dpi); got != want {
+			t.Errorf("ScaleOfDPI(%d) = %d, want %d", dpi, got, want)
+		}
+	}
+}
+
+// TestLogical returns the smallest logical length whose device length
+// covers the one given, and inverts Length.
+func TestLogical(t *testing.T) {
+	for _, s := range []Scale{0, 100, 110, 125, 150, 175, 200} {
+		for v := 1; v <= 2100; v++ {
+			got := s.Logical(v)
+			if s.Length(got) < v || (got > 0 && s.Length(got-1) >= v) {
+				t.Fatalf("scale %d: Logical(%d) = %d, Length gives %d", s, v, got, s.Length(got))
+			}
+			if back := s.Logical(s.Length(v)); back > v {
+				t.Fatalf("scale %d: Logical(Length(%d)) = %d", s, v, back)
+			}
+		}
+	}
+	if got := Scale(175).Logical(1000); got != 572 {
+		t.Errorf("Logical(1000) at 175%% = %d, want 572", got)
+	}
+}

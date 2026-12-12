@@ -10,6 +10,7 @@ import (
 	"math"
 	"slices"
 
+	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
 )
 
@@ -27,17 +28,37 @@ type display struct {
 	Scale float64
 }
 
-// DisplayScale returns the scale of the main display: 100, or 200 on a
-// HiDPI (Retina) display, whose captures kago keeps apart.
-func DisplayScale() (driver.Scale, error) {
-	if err := loadSystem(); err != nil {
-		return 0, err
+// Scale is the display scale the session captures at: 100, or 200 on a
+// HiDPI (Retina) display.
+func (s *session) Scale() driver.Scale { return s.scale }
+
+// pixels is the number of device pixels a point takes on each axis.
+func (s *session) pixels() int { return int(s.scale.Or()) / 100 }
+
+// checkScale returns the main display, read through the window server's
+// guard, and fails once it left the scale the session started at:
+// approved images, masks and the subject's size all assume that scale.
+func (s *session) checkScale(ctx context.Context) (display, error) {
+	type read struct {
+		d   display
+		err error
 	}
-	pixels, err := mainDisplay().pixels()
+	got, err := driver.Call(ctx, windowServer, func() read {
+		d, err := mainDisplay()
+		return read{d, err}
+	})
+	if err == nil {
+		err = got.err
+	}
 	if err != nil {
-		return 0, err
+		return got.d, diag.Platform.Errorf("reading the main display: %w", err)
 	}
-	return driver.Scale(100 * pixels), nil
+	if pixels, err := got.d.pixels(); err != nil {
+		return got.d, diag.Platform.Errorf("%w", err)
+	} else if pixels != s.pixels() {
+		return got.d, diag.Platform.Errorf("the main display changed from %d to %d pixels a point during the run; kago compares images at the scale a run starts at", s.pixels(), pixels)
+	}
+	return got.d, nil
 }
 
 // pixels returns the whole number of device pixels a point of d takes on
@@ -55,9 +76,9 @@ func (d display) pixels() (int, error) {
 // the window as listed once it holds the size, and errLeftScreen once w is
 // gone or off screen, such as a splash window that gave way.
 func (s *session) fit(ctx context.Context, w appWindow) (appWindow, error) {
-	screen := mainDisplay()
-	if pixels, err := screen.pixels(); err != nil || pixels != s.pixels {
-		return w, errors.Join(fmt.Errorf("the main display changed from %d to %g pixels a point during the run", s.pixels, screen.Scale), err)
+	screen, err := s.checkScale(ctx)
+	if err != nil {
+		return w, err
 	}
 	if want := s.frameFor(w); want.Max.X > screen.W || want.Max.Y > screen.H {
 		return w, fmt.Errorf("a %dx%d client area with a %d point title bar at %v does not fit the %dx%d main display; macOS keeps windows on the screen, so choose a larger display mode", s.width, s.height, w.client.Min.Y-w.frame.Min.Y, frameOrigin, screen.W, screen.H)
@@ -67,7 +88,7 @@ func (s *session) fit(ctx context.Context, w appWindow) (appWindow, error) {
 	// busy is the last refusal of an application that could not answer
 	// yet; the fit asks again until its deadline and then reports it.
 	var busy error
-	err := poll(ctx, func() (bool, error) {
+	err = poll(ctx, func() (bool, error) {
 		windows, err := s.listWindows(ctx)
 		if err != nil {
 			return false, err

@@ -18,10 +18,6 @@ import (
 type Options struct {
 	// Platform selects the baseline namespace supplied by CLI wiring.
 	Platform string
-	// Scale is the display scale the driver captures at; the zero value
-	// is driver.Unscaled. Other scales keep approved images of their own,
-	// and masks and the expected capture size are converted to it.
-	Scale driver.Scale
 
 	// Update approves captured checkpoints and removes obsolete baselines.
 	Update bool
@@ -70,6 +66,10 @@ type execution struct {
 	stepStart time.Time
 	// marks are where each step started in the application's output.
 	marks []outputMark
+	// scale is the display scale the driver captures at, driver.Unscaled
+	// for a driver that is not driver.Scaled. Other scales keep approved
+	// images of their own, and masks and the subject's size convert to it.
+	scale driver.Scale
 }
 
 // Run executes one isolated scenario and always closes its driver.
@@ -99,6 +99,11 @@ func Run(ctx context.Context, suite *spec.Spec, scenario spec.Scenario, factory 
 		out.fail(err)
 		return result
 	}
+	if scaled, ok := device.(driver.Scaled); ok {
+		e.scale = scaled.Scale()
+	}
+	// The images of a scale other than 100% have a directory of their own.
+	e.baselines, e.screens, e.artifacts = scenarioLayout(e.suite.Path, e.options.Artifacts, e.options.Platform, e.scale, e.app.Size, e.scenario.Name)
 	e.recording = flight.New()
 	if recordable, ok := device.(driver.Recordable); ok {
 		recordable.Record(e.recording.Event)
