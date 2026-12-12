@@ -16,9 +16,8 @@ import (
 const baseDPI = 96
 
 // DisplayScale returns the scale of the monitor that shows clientOrigin,
-// where kago places the subject. A window there has its client area in the
-// monitor's device pixels: an application that scales itself draws at the
-// monitor's DPI, and Windows stretches one that does not.
+// where kago places the subject. kago reads and sets window rectangles in
+// the monitor's device pixels, whatever DPI a window reports.
 func DisplayScale() (driver.Scale, error) {
 	// Physical pixels everywhere: a process that is not DPI aware reads 96 for every monitor.
 	// The call fails when the process already chose an awareness, which is fine.
@@ -45,8 +44,8 @@ func DisplayScale() (driver.Scale, error) {
 // stopped changing. The size is in the device pixels of the session's
 // scale. It returns the client area in screen coordinates.
 func (s *session) fit(ctx context.Context, h win.HWND) (image.Rectangle, error) {
-	// The frame the window's own DPI gives: a window that is not DPI aware
-	// reports 96, and the correction below covers its stretched frame.
+	// The frame the window's own DPI gives. A window that reports 96 at
+	// 125% lands with a thicker frame; slack and the correction cover it.
 	dpi := value(procGetDpiForWindow, uintptr(h))
 	want := image.Rectangle{Min: clientOrigin, Max: clientOrigin.Add(image.Pt(s.scale.Length(s.width), s.scale.Length(s.height)))}
 	style, exStyle := windowLong(h, styleIndex), windowLong(h, exStyleIndex)
@@ -61,7 +60,8 @@ func (s *session) fit(ctx context.Context, h win.HWND) (image.Rectangle, error) 
 	if err := check(procAdjustWindowRectExForDpi, uintptr(unsafe.Pointer(&frame)), style&0xffffffff, hasMenu, exStyle&0xffffffff, dpi); err != nil {
 		return image.Rectangle{}, err
 	}
-	p := placement{want: want, outer: image.Rect(int(frame.Left), int(frame.Top), int(frame.Right), int(frame.Bottom))}
+	outer := image.Rect(int(frame.Left), int(frame.Top), int(frame.Right), int(frame.Bottom))
+	p := placement{want: want, outer: outer, slack: slack(s.scale, want, outer)}
 	if err := place(h, p.outer); err != nil {
 		return image.Rectangle{}, err
 	}
@@ -76,6 +76,7 @@ func (s *session) fit(ctx context.Context, h win.HWND) (image.Rectangle, error) 
 		return false, place(h, *next)
 	}, nil)
 	if err != nil {
+		err = fmt.Errorf("%w; the client area is %v in a frame of %v, kago last asked for the frame %v", err, p.client, p.window, p.outer)
 		return p.client, &driver.SizeError{Requested: [2]int{want.Dx(), want.Dy()}, Observed: [2]int{p.client.Dx(), p.client.Dy()}, Err: err}
 	}
 	return p.client, nil
@@ -90,6 +91,9 @@ func (s *session) fit(ctx context.Context, h win.HWND) (image.Rectangle, error) 
 type placement struct {
 	// want is the client area fit waits for; outer the frame last requested.
 	want, outer image.Rectangle
+	// slack is how far, in device pixels, an edge of a landed request may
+	// lie from the one requested; see slack.
+	slack int
 	// client and window are the client area and frame of the latest
 	// read, the last ones those of the read before.
 	client, window, lastClient, lastWindow image.Rectangle
@@ -116,6 +120,10 @@ func (p *placement) read(h win.HWND) (bool, error) {
 // wait.
 func (p *placement) step() (done bool, next *image.Rectangle) {
 	defer func() { p.lastClient, p.lastWindow = p.client, p.window }()
+	if p.window != p.outer && p.window == p.lastWindow && within(p.window, p.outer, p.slack) {
+		// The request landed with another frame than the window's DPI gives.
+		p.outer = p.window
+	}
 	switch {
 	case p.window != p.outer:
 		// The request is on its way, or the application moved the window
@@ -132,6 +140,31 @@ func (p *placement) step() (done bool, next *image.Rectangle) {
 		return false, &p.outer
 	}
 	return false, nil
+}
+
+// slack is how far an edge of a landed frame may lie from outer, the frame
+// computed for the client area want at the window's DPI, for fit to take
+// it as landed. On the 125% runner (crossplatform run 48936902287), windows
+// reporting 96 DPI landed with borders 1.25 times those AdjustWindowRectEx
+// gave (10, 39 and 10 for 8, 31 and 8) and the left edge one pixel to the
+// right: wxPython kept the frame's size, so the client area shrank to
+// 796x590, and Tk kept its 800x600 client area, so the frame grew 5 to the
+// right and 10 down. slack is that pixel plus the growth of the frame's
+// larger total thickness at scale; at 100% it is zero, where frames landed
+// as requested.
+func slack(scale driver.Scale, want, outer image.Rectangle) int {
+	growth := int(scale.Or()) - int(driver.Unscaled)
+	if growth <= 0 {
+		return 0
+	}
+	frame := max(outer.Dx()-want.Dx(), outer.Dy()-want.Dy())
+	return (growth+99)/100 + (frame*growth+99)/100
+}
+
+// within reports whether every edge of a lies at most slack from b's.
+func within(a, b image.Rectangle, slack int) bool {
+	near := func(x, y int) bool { return x-y <= slack && y-x <= slack }
+	return near(a.Min.X, b.Min.X) && near(a.Min.Y, b.Min.Y) && near(a.Max.X, b.Max.X) && near(a.Max.Y, b.Max.Y)
 }
 
 // windowLong reads the window value at index, such as its styles.
