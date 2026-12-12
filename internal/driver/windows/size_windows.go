@@ -61,7 +61,8 @@ func (s *session) fit(ctx context.Context, h win.HWND) (image.Rectangle, error) 
 	if err := check(procAdjustWindowRectExForDpi, uintptr(unsafe.Pointer(&frame)), style&0xffffffff, hasMenu, exStyle&0xffffffff, dpi); err != nil {
 		return image.Rectangle{}, err
 	}
-	p := placement{want: want, outer: image.Rect(int(frame.Left), int(frame.Top), int(frame.Right), int(frame.Bottom)), slack: rounding(s.scale)}
+	outer := image.Rect(int(frame.Left), int(frame.Top), int(frame.Right), int(frame.Bottom))
+	p := placement{want: want, outer: outer, slack: slack(s.scale, want, outer)}
 	if err := place(h, p.outer); err != nil {
 		return image.Rectangle{}, err
 	}
@@ -91,7 +92,7 @@ type placement struct {
 	// want is the client area fit waits for; outer the frame last requested.
 	want, outer image.Rectangle
 	// slack is how far, in device pixels, an edge of a landed request may
-	// lie from the one requested; see rounding.
+	// lie from the one requested; see slack.
 	slack int
 	// client and window are the client area and frame of the latest
 	// read, the last ones those of the read before.
@@ -141,12 +142,19 @@ func (p *placement) step() (done bool, next *image.Rectangle) {
 	return false, nil
 }
 
-// rounding is how far Windows can move an edge when it applies a frame
-// request to a window that is not DPI aware: it converts the device pixels
-// to the window's logical pixels and back, rounding both times. At 100% the
-// request lands as it is.
-func rounding(scale driver.Scale) int {
-	return (int(scale.Or())+99)/100 - 1
+// slack is how far Windows can move an edge of the frame outer, computed
+// for the client area want at the window's own DPI, when it applies the
+// request to a window that is not DPI aware at scale: it converts the
+// device pixels to the window's logical pixels and back, rounding both
+// times, and stretches the frame, which the window's DPI of 96 drew
+// thinner, by the scale. At 100% the request lands as it is.
+func slack(scale driver.Scale, want, outer image.Rectangle) int {
+	growth := int(scale.Or()) - int(driver.Unscaled)
+	if growth <= 0 {
+		return 0
+	}
+	frame := max(want.Min.X-outer.Min.X, want.Min.Y-outer.Min.Y, outer.Max.X-want.Max.X, outer.Max.Y-want.Max.Y)
+	return (growth+99)/100 + (frame*growth+99)/100
 }
 
 // within reports whether every edge of a lies at most slack from b's.

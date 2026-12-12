@@ -98,16 +98,16 @@ func TestPlacementStep(t *testing.T) {
 }
 
 // TestPlacementStepRounded replays a window that is not DPI aware at 125%:
-// Windows lands the frame a pixel from the request and, its frame being
-// stretched, the client area short of want. The step takes the landed frame
+// Windows lands the frame off the request, rounded and with its frame
+// stretched, and the client area off want. The step takes the landed frame
 // for the request and corrects the client area from it; a frame that far
 // from the request at 100% is still a request on its way.
 func TestPlacementStepRounded(t *testing.T) {
 	want := image.Rect(40, 40, 840, 640)
 	outer := image.Rect(32, 9, 848, 648)
-	landed := image.Rect(31, 9, 848, 649)
+	landed := image.Rect(30, 1, 850, 650)
 	client := image.Rect(41, 49, 838, 639)
-	corrected := image.Rect(30, 0, 850, 650)
+	corrected := image.Rect(29, -8, 852, 651)
 	type read struct {
 		client, window image.Rectangle
 		done           bool
@@ -126,8 +126,13 @@ func TestPlacementStepRounded(t *testing.T) {
 			{client: client, window: landed},
 			{client: client, window: landed, next: &outer},
 		}},
+		// The default position is no rounding of the request: wait for it.
+		"125% late": {125, []read{
+			{client: image.Rect(138, 161, 938, 761), window: image.Rect(130, 130, 946, 769)},
+			{client: image.Rect(138, 161, 938, 761), window: image.Rect(130, 130, 946, 769), next: &outer},
+		}},
 	} {
-		p := placement{want: want, outer: outer, slack: rounding(c.scale)}
+		p := placement{want: want, outer: outer, slack: slack(c.scale, want, outer)}
 		reads := c.reads
 		for i, r := range reads {
 			p.client, p.window = r.client, r.window
