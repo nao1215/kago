@@ -33,7 +33,7 @@ func TestCaptureLayers(t *testing.T) {
 }
 
 // TestStretch checks stretch: the same size keeps every pixel, a uniform
-// image stays uniform, and every value lies between its neighbours in src.
+// image stays uniform, and every value lies between its neighbors in src.
 func TestStretch(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		w, h := rapid.IntRange(1, 12).Draw(t, "w"), rapid.IntRange(1, 12).Draw(t, "h")
