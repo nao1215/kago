@@ -17,14 +17,15 @@ fail() {
 [ -d "$dist_dir" ] || fail "dist directory not found: $dist_dir"
 [ -f "$dist_dir/checksums.txt" ] || fail "checksums.txt not found in $dist_dir"
 
-archives="$(find "$dist_dir" -maxdepth 1 -type f -name '*.tar.gz' | sort)"
+archives="$(find "$dist_dir" -maxdepth 1 -type f \( -name '*.tar.gz' -o -name '*.zip' \) | sort)"
 packages="$(find "$dist_dir" -maxdepth 1 -type f -name '*.deb' | sort)"
 
-# Linux amd64 and arm64 only: kago run stops on other systems with KGO3003.
-for want in linux_amd64.tar.gz linux_arm64.tar.gz linux_amd64.deb linux_arm64.deb; do
+# Linux, macOS and Windows on amd64 and arm64; the .deb is Linux only.
+for want in linux_amd64.tar.gz linux_arm64.tar.gz darwin_amd64.tar.gz darwin_arm64.tar.gz \
+	windows_amd64.zip windows_arm64.zip linux_amd64.deb linux_arm64.deb; do
 	echo "$archives $packages" | tr ' ' '\n' | grep -q "_${want}\$" || fail "missing ${want}"
 done
-[ "$(echo "$archives" | wc -l)" -eq 2 ] || fail "expected 2 archives, found: ${archives}"
+[ "$(echo "$archives" | wc -l)" -eq 6 ] || fail "expected 6 archives, found: ${archives}"
 [ "$(echo "$packages" | wc -l)" -eq 2 ] || fail "expected 2 packages, found: ${packages}"
 
 (
@@ -49,14 +50,21 @@ else
 fi
 
 for a in $archives; do
-	listing="$(tar -tzf "$a")"
-	for want in kago LICENSE README.md CHANGELOG.md; do
+	binary=kago
+	case "$a" in
+	*.zip)
+		listing="$(unzip -Z1 "$a")"
+		binary=kago.exe
+		;;
+	*) listing="$(tar -tzf "$a")" ;;
+	esac
+	for want in "$binary" LICENSE README.md CHANGELOG.md; do
 		echo "$listing" | grep -qx "$want" || fail "${want} missing from $(basename "$a")"
 	done
 	echo "$listing" | grep -q '^THIRD_PARTY_LICENSES/.*LICENSE' || fail "third-party licenses missing from $(basename "$a")"
 	echo "$listing" | grep -qx 'THIRD_PARTY_LICENSES/go/LICENSE' || fail "the Go standard library LICENSE missing from $(basename "$a")"
 done
-echo "release-smoke: every archive holds kago, LICENSE, README.md, CHANGELOG.md and THIRD_PARTY_LICENSES"
+echo "release-smoke: every archive holds kago (kago.exe on Windows), LICENSE, README.md, CHANGELOG.md and THIRD_PARTY_LICENSES"
 
 for p in $packages; do
 	depends="$(dpkg-deb --field "$p" Depends)"

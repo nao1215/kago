@@ -79,7 +79,7 @@ sudo apt install labwc xwayland wlr-randr mesa-vulkan-drivers
 go install github.com/nao1215/kago/cmd/kago@latest
 ```
 
-Prebuilt Linux binaries and a .deb package that installs the packages above are on the [release page](https://github.com/nao1215/kago/releases).
+Prebuilt binaries for Linux, macOS and Windows, and a .deb package that installs the packages above, are on the [release page](https://github.com/nao1215/kago/releases).
 
 `--display wayland` also needs sway, which the .deb package does not install:
 

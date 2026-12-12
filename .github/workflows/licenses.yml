@@ -11,7 +11,7 @@ name: licenses
 # (go-licenses save copies it), which is what they ask for.
 #
 # The check runs per GOOS because the set of linked modules differs by target.
-# Keep the matrix equal to the goos list of .goreleaser.yml (Linux only). There
+# Keep the matrix equal to the goos list of .goreleaser.yml. There
 # is no schedule: go.sum pins every version, so the verdict only changes when a
 # pull request changes the dependencies.
 
@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        goos: [linux]
+        goos: [linux, darwin, windows]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
