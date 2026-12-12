@@ -4,11 +4,11 @@ description: "Run kago in GitHub Actions and keep the failure evidence."
 toc: true
 ---
 
-kago needs no display, so it runs on the standard `ubuntu-latest` runner.
+kago needs no display, so it runs on the standard `ubuntu-latest` runner. On `macos-latest` and `windows-latest` it drives the runner's own desktop; see [macOS](/install/#macos) and [Windows](/install/#windows) for what those need.
 
 ## GitHub Actions
 
-[setup-kago](https://github.com/nao1215/setup-kago) installs kago and the compositor packages (labwc, Xwayland, wlr-randr, Mesa's software Vulkan driver) on a Linux runner. `packages` adds more apt packages, such as fonts, the application under test, or `sway` for [`--display wayland`](/install/#native-wayland).
+[setup-kago](https://github.com/nao1215/setup-kago) installs kago on Linux, macOS and Windows runners. On Linux it also installs the compositor packages (labwc, Xwayland, wlr-randr, Mesa's software Vulkan driver), and `packages` adds more apt packages, such as fonts, the application under test, or `sway` for [`--display wayland`](/install/#native-wayland).
 
 <!-- verify: none: a GitHub Actions workflow, not a kago spec -->
 ```yaml

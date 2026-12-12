@@ -87,7 +87,7 @@ Prebuilt binaries for Linux, macOS and Windows, and a .deb package that installs
 sudo apt install sway
 ```
 
-In GitHub Actions, [setup-kago](https://github.com/nao1215/setup-kago) installs kago and the packages above on a Linux runner (add `packages: sway` for `--display wayland`):
+In GitHub Actions, [setup-kago](https://github.com/nao1215/setup-kago) installs kago on Linux, macOS and Windows runners, and on Linux the packages above as well (add `packages: sway` for `--display wayland`):
 
 <!-- verify: none: GitHub Actions steps, not a kago spec -->
 ```yaml
