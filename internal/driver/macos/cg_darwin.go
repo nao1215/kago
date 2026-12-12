@@ -151,18 +151,24 @@ func cursor() point {
 	return point{X: int(math.Round(at.X)), Y: int(math.Round(at.Y))}
 }
 
-// mainDisplay returns the main display's size in points and its scale.
-func mainDisplay() display {
+// mainDisplay returns the main display's size in points and its scale. A
+// display without a mode to read, as during a reconfiguration, is an error,
+// not a display at scale 1.
+func mainDisplay() (display, error) {
 	id := cgMainDisplayID()
 	bounds := cgDisplayBounds(id)
-	d := display{W: int(math.Round(bounds.Size.W)), H: int(math.Round(bounds.Size.H)), Scale: 1}
-	if mode := cgDisplayCopyDisplayMode(id); mode != 0 {
-		if width := cgDisplayModeGetWidth(mode); width > 0 {
-			d.Scale = float64(cgDisplayModeGetPixelWidth(mode)) / float64(width)
-		}
-		cgDisplayModeRelease(mode)
+	d := display{W: int(math.Round(bounds.Size.W)), H: int(math.Round(bounds.Size.H))}
+	mode := cgDisplayCopyDisplayMode(id)
+	if mode == 0 {
+		return d, fmt.Errorf("the main display %d has no mode to read", id)
 	}
-	return d
+	defer cgDisplayModeRelease(mode)
+	width := cgDisplayModeGetWidth(mode)
+	if width <= 0 {
+		return d, fmt.Errorf("the main display %d reports a mode %d points wide", id, width)
+	}
+	d.Scale = float64(cgDisplayModeGetPixelWidth(mode)) / float64(width)
+	return d, nil
 }
 
 // hidState is the event source state of the HID system.

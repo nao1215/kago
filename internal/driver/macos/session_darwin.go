@@ -90,9 +90,13 @@ func New(ctx context.Context, width, height int) (driver.Driver, error) {
 	if err := checkPermissions(ctx, dir); err != nil {
 		return nil, errors.Join(err, os.RemoveAll(dir))
 	}
-	pixels, err := mainDisplay().pixels()
+	screen, err := mainDisplay()
 	if err != nil {
-		return nil, errors.Join(err, os.RemoveAll(dir))
+		return nil, errors.Join(diag.Platform.Errorf("reading the main display: %w", err), os.RemoveAll(dir))
+	}
+	pixels, err := screen.pixels()
+	if err != nil {
+		return nil, errors.Join(diag.Platform.Errorf("%w", err), os.RemoveAll(dir))
 	}
 	s := &session{width: width, height: height, scale: driver.Scale(100 * pixels), timeout: driver.OperationTimeout(ctx), dir: dir, appLog: process.NewLog(), insets: map[uint32]int{}, changes: make(chan struct{}, 1), closed: make(chan struct{})}
 	s.hidBaseline = readHID()

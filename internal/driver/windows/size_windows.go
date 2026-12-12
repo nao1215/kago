@@ -15,10 +15,9 @@ import (
 // monitorDPI returns the DPI of the monitor that shows clientOrigin, where
 // kago places the subject. kago reads and sets window rectangles in the
 // monitor's device pixels, whatever DPI a window reports.
+// The process must be per-monitor DPI aware (New makes it so): a process
+// that is not reads 96 for every monitor.
 func monitorDPI() (int, error) {
-	// Physical pixels everywhere: a process that is not DPI aware reads 96 for every monitor.
-	// The call fails when the process already chose an awareness, which is fine.
-	value(procSetProcessDpiAwarenessContext, awarenessPerMonV2)
 	// A POINT goes by value: x in the low half, y in the high half.
 	// #nosec G115 -- clientOrigin is a small positive point.
 	monitor := value(procMonitorFromPoint, uintptr(uint32(clientOrigin.X))|uintptr(uint32(clientOrigin.Y))<<32, monitorPrimary)

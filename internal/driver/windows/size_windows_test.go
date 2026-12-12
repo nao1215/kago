@@ -73,6 +73,13 @@ func TestFitReportsLogicalSizes(t *testing.T) {
 	if size.Requested != [2]int{320, 240} {
 		t.Errorf("Requested = %v, want app.size [320 240]", size.Requested)
 	}
+	client, err := clientRect(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := [2]int{s.scale.Logical(client.Dx()), s.scale.Logical(client.Dy())}; size.Observed != want {
+		t.Errorf("Observed = %v, want the %v device client area in logical pixels, %v", size.Observed, client.Size(), want)
+	}
 }
 
 // TestPlacementStep replays what fit read on CI when the test client's

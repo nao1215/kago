@@ -31,10 +31,19 @@ func ScaleOfDPI(dpi int) Scale {
 	return Scale((dpi*100 + baseDPI/2) / baseDPI)
 }
 
-// Logical converts a length in device pixels back to logical pixels,
-// rounded to the nearest, for messages about logical sizes.
+// Logical converts a length in device pixels back to the smallest logical
+// length whose Length covers it, for messages that ask for a logical size
+// at least that large: at 175%, 1000 device pixels need 572, since 571
+// gives 999.
 func (s Scale) Logical(v int) int {
-	return (v*100 + int(s.Or())/2) / int(s.Or())
+	n := v * 100 / int(s.Or())
+	for s.Length(n) < v {
+		n++
+	}
+	for n > 0 && s.Length(n-1) >= v {
+		n--
+	}
+	return n
 }
 
 // Length converts a logical length to device pixels, rounded to the nearest.

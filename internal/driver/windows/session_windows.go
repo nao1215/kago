@@ -10,10 +10,10 @@ package windows
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 	"unsafe"
 
+	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/process"
 	win "golang.org/x/sys/windows"
@@ -30,10 +30,10 @@ func (s *session) Scale() driver.Scale { return s.scale }
 func (s *session) checkDPI() error {
 	dpi, err := monitorDPI()
 	if err != nil {
-		return err
+		return diag.Platform.Errorf("reading the display scale: %w", err)
 	}
 	if dpi != s.dpi {
-		return fmt.Errorf("the display changed from %d DPI (%d%%) to %d DPI (%d%%) during the run; kago compares images at the scale a run starts at", s.dpi, s.scale, dpi, driver.ScaleOfDPI(dpi))
+		return diag.Platform.Errorf("the display changed from %d DPI (%d%%) to %d DPI (%d%%) during the run; kago compares images at the scale a run starts at", s.dpi, s.scale, dpi, driver.ScaleOfDPI(dpi))
 	}
 	return nil
 }
@@ -93,9 +93,12 @@ func New(ctx context.Context, width, height int, options Options) (driver.Driver
 	if err := driver.CheckSize(width, height); err != nil {
 		return nil, err
 	}
+	// Physical pixels everywhere, for the DPI read and every rectangle.
+	// The call fails when the process already chose an awareness, which is fine.
+	value(procSetProcessDpiAwarenessContext, awarenessPerMonV2)
 	dpi, err := monitorDPI()
 	if err != nil {
-		return nil, err
+		return nil, diag.Platform.Errorf("reading the display scale: %w", err)
 	}
 	s := &session{width: width, height: height, dpi: dpi, scale: driver.ScaleOfDPI(dpi), timeout: driver.OperationTimeout(ctx), options: options, appLog: process.NewLog(), changes: make(chan struct{}, 1), closed: make(chan struct{})}
 	if s.job, err = newJob(); err != nil {

@@ -42,7 +42,7 @@ func (s *session) Capture(ctx context.Context) (frame *image.RGBA, err error) {
 				return false, err
 			}
 			s.sel.captured.Store(w.id)
-			if err := s.checkScale(); err != nil {
+			if _, err := s.checkScale(ctx); err != nil {
 				return false, err
 			}
 			windows, err := s.listWindows(ctx)

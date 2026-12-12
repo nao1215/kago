@@ -225,6 +225,25 @@ func TestShotAtDisplayScale(t *testing.T) {
 	}
 }
 
+// unscaledDriver hides the fake's Scale, as a driver that is not
+// driver.Scaled, such as the Linux ones.
+type unscaledDriver struct{ driver.Driver }
+
+// TestShotWithoutScaledDriver keeps a driver without a scale in the
+// directory without a suffix.
+func TestShotWithoutScaledDriver(t *testing.T) {
+	suite, options := makeSpec(t)
+	options.Update = true
+	f := newFake()
+	result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return unscaledDriver{f}, nil }, options)
+	if result.Error != "" {
+		t.Fatal(result.Error)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8", "test", "initial.png")); err != nil {
+		t.Fatal("approval without a scale:", err)
+	}
+}
+
 // TestScreensLayout writes every admissible capture, passing or failing, to
 // the artifacts directory in the layout of approved images.
 func TestScreensLayout(t *testing.T) {
