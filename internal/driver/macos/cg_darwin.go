@@ -6,7 +6,14 @@ import (
 	"fmt"
 	"math"
 	"unsafe"
+
+	"github.com/nao1215/kago/internal/driver"
 )
+
+// windowServer guards the calls that wait for the window server: the
+// window lists and the window images, which kago makes from the engine and
+// from the sampling at once.
+var windowServer = driver.NewGuard("the window server", 4)
 
 // Window list options: every window, or only those on screen, without the
 // desktop.

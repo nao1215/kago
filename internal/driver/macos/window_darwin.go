@@ -52,13 +52,14 @@ type point struct {
 }
 
 // listed returns the windows of the group's processes, the frontmost
-// first, hidden ones too unless onScreen, without their client areas.
-func (s *session) listed(onScreen bool) ([]appWindow, error) {
+// first, hidden ones too unless onScreen, without their client areas. It
+// gives up at ctx's deadline when the window server does not answer.
+func (s *session) listed(ctx context.Context, onScreen bool) ([]appWindow, error) {
 	pids, err := s.processes()
 	if err != nil || len(pids) == 0 {
 		return nil, err
 	}
-	return systemWindows(pids, onScreen), nil
+	return driver.Call(ctx, windowServer, func() []appWindow { return systemWindows(pids, onScreen) })
 }
 
 // listWindows returns the windows of the group's processes, the frontmost
@@ -68,7 +69,7 @@ func (s *session) listWindows(ctx context.Context) ([]appWindow, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	windows, err := s.listed(false)
+	windows, err := s.listed(ctx, false)
 	if err != nil {
 		return nil, err
 	}

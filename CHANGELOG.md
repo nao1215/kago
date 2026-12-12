@@ -11,6 +11,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 - kago runs on a Windows display scaled above 100% and on a macOS HiDPI (Retina) display, which it refused before. Captures hold device pixels, and their approved images go under `__screens__/<platform>-<width>x<height>@<scale>/`, such as `windows-800x600@125` and `macos-800x600@200`; images approved at 100% stay where they are. Coordinates and masks in a spec stay unscaled on both systems: pixels at 100% on Windows, points on macOS.
 
+### Fixed
+
+- On macOS, a run no longer hangs when the window server stops answering. A window list or window image that does not come back by the operation's deadline fails the step, and the abandoned calls take at most four threads. On a CI runner, one window list did not return for 11 minutes, and the run hung until the test timeout.
+
 ## [0.11.1] - 2026-12-12
 
 ### Fixed
