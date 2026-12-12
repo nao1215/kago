@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- On macOS, a `click` with `times: 2` or more could reach a busy application as separate clicks. Before each further click kago waits for the application to read the one before, and that wait had no limit, so the next press could come after the double-click interval. The wait now ends after 200 ms.
+
 ## [0.12.1] - 2026-12-12
 
 ### Fixed
