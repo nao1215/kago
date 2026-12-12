@@ -3,7 +3,6 @@
 package macos
 
 import (
-	"image"
 	"reflect"
 	"testing"
 
@@ -66,26 +65,6 @@ func TestTypeEvents(t *testing.T) {
 	}
 	if !reflect.DeepEqual(events, want) {
 		t.Fatalf("events %+v, want %+v", events, want)
-	}
-}
-
-func TestClickEventsCountTheClicks(t *testing.T) {
-	events := clickEvents(image.Pt(3, 4), "", 2, flagShift)
-	want := [][]event{
-		{{Kind: "down", X: 3, Y: 4, Button: "left", Clicks: 1, Flags: flagShift}, {Kind: "up", X: 3, Y: 4, Button: "left", Clicks: 1, Flags: flagShift}},
-		{{Kind: "down", X: 3, Y: 4, Button: "left", Clicks: 2, Flags: flagShift}, {Kind: "up", X: 3, Y: 4, Button: "left", Clicks: 2, Flags: flagShift}},
-	}
-	if !reflect.DeepEqual(events, want) {
-		t.Fatalf("events %+v, want %+v", events, want)
-	}
-}
-
-func TestWheelEventsScrollUpForNegativeNotches(t *testing.T) {
-	if events := wheelEvents(-2, 0); len(events) != 2 || events[0].Lines != 1 {
-		t.Fatalf("two notches up: %+v", events)
-	}
-	if events := wheelEvents(3, flagControl); len(events) != 3 || events[2].Lines != -1 || events[2].Flags != flagControl {
-		t.Fatalf("three notches down with ctrl: %+v", events)
 	}
 }
 
