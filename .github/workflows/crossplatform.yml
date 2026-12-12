@@ -69,6 +69,9 @@ jobs:
           # The same desktop at 125% scale, whose images kago keeps under
           # windows-<size>@125.
           - {platform: windows-125, os: windows-2025, python: pythonw, qt_python: pythonw, scale: 125}
+          # A HiDPI (Retina) desktop at 2 pixels a point, whose images kago
+          # keeps under macos-<size>@200.
+          - {platform: macos-200, os: macos-15, python: python3, qt_python: python3, scale: 200}
     defaults:
       run:
         shell: bash
@@ -119,7 +122,7 @@ jobs:
       # The macOS and Windows runners start with a 1024x768 desktop, too
       # small for Qt Designer's 1024x768 window and its frame.
       - name: Enlarge the desktop (macOS)
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && !matrix.scale
         run: |
           # A mode set only for a process reverts when it exits;
           # displaymode configures it for good and checks the result.
@@ -134,6 +137,31 @@ jobs:
         env:
           SCALE: ${{ matrix.scale }}
         run: go run ./internal/dev/displaymode -scale "$SCALE"
+      # The runner's display has no HiDPI mode. displaymode mirrors it onto
+      # a HiDPI virtual display of 1920x1200 points, which lasts while
+      # displaymode runs: it stays in the background until the job ends.
+      - name: Make the desktop HiDPI (macOS)
+        if: runner.os == 'macOS' && matrix.scale
+        env:
+          SCALE: ${{ matrix.scale }}
+        run: |
+          go build -o "$RUNNER_TEMP/displaymode" ./internal/dev/displaymode
+          log="$RUNNER_TEMP/displaymode.log"
+          nohup "$RUNNER_TEMP/displaymode" -scale "$SCALE" 1920 1200 > "$log" 2>&1 &
+          pid=$!
+          for _ in $(seq 60); do
+            if grep -q "@$SCALE" "$log"; then
+              cat "$log"
+              exit 0
+            fi
+            if ! kill -0 "$pid" 2> /dev/null; then
+              cat "$log"
+              exit 1
+            fi
+            sleep 1
+          done
+          cat "$log"
+          exit 1
       # macOS draws the text caret blinking unless the desktop says otherwise.
       - name: Keep the caret from blinking (macOS)
         if: runner.os == 'macOS'

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"math"
 	"slices"
 
 	"github.com/nao1215/kago/internal/driver"
@@ -26,14 +27,37 @@ type display struct {
 	Scale float64
 }
 
+// DisplayScale returns the scale of the main display: 100, or 200 on a
+// HiDPI (Retina) display, whose captures kago keeps apart.
+func DisplayScale() (driver.Scale, error) {
+	if err := loadSystem(); err != nil {
+		return 0, err
+	}
+	pixels, err := mainDisplay().pixels()
+	if err != nil {
+		return 0, err
+	}
+	return driver.Scale(100 * pixels), nil
+}
+
+// pixels returns the whole number of device pixels a point of d takes on
+// each axis. macOS backs every display mode, scaled ones too, at 1 or 2.
+func (d display) pixels() (int, error) {
+	n := int(math.Round(d.Scale))
+	if n < 1 || math.Abs(d.Scale-float64(n)) > 1e-9 {
+		return 0, fmt.Errorf("the main display has %g pixels a point; kago captures at a whole number of pixels a point", d.Scale)
+	}
+	return n, nil
+}
+
 // fit places w so its client area has the session's size, and waits until
 // it does. The frame gets the title bar inset on top of the size. It returns
 // the window as listed once it holds the size, and errLeftScreen once w is
 // gone or off screen, such as a splash window that gave way.
 func (s *session) fit(ctx context.Context, w appWindow) (appWindow, error) {
 	screen := mainDisplay()
-	if screen.Scale != 1 {
-		return w, fmt.Errorf("the main display has scale %g; kago compares images at scale 1, so use a display mode without HiDPI (Retina)", screen.Scale)
+	if pixels, err := screen.pixels(); err != nil || pixels != s.pixels {
+		return w, errors.Join(fmt.Errorf("the main display changed from %d to %g pixels a point during the run", s.pixels, screen.Scale), err)
 	}
 	if want := s.frameFor(w); want.Max.X > screen.W || want.Max.Y > screen.H {
 		return w, fmt.Errorf("a %dx%d client area with a %d point title bar at %v does not fit the %dx%d main display; macOS keeps windows on the screen, so choose a larger display mode", s.width, s.height, w.client.Min.Y-w.frame.Min.Y, frameOrigin, screen.W, screen.H)
