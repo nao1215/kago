@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/diag"
+	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -18,9 +19,12 @@ import (
 // checkpoint must have the app.size dimensions, because its baseline lives under
 // the app.size directory, and no checkpoint may be blank unless allowed.
 func (e *execution) admissible(s spec.Shot, cur *image.RGBA, t *Trace, subject bool) error {
-	if subject && (cur.Rect.Dx() != e.app.Size[0] || cur.Rect.Dy() != e.app.Size[1]) {
+	if want := e.deviceSize(); subject && cur.Rect.Size() != want {
 		if err := e.artifact(s.Name+"-actual.png", cur, &t.Actual); err != nil {
 			return err
+		}
+		if scale := e.options.Scale.Or(); scale != driver.Unscaled {
+			return diag.WindowSize.Errorf("shot %s: the application window is %dx%d device pixels, app.size %dx%d is %dx%d at the display's %d%% scale; the application resized itself", s.Name, cur.Rect.Dx(), cur.Rect.Dy(), e.app.Size[0], e.app.Size[1], want.X, want.Y, scale)
 		}
 		return diag.WindowSize.Errorf("shot %s: the application window is %dx%d, app.size is %dx%d; the application resized itself; set app.size to [%d, %d] if that size is intended", s.Name, cur.Rect.Dx(), cur.Rect.Dy(), e.app.Size[0], e.app.Size[1], cur.Rect.Dx(), cur.Rect.Dy())
 	}
@@ -31,6 +35,12 @@ func (e *execution) admissible(s spec.Shot, cur *image.RGBA, t *Trace, subject b
 		return diag.BlankCapture.Errorf("shot %s is uniform; inspect %s", s.Name, t.Actual)
 	}
 	return nil
+}
+
+// deviceSize is app.size in the device pixels of the display's scale, the
+// size of a subject capture.
+func (e *execution) deviceSize() image.Point {
+	return image.Pt(e.options.Scale.Length(e.app.Size[0]), e.options.Scale.Length(e.app.Size[1]))
 }
 
 // shot checks a checkpoint against its baseline or approves it.
@@ -72,7 +82,7 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *Trace, subject boo
 	var comparison Comparison
 	var compareErr error
 	if loadErr == nil {
-		comparison, compareErr = compare(old, cur, s.Masks.Ints(), channel, percent)
+		comparison, compareErr = compare(old, cur, e.options.Scale.Rectangles(s.Masks.Ints()), channel, percent)
 	}
 	if loadErr == nil && compareErr == nil && comparison.Match {
 		if e.options.KeepShots {
@@ -87,7 +97,7 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *Trace, subject boo
 		if err := e.artifact(s.Name+"-approved.png", old, &t.Approved); err != nil {
 			return err
 		}
-		if err := e.artifact(s.Name+"-diff.png", difference(old, cur, s.Masks.Ints(), channel), &t.Diff); err != nil {
+		if err := e.artifact(s.Name+"-diff.png", difference(old, cur, e.options.Scale.Rectangles(s.Masks.Ints()), channel), &t.Diff); err != nil {
 			return err
 		}
 	}
@@ -122,6 +132,7 @@ func (e *execution) awaitScreen(ctx context.Context, u spec.Wait, before *image.
 	if err := spec.CheckComparison(channel, percent, masks); err != nil {
 		return time.Time{}, err
 	}
+	masks = e.options.Scale.Rectangles(masks)
 	matches := func(cur *image.RGBA) (bool, error) {
 		if cur.Rect.Size() != old.Rect.Size() {
 			return false, nil

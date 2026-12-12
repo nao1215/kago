@@ -10,6 +10,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/nao1215/kago/internal/driver"
 	win "golang.org/x/sys/windows"
 )
 
@@ -86,6 +87,61 @@ func TestPlacementStep(t *testing.T) {
 		},
 	} {
 		p := placement{want: want, outer: outer}
+		for i, r := range reads {
+			p.client, p.window = r.client, r.window
+			done, next := p.step()
+			if done != r.done || (next == nil) != (r.next == nil) || (next != nil && *next != *r.next) {
+				t.Fatalf("%s read %d: done %t, next %v; want %t, %v", name, i, done, next, r.done, r.next)
+			}
+		}
+	}
+}
+
+// TestPlacementStepRounded replays the reads of windows reporting 96 DPI on
+// the 125% runner (crossplatform run 48936902287): the frame landed off the
+// request and the client area off want. The step takes the landed frame for
+// the request and corrects the client area from it; the same frame at 100%
+// is still a request on its way.
+func TestPlacementStepRounded(t *testing.T) {
+	want := image.Rect(40, 40, 840, 640)
+	outer := image.Rect(32, 9, 848, 648)
+	// wx_controls.py kept the frame's size; its client area shrank.
+	landed := image.Rect(33, 9, 849, 648)
+	client := image.Rect(43, 48, 839, 638)
+	corrected := image.Rect(30, 1, 850, 650)
+	tk := image.Rect(30, 1, 850, 650)
+	type read struct {
+		client, window image.Rectangle
+		done           bool
+		next           *image.Rectangle
+	}
+	for name, c := range map[string]struct {
+		scale driver.Scale
+		reads []read
+	}{
+		"125% wx": {125, []read{
+			{client: client, window: landed},
+			{client: client, window: landed, next: &corrected},
+			{client: want, window: corrected, done: true},
+		}},
+		"100%": {100, []read{
+			{client: client, window: landed},
+			{client: client, window: landed, next: &outer},
+		}},
+		// Tk kept its client size; its frame grew right and down.
+		"125% Tk": {125, []read{
+			{client: image.Rect(43, 48, 843, 648), window: image.Rect(33, 9, 853, 658)},
+			{client: image.Rect(43, 48, 843, 648), window: image.Rect(33, 9, 853, 658), next: &tk},
+			{client: want, window: tk, done: true},
+		}},
+		// The default position is far from the request: wait for it.
+		"125% late": {125, []read{
+			{client: image.Rect(138, 161, 938, 761), window: image.Rect(130, 130, 946, 769)},
+			{client: image.Rect(138, 161, 938, 761), window: image.Rect(130, 130, 946, 769), next: &outer},
+		}},
+	} {
+		p := placement{want: want, outer: outer, slack: slack(c.scale, want, outer)}
+		reads := c.reads
 		for i, r := range reads {
 			p.client, p.window = r.client, r.window
 			done, next := p.step()

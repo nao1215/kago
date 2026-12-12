@@ -17,5 +17,9 @@ func platformDriver(o platformOptions) (platform, error) {
 	if o.blockInput && !windows.Elevated() {
 		return platform{}, diag.Invocation.Errorf("--block-input needs kago to run elevated (as administrator): Windows lets only an elevated process keep the keyboard and mouse from every application")
 	}
-	return platform{name: windows.Platform, factory: windows.Factory(windows.Options{BlockInput: o.blockInput}), serial: true, display: driver.DisplayWindows}, nil
+	scale, err := windows.DisplayScale()
+	if err != nil {
+		return platform{}, diag.Platform.Errorf("reading the display scale: %w", err)
+	}
+	return platform{name: windows.Platform, factory: windows.Factory(windows.Options{BlockInput: o.blockInput}), serial: true, display: driver.DisplayWindows, scale: scale}, nil
 }

@@ -46,7 +46,10 @@ func Factory(options Options) driver.Factory {
 
 type session struct {
 	driver.Recording
+	// width and height are the client size in logical pixels; scale
+	// converts them and input coordinates to device pixels.
 	width, height int
+	scale         driver.Scale
 	timeout       time.Duration
 	options       Options
 	job           *job
@@ -68,11 +71,11 @@ func New(ctx context.Context, width, height int, options Options) (driver.Driver
 	if err := driver.CheckSize(width, height); err != nil {
 		return nil, err
 	}
-	// Physical pixels everywhere; fit rejects a window that is not at 100%.
-	// The call fails when the process already chose an awareness, which is fine.
-	value(procSetProcessDpiAwarenessContext, awarenessPerMonV2)
-	s := &session{width: width, height: height, timeout: driver.OperationTimeout(ctx), options: options, appLog: process.NewLog(), changes: make(chan struct{}, 1), closed: make(chan struct{})}
-	var err error
+	scale, err := DisplayScale()
+	if err != nil {
+		return nil, err
+	}
+	s := &session{width: width, height: height, scale: scale, timeout: driver.OperationTimeout(ctx), options: options, appLog: process.NewLog(), changes: make(chan struct{}, 1), closed: make(chan struct{})}
 	if s.job, err = newJob(); err != nil {
 		return nil, err
 	}
@@ -209,7 +212,7 @@ func (s *session) inspect(windows []appWindow) map[string]any {
 	addressed := s.addressed()
 	foreground := win.GetForegroundWindow()
 	state := map[string]any{
-		"application_log": s.appLog.String(), "capture_rule": "addressed window with the application's windows above it", "size": []int{s.width, s.height},
+		"application_log": s.appLog.String(), "capture_rule": "addressed window with the application's windows above it", "size": []int{s.width, s.height}, "scale": int(s.scale),
 		"subject_window": uint64(s.sel.subject), "window": uint64(addressed), "captured_window": uint64(s.sel.captured), "captured_window_title": windowText(s.sel.captured),
 		"input_focus": uint64(foreground), "active_window": s.ActiveClient(), "window_exists": false, "application_windows": describe(windows),
 		"injected_events": s.monitor.injected.Load(), "hidden_windows_seen": s.monitor.hiddenCount(), "block_input": s.options.BlockInput,

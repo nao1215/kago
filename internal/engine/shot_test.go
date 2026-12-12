@@ -185,6 +185,44 @@ func TestShotRejectsResizedSubject(t *testing.T) {
 	}
 }
 
+// TestShotAtDisplayScale keeps a scaled display's images apart, expects the
+// subject in device pixels and masks the device pixels a logical mask covers.
+func TestShotAtDisplayScale(t *testing.T) {
+	suite, options := makeSpec(t)
+	options.Scale = 200
+	scaled := func() *fakeDriver {
+		f := newFake()
+		f.frame = image.NewRGBA(image.Rect(0, 0, 16, 16))
+		f.frame.SetRGBA(1, 1, color.RGBA{R: 255, A: 255})
+		return f
+	}
+	options.Update = true
+	if r := runFake(t, suite, options, scaled()); r.Error != "" {
+		t.Fatal(r)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8@200", "test", "initial.png")); err != nil {
+		t.Fatal("scaled approval:", err)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8")); !os.IsNotExist(err) {
+		t.Fatal("scaled approval wrote the unscaled directory", err)
+	}
+	if r := runFake(t, suite, options, newFake()); !strings.Contains(r.Error, "KGO4005") || !strings.Contains(r.Error, "16x16") {
+		t.Fatal("logical-size capture at 200%:", r.Error)
+	}
+	options.Update = false
+	suite.Scenarios[0].Steps[0].Shot.Masks = rects([]int{2, 2, 1, 1})
+	for _, c := range []struct {
+		at   image.Point
+		pass bool
+	}{{image.Pt(4, 4), true}, {image.Pt(5, 5), true}, {image.Pt(6, 6), false}, {image.Pt(3, 4), false}} {
+		f := scaled()
+		f.frame.SetRGBA(c.at.X, c.at.Y, color.RGBA{G: 255, A: 255})
+		if r := runFake(t, suite, options, f); (r.Error == "") != c.pass {
+			t.Fatalf("change at %v: pass %t, error %q", c.at, c.pass, r.Error)
+		}
+	}
+}
+
 // TestScreensLayout writes every admissible capture, passing or failing, to
 // the artifacts directory in the layout of approved images.
 func TestScreensLayout(t *testing.T) {

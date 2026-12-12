@@ -18,6 +18,10 @@ import (
 type Options struct {
 	// Platform selects the baseline namespace supplied by CLI wiring.
 	Platform string
+	// Scale is the display scale the driver captures at; the zero value
+	// is driver.Unscaled. Other scales keep approved images of their own,
+	// and masks and the expected capture size are converted to it.
+	Scale driver.Scale
 
 	// Update approves captured checkpoints and removes obsolete baselines.
 	Update bool
