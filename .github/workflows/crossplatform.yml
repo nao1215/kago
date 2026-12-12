@@ -66,6 +66,9 @@ jobs:
           - {platform: macos, os: macos-15, python: python3, qt_python: python3}
           # pythonw opens no console window next to the application.
           - {platform: windows, os: windows-2025, python: pythonw, qt_python: pythonw}
+          # The same desktop at 125% scale, whose images kago keeps under
+          # windows-<size>@125.
+          - {platform: windows-125, os: windows-2025, python: pythonw, qt_python: pythonw, scale: 125}
     defaults:
       run:
         shell: bash
@@ -125,6 +128,12 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      # Windows applies a new scale at once; the session keeps it.
+      - name: Scale the desktop (Windows)
+        if: runner.os == 'Windows' && matrix.scale
+        env:
+          SCALE: ${{ matrix.scale }}
+        run: go run ./internal/dev/displaymode -scale "$SCALE"
       # macOS draws the text caret blinking unless the desktop says otherwise.
       - name: Keep the caret from blinking (macOS)
         if: runner.os == 'macOS'

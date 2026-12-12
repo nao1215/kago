@@ -220,10 +220,10 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input) err
 	if len(p) < 2 {
 		return fmt.Errorf("pointer action needs coordinates")
 	}
-	if s.sel.selected != 0 && !image.Pt(p[0], p[1]).In(image.Rectangle{Max: w.client.Size()}) {
-		return fmt.Errorf("pointer (%d, %d) is outside the selected window's client area %dx%d", p[0], p[1], w.client.Dx(), w.client.Dy())
+	if s.sel.selected != 0 && !s.scale.Point(image.Pt(p[0], p[1])).In(image.Rectangle{Max: w.client.Size()}) {
+		return fmt.Errorf("pointer (%d, %d) is outside the selected window's client area of %dx%d device pixels at %d%% scale", p[0], p[1], w.client.Dx(), w.client.Dy(), s.scale)
 	}
-	at := func(x, y int) image.Point { return w.client.Min.Add(image.Pt(x, y)) }
+	at := func(x, y int) image.Point { return w.client.Min.Add(s.scale.Point(image.Pt(x, y))) }
 	if err := s.moveTo(ctx, at(p[0], p[1])); err != nil {
 		return err
 	}

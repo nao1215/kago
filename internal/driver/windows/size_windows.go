@@ -12,21 +12,43 @@ import (
 	win "golang.org/x/sys/windows"
 )
 
-// baseDPI is 100% scale. kago compares images pixel for pixel, so a window
-// at another scale would need baselines of its own.
+// baseDPI is 100% scale.
 const baseDPI = 96
+
+// DisplayScale returns the scale of the monitor that shows clientOrigin,
+// where kago places the subject. A window there has its client area in the
+// monitor's device pixels: an application that scales itself draws at the
+// monitor's DPI, and Windows stretches one that does not.
+func DisplayScale() (driver.Scale, error) {
+	// Physical pixels everywhere: a process that is not DPI aware reads 96 for every monitor.
+	// The call fails when the process already chose an awareness, which is fine.
+	value(procSetProcessDpiAwarenessContext, awarenessPerMonV2)
+	// A POINT goes by value: x in the low half, y in the high half.
+	// #nosec G115 -- clientOrigin is a small positive point.
+	monitor := value(procMonitorFromPoint, uintptr(uint32(clientOrigin.X))|uintptr(uint32(clientOrigin.Y))<<32, monitorPrimary)
+	var x, y uint32
+	// #nosec G103 -- GetDpiForMonitor writes the two values it is given.
+	if code, _, _ := procGetDpiForMonitor.Call(monitor, effectiveDPI, uintptr(unsafe.Pointer(&x)), uintptr(unsafe.Pointer(&y))); code != 0 {
+		return 0, fmt.Errorf("GetDpiForMonitor: HRESULT %#x", code)
+	}
+	if x == 0 {
+		return 0, fmt.Errorf("GetDpiForMonitor reported 0 DPI")
+	}
+	// #nosec G115 -- A DPI is far below the range of int.
+	return driver.Scale((int(x)*100 + baseDPI/2) / baseDPI), nil
+}
 
 // fit places h so its client area starts at clientOrigin and has the
 // session's size, and waits until it does. The frame comes from the
 // window's styles; a window that draws its own frame, such as one that
 // removes the non-client area, gets the difference corrected once its size
-// stopped changing. It returns the client area in screen coordinates.
+// stopped changing. The size is in the device pixels of the session's
+// scale. It returns the client area in screen coordinates.
 func (s *session) fit(ctx context.Context, h win.HWND) (image.Rectangle, error) {
+	// The frame the window's own DPI gives: a window that is not DPI aware
+	// reports 96, and the correction below covers its stretched frame.
 	dpi := value(procGetDpiForWindow, uintptr(h))
-	if dpi != baseDPI {
-		return image.Rectangle{}, fmt.Errorf("window %#x runs at %d DPI; kago compares images at 100%% scale (%d DPI), so set the display scale to 100%%", h, dpi, baseDPI)
-	}
-	want := image.Rectangle{Min: clientOrigin, Max: clientOrigin.Add(image.Pt(s.width, s.height))}
+	want := image.Rectangle{Min: clientOrigin, Max: clientOrigin.Add(image.Pt(s.scale.Length(s.width), s.scale.Length(s.height)))}
 	style, exStyle := windowLong(h, styleIndex), windowLong(h, exStyleIndex)
 	menu := value(procGetMenu, uintptr(h))
 	// #nosec G115 -- Screen coordinates are 32-bit.
@@ -54,7 +76,7 @@ func (s *session) fit(ctx context.Context, h win.HWND) (image.Rectangle, error) 
 		return false, place(h, *next)
 	}, nil)
 	if err != nil {
-		return p.client, &driver.SizeError{Requested: [2]int{s.width, s.height}, Observed: [2]int{p.client.Dx(), p.client.Dy()}, Err: err}
+		return p.client, &driver.SizeError{Requested: [2]int{want.Dx(), want.Dy()}, Observed: [2]int{p.client.Dx(), p.client.Dy()}, Err: err}
 	}
 	return p.client, nil
 }

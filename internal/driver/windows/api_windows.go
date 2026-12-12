@@ -17,6 +17,7 @@ var (
 	user32   = win.NewLazySystemDLL("user32.dll")
 	gdi32    = win.NewLazySystemDLL("gdi32.dll")
 	kernel32 = win.NewLazySystemDLL("kernel32.dll")
+	shcore   = win.NewLazySystemDLL("shcore.dll")
 
 	procAdjustWindowRectExForDpi      = user32.NewProc("AdjustWindowRectExForDpi")
 	procAttachThreadInput             = user32.NewProc("AttachThreadInput")
@@ -40,6 +41,7 @@ var (
 	procIsIconic                      = user32.NewProc("IsIconic")
 	procIsWindowEnabled               = user32.NewProc("IsWindowEnabled")
 	procMapVirtualKeyW                = user32.NewProc("MapVirtualKeyW")
+	procMonitorFromPoint              = user32.NewProc("MonitorFromPoint")
 	procPeekMessageW                  = user32.NewProc("PeekMessageW")
 	procPostMessageW                  = user32.NewProc("PostMessageW")
 	procPostThreadMessageW            = user32.NewProc("PostThreadMessageW")
@@ -64,6 +66,7 @@ var (
 	procGetTickCount                  = kernel32.NewProc("GetTickCount")
 	procK32GetProcessMemoryInfo       = kernel32.NewProc("K32GetProcessMemoryInfo")
 	procGetModuleHandleW              = kernel32.NewProc("GetModuleHandleW")
+	procGetDpiForMonitor              = shcore.NewProc("GetDpiForMonitor")
 )
 
 // Constants of the functions above.
@@ -123,6 +126,8 @@ const (
 	scanFromVirtual   = 0
 	awarenessPerMonV2 = ^uintptr(3) // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 is (HANDLE)-4.
 	peekNoRemove      = 0
+	monitorPrimary    = 1 // MONITOR_DEFAULTTOPRIMARY
+	effectiveDPI      = 0 // MDT_EFFECTIVE_DPI
 )
 
 // keyboardInput is KEYBDINPUT.

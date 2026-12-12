@@ -224,7 +224,7 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 		progress = newProgress(out)
 	}
 	start := time.Now()
-	results := execute(ctx, jobs, *parallel, selected.factory, engine.Options{Platform: selected.name, Update: update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir}, policy{retries: *retries, repeat: *repeat}, progress.scenario)
+	results := execute(ctx, jobs, *parallel, selected.factory, engine.Options{Platform: selected.name, Scale: selected.scale, Update: update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir}, policy{retries: *retries, repeat: *repeat}, progress.scenario)
 	elapsed := time.Since(start)
 	progress.done()
 	if err := engine.WriteReport(dir, results); err != nil {
@@ -427,6 +427,8 @@ type platform struct {
 	serial bool
 	// display is the key of the driver's values in a spec's vars.
 	display driver.Display
+	// scale is the display scale the driver captures at; zero is unscaled.
+	scale driver.Scale
 }
 
 // The --display values: the Linux display server a run drives.
