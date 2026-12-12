@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The Windows zips of a release have a GitHub build provenance attestation, as the other archives do. The zips of v0.12.0 have none, so `gh attestation verify` finds nothing for them; checksums.txt, signed with cosign, and the SLSA provenance in multiple.intoto.jsonl cover them all the same.
+
 ## [0.12.0] - 2026-12-12
 
 ### Added
