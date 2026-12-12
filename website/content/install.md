@@ -24,7 +24,7 @@ Then install kago:
 go install github.com/nao1215/kago/cmd/kago@latest
 ```
 
-Prebuilt Linux binaries and a .deb package that installs the packages above are on the [release page](https://github.com/nao1215/kago/releases).
+Prebuilt binaries for Linux, macOS and Windows, and a .deb package that installs the packages above, are on the [release page](https://github.com/nao1215/kago/releases).
 
 Check that it runs:
 
@@ -54,7 +54,7 @@ The Wayland driver has three known limits:
 
 ## Windows
 
-On Windows, install kago with `go install` as above; the release page has Linux binaries only. There is no private display on Windows, so kago drives the interactive desktop of the logged-in user:
+On Windows, take the zip for your architecture from the release page, or install kago with `go install` as above. The binary is not code signed, so SmartScreen may warn before it first runs. There is no private display on Windows, so kago drives the interactive desktop of the logged-in user:
 
 - It sends real keyboard and mouse input and brings the application's window to the front, so run it where nobody uses the desktop: a CI runner such as `windows-2025`, a virtual machine or Windows Sandbox.
 - A run uses one scenario at a time. `--parallel` above 1 is refused; run specs in parallel as separate CI jobs.
@@ -64,7 +64,7 @@ The approved images of a Windows run are under `__screens__/windows-<width>x<hei
 
 ## macOS
 
-On macOS, install kago with `go install` as above; the release page has Linux binaries only. As on Windows there is no private display, so kago drives the desktop of the logged-in user with real input:
+On macOS, take the tar.gz for your architecture from the release page, or install kago with `go install` as above. The binary is not code signed, so macOS refuses to run one downloaded with a browser until you remove its quarantine attribute with `xattr -d com.apple.quarantine kago`. One downloaded with curl runs as it is. As on Windows there is no private display, so kago drives the desktop of the logged-in user with real input:
 
 - Run it where nobody uses the desktop, such as a CI runner like `macos-15` or a virtual machine.
 - A run uses one scenario at a time. `--parallel` above 1 is refused; run specs in parallel as separate CI jobs.

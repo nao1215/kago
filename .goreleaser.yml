@@ -2,20 +2,22 @@ version: 2
 project_name: kago
 before:
   hooks:
-    # Only Linux is shipped, so only the modules linked into the Linux binary
-    # need their licenses bundled. go-licenses leaves out the standard library,
-    # which every Go binary links, so its LICENSE is copied next to them.
-    - sh -c 'GOROOT="$(go env GOROOT)" CGO_ENABLED=0 GOOS=linux go-licenses save ./cmd/kago --save_path=third_party_licenses/linux --force && mkdir -p third_party_licenses/linux/go && cp "$(go env GOROOT)/LICENSE" third_party_licenses/linux/go/LICENSE'
+    # Each system links its own set of modules, so each archive bundles the
+    # licenses of its own. go-licenses leaves out the standard library, which
+    # every Go binary links, so its LICENSE is copied next to them.
+    - sh -c 'for os in linux darwin windows; do GOROOT="$(go env GOROOT)" CGO_ENABLED=0 GOOS=$os go-licenses save ./cmd/kago --save_path=third_party_licenses/$os --force && mkdir -p third_party_licenses/$os/go && cp "$(go env GOROOT)/LICENSE" third_party_licenses/$os/go/LICENSE || exit 1; done'
 builds:
   - main: ./cmd/kago
     ldflags:
       - -s -w -X github.com/nao1215/kago/internal/cli.Version=v{{ .Version }}
     env:
       - CGO_ENABLED=0
-    # kago builds on darwin and windows, but run stops there with KGO3003, so
-    # only Linux binaries are released.
+    # No cgo on any system (purego and x/sys call the system libraries), so
+    # every target cross-builds here. The binaries are not code signed.
     goos:
       - linux
+      - darwin
+      - windows
     goarch:
       - amd64
       - arm64
@@ -25,6 +27,9 @@ builds:
 archives:
   - name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
     files:
       - LICENSE
       - README.md
@@ -61,9 +66,10 @@ release:
     sends input to its window, compares screenshots at checkpoints with
     approved ones, and records latency and memory.
 
-    Linux only: X11 applications under a headless labwc and Xwayland, or,
-    with --display wayland, native Wayland applications under a headless
-    sway.
+    On Linux it drives X11 applications under a headless labwc and Xwayland,
+    or, with --display wayland, native Wayland applications under a headless
+    sway. On Windows and macOS it drives the desktop of the logged-in user.
+    The Windows and macOS binaries are not code signed.
 
     Every artifact is signed and ships with an SBOM and build provenance:
     checksums.txt is signed with cosign (checksums.txt.sigstore.json), each

@@ -19,8 +19,12 @@ type goreleaserConfig struct {
 		Goarch  []string `yaml:"goarch"`
 	} `yaml:"builds"`
 	Archives []struct {
-		NameTemplate string   `yaml:"name_template"`
-		Formats      []string `yaml:"formats"`
+		NameTemplate    string   `yaml:"name_template"`
+		Formats         []string `yaml:"formats"`
+		FormatOverrides []struct {
+			Goos    string   `yaml:"goos"`
+			Formats []string `yaml:"formats"`
+		} `yaml:"format_overrides"`
 	} `yaml:"archives"`
 	Nfpms []struct {
 		Formats      []string `yaml:"formats"`
@@ -61,9 +65,8 @@ func TestReleaseAssetNames(t *testing.T) {
 	if b.Main != "./cmd/kago" {
 		t.Errorf("builds.main = %q, want ./cmd/kago", b.Main)
 	}
-	// Only Linux is released: kago run stops elsewhere with KGO3003.
-	if !slices.Equal(b.Goos, []string{"linux"}) || !slices.Equal(b.Goarch, []string{"amd64", "arm64"}) {
-		t.Errorf("builds target %v/%v, want [linux]/[amd64 arm64]", b.Goos, b.Goarch)
+	if !slices.Equal(b.Goos, []string{"linux", "darwin", "windows"}) || !slices.Equal(b.Goarch, []string{"amd64", "arm64"}) {
+		t.Errorf("builds target %v/%v, want [linux darwin windows]/[amd64 arm64]", b.Goos, b.Goarch)
 	}
 	if !slices.ContainsFunc(b.Ldflags, func(f string) bool {
 		return strings.Contains(f, "-X github.com/nao1215/kago/internal/cli.Version=v{{ .Version }}")
@@ -75,12 +78,15 @@ func TestReleaseAssetNames(t *testing.T) {
 		t.Fatalf("archives has %d entries, want 1", len(cfg.Archives))
 	}
 	a := cfg.Archives[0]
-	// kago_<version without v>_linux_<arch>.tar.gz
+	// kago_<version without v>_<os>_<arch>.tar.gz, .zip on Windows
 	if want := "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"; a.NameTemplate != want {
 		t.Errorf("archives.name_template = %q, want %q", a.NameTemplate, want)
 	}
 	if !slices.Equal(a.Formats, []string{"tar.gz"}) {
 		t.Errorf("archives.formats = %v, want [tar.gz]", a.Formats)
+	}
+	if len(a.FormatOverrides) != 1 || a.FormatOverrides[0].Goos != "windows" || !slices.Equal(a.FormatOverrides[0].Formats, []string{"zip"}) {
+		t.Errorf("archives.format_overrides = %+v, want zip for windows", a.FormatOverrides)
 	}
 
 	if len(cfg.Nfpms) != 1 || !slices.Equal(cfg.Nfpms[0].Formats, []string{"deb"}) {
