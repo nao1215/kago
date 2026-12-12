@@ -148,13 +148,15 @@ func (p *placement) step() (done bool, next *image.Rectangle) {
 // request to a window that is not DPI aware at scale: it converts the
 // device pixels to the window's logical pixels and back, rounding both
 // times, and stretches the frame, which the window's DPI of 96 drew
-// thinner, by the scale. At 100% the request lands as it is.
+// thinner, by the scale. A window that keeps its own client size, as Tk
+// does, then grows on one side by both borders' growth. At 100% the
+// request lands as it is.
 func slack(scale driver.Scale, want, outer image.Rectangle) int {
 	growth := int(scale.Or()) - int(driver.Unscaled)
 	if growth <= 0 {
 		return 0
 	}
-	frame := max(want.Min.X-outer.Min.X, want.Min.Y-outer.Min.Y, outer.Max.X-want.Max.X, outer.Max.Y-want.Max.Y)
+	frame := max(outer.Dx()-want.Dx(), outer.Dy()-want.Dy())
 	return (growth+99)/100 + (frame*growth+99)/100
 }
 

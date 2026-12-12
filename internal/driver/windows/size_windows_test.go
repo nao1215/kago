@@ -108,6 +108,7 @@ func TestPlacementStepRounded(t *testing.T) {
 	landed := image.Rect(30, 1, 850, 650)
 	client := image.Rect(41, 49, 838, 639)
 	corrected := image.Rect(29, -8, 852, 651)
+	tk := image.Rect(30, 1, 850, 650)
 	type read struct {
 		client, window image.Rectangle
 		done           bool
@@ -125,6 +126,13 @@ func TestPlacementStepRounded(t *testing.T) {
 		"100%": {100, []read{
 			{client: client, window: landed},
 			{client: client, window: landed, next: &outer},
+		}},
+		// Tk on the 125% runner keeps its client size and grows its
+		// stretched frame down and right (crossplatform run 48934300520).
+		"125% Tk": {125, []read{
+			{client: image.Rect(43, 48, 843, 648), window: image.Rect(33, 9, 853, 658)},
+			{client: image.Rect(43, 48, 843, 648), window: image.Rect(33, 9, 853, 658), next: &tk},
+			{client: want, window: tk, done: true},
 		}},
 		// The default position is no rounding of the request: wait for it.
 		"125% late": {125, []read{
