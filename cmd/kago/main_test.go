@@ -123,11 +123,34 @@ func TestReleaseAssetNames(t *testing.T) {
 				Tags []string `yaml:"tags"`
 			} `yaml:"push"`
 		} `yaml:"on"`
+		Jobs map[string]struct {
+			Steps []struct {
+				Uses string `yaml:"uses"`
+				With struct {
+					SubjectPath string `yaml:"subject-path"`
+				} `yaml:"with"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
 	}
 	if err := yaml.Unmarshal(wf, &workflow); err != nil {
 		t.Fatalf("parse release.yml: %v", err)
 	}
 	if !slices.Equal(workflow.On.Push.Tags, []string{"v*"}) {
 		t.Errorf("release.yml runs on tags %v, want [v*]", workflow.On.Push.Tags)
+	}
+	// Every archive format gets a GitHub attestation: v0.12.0 left the
+	// Windows zips out, so gh attestation verify found nothing for them.
+	var subjects []string
+	for _, job := range workflow.Jobs {
+		for _, step := range job.Steps {
+			if strings.HasPrefix(step.Uses, "actions/attest-build-provenance@") {
+				subjects = append(subjects, strings.Fields(step.With.SubjectPath)...)
+			}
+		}
+	}
+	for _, format := range append(slices.Clone(a.Formats), a.FormatOverrides[0].Formats...) {
+		if !slices.Contains(subjects, "dist/*."+format) {
+			t.Errorf("release.yml attests %v, without dist/*.%s", subjects, format)
+		}
 	}
 }
