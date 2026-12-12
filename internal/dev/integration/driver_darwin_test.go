@@ -27,8 +27,10 @@ func macosSession(t *testing.T, ctx context.Context, env map[string]string) driv
 }
 
 // cornerRadius bounds the rounded corners of a macOS window, which its
-// capture leaves transparent and the driver makes opaque black.
-const cornerRadius = 20
+// capture leaves transparent and the driver makes opaque black. macOS 26
+// rounds them more than macOS 15: pixel (0, 216) of a 320x240 window, 24
+// pixels from the bottom, already lay in the curve.
+const cornerRadius = 32
 
 // inCorner reports whether (x, y) of a width by height frame lies in a
 // corner square that a window's rounded corner can cut.
