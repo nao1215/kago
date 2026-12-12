@@ -68,11 +68,17 @@ type header struct {
 	id      uint32
 }
 
-// scaleInfo is the structure both scale requests take: the get request
-// fills the steps from the recommended scale, the set request reads cur.
+// scaleInfo is what the get request fills: the steps from the
+// recommended scale.
 type scaleInfo struct {
 	header
 	min, cur, max int32
+}
+
+// scaleRequest is what the set request reads: the step to apply.
+type scaleRequest struct {
+	header
+	step int32
 }
 
 func main() {
@@ -116,9 +122,10 @@ func run(args []string) error {
 	if step < info.min || step > info.max {
 		return fmt.Errorf("the display offers %d to %d steps from its recommended scale, %d%% is %d", info.min, info.max, want, step)
 	}
-	info.kind, info.cur = setScale, step
+	// #nosec G115 -- The structure is a few bytes.
+	request := scaleRequest{header: header{kind: setScale, size: uint32(unsafe.Sizeof(scaleRequest{})), adapter: info.adapter, id: info.id}, step: step}
 	// #nosec G103 -- DisplayConfigSetDeviceInfo reads the structure it is given.
-	if code, _, _ := procSetDeviceInfo.Call(uintptr(unsafe.Pointer(&info))); code != 0 {
+	if code, _, _ := procSetDeviceInfo.Call(uintptr(unsafe.Pointer(&request))); code != 0 {
 		return fmt.Errorf("setting %d%%: error %d", want, code)
 	}
 	got, err := primaryScale()
