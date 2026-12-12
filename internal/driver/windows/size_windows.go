@@ -61,7 +61,7 @@ func (s *session) fit(ctx context.Context, h win.HWND) (image.Rectangle, error) 
 	if err := check(procAdjustWindowRectExForDpi, uintptr(unsafe.Pointer(&frame)), style&0xffffffff, hasMenu, exStyle&0xffffffff, dpi); err != nil {
 		return image.Rectangle{}, err
 	}
-	p := placement{want: want, outer: image.Rect(int(frame.Left), int(frame.Top), int(frame.Right), int(frame.Bottom))}
+	p := placement{want: want, outer: image.Rect(int(frame.Left), int(frame.Top), int(frame.Right), int(frame.Bottom)), slack: rounding(s.scale)}
 	if err := place(h, p.outer); err != nil {
 		return image.Rectangle{}, err
 	}
@@ -90,6 +90,9 @@ func (s *session) fit(ctx context.Context, h win.HWND) (image.Rectangle, error) 
 type placement struct {
 	// want is the client area fit waits for; outer the frame last requested.
 	want, outer image.Rectangle
+	// slack is how far, in device pixels, an edge of a landed request may
+	// lie from the one requested; see rounding.
+	slack int
 	// client and window are the client area and frame of the latest
 	// read, the last ones those of the read before.
 	client, window, lastClient, lastWindow image.Rectangle
@@ -116,6 +119,10 @@ func (p *placement) read(h win.HWND) (bool, error) {
 // wait.
 func (p *placement) step() (done bool, next *image.Rectangle) {
 	defer func() { p.lastClient, p.lastWindow = p.client, p.window }()
+	if p.window != p.outer && p.window == p.lastWindow && within(p.window, p.outer, p.slack) {
+		// The request landed, rounded through the window's own scale.
+		p.outer = p.window
+	}
 	switch {
 	case p.window != p.outer:
 		// The request is on its way, or the application moved the window
@@ -132,6 +139,20 @@ func (p *placement) step() (done bool, next *image.Rectangle) {
 		return false, &p.outer
 	}
 	return false, nil
+}
+
+// rounding is how far Windows can move an edge when it applies a frame
+// request to a window that is not DPI aware: it converts the device pixels
+// to the window's logical pixels and back, rounding both times. At 100% the
+// request lands as it is.
+func rounding(scale driver.Scale) int {
+	return (int(scale.Or())+99)/100 - 1
+}
+
+// within reports whether every edge of a lies at most slack from b's.
+func within(a, b image.Rectangle, slack int) bool {
+	near := func(x, y int) bool { return x-y <= slack && y-x <= slack }
+	return near(a.Min.X, b.Min.X) && near(a.Min.Y, b.Min.Y) && near(a.Max.X, b.Max.X) && near(a.Max.Y, b.Max.Y)
 }
 
 // windowLong reads the window value at index, such as its styles.

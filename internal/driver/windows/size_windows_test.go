@@ -10,6 +10,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/nao1215/kago/internal/driver"
 	win "golang.org/x/sys/windows"
 )
 
@@ -86,6 +87,48 @@ func TestPlacementStep(t *testing.T) {
 		},
 	} {
 		p := placement{want: want, outer: outer}
+		for i, r := range reads {
+			p.client, p.window = r.client, r.window
+			done, next := p.step()
+			if done != r.done || (next == nil) != (r.next == nil) || (next != nil && *next != *r.next) {
+				t.Fatalf("%s read %d: done %t, next %v; want %t, %v", name, i, done, next, r.done, r.next)
+			}
+		}
+	}
+}
+
+// TestPlacementStepRounded replays a window that is not DPI aware at 125%:
+// Windows lands the frame a pixel from the request and, its frame being
+// stretched, the client area short of want. The step takes the landed frame
+// for the request and corrects the client area from it; a frame that far
+// from the request at 100% is still a request on its way.
+func TestPlacementStepRounded(t *testing.T) {
+	want := image.Rect(40, 40, 840, 640)
+	outer := image.Rect(32, 9, 848, 648)
+	landed := image.Rect(31, 9, 848, 649)
+	client := image.Rect(41, 49, 838, 639)
+	corrected := image.Rect(30, 0, 850, 650)
+	type read struct {
+		client, window image.Rectangle
+		done           bool
+		next           *image.Rectangle
+	}
+	for name, c := range map[string]struct {
+		scale driver.Scale
+		reads []read
+	}{
+		"125%": {125, []read{
+			{client: client, window: landed},
+			{client: client, window: landed, next: &corrected},
+			{client: want, window: corrected, done: true},
+		}},
+		"100%": {100, []read{
+			{client: client, window: landed},
+			{client: client, window: landed, next: &outer},
+		}},
+	} {
+		p := placement{want: want, outer: outer, slack: rounding(c.scale)}
+		reads := c.reads
 		for i, r := range reads {
 			p.client, p.window = r.client, r.window
 			done, next := p.step()
