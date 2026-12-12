@@ -9,7 +9,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- On Windows, kago runs at a display scale other than 100%, and on macOS on a HiDPI (Retina) display. It captures device pixels and keeps the approved images of such a display under `__screens__/<platform>-<width>x<height>@<scale>/`, such as `windows-800x600@125` and `macos-800x600@200`, so the images approved at 100% keep their place. Coordinates and masks in a spec stay in logical pixels (points on macOS). kago refused such a display before.
+- kago runs on a Windows display scaled above 100% and on a macOS HiDPI (Retina) display, which it refused before. Captures hold device pixels, and their approved images go under `__screens__/<platform>-<width>x<height>@<scale>/`, such as `windows-800x600@125` and `macos-800x600@200`; images approved at 100% stay where they are. Coordinates and masks in a spec stay unscaled on both systems: pixels at 100% on Windows, points on macOS.
 
 ## [0.11.1] - 2026-12-12
 

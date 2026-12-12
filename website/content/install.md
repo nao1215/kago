@@ -60,7 +60,7 @@ On Windows, install kago with `go install` as above; the release page has Linux 
 - A run uses one scenario at a time. `--parallel` above 1 is refused; run specs in parallel as separate CI jobs.
 - Input that kago did not send, such as a mouse you moved, stops the scenario with [KGO4006](/diagnostics/#kgo4006). An elevated kago can keep the keyboard and mouse away from every application during the run with `--block-input`.
 
-The approved images of a Windows run are under `__screens__/windows-<width>x<height>/`. At a display scale other than 100%, kago captures device pixels and keeps the images under `__screens__/windows-<width>x<height>@<scale>/`, such as `windows-800x600@125`; coordinates and masks in the spec stay in pixels at 100%.
+The approved images of a Windows run are under `__screens__/windows-<width>x<height>/`. When the display scale is not 100%, kago captures device pixels and keeps the images under `__screens__/windows-<width>x<height>@<scale>/`, such as `windows-800x600@125`. Coordinates and masks in the spec stay unscaled, in pixels at 100%.
 
 ## macOS
 
@@ -72,4 +72,4 @@ On macOS, install kago with `go install` as above; the release page has Linux bi
 - The program that starts kago (the terminal, the IDE or the CI agent) needs three permissions under System Settings, Privacy & Security: Accessibility, Screen & System Audio Recording, and Automation for System Events. kago checks them before it launches the application and names the missing ones with [KGO4007](/diagnostics/#kgo4007).
 - The window with its title bar must fit the main display, since macOS keeps windows on the screen. A GitHub-hosted macOS runner starts at 1024x768; choose a larger display mode before the run.
 
-The approved images of a macOS run are under `__screens__/macos-<width>x<height>/`. They hold the window's content without its title bar. On a HiDPI (Retina) display, kago captures at 2 pixels a point and keeps the images under `__screens__/macos-<width>x<height>@200/`; coordinates and masks in the spec stay in points.
+The approved images of a macOS run are under `__screens__/macos-<width>x<height>/`. They hold the window's content without its title bar. On a HiDPI (Retina) display, kago captures device pixels, 2 a point, and keeps the images under `__screens__/macos-<width>x<height>@200/`. Coordinates and masks in the spec stay unscaled, in points.
