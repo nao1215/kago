@@ -291,3 +291,34 @@ func TestInspectReportsTheAddressedWindowAndPointer(t *testing.T) {
 		t.Fatalf("Inspect waited %v for a window that left", elapsed)
 	}
 }
+
+// TestDependencyDiagnosticListsAllMissing checks that the Wayland driver,
+// like the X11 one, needs Mesa's software Vulkan driver beside sway and names
+// both when both are missing.
+func TestDependencyDiagnosticListsAllMissing(t *testing.T) {
+	err := checkDependencies(func(string) error { return errors.New("missing") }, "")
+	for _, text := range []string{"KGO4004", "sway", "mesa-vulkan-drivers"} {
+		if err == nil || !strings.Contains(err.Error(), text) {
+			t.Fatalf("missing %q: %v", text, err)
+		}
+	}
+	if err := checkDependencies(func(string) error { return nil }, "lvp_icd.json"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestApplicationEnvironmentPinsSoftwareVulkan checks that an application's
+// own VK_ICD_FILENAMES cannot replace the software driver.
+func TestApplicationEnvironmentPinsSoftwareVulkan(t *testing.T) {
+	s := &session{icd: "/lvp_icd.json"}
+	env := s.applicationEnvironment(map[string]string{"VK_ICD_FILENAMES": "/radeon_icd.json"})
+	var got []string
+	for _, entry := range env {
+		if strings.HasPrefix(entry, "VK_ICD_FILENAMES=") {
+			got = append(got, entry)
+		}
+	}
+	if len(got) != 1 || got[0] != "VK_ICD_FILENAMES=/lvp_icd.json" {
+		t.Fatalf("VK_ICD_FILENAMES entries %q", got)
+	}
+}

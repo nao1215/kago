@@ -113,7 +113,7 @@ func (s *session) groupViews(ctx context.Context) ([]node, error) {
 func (s *session) applicationEnvironment(entries map[string]string) []string {
 	env := process.Environment(s.Env, entries)
 	return process.Environment(env, map[string]string{
-		"WAYLAND_DISPLAY": s.Display, "XDG_RUNTIME_DIR": s.Runtime, "DISPLAY": "", "SWAYSOCK": "", "I3SOCK": "",
+		"WAYLAND_DISPLAY": s.Display, "XDG_RUNTIME_DIR": s.Runtime, "DISPLAY": "", "SWAYSOCK": "", "I3SOCK": "", "VK_ICD_FILENAMES": s.icd,
 		"GDK_BACKEND": "wayland", "QT_QPA_PLATFORM": "wayland", "SDL_VIDEODRIVER": "wayland",
 		"ELECTRON_OZONE_PLATFORM_HINT": "wayland", "MOZ_ENABLE_WAYLAND": "1",
 	})

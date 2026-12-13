@@ -61,7 +61,7 @@ func TestDependencyDiagnosticListsAllMissing(t *testing.T) {
 	err := checkDependencies(func(name string) error {
 		checked = append(checked, name)
 		return fmt.Errorf("missing")
-	}, nil)
+	}, "")
 	if len(checked) != 3 {
 		t.Fatal("dependency checks stopped early", checked)
 	}
@@ -70,7 +70,7 @@ func TestDependencyDiagnosticListsAllMissing(t *testing.T) {
 			t.Fatalf("missing %q: %v", text, err)
 		}
 	}
-	if err := checkDependencies(func(string) error { return nil }, []string{"lavapipe.json"}); err != nil {
+	if err := checkDependencies(func(string) error { return nil }, "lavapipe.json"); err != nil {
 		t.Fatal(err)
 	}
 }

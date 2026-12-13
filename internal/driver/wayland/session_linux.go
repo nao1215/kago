@@ -62,6 +62,9 @@ type session struct {
 	// lastInput records what the last input left for the next one and for
 	// AwaitInputRead.
 	lastInput lastInput
+	// icd is the VK_ICD_FILENAMES of Mesa's software Vulkan driver, which
+	// every application gets so it renders the same on every machine.
+	icd string
 }
 
 // watchLoops holds the loops of watch: sway's window events and the
@@ -84,14 +87,18 @@ func New(ctx context.Context, width, height int) (driver.Driver, error) {
 	if err := driver.CheckSize(width, height); err != nil {
 		return nil, err
 	}
-	if err := checkDependencies(process.CheckExecutable); err != nil {
+	icd, err := linuxhost.SoftwareVulkan()
+	if err != nil {
+		return nil, err
+	}
+	if err := checkDependencies(process.CheckExecutable, icd); err != nil {
 		return nil, err
 	}
 	dir, err := linuxhost.NewRuntime()
 	if err != nil {
 		return nil, err
 	}
-	s := &session{Host: linuxhost.Host{Runtime: dir, Width: width, Height: height, Timeout: driver.OperationTimeout(ctx), Log: process.NewLog(), AppLog: process.NewLog()}, loops: watchLoops{changes: make(chan struct{}, 1)}}
+	s := &session{Host: linuxhost.Host{Runtime: dir, Width: width, Height: height, Timeout: driver.OperationTimeout(ctx), Log: process.NewLog(), AppLog: process.NewLog()}, loops: watchLoops{changes: make(chan struct{}, 1)}, icd: icd}
 	err = s.bounded(ctx, func(timeout context.Context) error { return s.start(ctx, timeout) })
 	if err != nil {
 		return nil, errors.Join(err, s.Close())
@@ -99,9 +106,16 @@ func New(ctx context.Context, width, height int) (driver.Driver, error) {
 	return s, nil
 }
 
-func checkDependencies(find func(string) error) error {
+func checkDependencies(find func(string) error, icd string) error {
+	var missing []string
 	if err := find("sway"); err != nil {
-		return diag.Dependencies.Errorf("missing: sway; Debian/Ubuntu: sudo apt install sway")
+		missing = append(missing, "sway")
+	}
+	if icd == "" {
+		missing = append(missing, "Mesa lavapipe ICD (mesa-vulkan-drivers)")
+	}
+	if len(missing) != 0 {
+		return diag.Dependencies.Errorf("missing: %s; Debian/Ubuntu: sudo apt install sway mesa-vulkan-drivers", strings.Join(missing, ", "))
 	}
 	return nil
 }

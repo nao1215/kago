@@ -65,18 +65,18 @@ func New(ctx context.Context, width, height int) (driver.Driver, error) {
 	if err := driver.CheckSize(width, height); err != nil {
 		return nil, err
 	}
-	paths, err := filepath.Glob("/usr/share/vulkan/icd.d/lvp_icd*.json")
+	icd, err := linuxhost.SoftwareVulkan()
 	if err != nil {
 		return nil, err
 	}
-	if err := checkDependencies(process.CheckExecutable, paths); err != nil {
+	if err := checkDependencies(process.CheckExecutable, icd); err != nil {
 		return nil, err
 	}
 	dir, err := linuxhost.NewRuntime()
 	if err != nil {
 		return nil, err
 	}
-	s := &session{Host: linuxhost.Host{Runtime: dir, Width: width, Height: height, Timeout: driver.OperationTimeout(ctx), Log: process.NewLog(), AppLog: process.NewLog()}, icd: paths[0], atoms: atomTable{names: map[string]xproto.Atom{}}, windows: windowSets{watched: map[xproto.Window]bool{}, tracked: map[xproto.Window]bool{}}, loop: eventLoop{changes: make(chan struct{}, 1)}}
+	s := &session{Host: linuxhost.Host{Runtime: dir, Width: width, Height: height, Timeout: driver.OperationTimeout(ctx), Log: process.NewLog(), AppLog: process.NewLog()}, icd: icd, atoms: atomTable{names: map[string]xproto.Atom{}}, windows: windowSets{watched: map[xproto.Window]bool{}, tracked: map[xproto.Window]bool{}}, loop: eventLoop{changes: make(chan struct{}, 1)}}
 	if err := s.start(ctx); err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
