@@ -548,6 +548,36 @@ func TestHeadlessApplicationExit(t *testing.T) {
 	}
 }
 
+// TestHeadlessApplicationQuitsItself checks that a scenario whose last step
+// makes the application exit cleanly, as a quit shortcut does, passes: the
+// final memory sample finds no process and leaves rss_end out instead of
+// failing the run.
+func TestHeadlessApplicationQuitsItself(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "quit.kago.yaml")
+	suite := "version: '1'\napp: {command: %q, size: [320, 240], timeout: 60s}\nscenarios: [{name: quit, steps: [{shot: before}, {key: q, after_input: false}]}]\n"
+	// #nosec G703 -- The fixture is written inside the test-owned directory.
+	if err := os.WriteFile(path, []byte(fmt.Sprintf(suite, app)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	// #nosec G304 -- The report was generated in the test-owned directory.
+	report, err := os.ReadFile(filepath.Join(dir, "trace", "report.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(report, []byte(`"rss_end_bytes"`)) {
+		t.Fatalf("an exited application has an end RSS: %s", report)
+	}
+}
+
 // TestHeadlessDiscoveryTimeoutDiagnostic checks that a launch whose subject
 // never appears names every window the application created, so a timeout seen
 // once on a loaded machine can be diagnosed from its report.
