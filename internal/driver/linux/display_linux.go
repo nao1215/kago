@@ -37,19 +37,19 @@ const compositorConfig = `<labwc_config><core><decoration>client</decoration></c
 func (s *session) waitDisplay(ctx context.Context) (string, string, error) {
 	for {
 		select {
-		case <-s.log.Changed:
-			display, wayland := displayNames(s.log.String())
+		case <-s.Log.Changed:
+			display, wayland := displayNames(s.Log.String())
 			if display != "" && wayland != "" {
 				return display, wayland, nil
 			}
-		case <-s.compositor.Done():
+		case <-s.Compositor.Done():
 			// Done fires when the compositor is reaped, possibly before its
 			// last lines reach the log; Wait reads the output to its end
 			// first, so the error carries what the compositor printed.
-			exit := s.compositor.Wait()
-			return "", "", errors.Join(fmt.Errorf("compositor exited: %s", s.log.String()), exit)
+			exit := s.Compositor.Wait()
+			return "", "", errors.Join(fmt.Errorf("compositor exited: %s", s.Log.String()), exit)
 		case <-ctx.Done():
-			return "", "", fmt.Errorf("display startup: %w: %s", ctx.Err(), s.log.String())
+			return "", "", fmt.Errorf("display startup: %w: %s", ctx.Err(), s.Log.String())
 		}
 	}
 }
@@ -158,7 +158,7 @@ func (s *session) bounded(ctx context.Context, op func(context.Context) error) e
 	if err := s.endedError(); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, s.timeout)
+	ctx, cancel := context.WithTimeout(ctx, s.Timeout)
 	defer cancel()
 	returned, watched := make(chan struct{}), make(chan struct{})
 	go func() {
@@ -188,10 +188,10 @@ func (s *session) bounded(ctx context.Context, op func(context.Context) error) e
 // crashed adds the X server's fatal error to err when Xwayland died: the X11
 // connection then ends with EOF, which alone names no cause.
 func (s *session) crashed(err error) error {
-	if err == nil || s.log == nil {
+	if err == nil || s.Log == nil {
 		return err
 	}
-	if report := serverCrash(s.log.String()); report != "" {
+	if report := serverCrash(s.Log.String()); report != "" {
 		return fmt.Errorf("%w; the display server crashed: %s", err, report)
 	}
 	return err
@@ -229,8 +229,8 @@ func (s *session) end() {
 	if socket != nil {
 		failures = append(failures, linuxhost.IgnoreClosed(socket.Close()))
 	}
-	if s.compositor != nil {
-		_, _, err := s.compositor.Stop()
+	if s.Compositor != nil {
+		_, _, err := s.Compositor.Stop()
 		failures = append(failures, err)
 	}
 	s.endMu.Lock()
@@ -274,7 +274,7 @@ func (s *session) endedError() error {
 	if !s.ended {
 		return nil
 	}
-	return fmt.Errorf("the X11 display did not answer within the operation timeout %s and %s more; kago ended the display session", s.timeout, stallGrace)
+	return fmt.Errorf("the X11 display did not answer within the operation timeout %s and %s more; kago ended the display session", s.Timeout, stallGrace)
 }
 
 func initializeExtensions(conn *xgb.Conn) error {

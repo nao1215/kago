@@ -108,7 +108,7 @@ func (s *session) pointer(ctx context.Context, client rect, in driver.Input) err
 		if x < 0 || y < 0 || x >= client.Width || y >= client.Height {
 			return fmt.Errorf("pointer (%d, %d) is outside the selected window %dx%d", x, y, client.Width, client.Height)
 		}
-		return s.dev.moveTo(client.X+x, client.Y+y, s.width, s.height)
+		return s.dev.moveTo(client.X+x, client.Y+y, s.Width, s.Height)
 	}
 	if err := s.enter(client, p[0], p[1], moveTo); err != nil {
 		return err
@@ -225,7 +225,7 @@ func (s *session) hold(button uint32, during func() error) error {
 // input, does not hold the wait.
 func (s *session) AwaitInputRead(ctx context.Context) error {
 	return s.bounded(ctx, func(ctx context.Context) error {
-		if err := s.awaitRead(ctx); err != nil || s.app == nil {
+		if err := s.awaitRead(ctx); err != nil || s.App == nil {
 			return err
 		}
 		return s.awaitHandled(ctx)
@@ -243,7 +243,7 @@ func (s *session) awaitRead(ctx context.Context) error {
 			return err
 		}
 	}
-	if s.app == nil {
+	if s.App == nil {
 		return nil
 	}
 	return driver.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
@@ -255,7 +255,7 @@ func (s *session) awaitRead(ctx context.Context) error {
 // inputQueues returns the bytes queued for the application on each of its
 // connections to sway.
 func (s *session) inputQueues(ctx context.Context) (map[uint32]uint32, error) {
-	members, err := linuxhost.GroupMembers(ctx, "/proc", s.app.PID())
+	members, err := linuxhost.GroupMembers(ctx, "/proc", s.App.PID())
 	if err != nil {
 		return nil, err
 	}
@@ -263,7 +263,7 @@ func (s *session) inputQueues(ctx context.Context) (map[uint32]uint32, error) {
 	if err != nil {
 		return nil, err
 	}
-	return inputQueues(sockets, socketInodes(members), socketInodes([]int{s.compositor.PID()})), nil
+	return inputQueues(sockets, socketInodes(members), socketInodes([]int{s.Compositor.PID()})), nil
 }
 
 // Capture returns the selected window's client area as the output shows
@@ -274,7 +274,7 @@ func (s *session) Capture(ctx context.Context) (img *image.RGBA, err error) {
 		if err != nil {
 			return err
 		}
-		visible := clip(client, rect{Width: s.width, Height: s.height})
+		visible := clip(client, rect{Width: s.Width, Height: s.Height})
 		if visible.Width <= 0 || visible.Height <= 0 {
 			return fmt.Errorf("the selected window %dx%d+%d+%d lies outside the output", client.Width, client.Height, client.X, client.Y)
 		}

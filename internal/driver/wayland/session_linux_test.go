@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/linuxhost"
 	"github.com/nao1215/kago/internal/wlwire"
 )
 
@@ -95,7 +96,7 @@ func TestBoundedCancelWakesAnIPCRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	closing(t, c.close)
-	s := &session{ipc: c, timeout: 10 * time.Second}
+	s := &session{Host: linuxhost.Host{Timeout: 10 * time.Second}, ipc: c}
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
 		<-got
@@ -113,7 +114,7 @@ func TestBoundedCancelWakesAnIPCRead(t *testing.T) {
 // compositor does not answer.
 func TestBoundedCancelWakesAWaylandRead(t *testing.T) {
 	c, peer := compositorPair(t)
-	s := &session{wl: wlwire.NewClient(c), timeout: 10 * time.Second}
+	s := &session{Host: linuxhost.Host{Timeout: 10 * time.Second}, wl: wlwire.NewClient(c)}
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
 		if _, err := peer.Read(make([]byte, 64)); err == nil {
@@ -128,7 +129,7 @@ func TestBoundedCancelWakesAWaylandRead(t *testing.T) {
 // breaks the connection; the next operation then fails at once.
 func TestBoundedDeadlineEndsABlockedWaylandWrite(t *testing.T) {
 	c, _ := compositorPair(t)
-	s := &session{wl: wlwire.NewClient(c), timeout: 200 * time.Millisecond}
+	s := &session{Host: linuxhost.Host{Timeout: 200 * time.Millisecond}, wl: wlwire.NewClient(c)}
 	long := strings.Repeat("x", 60000)
 	fill := func(context.Context) error {
 		for {
@@ -170,7 +171,7 @@ func TestBoundedWriteStoppedByTheContextReportsIt(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			c, _ := compositorPair(t)
-			s := &session{wl: wlwire.NewClient(c), timeout: test.timeout}
+			s := &session{Host: linuxhost.Host{Timeout: test.timeout}, wl: wlwire.NewClient(c)}
 			ctx, cancel := test.ctx()
 			defer cancel()
 			// The writes go on after the context ended until the socket's
@@ -218,7 +219,7 @@ func TestSubscribeHonoursItsTimeout(t *testing.T) {
 // drops, Changes closes once every loop ended and later operations fail
 // with the reason.
 func TestEndedLoopClosesChangesAndFailsOperations(t *testing.T) {
-	s := &session{timeout: time.Second, changes: make(chan struct{}, 1)}
+	s := &session{Host: linuxhost.Host{Timeout: time.Second}, changes: make(chan struct{}, 1)}
 	other := make(chan struct{})
 	s.watch(func() error { return errors.New("sway window events: EOF") }, func() error {
 		<-other

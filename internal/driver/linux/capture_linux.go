@@ -70,8 +70,8 @@ func (s *session) captureClients() (*image.RGBA, error) {
 		return nil, err
 	}
 	// A client can publish its minimum size after the requested size was confirmed.
-	if s.window == s.subject && (frame.Rect.Dx() != s.width || frame.Rect.Dy() != s.height) {
-		if _, err := s.sizeObservation(s.width, s.height); err != nil {
+	if s.window == s.subject && (frame.Rect.Dx() != s.Width || frame.Rect.Dy() != s.Height) {
+		if _, err := s.sizeObservation(s.Width, s.Height); err != nil {
 			return nil, err
 		}
 	}

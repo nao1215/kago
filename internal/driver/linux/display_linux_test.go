@@ -100,7 +100,7 @@ func TestWaitDisplay(t *testing.T) {
 			})
 			ctx, cancel := context.WithTimeout(context.Background(), test.timeout)
 			defer cancel()
-			s := &session{log: log, compositor: compositor}
+			s := &session{Host: linuxhost.Host{Log: log, Compositor: compositor}}
 			display, wayland, err := s.waitDisplay(ctx)
 			if test.err != "" {
 				if err == nil || !strings.Contains(err.Error(), test.err) {
@@ -133,7 +133,7 @@ func TestConnectDisplayRejects(t *testing.T) {
 // TestAdoptAfterEnd proves a socket adopted after the session ended is closed
 // at once and the caller learns why.
 func TestAdoptAfterEnd(t *testing.T) {
-	s := &session{timeout: time.Second}
+	s := &session{Host: linuxhost.Host{Timeout: time.Second}}
 	if err := s.endedError(); err != nil {
 		t.Fatal("a live session reports an ended display", err)
 	}
@@ -166,11 +166,11 @@ func TestServerCrashNamesXwaylandsFatalError(t *testing.T) {
 	if got := serverCrash("Fatal server error:\n(EE) \n"); got != "Xwayland: fatal server error" {
 		t.Fatalf("serverCrash without a reason = %q", got)
 	}
-	s := &session{log: process.NewLog()}
+	s := &session{Host: linuxhost.Host{Log: process.NewLog()}}
 	if err := s.crashed(nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.log.Write([]byte(output)); err != nil {
+	if _, err := s.Log.Write([]byte(output)); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.crashed(io.EOF); !errors.Is(err, io.EOF) || !strings.Contains(err.Error(), "the display server crashed: Xwayland: Caught signal 11") {

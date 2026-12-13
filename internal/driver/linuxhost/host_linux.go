@@ -1,12 +1,14 @@
 //go:build linux
 
 // Package linuxhost holds what the Linux drivers share about the host: the
-// process groups they own and how they stop them, the environment they start
-// programs with, the private socket directory, the polling loop and the
-// resident memory of a process tree.
+// state of a session's private display, the process groups they own and how
+// they stop them, the environment they start programs with, the private
+// socket directory, the polling loop and the resident memory of a process
+// tree.
 package linuxhost
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -15,11 +17,77 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
+	"time"
 
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/process"
 )
+
+// Host is the state a Linux driver session holds about its private display.
+// Each session embeds one.
+type Host struct {
+	// Runtime is the private runtime directory; Shutdown removes it.
+	Runtime string
+	// Env is the environment the compositor started with, which the
+	// application's environment starts from.
+	Env []string
+	// Display names the display the application connects to.
+	Display string
+	// Width is the width of the display's output.
+	Width int
+	// Height is the height of the display's output.
+	Height int
+	// Timeout bounds one driver operation.
+	Timeout time.Duration
+	// Log holds the compositor's output.
+	Log *process.Log
+	// AppLog holds the application's output.
+	AppLog *process.Log
+	// Compositor is the owned compositor, nil before it starts.
+	Compositor *process.Child
+	// App is the owned application, nil before it starts.
+	App       *process.Child
+	closeOnce sync.Once
+	closeErr  error
+}
+
+// Output returns the application's output and its change notifications.
+func (h *Host) Output() (string, <-chan struct{}) { return h.AppLog.String(), h.AppLog.Changed }
+
+// Describe completes the state a driver's Inspect reports: the application
+// log when the display answered nothing and state is nil, the tail of the
+// compositor's output, and the processes in the application's group.
+func (h *Host) Describe(ctx context.Context, state map[string]any) map[string]any {
+	// A display that ended answers nothing; the outputs still tell why.
+	if state == nil {
+		state = map[string]any{"application_log": h.AppLog.String()}
+	}
+	state["display_server_log"] = LogTail(h.Log.String())
+	if h.App != nil {
+		if pids, err := GroupMembers(ctx, "/proc", h.App.PID()); err == nil {
+			state["processes"] = pids
+		}
+	}
+	return state
+}
+
+// Shutdown stops the application, then runs teardown, the driver's own
+// release of the display, then removes the runtime directory. It runs once;
+// every call returns the joined failures of the first.
+func (h *Host) Shutdown(teardown func() []error) error {
+	h.closeOnce.Do(func() {
+		var failures []error
+		if h.App != nil {
+			_, _, err := h.App.Stop()
+			failures = append(failures, err)
+		}
+		failures = append(failures, teardown()...)
+		h.closeErr = errors.Join(append(failures, os.RemoveAll(h.Runtime))...)
+	})
+	return h.closeErr
+}
 
 // OwnedProcess starts a child in its own process group and owns the group:
 // Stop signals it and Alive reports a process left in it, such as the

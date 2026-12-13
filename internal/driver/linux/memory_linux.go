@@ -18,8 +18,8 @@ func (s *session) Memory(ctx context.Context) (rss uint64, err error) {
 }
 
 func (s *session) memory(ctx context.Context) (uint64, error) {
-	rss, err := linuxhost.Memory(ctx, s.app)
-	if err == nil || s.app == nil {
+	rss, err := linuxhost.Memory(ctx, s.App)
+	if err == nil || s.App == nil {
 		return rss, err
 	}
 	pid := s.propertyWindow(s.window, "_NET_WM_PID")
@@ -29,6 +29,3 @@ func (s *session) memory(ctx context.Context) (uint64, error) {
 	// The selected client belongs to the exclusively owned display, including detached launchers.
 	return linuxhost.Resident(ctx, int(pid))
 }
-
-// Output returns the application's output and its change notifications.
-func (s *session) Output() (string, <-chan struct{}) { return s.appLog.String(), s.appLog.Changed }

@@ -46,24 +46,16 @@ output %[1]s mode --custom %[2]dx%[3]d position 0 0 scale 1
 `
 
 type session struct {
+	// Host holds the display's runtime, size, outputs and owned processes;
+	// Display names sway's Wayland socket in Runtime.
+	linuxhost.Host
 	mu      sync.Mutex
-	runtime string
-	// display names sway's Wayland socket in runtime.
-	display    string
-	env        []string
-	width      int
-	height     int
-	timeout    time.Duration
-	log        *process.Log
-	appLog     *process.Log
-	compositor *process.Child
-	app        *process.Child
-	ipc        *ipc
-	events     *ipc
-	wl         *wlwire.Client
-	dev        *devices
-	damage     *watcher
-	changes    chan struct{}
+	ipc     *ipc
+	events  *ipc
+	wl      *wlwire.Client
+	dev     *devices
+	damage  *watcher
+	changes chan struct{}
 	// loops counts the running loops of watch.
 	loops sync.WaitGroup
 	// endMu guards ended, the reason the first loop of watch ended.
@@ -81,8 +73,6 @@ type session struct {
 	// the share of one CPU the application used meanwhile.
 	mark       *cpuMark
 	background float64
-	closeOnce  sync.Once
-	closeErr   error
 }
 
 // New starts a private headless sway session with one output of the given size.
@@ -97,7 +87,7 @@ func New(ctx context.Context, width, height int) (driver.Driver, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &session{runtime: dir, width: width, height: height, timeout: driver.OperationTimeout(ctx), log: process.NewLog(), appLog: process.NewLog(), changes: make(chan struct{}, 1)}
+	s := &session{Host: linuxhost.Host{Runtime: dir, Width: width, Height: height, Timeout: driver.OperationTimeout(ctx), Log: process.NewLog(), AppLog: process.NewLog()}, changes: make(chan struct{}, 1)}
 	err = s.bounded(ctx, func(timeout context.Context) error { return s.start(ctx, timeout) })
 	if err != nil {
 		return nil, errors.Join(err, s.Close())
@@ -121,7 +111,7 @@ func (s *session) bounded(ctx context.Context, op func(context.Context) error) e
 	if err := s.endedError(); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, s.timeout)
+	ctx, cancel := context.WithTimeout(ctx, s.Timeout)
 	defer cancel()
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -169,24 +159,24 @@ func (s *session) bounded(ctx context.Context, op func(context.Context) error) e
 
 // start runs sway, whose lifetime is ctx, and connects to it within timeout.
 func (s *session) start(ctx, timeout context.Context) error {
-	config := filepath.Join(s.runtime, "sway.conf")
-	if err := os.WriteFile(config, []byte(fmt.Sprintf(swayConfig, output, s.width, s.height)), 0600); err != nil {
+	config := filepath.Join(s.Runtime, "sway.conf")
+	if err := os.WriteFile(config, []byte(fmt.Sprintf(swayConfig, output, s.Width, s.Height)), 0600); err != nil {
 		return err
 	}
-	s.env = linuxhost.CompositorEnvironment(s.runtime, map[string]string{
-		"WLR_LIBINPUT_NO_DEVICES": "1", "SWAYSOCK": filepath.Join(s.runtime, ipcSocket), "XKB_DEFAULT_OPTIONS": "",
+	s.Env = linuxhost.CompositorEnvironment(s.Runtime, map[string]string{
+		"WLR_LIBINPUT_NO_DEVICES": "1", "SWAYSOCK": filepath.Join(s.Runtime, ipcSocket), "XKB_DEFAULT_OPTIONS": "",
 	})
-	child, err := process.Start(ctx, "sway", []string{"--unsupported-gpu", "-c", config}, s.env, "", s.log, linuxhost.OwnedProcess())
+	child, err := process.Start(ctx, "sway", []string{"--unsupported-gpu", "-c", config}, s.Env, "", s.Log, linuxhost.OwnedProcess())
 	if err != nil {
 		return err
 	}
-	s.compositor = child
+	s.Compositor = child
 	display, ipcPath, err := s.waitSockets(timeout)
 	if err != nil {
 		return err
 	}
-	s.display = display
-	s.env = process.Environment(s.env, map[string]string{"WAYLAND_DISPLAY": display})
+	s.Display = display
+	s.Env = process.Environment(s.Env, map[string]string{"WAYLAND_DISPLAY": display})
 	if s.ipc, err = dialIPC(ipcPath); err != nil {
 		return err
 	}
@@ -194,7 +184,7 @@ func (s *session) start(ctx, timeout context.Context) error {
 	if s.events, listen, err = subscribe(timeout, ipcPath, s.changes); err != nil {
 		return err
 	}
-	if s.wl, err = wlwire.Connect(timeout, s.runtime, display); err != nil {
+	if s.wl, err = wlwire.Connect(timeout, s.Runtime, display); err != nil {
 		return err
 	}
 	if s.dev, err = openDevices(timeout, s.wl); err != nil {
@@ -203,7 +193,7 @@ func (s *session) start(ctx, timeout context.Context) error {
 	if err := s.awaitOutput(timeout); err != nil {
 		return err
 	}
-	if s.damage, err = watchDamage(timeout, s.runtime, display); err != nil {
+	if s.damage, err = watchDamage(timeout, s.Runtime, display); err != nil {
 		return err
 	}
 	s.watch(listen, func() error { return s.damage.run(s.changes) })
@@ -252,11 +242,11 @@ const ipcSocket = "sway-ipc.sock"
 func (s *session) waitSockets(ctx context.Context) (display, ipcPath string, err error) {
 	err = driver.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		select {
-		case <-s.compositor.Done():
-			return false, errors.Join(errors.New("sway exited during startup: "+s.log.String()), s.compositor.Wait())
+		case <-s.Compositor.Done():
+			return false, errors.Join(errors.New("sway exited during startup: "+s.Log.String()), s.Compositor.Wait())
 		default:
 		}
-		entries, err := os.ReadDir(s.runtime)
+		entries, err := os.ReadDir(s.Runtime)
 		if err != nil {
 			return false, err
 		}
@@ -266,11 +256,11 @@ func (s *session) waitSockets(ctx context.Context) (display, ipcPath string, err
 			case strings.HasPrefix(name, "wayland-") && !strings.HasSuffix(name, ".lock"):
 				display = name
 			case name == ipcSocket:
-				ipcPath = filepath.Join(s.runtime, name)
+				ipcPath = filepath.Join(s.Runtime, name)
 			}
 		}
 		return display != "" && ipcPath != "", nil
-	}, func(err error) error { return fmt.Errorf("sway startup: %w: %s", err, s.log.String()) })
+	}, func(err error) error { return fmt.Errorf("sway startup: %w: %s", err, s.Log.String()) })
 	return display, ipcPath, err
 }
 
@@ -283,11 +273,11 @@ func (s *session) awaitOutput(ctx context.Context) error {
 		}
 		for _, n := range root.Nodes {
 			if n.Type == "output" && n.Name == output {
-				return n.Rect.Width == s.width && n.Rect.Height == s.height, nil
+				return n.Rect.Width == s.Width && n.Rect.Height == s.Height, nil
 			}
 		}
 		return false, nil
-	}, func(err error) error { return fmt.Errorf("sway output %dx%d: %w", s.width, s.height, err) })
+	}, func(err error) error { return fmt.Errorf("sway output %dx%d: %w", s.Width, s.Height, err) })
 }
 
 // Changes reports pixel damage on the output and window changes.
@@ -296,12 +286,8 @@ func (s *session) Changes() <-chan struct{} { return s.changes }
 // Close stops owned children and the compositor. Changes is closed when it
 // returns, unless New failed before the session watched it.
 func (s *session) Close() error {
-	s.closeOnce.Do(func() {
+	return s.Shutdown(func() []error {
 		var failures []error
-		if s.app != nil {
-			_, _, err := s.app.Stop()
-			failures = append(failures, err)
-		}
 		if s.damage != nil {
 			failures = append(failures, s.damage.close())
 		}
@@ -315,19 +301,18 @@ func (s *session) Close() error {
 		}
 		// The closed connections end the loops of watch.
 		s.loops.Wait()
-		if s.compositor != nil {
-			_, _, err := s.compositor.Stop()
+		if s.Compositor != nil {
+			_, _, err := s.Compositor.Stop()
 			failures = append(failures, err)
 		}
-		s.closeErr = errors.Join(append(failures, os.RemoveAll(s.runtime))...)
+		return failures
 	})
-	return s.closeErr
 }
 
 // Memory sums RSS over the application's process tree, excluding sway.
 func (s *session) Memory(ctx context.Context) (rss uint64, err error) {
 	err = s.bounded(ctx, func(ctx context.Context) error {
-		rss, err = linuxhost.Memory(ctx, s.app)
+		rss, err = linuxhost.Memory(ctx, s.App)
 		return err
 	})
 	return rss, err
@@ -347,22 +332,12 @@ func (s *session) Inspect(ctx context.Context) (state map[string]any, err error)
 		state = s.inspect(root.views())
 		return nil
 	})
-	// A compositor that ended answers nothing; the outputs still tell why.
-	if state == nil {
-		state = map[string]any{"application_log": s.appLog.String()}
-	}
-	state["display_server_log"] = linuxhost.LogTail(s.log.String())
-	if s.app != nil {
-		if pids, groupErr := linuxhost.GroupMembers(ctx, "/proc", s.app.PID()); groupErr == nil {
-			state["processes"] = pids
-		}
-	}
-	return state, err
+	return s.Describe(ctx, state), err
 }
 
 func (s *session) inspect(views []node) map[string]any {
 	addressed := s.windows.addressed()
-	state := map[string]any{"application_log": s.appLog.String(), "runtime_directory": s.runtime, "size": []int{s.width, s.height}, "subject_window": s.windows.subject, "window": addressed, "captured_window": addressed, "capture_rule": "addressed window as the output shows it, clipped to the output", "window_exists": false, "input_focus": int64(0), "active_window": int64(0), "damage_events": s.damage.count()}
+	state := map[string]any{"application_log": s.AppLog.String(), "runtime_directory": s.Runtime, "size": []int{s.Width, s.Height}, "subject_window": s.windows.subject, "window": addressed, "captured_window": addressed, "capture_rule": "addressed window as the output shows it, clipped to the output", "window_exists": false, "input_focus": int64(0), "active_window": int64(0), "damage_events": s.damage.count()}
 	windows := make([]map[string]any, 0, len(views))
 	var origin image.Point
 	for _, v := range views {
@@ -385,6 +360,3 @@ func (s *session) inspect(views []node) map[string]any {
 	}
 	return state
 }
-
-// Output returns the application's output and its change notifications.
-func (s *session) Output() (string, <-chan struct{}) { return s.appLog.String(), s.appLog.Changed }

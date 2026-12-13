@@ -118,7 +118,7 @@ func fakeSession(t *testing.T, sway *swayState, app *process.Child, timeout time
 		t.Fatal(err)
 	}
 	closing(t, c.close)
-	s := &session{ipc: c, app: app, width: 640, height: 400, timeout: timeout, log: process.NewLog(), appLog: process.NewLog(), changes: make(chan struct{}, 1), windows: windows{sized: map[int64]bool{}}}
+	s := &session{Host: linuxhost.Host{Width: 640, Height: 400, Timeout: timeout, Log: process.NewLog(), AppLog: process.NewLog(), App: app}, ipc: c, changes: make(chan struct{}, 1), windows: windows{sized: map[int64]bool{}}}
 	if _, err := s.target(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -273,7 +273,7 @@ func TestExitedApplicationFailsDiscovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	closing(t, c.close)
-	s := &session{ipc: c, app: exited(t), width: 640, height: 400, timeout: time.Second, windows: windows{sized: map[int64]bool{}}}
+	s := &session{Host: linuxhost.Host{Width: 640, Height: 400, Timeout: time.Second, App: exited(t)}, ipc: c, windows: windows{sized: map[int64]bool{}}}
 	for range 64 {
 		_, err := s.target(driver.WithoutWindowWait(context.Background()))
 		if err == nil || !strings.Contains(err.Error(), "exited without a window") {
@@ -285,7 +285,7 @@ func TestExitedApplicationFailsDiscovery(t *testing.T) {
 // The application reaches sway's Wayland socket but not its IPC socket,
 // even when app.env names one, and cannot route itself to another display.
 func TestApplicationEnvironmentHidesSwayIPC(t *testing.T) {
-	s := &session{runtime: "/run/kago", display: "wayland-1", env: []string{"SWAYSOCK=/run/kago/sway-ipc.sock", "I3SOCK=/run/kago/sway-ipc.sock", "WAYLAND_DISPLAY=wayland-1", "KEEP=1"}}
+	s := &session{Host: linuxhost.Host{Runtime: "/run/kago", Display: "wayland-1", Env: []string{"SWAYSOCK=/run/kago/sway-ipc.sock", "I3SOCK=/run/kago/sway-ipc.sock", "WAYLAND_DISPLAY=wayland-1", "KEEP=1"}}}
 	env := s.applicationEnvironment(map[string]string{"SWAYSOCK": "/tmp/other.sock", "WAYLAND_DISPLAY": "wayland-0", "APP": "2"})
 	for _, want := range []string{"SWAYSOCK=", "I3SOCK=", "WAYLAND_DISPLAY=wayland-1", "XDG_RUNTIME_DIR=/run/kago", "DISPLAY=", "KEEP=1", "APP=2"} {
 		if !slices.Contains(env, want) {

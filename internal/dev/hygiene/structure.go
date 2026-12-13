@@ -309,15 +309,14 @@ var mirrorStructs = map[string]string{
 // pendingSplit is the reason of every struct in pendingSplits.
 const pendingSplit = "split pending (plan: structure review 2026-12-13)"
 
-// pendingSplits caps, as package directory and type, the structs that held
-// more than maxStructFields fields when K043 was introduced at the count they
-// held then, so none grows further before it is split.
+// pendingSplits caps, as package directory and type, the structs that hold
+// more than maxStructFields fields at the count they hold, so none grows
+// before it is split. A split lowers its entry or removes it.
 var pendingSplits = map[string]int{
-	"internal/driver/linux.session":    52,
+	"internal/driver/linux.session":    41,
 	"internal/dev/testapp.application": 37,
 	"internal/dev/testapp.wlApp":       34,
 	"internal/dev/testapp.cocoaApp":    34,
-	"internal/driver/wayland.session":  27,
 	"internal/driver/macos.session":    22,
 	"internal/engine.execution":        21,
 	"internal/dev/testapp.w32App":      20,
