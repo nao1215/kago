@@ -1,0 +1,12 @@
+{
+  "app": "gnome-calculator",
+  "approved": true,
+  "platform": "linux",
+  "display": "wayland",
+  "locale": "C.UTF-8",
+  "gtk_theme": "Adwaita:light",
+  "qt_style": "Fusion",
+  "package": "gnome-calculator 1:50.0-1ubuntu1",
+  "spec_sha256": "3d08651dcdb1567544bcbf572db81d40acbcac99044291d73166019280c7103e",
+  "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nsway 1.11-3"
+}

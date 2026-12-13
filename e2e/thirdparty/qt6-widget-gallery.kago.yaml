@@ -25,8 +25,6 @@ app:
     LC_ALL: C.UTF-8
     TZ: UTC
     GTK_THEME: Adwaita:light
-    GDK_BACKEND: x11
-    QT_QPA_PLATFORM: xcb
     QT_STYLE_OVERRIDE: Fusion
     # The GTK3 platform theme reads gtk-cursor-blink=false from the isolated
     # settings.ini, so the text edit's caret does not blink.
@@ -34,8 +32,6 @@ app:
     QT_SCALE_FACTOR: '1'
     GDK_SCALE: '1'
     GSETTINGS_BACKEND: memory
-    SDL_VIDEODRIVER: x11
-    WINIT_UNIX_BACKEND: x11
     DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
   fixtures:
   - path: home/.keep

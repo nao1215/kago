@@ -1,0 +1,12 @@
+{
+  "app": "gedit",
+  "approved": true,
+  "platform": "linux",
+  "display": "wayland",
+  "locale": "C.UTF-8",
+  "gtk_theme": "Adwaita:light",
+  "qt_style": "Fusion",
+  "package": "gedit 48.1-9build1",
+  "spec_sha256": "114400debdc0d5986cec92004bdb254e63f4acd0a4470049a1ea0793644ce9bf",
+  "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nsway 1.11-3"
+}

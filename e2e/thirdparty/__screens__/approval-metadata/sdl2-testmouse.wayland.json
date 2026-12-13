@@ -1,0 +1,12 @@
+{
+  "app": "sdl2-testmouse",
+  "approved": true,
+  "platform": "linux",
+  "display": "wayland",
+  "locale": "C.UTF-8",
+  "gtk_theme": "Adwaita:light",
+  "qt_style": "Fusion",
+  "package": "libsdl2-tests 2.32.10+dfsg-6",
+  "spec_sha256": "e7b79776183ce8e3b887059487838156ef4915145aefea3eb3f2280393e015a1",
+  "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nsway 1.11-3"
+}

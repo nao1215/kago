@@ -93,8 +93,8 @@ def query(argv):
     return subprocess.run(argv, capture_output=True, text=True, timeout=30, check=True).stdout.strip()
 
 
-def versions(name):
-    result = {'app': name, 'approved': False, 'platform': sys.platform,
+def versions(name, display='x11'):
+    result = {'app': name, 'approved': False, 'platform': sys.platform, 'display': display,
               'locale': 'C.UTF-8', 'gtk_theme': 'Adwaita:light', 'qt_style': 'Fusion'}
     package = PACKAGES.get(name)
     if package:
@@ -112,9 +112,10 @@ def versions(name):
         try: result['compiler'] = query(['javac', '-version'])
         except (OSError, subprocess.SubprocessError): result['compiler'] = 'unavailable'
     result['spec_sha256'] = hashlib.sha256((SPECS / (name+'.kago.yaml')).read_bytes()).hexdigest()
+    compositor = ['labwc', 'xwayland'] if display == 'x11' else ['sway']
     try:
         result['rendering_packages'] = query(['dpkg-query', '-W', '-f=${Package} ${Version}\n',
-                                             'labwc', 'xwayland', 'fonts-noto-cjk', 'libgl1-mesa-dri'])
+                                             *compositor, 'fonts-noto-cjk', 'libgl1-mesa-dri'])
     except (OSError, subprocess.SubprocessError):
         result['rendering_packages'] = 'unavailable'
     return result
@@ -240,14 +241,14 @@ def staged_spec(name, document, output, fresh):
     return path
 
 
-def run_app(name, document, output, mode, timeout):
+def run_app(name, document, output, mode, timeout, display='x11'):
     selected = phases(mode)
     path = staged_spec(name, document, output, selected[0] == 'approve')
     records = []
     for phase in selected:
         artifact = output / phase
         command = ['snapshot', 'update'] if phase == 'approve' else ['run']
-        argv = [ROOT / 'bin/kago', *command, '--parallel', '1', '--keep-shots', '--debug-steps', '--artifacts-dir', artifact, path]
+        argv = [ROOT / 'bin/kago', *command, '--parallel', '1', '--keep-shots', '--debug-steps', '--display', display, '--artifacts-dir', artifact, path]
         environment = dict(os.environ)
         # Keep both application profiles and their singleton sockets below Unix path limits.
         with tempfile.TemporaryDirectory(prefix='kago-tp-', dir='/tmp') as temporary:
@@ -283,17 +284,27 @@ def publish_baselines(path, metadata):
     metadata['approved'] = True
     destination = SPECS / '__screens__' / 'approval-metadata'
     destination.mkdir(parents=True, exist_ok=True)
-    (destination / (metadata['app']+'.json')).write_text(json.dumps(metadata, indent=2)+'\n')
+    (destination / metadata_name(metadata)).write_text(json.dumps(metadata, indent=2)+'\n')
     spec = SPECS / (metadata['app']+'.kago.yaml')
     lines = spec.read_text().splitlines()
     spec.write_text('\n'.join('# Approved-with: '+metadata['package'] if line.startswith('# Approved-with:') else line for line in lines)+'\n')
 
 
-def known_failures(path):
-    """Map each scenario expected to fail in check mode to its entry."""
+def metadata_name(metadata):
+    """Name the approval metadata of one app on one display; X11 keeps the bare name."""
+    display = metadata.get('display', 'x11')
+    return metadata['app']+('.json' if display == 'x11' else '.'+display+'.json')
+
+
+def known_failures(path, display='x11'):
+    """Map each scenario expected to fail in check mode on display to its entry.
+
+    An entry without a display applies to x11.
+    """
     if not path.is_file(): return {}
     document = yaml.safe_load(path.read_text()) or {}
-    return {entry['scenario']: entry for entry in document.get('failures') or []}
+    return {entry['scenario']: entry for entry in document.get('failures') or []
+            if entry.get('display', 'x11') == display}
 
 
 def failing_scenarios(document, records):
@@ -336,27 +347,28 @@ def main(argv=None):
     parser.add_argument('--prepare-only', action='store_true', help='build/check dependencies without a display')
     parser.add_argument('--list', action='store_true', help='list selected specs and package versions without launching')
     parser.add_argument('--timeout', type=int, default=600, help='seconds per kago invocation')
+    parser.add_argument('--display', choices=('x11', 'wayland'), default='x11', help='the Linux display server kago drives')
     args = parser.parse_args(argv)
     specs = {p.stem.removesuffix('.kago'): p for p in SPECS.glob('*.kago.yaml')}
     if args.app and args.app not in specs: parser.error('unknown application: '+args.app)
     names = [args.app] if args.app else sorted(specs)
     mode = 'verify' if args.verify else 'approve' if args.approve else 'check'
     if args.list:
-        print(json.dumps([versions(name) for name in names], indent=2)); return 0
+        print(json.dumps([versions(name, args.display) for name in names], indent=2)); return 0
     parent = ROOT / 'plan/verify'; parent.mkdir(parents=True, exist_ok=True)
     output = Path(tempfile.mkdtemp(prefix=datetime.datetime.now().strftime('thirdparty-%Y%m%d-%H%M%S-'), dir=parent))
     print('Artifacts: '+str(output), flush=True)
-    known = known_failures(SPECS / 'known_failures.yaml') if mode == 'check' else {}
+    known = known_failures(SPECS / 'known_failures.yaml', args.display) if mode == 'check' else {}
     summary = []
     for name in names:
         app_output = output / name; app_output.mkdir()
-        metadata = versions(name); row = {'app': name, 'versions': metadata}
+        metadata = versions(name, args.display); row = {'app': name, 'versions': metadata}
         try:
             document = prepare(name, app_output)
             if args.prepare_only:
                 row['status'] = 'prepared (GUI not run)'
             else:
-                path, records = run_app(name, document, app_output, mode, args.timeout)
+                path, records = run_app(name, document, app_output, mode, args.timeout, args.display)
                 passed = len(records) == len(phases(mode)) and all(record['exit'] == 0 and not record['timeout'] and record.get('report_valid', False) for record in records)
                 row.update(status='passed' if passed else 'failed', runs=records)
                 if mode != 'check' and passed: publish_baselines(path, metadata)

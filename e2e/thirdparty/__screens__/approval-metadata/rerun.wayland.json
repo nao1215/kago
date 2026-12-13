@@ -1,0 +1,12 @@
+{
+  "app": "rerun",
+  "approved": true,
+  "platform": "linux",
+  "display": "wayland",
+  "locale": "C.UTF-8",
+  "gtk_theme": "Adwaita:light",
+  "qt_style": "Fusion",
+  "package": "rerun 0.46.0",
+  "spec_sha256": "16778f37e4fdb46bff16d78318d9902b585e8d321f5aa50a09348d65d02899da",
+  "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nsway 1.11-3"
+}
