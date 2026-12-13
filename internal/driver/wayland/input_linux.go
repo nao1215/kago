@@ -18,6 +18,16 @@ import (
 // on how fast kago sends them.
 const clickGapMS = 30
 
+// A drag releases its button once the output stayed unchanged for
+// releaseQuiet after the last move, or after releaseWait at most: a toolkit
+// such as egui handles the events of one frame together and ignores the
+// moves of the frame that releases, so the release waits until the
+// application drew the last move, as a hand stops before it lets go.
+const (
+	releaseQuiet = 100 * time.Millisecond
+	releaseWait  = time.Second
+)
+
 // Input delivers one action to the selected window.
 func (s *session) Input(ctx context.Context, in driver.Input) error {
 	return s.bounded(ctx, func(ctx context.Context) error { return s.input(ctx, in) })
@@ -138,7 +148,7 @@ func (s *session) pointer(ctx context.Context, client rect, in driver.Input) err
 					return err
 				}
 			}
-			return nil
+			return s.awaitDrawn(ctx)
 		})
 	case driver.Wheel:
 		if len(p) != 3 {
@@ -214,6 +224,20 @@ func (s *session) hold(button uint32, during func() error) error {
 	}
 	err := during()
 	return errors.Join(err, s.dev.button(button, stateReleased))
+}
+
+// awaitDrawn returns once the output stayed unchanged for releaseQuiet, or
+// after releaseWait for an application that keeps repainting.
+func (s *session) awaitDrawn(ctx context.Context) error {
+	start := time.Now()
+	last, since := s.damage.count(), start
+	return driver.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
+		now := time.Now()
+		if n := s.damage.count(); n != last {
+			last, since = n, now
+		}
+		return now.Sub(since) >= releaseQuiet || now.Sub(start) >= releaseWait, nil
+	}, nil)
 }
 
 // AwaitInputRead returns once sway has handled every input kago sent and
