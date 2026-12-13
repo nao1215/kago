@@ -341,7 +341,8 @@ def run_app(name, document, output, mode, timeout, display='x11'):
             for scenario in record.get('scenarios', []):
                 if scenario['error']:
                     print(f'{name} {phase}: {scenario["name"]}: under TZ={SHIFTED_TZ}: {scenario["error"]}', flush=True)
-            print(f'{name}: the approved images change with the time zone alone; mask the time or date they show', flush=True)
+            print(f'{name}: the approved images changed under another time zone: mask the time or date they show, '
+                  'or, for a frame that differs from run to run, give the shot its own threshold', flush=True)
     return path, records
 
 
