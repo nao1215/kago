@@ -61,6 +61,26 @@ func TestLogBoundAndNotification(t *testing.T) {
 	}
 }
 
+// TestLogKeepsTheEnd writes numbered lines past several compactions and
+// checks after each write that String is the last LogLimit bytes written.
+func TestLogKeepsTheEnd(t *testing.T) {
+	log := NewLog()
+	var all []byte
+	for i := 0; len(all) < 5*LogLimit; i++ {
+		line := []byte(strconv.Itoa(i) + strings.Repeat(".", i%997) + "\n")
+		all = append(all, line...)
+		if _, err := log.Write(line); err != nil {
+			t.Fatal(err)
+		}
+		if i%500 != 0 {
+			continue
+		}
+		if got, want := log.String(), string(all[max(0, len(all)-LogLimit):]); got != want {
+			t.Fatalf("after line %d the log holds %d bytes ending %q, want %d ending %q", i, len(got), Tail(got, 40), len(want), Tail(want, 40))
+		}
+	}
+}
+
 // TestStopReportsSignals proves Stop tells an exited child, one the first
 // signal ended, and one it had to kill apart, and repeats its first answer.
 func TestStopReportsSignals(t *testing.T) {
@@ -263,6 +283,26 @@ func TestTailKeepsWholeCharacters(t *testing.T) {
 	} {
 		if got := Tail(c.text, 4); got != c.want {
 			t.Errorf("Tail(%q, 4) = %q, want %q", c.text, got, c.want)
+		}
+	}
+}
+
+// BenchmarkLogWrite measures an application writing one 80-byte line at a
+// time once its Log holds LogLimit bytes, the steady state of a chatty
+// application.
+func BenchmarkLogWrite(b *testing.B) {
+	l := NewLog()
+	line := []byte(strings.Repeat("x", 79) + "\n")
+	for range LogLimit / len(line) {
+		if _, err := l.Write(line); err != nil {
+			b.Fatal(err)
+		}
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		if _, err := l.Write(line); err != nil {
+			b.Fatal(err)
 		}
 	}
 }
