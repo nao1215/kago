@@ -85,7 +85,7 @@ func (w *windows) addressed() int64 {
 // container ids, so no window lookup reads /proc.
 func (s *session) applicationViews(ctx context.Context) ([]node, error) {
 	root, err := s.ipc.tree(ctx)
-	if err != nil || s.app == nil {
+	if err != nil || s.App == nil {
 		return nil, err
 	}
 	return root.views(), nil
@@ -99,7 +99,7 @@ func (s *session) groupViews(ctx context.Context) ([]node, error) {
 	if err != nil || len(views) == 0 {
 		return nil, err
 	}
-	members, err := linuxhost.GroupMembers(ctx, "/proc", s.app.PID())
+	members, err := linuxhost.GroupMembers(ctx, "/proc", s.App.PID())
 	if err != nil {
 		return nil, err
 	}
@@ -111,9 +111,9 @@ func (s *session) groupViews(ctx context.Context) ([]node, error) {
 // application gets no sway IPC socket: only kago arranges the windows, as
 // under the X11 driver, where the application cannot reach labwc.
 func (s *session) applicationEnvironment(entries map[string]string) []string {
-	env := process.Environment(s.env, entries)
+	env := process.Environment(s.Env, entries)
 	return process.Environment(env, map[string]string{
-		"WAYLAND_DISPLAY": s.display, "XDG_RUNTIME_DIR": s.runtime, "DISPLAY": "", "SWAYSOCK": "", "I3SOCK": "",
+		"WAYLAND_DISPLAY": s.Display, "XDG_RUNTIME_DIR": s.Runtime, "DISPLAY": "", "SWAYSOCK": "", "I3SOCK": "",
 		"GDK_BACKEND": "wayland", "QT_QPA_PLATFORM": "wayland", "SDL_VIDEODRIVER": "wayland",
 		"ELECTRON_OZONE_PLATFORM_HINT": "wayland", "MOZ_ENABLE_WAYLAND": "1",
 	})
@@ -134,13 +134,13 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 		}
 		s.windows.title = pattern
 	}
-	child, err := process.Start(ctx, app.Command, app.Args, s.applicationEnvironment(app.Env), app.Dir, s.appLog, linuxhost.OwnedProcess())
+	child, err := process.Start(ctx, app.Command, app.Args, s.applicationEnvironment(app.Env), app.Dir, s.AppLog, linuxhost.OwnedProcess())
 	if err != nil {
 		return err
 	}
-	s.app = child
+	s.App = child
 	if _, err := s.target(timeout); err != nil {
-		return fmt.Errorf("window discovery: %w; window_title=%q; application output ends with %q", err, app.WindowTitle, s.appLog.Tail())
+		return fmt.Errorf("window discovery: %w; window_title=%q; application output ends with %q", err, app.WindowTitle, s.AppLog.Tail())
 	}
 	// The first window gets the keyboard focus once; later operations
 	// move the focus only to deliver keys.
@@ -167,11 +167,11 @@ func (s *session) locate(ctx context.Context) (node, bool, error) {
 // fit moves the window to the origin, sizes it to the output and waits
 // until its client area covers the output. It leaves the focus alone.
 func (s *session) fit(ctx context.Context, id int64) error {
-	command := fmt.Sprintf("[con_id=%d] floating enable, border none, resize set width %d px height %d px, move absolute position 0 0", id, s.width, s.height)
+	command := fmt.Sprintf("[con_id=%d] floating enable, border none, resize set width %d px height %d px, move absolute position 0 0", id, s.Width, s.Height)
 	if err := s.ipc.command(ctx, command); err != nil {
 		return err
 	}
-	want := rect{Width: s.width, Height: s.height}
+	want := rect{Width: s.Width, Height: s.Height}
 	var got rect
 	err := driver.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		v, ok, err := s.view(ctx, id)
@@ -182,7 +182,7 @@ func (s *session) fit(ctx context.Context, id int64) error {
 		return got == want, nil
 	}, nil)
 	if err != nil {
-		return &driver.SizeError{Requested: [2]int{s.width, s.height}, Observed: [2]int{got.Width, got.Height}, Err: err}
+		return &driver.SizeError{Requested: [2]int{s.Width, s.Height}, Observed: [2]int{got.Width, got.Height}, Err: err}
 	}
 	return nil
 }
@@ -230,8 +230,8 @@ func (s *session) SelectWindow(ctx context.Context, target driver.Window) error 
 					return true, nil
 				}
 			}
-			if linuxhost.Gone(s.app) {
-				return false, fmt.Errorf("window: %s: application exited without a window other than the subject: %w", driver.Active, s.app.Exit())
+			if linuxhost.Gone(s.App) {
+				return false, fmt.Errorf("window: %s: application exited without a window other than the subject: %w", driver.Active, s.App.Exit())
 			}
 			return false, nil
 		}, func(err error) error {
@@ -287,8 +287,8 @@ func (s *session) target(ctx context.Context) (rect, error) {
 			v = found
 			return ok, err
 		}
-		if linuxhost.Gone(s.app) {
-			return false, fmt.Errorf("application exited without a window: %w", s.app.Exit())
+		if linuxhost.Gone(s.App) {
+			return false, fmt.Errorf("application exited without a window: %w", s.App.Exit())
 		}
 		if !driver.WaitsForWindow(ctx) {
 			return false, driver.ErrWindowUnavailable
@@ -305,13 +305,13 @@ func (s *session) target(ctx context.Context) (rect, error) {
 		return rect{}, err
 	}
 	s.windows.sized[v.ID] = true
-	return rect{Width: s.width, Height: s.height}, nil
+	return rect{Width: s.Width, Height: s.Height}, nil
 }
 
 // Stop asks the application's windows to close unless the engine asked
 // the application to quit, waits for its process group, then signals it.
 func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, error) {
-	return driver.Stop(ctx, s.app, quit, closeRequest, func() (int, error) { return s.closeWindows(ctx) })
+	return driver.Stop(ctx, s.App, quit, closeRequest, func() (int, error) { return s.closeWindows(ctx) })
 }
 
 // closeWindows sends the close request to the windows of the application's

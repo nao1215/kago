@@ -13,7 +13,7 @@ import (
 
 func (s *session) configureTarget(ctx context.Context) error {
 	if s.window == s.subject && !s.configured[s.window] {
-		if err := s.resize(ctx, s.width, s.height); err != nil {
+		if err := s.resize(ctx, s.Width, s.Height); err != nil {
 			return err
 		}
 		s.configured[s.window] = true
@@ -40,7 +40,7 @@ func (s *session) resize(ctx context.Context, width, height int) error {
 	}); err != nil {
 		return err
 	}
-	s.width, s.height = width, height
+	s.Width, s.Height = width, height
 	return nil
 }
 

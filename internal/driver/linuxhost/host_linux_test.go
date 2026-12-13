@@ -145,3 +145,52 @@ func TestLogTailKeepsTheEnd(t *testing.T) {
 		t.Fatalf("LogTail kept %d bytes ending %q", len(got), got[len(got)-20:])
 	}
 }
+
+// TestShutdownOnce runs the driver's teardown once, removes the runtime
+// directory after it, and returns the first result to every later call.
+func TestShutdownOnce(t *testing.T) {
+	runtime := t.TempDir()
+	h := &Host{Runtime: runtime}
+	failure := errors.New("teardown failed")
+	calls := 0
+	teardown := func() []error {
+		calls++
+		if _, err := os.Stat(runtime); err != nil {
+			t.Errorf("runtime directory gone before teardown: %v", err)
+		}
+		return []error{nil, failure}
+	}
+	for range 2 {
+		if err := h.Shutdown(teardown); !errors.Is(err, failure) {
+			t.Fatal(err)
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("teardown ran %d times", calls)
+	}
+	if _, err := os.Stat(runtime); !os.IsNotExist(err) {
+		t.Fatalf("runtime directory left: %v", err)
+	}
+}
+
+// TestDescribeWithoutDisplay reports the outputs when the display answered
+// nothing, and keeps what the driver reported otherwise.
+func TestDescribeWithoutDisplay(t *testing.T) {
+	h := &Host{Log: process.NewLog(), AppLog: process.NewLog()}
+	for log, text := range map[*process.Log]string{h.Log: "compositor", h.AppLog: "application"} {
+		if _, err := log.Write([]byte(text)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state := h.Describe(context.Background(), nil)
+	if state["application_log"] != "application" || state["display_server_log"] != "compositor" {
+		t.Fatal(state)
+	}
+	if _, ok := state["processes"]; ok {
+		t.Fatal(state)
+	}
+	state = h.Describe(context.Background(), map[string]any{"window": 7})
+	if state["window"] != 7 || state["application_log"] != nil || state["display_server_log"] != "compositor" {
+		t.Fatal(state)
+	}
+}

@@ -54,7 +54,7 @@ type cpuSample struct {
 // application that always keeps a CPU busy waits handleWait once and not at
 // every input.
 func (s *session) awaitHandled(ctx context.Context) error {
-	members, err := linuxhost.GroupMembers(ctx, "/proc", s.app.PID())
+	members, err := linuxhost.GroupMembers(ctx, "/proc", s.App.PID())
 	if err != nil {
 		return err
 	}

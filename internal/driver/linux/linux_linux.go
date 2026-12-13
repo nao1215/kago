@@ -38,9 +38,10 @@ var (
 type session struct {
 	// Recording reports the driver's own events to the flight recording.
 	driver.Recording
+	// Host holds the display's runtime, size, outputs and owned processes.
+	linuxhost.Host
 	captureCount     atomic.Uint64
 	captureNanos     atomic.Int64
-	appLog           *process.Log
 	preexisting      map[xproto.Window]bool
 	configured       map[xproto.Window]bool
 	remapped         map[xproto.Window]bool
@@ -61,10 +62,6 @@ type session struct {
 	unicodeEpoch     uint64
 	keymap           *xproto.GetKeyboardMappingReply
 	icd              string
-	runtime          string
-	env              []string
-	compositor       *process.Child
-	app              *process.Child
 	conn             *xgb.Conn
 	// socket carries conn; end closes it. endMu guards it, ended and endErr,
 	// which the watchdog of bounded writes.
@@ -72,9 +69,7 @@ type session struct {
 	endMu   sync.Mutex
 	ended   bool
 	endErr  error
-	timeout time.Duration
 	root    xproto.Window
-	display string
 	window  xproto.Window
 	subject xproto.Window
 	// recipient is the client that received the last input, 0 when unknown.
@@ -88,11 +83,7 @@ type session struct {
 	atoms          map[string]xproto.Atom
 	changes        chan struct{}
 	eventsDone     chan struct{}
-	log            *process.Log
-	width, height  int
 	repairs        repairs
-	closeOnce      sync.Once
-	closeErr       error
 }
 
 // New starts an isolated compositor and XWayland server.
@@ -111,14 +102,14 @@ func New(ctx context.Context, width, height int) (driver.Driver, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &session{timeout: driver.OperationTimeout(ctx), icd: paths[0], atoms: map[string]xproto.Atom{}, watched: map[xproto.Window]bool{}, tracked: map[xproto.Window]bool{}, runtime: dir, width: width, height: height, changes: make(chan struct{}, 1), log: process.NewLog(), appLog: process.NewLog()}
+	s := &session{Host: linuxhost.Host{Runtime: dir, Width: width, Height: height, Timeout: driver.OperationTimeout(ctx), Log: process.NewLog(), AppLog: process.NewLog()}, icd: paths[0], atoms: map[string]xproto.Atom{}, watched: map[xproto.Window]bool{}, tracked: map[xproto.Window]bool{}, changes: make(chan struct{}, 1)}
 	if err := s.start(ctx); err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
 	return s, nil
 }
 func (s *session) start(ctx context.Context) error {
-	config := filepath.Join(s.runtime, "config")
+	config := filepath.Join(s.Runtime, "config")
 	if err := os.MkdirAll(config, 0700); err != nil {
 		return err
 	}
@@ -128,12 +119,12 @@ func (s *session) start(ctx context.Context) error {
 	if err := os.WriteFile(filepath.Join(config, "autostart"), nil, 0600); err != nil {
 		return err
 	}
-	s.env = linuxhost.CompositorEnvironment(s.runtime, nil)
-	child, err := process.Start(ctx, "labwc", []string{"-d", "-C", config}, s.env, "", s.log, linuxhost.OwnedProcess())
+	s.Env = linuxhost.CompositorEnvironment(s.Runtime, nil)
+	child, err := process.Start(ctx, "labwc", []string{"-d", "-C", config}, s.Env, "", s.Log, linuxhost.OwnedProcess())
 	if err != nil {
 		return err
 	}
-	s.compositor = child
+	s.Compositor = child
 	return s.bounded(ctx, s.connect)
 }
 
@@ -143,9 +134,9 @@ func (s *session) connect(timeout context.Context) error {
 	if err != nil {
 		return err
 	}
-	s.display = display
-	s.env = process.Environment(s.env, map[string]string{"DISPLAY": display, "WAYLAND_DISPLAY": wayland})
-	output, err := process.Run(timeout, "", s.env, "wlr-randr", "--output", "HEADLESS-1", "--custom-mode", fmt.Sprintf("%dx%d", s.width, s.height), "--scale", "1")
+	s.Display = display
+	s.Env = process.Environment(s.Env, map[string]string{"DISPLAY": display, "WAYLAND_DISPLAY": wayland})
+	output, err := process.Run(timeout, "", s.Env, "wlr-randr", "--output", "HEADLESS-1", "--custom-mode", fmt.Sprintf("%dx%d", s.Width, s.Height), "--scale", "1")
 	if err != nil {
 		return fmt.Errorf("output size: %w: %s", err, output)
 	}
@@ -214,7 +205,7 @@ func (s *session) connect(timeout context.Context) error {
 // the first pointer input; gpui kept such a hover through kago's first moves.
 func (s *session) park(ctx context.Context) error {
 	// #nosec G115 -- CheckSize bounds the display size far inside int16.
-	x, y := int16(s.width-1), int16(s.height-1)
+	x, y := int16(s.Width-1), int16(s.Height-1)
 	if err := xproto.WarpPointerChecked(s.conn, 0, s.root, 0, 0, 0, 0, x, y).Check(); err != nil {
 		return err
 	}
@@ -308,9 +299,9 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 	if app.WindowTitle != "" {
 		s.titlePattern = pattern
 	}
-	env := process.Environment(s.env, app.Env)
+	env := process.Environment(s.Env, app.Env)
 	// Display routing cannot be overridden by application environment entries.
-	env = process.Environment(env, map[string]string{"DISPLAY": s.display, "WAYLAND_DISPLAY": "", "XDG_RUNTIME_DIR": s.runtime, "VK_ICD_FILENAMES": s.icd, "GDK_BACKEND": "x11", "QT_QPA_PLATFORM": "xcb"})
+	env = process.Environment(env, map[string]string{"DISPLAY": s.Display, "WAYLAND_DISPLAY": "", "XDG_RUNTIME_DIR": s.Runtime, "VK_ICD_FILENAMES": s.icd, "GDK_BACKEND": "x11", "QT_QPA_PLATFORM": "xcb"})
 	s.preexisting = map[xproto.Window]bool{}
 	if err := s.excludeExisting(s.root); err != nil {
 		return err
@@ -318,17 +309,17 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 	s.configured = map[xproto.Window]bool{}
 	s.remapped = map[xproto.Window]bool{}
 	s.abandoned = map[xproto.Window]bool{}
-	child, err := process.Start(ctx, app.Command, app.Args, env, app.Dir, s.appLog, linuxhost.OwnedProcess())
+	child, err := process.Start(ctx, app.Command, app.Args, env, app.Dir, s.AppLog, linuxhost.OwnedProcess())
 	if err != nil {
 		return err
 	}
-	s.app = child
+	s.App = child
 	if err := s.refreshTarget(timeout); err != nil {
 		pattern := ""
 		if s.titlePattern != nil {
 			pattern = s.titlePattern.String()
 		}
-		return fmt.Errorf("window discovery: %w; subject=%d window_title=%q windows=%s; application output ends with %q", err, s.subject, pattern, s.describeClients(), s.appLog.Tail())
+		return fmt.Errorf("window discovery: %w; subject=%d window_title=%q windows=%s; application output ends with %q", err, s.subject, pattern, s.describeClients(), s.AppLog.Tail())
 	}
 	return nil
 }
@@ -339,7 +330,7 @@ const closeRequest = "WM_DELETE_WINDOW"
 // Stop sends closeRequest to the application's windows unless the engine
 // asked it to quit, then stops it as driver.Stop does.
 func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, error) {
-	return driver.Stop(ctx, s.app, quit, closeRequest, func() (sent int, err error) {
+	return driver.Stop(ctx, s.App, quit, closeRequest, func() (sent int, err error) {
 		err = s.bounded(ctx, func(context.Context) error {
 			var err error
 			sent, err = s.closeWindows()
@@ -354,23 +345,16 @@ func (s *session) Changes() <-chan struct{} { return s.changes }
 
 // Close stops owned children and releases the display connection.
 func (s *session) Close() error {
-	s.closeOnce.Do(func() {
-		var failures []error
-		if s.app != nil {
-			_, _, err := s.app.Stop()
-			failures = append(failures, err)
-		}
+	return s.Shutdown(func() []error {
 		// Closing the socket, not conn, takes no round trip, so a server that
 		// does not answer cannot hold teardown; stopping the compositor's
 		// group ends Xwayland.
 		s.end()
 		s.endMu.Lock()
-		failures = append(failures, s.endErr)
+		endErr := s.endErr
 		s.endMu.Unlock()
-		failures = append(failures, s.awaitEvents())
-		s.closeErr = errors.Join(append(failures, os.RemoveAll(s.runtime))...)
+		return []error{endErr, s.awaitEvents()}
 	})
-	return s.closeErr
 }
 
 // Inspect reports client geometry, pointer routing, focus and damage count.
@@ -381,17 +365,7 @@ func (s *session) Inspect(ctx context.Context) (state map[string]any, err error)
 		state, err = s.inspect(ctx)
 		return err
 	})
-	// A display that ended answers nothing; the outputs still tell why.
-	if state == nil {
-		state = map[string]any{"application_log": s.appLog.String()}
-	}
-	state["display_server_log"] = linuxhost.LogTail(s.log.String())
-	if s.app != nil {
-		if pids, groupErr := linuxhost.GroupMembers(ctx, "/proc", s.app.PID()); groupErr == nil {
-			state["processes"] = pids
-		}
-	}
-	return state, err
+	return s.Describe(ctx, state), err
 }
 
 func (s *session) inspect(ctx context.Context) (map[string]any, error) {
@@ -402,7 +376,7 @@ func (s *session) inspect(ctx context.Context) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	state := map[string]any{"application_log": s.appLog.String(), "capture_rule": "pinned subject with overlapping clients; explicit selection is step-local", "subject_window": uint32(s.subject), "captured_window": uint32(s.capturedWindow), "captured_window_title": s.windowTitle(s.capturedWindow), "runtime_directory": s.runtime, "window": uint32(s.window), "root": uint32(s.root), "size": []int{s.width, s.height}, "input_focus": uint32(focus.Focus), "active_window": uint32(s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW")), "damage_events": s.damageEvents.Load(), "capture_count": s.captureCount.Load(), "capture_duration_ns": s.captureNanos.Load(), "remapped_windows": windowIDs(s.remapped), "abandoned_windows": windowIDs(s.abandoned), "application_windows": s.describeClients()}
+	state := map[string]any{"application_log": s.AppLog.String(), "capture_rule": "pinned subject with overlapping clients; explicit selection is step-local", "subject_window": uint32(s.subject), "captured_window": uint32(s.capturedWindow), "captured_window_title": s.windowTitle(s.capturedWindow), "runtime_directory": s.Runtime, "window": uint32(s.window), "root": uint32(s.root), "size": []int{s.Width, s.Height}, "input_focus": uint32(focus.Focus), "active_window": uint32(s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW")), "damage_events": s.damageEvents.Load(), "capture_count": s.captureCount.Load(), "capture_duration_ns": s.captureNanos.Load(), "remapped_windows": windowIDs(s.remapped), "abandoned_windows": windowIDs(s.abandoned), "application_windows": s.describeClients()}
 	exists, _, err := s.windowState(s.window)
 	if err != nil || !exists {
 		state["window_exists"] = false
