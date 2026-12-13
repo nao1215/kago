@@ -64,7 +64,7 @@ func (s *session) input(ctx context.Context, in driver.Input) (err error) {
 		}
 		return nil
 	default:
-		return s.pointer(client, in)
+		return s.pointer(ctx, client, in)
 	}
 }
 
@@ -98,7 +98,7 @@ func (s *session) releaseKeys(keys []key) error {
 	return errors.Join(failures...)
 }
 
-func (s *session) pointer(client rect, in driver.Input) error {
+func (s *session) pointer(ctx context.Context, client rect, in driver.Input) error {
 	p := in.Points
 	if len(p) < 2 {
 		return errors.New("pointer action needs coordinates")
@@ -122,9 +122,19 @@ func (s *session) pointer(client rect, in driver.Input) error {
 		if len(p) != 4 {
 			return errors.New("drag needs four coordinates")
 		}
+		// Each event of the drag reaches the application in a read of its
+		// own, as a mouse moved by hand sends them: a toolkit such as iced
+		// handles the events of one read at the pointer position after it,
+		// so a drag sent in one burst would press where it ends.
 		return s.hold(btnLeft, func() error {
+			if err := s.awaitRead(ctx); err != nil {
+				return err
+			}
 			for _, q := range driver.DragPath(p) {
 				if err := moveTo(q.X, q.Y); err != nil {
+					return err
+				}
+				if err := s.awaitRead(ctx); err != nil {
 					return err
 				}
 			}
