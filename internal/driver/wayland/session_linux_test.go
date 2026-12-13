@@ -219,7 +219,7 @@ func TestSubscribeHonoursItsTimeout(t *testing.T) {
 // drops, Changes closes once every loop ended and later operations fail
 // with the reason.
 func TestEndedLoopClosesChangesAndFailsOperations(t *testing.T) {
-	s := &session{Host: linuxhost.Host{Timeout: time.Second}, changes: make(chan struct{}, 1)}
+	s := &session{Host: linuxhost.Host{Timeout: time.Second}, loops: watchLoops{changes: make(chan struct{}, 1)}}
 	other := make(chan struct{})
 	s.watch(func() error { return errors.New("sway window events: EOF") }, func() error {
 		<-other
@@ -238,13 +238,13 @@ func TestEndedLoopClosesChangesAndFailsOperations(t *testing.T) {
 		t.Fatalf("the operation failed with %v, want the ended loop's reason", err)
 	}
 	select {
-	case <-s.changes:
+	case <-s.loops.changes:
 		t.Fatal("Changes closed while a loop still ran")
 	default:
 	}
 	close(other)
 	select {
-	case _, ok := <-s.changes:
+	case _, ok := <-s.loops.changes:
 		if ok {
 			t.Fatal("Changes delivered a change instead of closing")
 		}
@@ -267,7 +267,7 @@ func TestInspectReportsTheAddressedWindowAndPointer(t *testing.T) {
 	if err := s.SelectWindow(ctx, driver.Active); err != nil {
 		t.Fatal(err)
 	}
-	s.dev = &devices{at: image.Pt(130, 70), moved: true}
+	s.dev = &inputDevices{at: image.Pt(130, 70), moved: true}
 	state, err := s.Inspect(ctx)
 	if err != nil {
 		t.Fatal(err)

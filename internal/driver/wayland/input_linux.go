@@ -18,6 +18,22 @@ import (
 // on how fast kago sends them.
 const clickGapMS = 30
 
+// lastInput records what the last input left for the next input and for
+// AwaitInputRead.
+type lastInput struct {
+	// pointerOver is the container the last pointer action moved the
+	// pointer into; 0 before the first.
+	pointerOver int64
+	// queuedBefore holds the bytes queued on the application's connections
+	// when the last input began, by socket inode.
+	queuedBefore map[uint32]uint32
+	// mark is the application's CPU time at the end of the last
+	// AwaitInputRead, until the next input measures background from it:
+	// the share of one CPU the application used meanwhile.
+	mark       *cpuMark
+	background float64
+}
+
 // Input delivers one action to the selected window.
 func (s *session) Input(ctx context.Context, in driver.Input) error {
 	return s.bounded(ctx, func(ctx context.Context) error { return s.input(ctx, in) })
@@ -28,7 +44,7 @@ func (s *session) input(ctx context.Context, in driver.Input) (err error) {
 	if err != nil {
 		return err
 	}
-	if s.queuedBefore, err = s.inputQueues(ctx); err != nil {
+	if s.lastInput.queuedBefore, err = s.inputQueues(ctx); err != nil {
 		return err
 	}
 	s.markBackground()
@@ -140,7 +156,7 @@ func (s *session) pointer(ctx context.Context, client rect, in driver.Input) err
 					return err
 				}
 			}
-			return driver.AwaitDrawn(ctx, linuxhost.PollInterval, s.damage.count)
+			return driver.AwaitDrawn(ctx, linuxhost.PollInterval, s.loops.damage.count)
 		})
 	case driver.Wheel:
 		if len(p) != 3 {
@@ -161,7 +177,7 @@ func (s *session) pointer(ctx context.Context, client rect, in driver.Input) err
 // neighbour gives the window the motion to (x, y) a mouse moved there gives.
 func (s *session) enter(client rect, x, y int, moveTo func(x, y int) error) error {
 	id := s.windows.addressed()
-	if s.pointerOver == id {
+	if s.lastInput.pointerOver == id {
 		return nil
 	}
 	if x < 0 || y < 0 || x >= client.Width || y >= client.Height {
@@ -172,7 +188,7 @@ func (s *session) enter(client rect, x, y int, moveTo func(x, y int) error) erro
 			return err
 		}
 	}
-	s.pointerOver = id
+	s.lastInput.pointerOver = id
 	return nil
 }
 
@@ -248,7 +264,7 @@ func (s *session) awaitRead(ctx context.Context) error {
 	}
 	return driver.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		queues, err := s.inputQueues(ctx)
-		return err == nil && !unreadInput(queues, s.queuedBefore), err
+		return err == nil && !unreadInput(queues, s.lastInput.queuedBefore), err
 	}, func(err error) error { return fmt.Errorf("the application did not read its input: %w", err) })
 }
 
@@ -278,7 +294,7 @@ func (s *session) Capture(ctx context.Context) (img *image.RGBA, err error) {
 		if visible.Width <= 0 || visible.Height <= 0 {
 			return fmt.Errorf("the selected window %dx%d+%d+%d lies outside the output", client.Width, client.Height, client.X, client.Y)
 		}
-		img, err = s.dev.capture(ctx, visible)
+		img, err = s.screen.capture(ctx, visible)
 		return err
 	})
 	return img, err
