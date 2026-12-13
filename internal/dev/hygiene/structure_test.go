@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -125,5 +126,37 @@ func TestDragPathRule(t *testing.T) { rule(t, "K042") }
 func TestDragPathRuleGuard(t *testing.T) {
 	for _, path := range []string{"internal/driver/linux/input_linux.go", "internal/driver/windows/input_windows.go", "internal/driver/macos/input_darwin.go"} {
 		guard(t, "K042", path, "package d\nfunc drag(p []int) {\n\tfor i := 1; i <= 5; i++ {\n\t\t_ = p[0] + (p[2]-p[0])*i/5\n\t}\n}\n")
+	}
+}
+
+func TestStructSize(t *testing.T) { rule(t, "K043") }
+func TestStructSizeGuard(t *testing.T) {
+	// fields declares n fields: one embedded, one pair a, b and single names.
+	fields := func(n int) string {
+		source := "package d\ntype wide struct {\n\tio.Reader\n\ta, b int\n"
+		for i := 3; i < n; i++ {
+			source += "\tf" + strconv.Itoa(i) + " int\n"
+		}
+		return source + "}\n"
+	}
+	guard(t, "K043", "internal/engine/wide.go", fields(maxStructFields+1))
+	guard(t, "K043", "internal/driver/windows/wide_windows.go", "package d\nfunc f() {\n\ttype wide struct{ "+strings.Repeat("_ int; ", maxStructFields+1)+"}\n}\n")
+	for _, path := range []string{"internal/engine/wide.go", "internal/engine/wide_test.go"} {
+		source := fields(maxStructFields)
+		if strings.HasSuffix(path, "_test.go") {
+			source = fields(maxStructFields + 10)
+		}
+		if got := Check(t.TempDir(), path, []byte(source)); len(got["K043"]) != 0 {
+			t.Fatal("K043 rejected", path, got["K043"])
+		}
+	}
+	session := func(n int) string { return strings.Replace(fields(n), "wide", "session", 1) }
+	limit := pendingSplits["internal/driver/linux.session"]
+	if got := Check(t.TempDir(), "internal/driver/linux/linux_linux.go", []byte(session(limit))); len(got["K043"]) != 0 {
+		t.Fatal("K043 rejected a struct at its cap", got["K043"])
+	}
+	guard(t, "K043", "internal/driver/linux/linux_linux.go", session(limit+1))
+	if got := Check(t.TempDir(), "internal/spec/steps.go", []byte(strings.Replace(fields(40), "wide", "Step", 1))); len(got["K043"]) != 0 {
+		t.Fatal("K043 rejected a mirror struct", got["K043"])
 	}
 }

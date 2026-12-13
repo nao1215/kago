@@ -293,3 +293,69 @@ func checkDragPath(path string, f *ast.File, add func(string, string)) {
 		return true
 	})
 }
+
+// maxStructFields bounds the fields of a struct type. A struct past it holds
+// several responsibilities, and each field it gains makes the split harder.
+const maxStructFields = 16
+
+// mirrorStructs names, as package directory and type, the structs whose
+// fields mirror an outside vocabulary one to one, with the reason; they grow
+// with that vocabulary.
+var mirrorStructs = map[string]string{
+	"internal/spec.Step":    "one field per step key of the spec vocabulary",
+	"internal/engine.Trace": "one field per key of a step in the JSON report",
+}
+
+// pendingSplit is the reason of every struct in pendingSplits.
+const pendingSplit = "split pending (plan: structure review 2026-12-13)"
+
+// pendingSplits caps, as package directory and type, the structs that held
+// more than maxStructFields fields when K043 was introduced at the count they
+// held then, so none grows further before it is split.
+var pendingSplits = map[string]int{
+	"internal/driver/linux.session":    52,
+	"internal/dev/testapp.application": 37,
+	"internal/dev/testapp.wlApp":       34,
+	"internal/dev/testapp.cocoaApp":    34,
+	"internal/driver/wayland.session":  27,
+	"internal/driver/macos.session":    22,
+	"internal/engine.execution":        21,
+	"internal/dev/testapp.w32App":      20,
+	"internal/driver/windows.session":  17,
+}
+
+// checkStructSize rejects a struct type in a non-test file with more fields
+// than maxStructFields or, for a struct in pendingSplits, than its cap. Each
+// name of a field list counts, and an embedded field counts as one.
+func checkStructSize(path string, f *ast.File, add func(string, string)) {
+	if strings.HasSuffix(path, "_test.go") {
+		return
+	}
+	dir := filepath.ToSlash(filepath.Dir(path))
+	ast.Inspect(f, func(n ast.Node) bool {
+		typeSpec, ok := n.(*ast.TypeSpec)
+		if !ok {
+			return true
+		}
+		st, ok := typeSpec.Type.(*ast.StructType)
+		if !ok {
+			return true
+		}
+		name := dir + "." + typeSpec.Name.Name
+		if _, ok := mirrorStructs[name]; ok {
+			return true
+		}
+		fields := 0
+		for _, field := range st.Fields.List {
+			fields += max(len(field.Names), 1)
+		}
+		if limit, pending := pendingSplits[name]; pending {
+			if fields > limit {
+				add("K043", fmt.Sprintf("struct %s holds %d fields, over its cap of %d; %s", typeSpec.Name.Name, fields, limit, pendingSplit))
+			}
+		} else if fields > maxStructFields {
+			add("K043", fmt.Sprintf("struct %s holds %d fields, over %d", typeSpec.Name.Name, fields, maxStructFields))
+		}
+		return true
+	})
+}
