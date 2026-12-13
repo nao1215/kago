@@ -111,14 +111,23 @@ func OwnedProcess() process.Options {
 }
 
 // HostEnvironment is env without the entries that lead to the user's desktop
-// session: DBUS_SESSION_BUS_ADDRESS, through which a single-instance
-// application hands its launch to an instance on the user's desktop. app.env
-// can set it again.
+// session or tie the application's look to the host. It drops
+// DBUS_SESSION_BUS_ADDRESS, through which a single-instance application hands
+// its launch to an instance on the user's desktop, and the host's locale
+// (LANGUAGE and every LC_ entry), and sets AppDefaults, so an image approved
+// on one machine matches on another. app.env can set any of them again.
 func HostEnvironment(env []string) []string {
-	return slices.DeleteFunc(slices.Clone(env), func(entry string) bool {
-		return strings.HasPrefix(entry, "DBUS_SESSION_BUS_ADDRESS=")
+	env = slices.DeleteFunc(slices.Clone(env), func(entry string) bool {
+		key, _, _ := strings.Cut(entry, "=")
+		return key == "DBUS_SESSION_BUS_ADDRESS" || key == "LANGUAGE" || strings.HasPrefix(key, "LC_")
 	})
+	return process.Environment(env, AppDefaults)
 }
+
+// AppDefaults are the locale, time zone and scale every application starts
+// with unless app.env sets them: English text, UTC clocks and no toolkit
+// scaling, as on a CI runner.
+var AppDefaults = map[string]string{"LANG": "C.UTF-8", "TZ": "UTC", "GDK_SCALE": "1", "QT_SCALE_FACTOR": "1"}
 
 // CompositorEnvironment is the host environment for a private headless
 // wlroots compositor whose runtime directory is runtime: a pixman-rendered
