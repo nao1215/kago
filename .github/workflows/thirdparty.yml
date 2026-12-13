@@ -198,8 +198,11 @@ jobs:
           path: ${{ runner.temp }}/covdata
           if-no-files-found: ignore
           retention-days: 3
+      # An approval keeps its trace too: an image approved from the wrong
+      # frame shows only when a later check fails, and the trace tells when
+      # the approval captured it.
       - name: Keep failure evidence
-        if: failure() || steps.compare.outputs.evidence == 'true'
+        if: failure() || inputs.approve || steps.compare.outputs.evidence == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: thirdparty-evidence-${{ env.DISPLAY_SERVER }}-${{ matrix.app }}
