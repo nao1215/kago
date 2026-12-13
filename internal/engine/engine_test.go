@@ -491,6 +491,25 @@ func (d *failingDriver) Memory(ctx context.Context) (uint64, error) {
 	return d.fakeDriver.Memory(ctx)
 }
 
+// TestRunPassesAnApplicationThatQuits runs a last step that makes the
+// application quit: the frame after it finds no window, and the final memory
+// sample no process, and neither fails the scenario.
+func TestRunPassesAnApplicationThatQuits(t *testing.T) {
+	noSettle := false
+	key := "q"
+	suite, options := makeSpec(t)
+	options.Update = true
+	suite.Scenarios[0].Steps = []spec.Step{{Key: &key, AfterInput: &noSettle}}
+	device := &failingDriver{fakeDriver: newFake(), captureAfterInput: driver.Exited("application exited without a window", nil), memoryErr: driver.ErrExited}
+	result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+	if result.Error != "" || result.RSSEnd != nil {
+		t.Fatalf("a quitting application failed the scenario: %+v", result)
+	}
+	if len(result.Steps) != 1 || result.Steps[0].After != "" {
+		t.Fatalf("the step has an after frame of a quit application: %+v", result.Steps)
+	}
+}
+
 // TestRunReportsDriverFailures proves each driver failure around the steps
 // fails the scenario as an execution error that names it, and a failed
 // teardown is added to the error of the step that failed first.

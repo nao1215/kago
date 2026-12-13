@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/jezek/xgb/xproto"
 
@@ -33,6 +34,10 @@ type lastInput struct {
 	// mapped marks the windows mapped before the current input, so the
 	// input fence can tell the dialogs the input opened.
 	mapped uint64
+	// activated is set once the fence waited for the window manager to
+	// activate a window the input opened, so later fences of the same input
+	// do not wait again.
+	activated bool
 }
 
 // AwaitInputRead pings the client that received the last input twice, or,
@@ -55,7 +60,48 @@ func (s *session) awaitInputRead(ctx context.Context) error {
 	if err := s.fence(ctx); err != nil && !errors.Is(err, errNoPing) {
 		return fmt.Errorf("application did not read its input: %w", err)
 	}
-	return nil
+	return s.awaitActivation(ctx)
+}
+
+// activationWait bounds how long the input fence waits for the window
+// manager to activate a window the input opened. labwc activated a new
+// window 330 ms after it mapped on a loaded CI runner.
+const activationWait = time.Second
+
+// awaitActivation waits, once per input, until the window manager activated
+// one of the managed windows mapped since the input, or activationWait
+// passed. The engine settles again when the active client changed, so the
+// window that lost focus repaints its inactive state before a shot; without
+// the wait, an activation later than the settling's quiet interval went
+// unnoticed and the shot showed the window still active. A window manager
+// that does not activate the window, or an input that opened none, costs
+// nothing or the bound once; only the operation's own end is an error.
+func (s *session) awaitActivation(ctx context.Context) error {
+	if s.lastInput.activated {
+		return nil
+	}
+	var opened []xproto.Window
+	for _, window := range s.loop.mapped.since(s.lastInput.mapped) {
+		attrs, err := xproto.GetWindowAttributes(s.conn, window).Reply()
+		if err == nil && !attrs.OverrideRedirect && attrs.MapState == xproto.MapStateViewable {
+			opened = append(opened, window)
+		}
+	}
+	if len(opened) == 0 {
+		return nil
+	}
+	s.lastInput.activated = true
+	wait, cancel := context.WithTimeout(ctx, activationWait)
+	defer cancel()
+	err := driver.Poll(wait, linuxhost.PollInterval, func() (bool, error) {
+		return slices.Contains(opened, s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW")), nil
+	}, func(err error) error { return err })
+	// The bound passing is not an error: the window manager may keep the
+	// focus where it was.
+	if err != nil && ctx.Err() == nil {
+		return nil
+	}
+	return err
 }
 
 // fence pings the first of the fence targets that still exists twice, as

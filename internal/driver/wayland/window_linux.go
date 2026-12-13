@@ -231,7 +231,7 @@ func (s *session) SelectWindow(ctx context.Context, target driver.Window) error 
 				}
 			}
 			if linuxhost.Gone(s.App) {
-				return false, fmt.Errorf("window: %s: application exited without a window other than the subject: %w", driver.Active, s.App.Exit())
+				return false, driver.Exited(fmt.Sprintf("window: %s: application exited without a window other than the subject", driver.Active), s.App.Exit())
 			}
 			return false, nil
 		}, func(err error) error {
@@ -288,7 +288,7 @@ func (s *session) target(ctx context.Context) (rect, error) {
 			return ok, err
 		}
 		if linuxhost.Gone(s.App) {
-			return false, fmt.Errorf("application exited without a window: %w", s.App.Exit())
+			return false, driver.Exited("application exited without a window", s.App.Exit())
 		}
 		if !driver.WaitsForWindow(ctx) {
 			return false, driver.ErrWindowUnavailable

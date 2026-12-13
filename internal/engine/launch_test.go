@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -415,5 +416,41 @@ func TestLaunchErrorKeepsExpandedValuesOut(t *testing.T) {
 	want := `KGO4002: app.command "app --token ${env:KAGO_TEST_SECRET}" does not tokenize after expanding its references: cannot parse command: invalid command line string (kago explain KGO4002)`
 	if r.Error != want || !r.Execution {
 		t.Fatalf("error\n%q\nwant\n%q", r.Error, want)
+	}
+}
+
+// TestWorkdirRemoveRetries deletes a work directory that cannot be deleted
+// at first, as a file stays locked for a moment after a Windows process
+// ended, once deletion succeeds.
+func TestWorkdirRemoveRetries(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("a directory without write permission blocks deletion only for an ordinary user on Unix")
+	}
+	work, err := openWorkdir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	locked := filepath.Join(work.dir, "locked")
+	if err := os.MkdirAll(filepath.Join(locked, "inner"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	// #nosec G302 -- A test directory needs search permission; without write permission its entries cannot be deleted.
+	if err := os.Chmod(locked, 0500); err != nil {
+		t.Fatal(err)
+	}
+	released := make(chan error, 1)
+	go func() {
+		<-time.After(300 * time.Millisecond)
+		// #nosec G302 -- The test directory gets its owner's write permission back.
+		released <- os.Chmod(locked, 0700)
+	}()
+	if err := work.remove(); err != nil {
+		t.Fatalf("remove gave up: %v", err)
+	}
+	if err := <-released; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(work.dir); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("work directory remains: %v", err)
 	}
 }

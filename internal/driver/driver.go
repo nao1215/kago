@@ -427,6 +427,28 @@ var ErrWindowUnavailable = errors.New("the selected window is not mapped")
 // processes: the application exited, which a scenario may have asked for.
 var ErrExited = errors.New("the application's processes have exited")
 
+// Exited reports that the application exited while a driver operation
+// waited for one of its windows: text says what was missing and exit is the
+// application's exit status, nil when unknown. The error is ErrExited, so
+// the engine can tell an application that quit from a broken driver.
+func Exited(text string, exit error) error { return exitedError{text, exit} }
+
+type exitedError struct {
+	text string
+	exit error
+}
+
+// Error is the text, then the exit status when known.
+func (e exitedError) Error() string {
+	if e.exit == nil {
+		return e.text
+	}
+	return e.text + ": " + e.exit.Error()
+}
+
+// Unwrap makes the error ErrExited and the exit status.
+func (e exitedError) Unwrap() []error { return []error{ErrExited, e.exit} }
+
 type noWindowWaitKey struct{}
 
 // WithoutWindowWait makes Capture report ErrWindowUnavailable instead of
