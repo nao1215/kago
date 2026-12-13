@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-13
+
 ### Fixed
 
 - On macOS, a `click` with `times: 2` or more could reach a busy application as separate clicks. Before each further click kago waits for the application to read the one before, and that wait had no limit, so the next press could come after the double-click interval. The wait now ends after 200 ms.
@@ -295,7 +297,8 @@ Initial release.
 - Runs on Linux only: X11 applications under a headless labwc and Xwayland. kago builds on macOS and Windows, but `kago run` stops there with KGO3003.
 - Release archives for Linux amd64 and arm64 and a .deb package, with a cosign-signed `checksums.txt`, an SPDX SBOM per archive and SLSA build provenance.
 
-[Unreleased]: https://github.com/nao1215/kago/compare/v0.12.1...HEAD
+[Unreleased]: https://github.com/nao1215/kago/compare/v0.12.2...HEAD
+[0.12.2]: https://github.com/nao1215/kago/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/nao1215/kago/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/nao1215/kago/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/nao1215/kago/compare/v0.11.0...v0.11.1
