@@ -24,8 +24,25 @@ import (
 // an instance on the user's desktop.
 func TestSessionLeavesHostBus(t *testing.T) {
 	env := HostEnvironment([]string{"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus", "KEEP=yes", "DBUS_SESSION_BUS_ADDRESSX=other"})
-	if !slices.Equal(env, []string{"KEEP=yes", "DBUS_SESSION_BUS_ADDRESSX=other"}) {
+	if !slices.Equal(env[:2], []string{"KEEP=yes", "DBUS_SESSION_BUS_ADDRESSX=other"}) || len(env) != 2+len(AppDefaults) {
 		t.Fatal(env)
+	}
+}
+
+// TestHostEnvironmentReplacesLocale starts applications in English, in UTC and
+// unscaled whatever the host uses, and keeps what app.env sets over that.
+func TestHostEnvironmentReplacesLocale(t *testing.T) {
+	host := []string{"LANG=ja_JP.UTF-8", "LC_ALL=ja_JP.UTF-8", "LC_TIME=ja_JP.UTF-8", "LANGUAGE=ja", "TZ=Asia/Tokyo", "GDK_SCALE=2", "QT_SCALE_FACTOR=2", "LCX=keep"}
+	env := HostEnvironment(host)
+	slices.Sort(env)
+	if want := []string{"GDK_SCALE=1", "LANG=C.UTF-8", "LCX=keep", "QT_SCALE_FACTOR=1", "TZ=UTC"}; !slices.Equal(env, want) {
+		t.Fatalf("HostEnvironment(%q) = %q, want %q", host, env, want)
+	}
+	app := process.Environment(env, map[string]string{"LANG": "ja_JP.UTF-8", "TZ": "Asia/Tokyo"})
+	for _, want := range []string{"LANG=ja_JP.UTF-8", "TZ=Asia/Tokyo"} {
+		if !slices.Contains(app, want) {
+			t.Errorf("app.env lost %s: %q", want, app)
+		}
 	}
 }
 
