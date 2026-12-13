@@ -138,6 +138,11 @@ vars:
   status_x: {x11: 24, wayland: 4}
   status_y: {x11: 712, wayland: 742}
   status_width: {x11: 420, wayland: 440}
+  # The chooser's Accessed cell, which sits lower and further left under
+  # sway, below the header bar the chooser draws itself.
+  accessed_x: {x11: 1018, wayland: 936}
+  accessed_y: {x11: 24, wayland: 70}
+  accessed_width: {x11: 78, wayland: 88}
 settling:
   stable_for: 400ms
   timeout: 15s
@@ -276,9 +281,9 @@ scenarios:
   - shot:
       name: feature-dialog-open
       masks:
-      - - 1018
-        - 24
-        - 78
+      - - "${accessed_x}"
+        - "${accessed_y}"
+        - "${accessed_width}"
         - 30
     window: active
   - key: esc
