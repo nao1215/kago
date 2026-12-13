@@ -214,7 +214,8 @@ func serverCrash(output string) string {
 }
 
 // ending holds the X11 socket end closes and the outcome of end. mu guards
-// every field, which the watchdog of bounded writes.
+// every field, because the watchdog of bounded writes calls end from its own
+// goroutine.
 type ending struct {
 	mu sync.Mutex
 	// socket carries the session's conn.
