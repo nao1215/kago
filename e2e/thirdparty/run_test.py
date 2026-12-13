@@ -241,14 +241,44 @@ class RunnerContracts(unittest.TestCase):
         seen = set()
         for entry in document['failures']:
             with self.subTest(entry=entry):
-                self.assertLessEqual(set(entry), {'app', 'scenario', 'reason', 'intermittent'})
+                self.assertLessEqual(set(entry), {'app', 'scenario', 'reason', 'intermittent', 'display'})
+                self.assertIn(entry.get('display', 'x11'), ('x11', 'wayland'))
                 spec = runner.SPECS/(entry['app']+'.kago.yaml')
                 self.assertTrue(spec.is_file(), 'no spec for '+entry['app'])
                 names = [scenario['name'] for scenario in yaml.safe_load(spec.read_text())['scenarios']]
                 self.assertIn(entry['scenario'], names)
                 self.assertGreaterEqual(len(entry.get('reason', '').strip()), 20)
-                self.assertNotIn(entry['scenario'], seen)
-                seen.add(entry['scenario'])
+                key = (entry.get('display', 'x11'), entry['scenario'])
+                self.assertNotIn(key, seen)
+                seen.add(key)
+
+    def test_known_failures_apply_to_their_display(self):
+        # An entry without a display is an X11 one, so a Wayland failure needs its own entry.
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary)/'known_failures.yaml'
+            path.write_text('version: 1\nfailures:\n'
+                            '- {app: case, scenario: a, reason: fails under X11 for a reason}\n'
+                            '- {app: case, scenario: b, display: wayland, reason: fails under Wayland for a reason}\n')
+            self.assertEqual({'a'}, set(runner.known_failures(path)))
+            self.assertEqual({'b'}, set(runner.known_failures(path, 'wayland')))
+
+    def test_run_passes_the_display_to_kago(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary); specs = root/'specs'; specs.mkdir()
+            calls = []
+            def fake(argv, log, timeout, environment):
+                calls.append(argv)
+                return {'exit': 0, 'timeout': False, 'seconds': 0}
+            document = {'app': {'command': 'app'}, 'scenarios': [{'name': 'case'}]}
+            with patch.object(runner, 'SPECS', specs), patch.object(runner, 'execute', side_effect=fake):
+                runner.run_app('case', document, root/'out', 'check', 1, 'wayland')
+            self.assertEqual('wayland', calls[0][calls[0].index('--display')+1])
+
+    def test_approval_metadata_is_kept_per_display(self):
+        # A Wayland approval must not overwrite the X11 record of the same app.
+        self.assertEqual('case.json', runner.metadata_name({'app': 'case', 'display': 'x11'}))
+        self.assertEqual('case.json', runner.metadata_name({'app': 'case'}))
+        self.assertEqual('case.wayland.json', runner.metadata_name({'app': 'case', 'display': 'wayland'}))
 
     def test_known_failures_judge_expected_stale_and_unexpected(self):
         known = {'a': {'reason': 'x'}, 'b': {'reason': 'x', 'intermittent': True}}

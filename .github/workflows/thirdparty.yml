@@ -6,8 +6,8 @@ name: Third-party applications
 #
 # Approved images come from this image, not from a workstation: fonts, themes
 # and package versions differ. To approve:
-#   gh workflow run thirdparty.yml -R nao1215/kago --ref <branch> -f approve=true [-f app=<name>]
-# Each passing application uploads "thirdparty-approved-<app>", whose content
+#   gh workflow run thirdparty.yml -R nao1215/kago --ref <branch> -f approve=true [-f app=<name>] [-f display=wayland]
+# Each passing application uploads "thirdparty-approved-<display>-<app>", whose content
 # mirrors the repository (e2e/thirdparty/...): new and changed images, the
 # approval metadata and the spec with its updated "Approved-with" line, plus
 # deleted-files.txt naming baselines the approval dropped. Download and commit:
@@ -34,12 +34,17 @@ on:
         description: Run only this application (spec name without .kago.yaml); empty runs all.
         type: string
         default: ""
+      display:
+        description: Where kago drives the applications, x11 (XWayland under labwc) or wayland (native Wayland under sway, approved images in linux-wayland-*).
+        type: choice
+        options: [x11, wayland]
+        default: x11
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.approve && 'approve' || 'check' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.approve && 'approve' || 'check' }}-${{ inputs.display || 'x11' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -78,6 +83,7 @@ jobs:
         app: ${{ fromJSON(needs.list.outputs.apps) }}
     env:
       APP: ${{ matrix.app }}
+      DISPLAY_SERVER: ${{ inputs.display || 'x11' }}
       PYTHONDONTWRITEBYTECODE: "1"
       # The Rust toolchain the CRATES apps in run.py are built with.
       RUST_TOOLCHAIN: "1.100.0"
@@ -122,7 +128,7 @@ jobs:
       - uses: $/.github/actions/setup-kago
         with:
           gui: "true"
-          packages: ${{ steps.packages.outputs.list }} fonts-noto-cjk python3-yaml pkg-config
+          packages: ${{ steps.packages.outputs.list }} fonts-noto-cjk python3-yaml pkg-config ${{ inputs.display == 'wayland' && 'sway' || '' }}
 
       - name: Install the pinned Rust toolchain
         if: matrix.app == 'egui' || matrix.app == 'iced'
@@ -156,20 +162,20 @@ jobs:
         id: compare
         if: ${{ !inputs.approve }}
         run: |
-          python3 e2e/thirdparty/run.py --app "$APP" --timeout 480
+          python3 e2e/thirdparty/run.py --app "$APP" --display "$DISPLAY_SERVER" --timeout 480
           if jq -e 'any(.[]; .status != "passed")' plan/verify/thirdparty-*/summary.json > /dev/null; then
             echo "evidence=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Approve new images
         if: ${{ inputs.approve }}
-        run: python3 e2e/thirdparty/run.py --app "$APP" --approve --timeout 480
+        run: python3 e2e/thirdparty/run.py --app "$APP" --display "$DISPLAY_SERVER" --approve --timeout 480
 
       - name: Upload the approved images
         if: ${{ inputs.approve }}
         uses: $/.github/actions/upload-approved
         with:
-          name: thirdparty-approved-${{ matrix.app }}
+          name: thirdparty-approved-${{ env.DISPLAY_SERVER }}-${{ matrix.app }}
           path: e2e/thirdparty
 
       - name: Upload the coverage data
@@ -184,7 +190,7 @@ jobs:
         if: failure() || steps.compare.outputs.evidence == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: thirdparty-evidence-${{ matrix.app }}
+          name: thirdparty-evidence-${{ env.DISPLAY_SERVER }}-${{ matrix.app }}
           path: plan/verify/thirdparty-*/
           retention-days: 7
 

@@ -26,14 +26,10 @@ app:
     LC_ALL: C.UTF-8
     TZ: UTC
     GTK_THEME: Adwaita:light
-    GDK_BACKEND: x11
-    QT_QPA_PLATFORM: xcb
     QT_STYLE_OVERRIDE: Fusion
     QT_SCALE_FACTOR: '1'
     GDK_SCALE: '1'
     GSETTINGS_BACKEND: memory
-    SDL_VIDEODRIVER: x11
-    WINIT_UNIX_BACKEND: x11
     # Rerun records no analytics when CI is set.
     CI: 'true'
     DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus

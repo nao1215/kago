@@ -1,7 +1,8 @@
 # Scenarios expected to fail when run.py compares on the CI image. A listed
 # scenario that fails does not fail the run; one that passes fails the run until
 # its entry is removed, unless the entry is marked intermittent. Unlisted
-# failures fail the run. Approval runs ignore this list.
+# failures fail the run. Approval runs ignore this list. An entry applies to
+# the display in its display key, x11 or wayland; without one, to x11.
 #
 # "No CI baseline" means the application's CI approval fails in another of its
 # scenarios, so nothing of it is approved yet and the comparison has no image.
