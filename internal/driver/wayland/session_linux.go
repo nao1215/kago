@@ -139,17 +139,26 @@ func (s *session) bounded(ctx context.Context, op func(context.Context) error) e
 		}
 	})
 	err := op(ctx)
-	if stop() || err == nil {
-		return err
+	woke := !stop()
+	if err == nil {
+		return nil
 	}
-	// The operation failed after its context ended; a socket that could
-	// not be woken is part of why. The context's end is the cause: a write
-	// the past deadline stopped reports only an i/o timeout, which a caller
-	// whose wait expired would take for a broken connection.
-	<-woken
-	if cause := ctx.Err(); !errors.Is(err, cause) {
+	// A failure once the context ended has that end as its cause: a write
+	// the socket's deadline stopped reports only an i/o timeout, which a
+	// caller whose wait expired would take for a broken connection. The
+	// deadline armed above can stop it before the wake-up runs, and even
+	// before the context's own timer fires.
+	if deadline, ok := ctx.Deadline(); ok && errors.Is(err, os.ErrDeadlineExceeded) && !time.Now().Before(deadline) {
+		<-ctx.Done()
+	}
+	if cause := ctx.Err(); cause != nil && !errors.Is(err, cause) {
 		err = fmt.Errorf("%w: %w", cause, err)
 	}
+	if !woke {
+		return err
+	}
+	// A socket that could not be woken is part of why it failed.
+	<-woken
 	return errors.Join(err, interrupted)
 }
 
