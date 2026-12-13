@@ -278,8 +278,11 @@ func RunWith(ctx context.Context, dir string, env []string, options Options, nam
 
 // Log stores bounded process output and coalesces change notifications.
 type Log struct {
-	mu   sync.Mutex
-	text string
+	mu sync.Mutex
+	// buf holds the output; its last LogLimit bytes are retained. It grows
+	// to twice LogLimit before the retained end moves to its start, so a
+	// write copies its own bytes, not the whole retained output.
+	buf []byte
 	// Changed announces appended output without blocking the child.
 	Changed chan struct{}
 }
@@ -294,9 +297,9 @@ const LogLimit = 1 << 20
 func (l *Log) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.text += string(p)
-	if len(l.text) > LogLimit {
-		l.text = l.text[len(l.text)-LogLimit:]
+	l.buf = append(l.buf, p...)
+	if len(l.buf) > 2*LogLimit {
+		l.buf = append(l.buf[:0], l.buf[len(l.buf)-LogLimit:]...)
 	}
 	select {
 	case l.Changed <- struct{}{}:
@@ -306,7 +309,11 @@ func (l *Log) Write(p []byte) (int, error) {
 }
 
 // String returns the retained output without racing child writes.
-func (l *Log) String() string { l.mu.Lock(); defer l.mu.Unlock(); return l.text }
+func (l *Log) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return string(l.buf[max(0, len(l.buf)-LogLimit):])
+}
 
 // Tail returns the end of the retained output an error message quotes, as
 // Tail(l.String(), QuoteLimit).
