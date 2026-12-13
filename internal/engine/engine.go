@@ -127,7 +127,11 @@ func Run(ctx context.Context, suite *spec.Spec, scenario spec.Scenario, factory 
 		if err == nil {
 			result.RSSEnd = &rss
 		}
-		out.fail(err)
+		// An application that exited, as a quit shortcut in the last step
+		// makes it, has no end RSS; Stop still fails an unclean exit.
+		if !errors.Is(err, driver.ErrExited) {
+			out.fail(err)
+		}
 	}()
 	if err := e.steps(ctx, scenario.Steps, &result); err != nil {
 		out.fail(err)

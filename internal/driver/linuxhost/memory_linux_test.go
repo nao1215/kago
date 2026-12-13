@@ -4,12 +4,15 @@ package linuxhost
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/nao1215/kago/internal/driver"
 )
 
 func procFixture(t *testing.T, root string, pid, parent int, pages uint64) {
@@ -46,8 +49,8 @@ func TestResidentTree(t *testing.T) {
 	if _, err := residentTree(ctx, root, 10, 4096); err == nil {
 		t.Fatal("cancellation ignored")
 	}
-	if _, err := residentTree(context.Background(), root, 99, 4096); err == nil {
-		t.Fatal("missing root accepted")
+	if _, err := residentTree(context.Background(), root, 99, 4096); !errors.Is(err, driver.ErrExited) {
+		t.Fatal("a missing root is not reported as exited:", err)
 	}
 	if _, err := residentTree(context.Background(), root, 10, ^uint64(0)); err == nil {
 		t.Fatal("overflow accepted")

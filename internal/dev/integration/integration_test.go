@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -257,7 +258,16 @@ func verifyTrace(t *testing.T, dir string) {
 	}
 }
 
+// TestHeadlessCancellation checks that kago, stopped by Ctrl-C, by kill or
+// timeout (SIGTERM) or by a closed terminal (SIGHUP), cancels the running
+// step, writes the report and removes the display and scenario directories.
 func TestHeadlessCancellation(t *testing.T) {
+	for _, signal := range []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP} {
+		t.Run(signal.String(), func(t *testing.T) { cancellation(t, signal) })
+	}
+}
+
+func cancellation(t *testing.T, signal os.Signal) {
 	app, binary := os.Getenv("KAGO_TESTAPP"), os.Getenv("KAGO_BIN")
 	if app == "" || binary == "" {
 		t.Fatal("KAGO_TESTAPP and KAGO_BIN must identify built executables")
@@ -306,7 +316,7 @@ func TestHeadlessCancellation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := owned.Signal(os.Interrupt); err != nil {
+	if err := owned.Signal(signal); err != nil {
 		t.Fatal(err)
 	}
 	if err := child.Wait(); err == nil || err.Error() != "exit status 4" {
@@ -545,6 +555,36 @@ func TestHeadlessApplicationExit(t *testing.T) {
 				t.Fatalf("missing exit diagnosis: %s", report)
 			}
 		})
+	}
+}
+
+// TestHeadlessApplicationQuitsItself checks that a scenario whose last step
+// makes the application exit cleanly, as a quit shortcut does, passes: the
+// final memory sample finds no process and leaves rss_end out instead of
+// failing the run.
+func TestHeadlessApplicationQuitsItself(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "quit.kago.yaml")
+	suite := "version: '1'\napp: {command: %q, size: [320, 240], timeout: 60s}\nscenarios: [{name: quit, steps: [{shot: before}, {key: q, after_input: false}]}]\n"
+	// #nosec G703 -- The fixture is written inside the test-owned directory.
+	if err := os.WriteFile(path, []byte(fmt.Sprintf(suite, app)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	// #nosec G304 -- The report was generated in the test-owned directory.
+	report, err := os.ReadFile(filepath.Join(dir, "trace", "report.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(report, []byte(`"rss_end_bytes"`)) {
+		t.Fatalf("an exited application has an end RSS: %s", report)
 	}
 }
 

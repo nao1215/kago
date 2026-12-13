@@ -273,7 +273,8 @@ type Driver interface {
 	Capture(context.Context) (*image.RGBA, error)
 	// Changes signals that pixels may have changed; closure means the driver stopped.
 	Changes() <-chan struct{}
-	// Memory returns resident bytes for the launched process tree, excluding the compositor.
+	// Memory returns resident bytes for the launched process tree, excluding
+	// the compositor. It returns ErrExited once none of its processes runs.
 	Memory(context.Context) (uint64, error)
 	// Output returns what the application wrote to its standard output and
 	// error since the session started, and a channel that receives a value
@@ -421,6 +422,10 @@ func OperationTimeout(ctx context.Context) time.Duration {
 // ErrWindowUnavailable reports a capture under WithoutWindowWait of a
 // selected client that is not mapped, such as a subject a wizard hid.
 var ErrWindowUnavailable = errors.New("the selected window is not mapped")
+
+// ErrExited reports a Memory sample that found none of the application's
+// processes: the application exited, which a scenario may have asked for.
+var ErrExited = errors.New("the application's processes have exited")
 
 type noWindowWaitKey struct{}
 

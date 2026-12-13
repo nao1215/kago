@@ -12,6 +12,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/process"
 )
 
@@ -102,7 +103,7 @@ func residentTree(ctx context.Context, root string, pid int, pageSize uint64) (u
 	original, ok := processes[pid]
 	members := tree(processes, pid)
 	if len(members) == 0 {
-		return 0, fmt.Errorf("process group %d disappeared before RSS sample", pid)
+		return 0, fmt.Errorf("process group %d: %w", pid, driver.ErrExited)
 	}
 	var pages uint64
 	for _, id := range members {

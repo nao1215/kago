@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"unsafe"
 
+	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/process"
 	win "golang.org/x/sys/windows"
 )
@@ -150,7 +151,7 @@ func (j *job) memory(ctx context.Context) (uint64, error) {
 		return 0, err
 	}
 	if len(ids) == 0 {
-		return 0, errors.New("the application has no running process")
+		return 0, driver.ErrExited
 	}
 	var total uint64
 	for _, id := range ids {
