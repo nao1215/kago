@@ -10,6 +10,8 @@ Commands:
   version                     Print version
   help                        Show help
 Run options: --parallel N --keep-shots --debug-steps
+             --run REGEXP (only the scenarios whose names match, as go test -run;
+               one that matches none is an error)
              --report console|json|junit|gha|tap (default console)
              --artifacts-dir DIR (default .kago; every captured shot is also written to
                DIR/__screens__/<platform>-<width>x<height>/<scenario>/<shot>.png,

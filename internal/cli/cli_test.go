@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/nao1215/kago/internal/engine"
+	"github.com/nao1215/kago/internal/spec"
 )
 
 func TestExitCodes(t *testing.T) {
@@ -281,6 +282,41 @@ func TestExitCodeOfResults(t *testing.T) {
 	} {
 		if got := exitCode(results, false); got != want {
 			t.Errorf("%+v: exit %d, want %d", results, got, want)
+		}
+	}
+}
+
+// TestSelectJobs keeps the scenarios --run matches, keeps all without it, and
+// refuses a pattern that matches none or does not compile.
+func TestSelectJobs(t *testing.T) {
+	var jobs []job
+	for _, name := range []string{"save", "save-as", "menu", "drag"} {
+		jobs = append(jobs, job{scenario: spec.Scenario{Name: name}})
+	}
+	names := func(js []job) []string {
+		var out []string
+		for _, j := range js {
+			out = append(out, j.scenario.Name)
+		}
+		return out
+	}
+	for pattern, want := range map[string][]string{
+		"":         {"save", "save-as", "menu", "drag"},
+		"save":     {"save", "save-as"},
+		"^save$":   {"save"},
+		"menu|^dr": {"menu", "drag"},
+	} {
+		got, err := selectJobs(jobs, pattern)
+		if err != nil || !slices.Equal(names(got), want) {
+			t.Errorf("--run %q kept %q, %v; want %q", pattern, names(got), err, want)
+		}
+	}
+	if len(jobs) != 4 {
+		t.Fatal("selectJobs changed its input")
+	}
+	for pattern, text := range map[string]string{"^nothing$": "matches no scenario name", "(": "--run: error parsing regexp"} {
+		if _, err := selectJobs(jobs, pattern); err == nil || !strings.Contains(err.Error(), text) || !strings.Contains(err.Error(), "KGO3") {
+			t.Errorf("--run %q: %v", pattern, err)
 		}
 	}
 }
