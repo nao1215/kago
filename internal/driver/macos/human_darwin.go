@@ -3,8 +3,21 @@
 package macos
 
 import (
+	"sync/atomic"
+	"time"
+
 	"github.com/nao1215/kago/internal/diag"
 )
+
+// inputSource tells the input kago posts from the input people send.
+type inputSource struct {
+	// hidBaseline holds the HID system's counters when the session
+	// started; human holds the KGO4006 error once they moved.
+	hidBaseline hidCounts
+	human       atomic.Pointer[error]
+	// posted is when the last Input began posting events, zero before.
+	posted time.Time
+}
 
 // hidCounts are the event counters of the HID system: what keyboards,
 // mice and people sent. kago posts its own events after the HID system, so
@@ -23,15 +36,15 @@ type hidCounts struct {
 // humanInput returns the KGO4006 error once the HID system counted an
 // event since the session started, and keeps returning it.
 func (s *session) humanInput() error {
-	if err := s.human.Load(); err != nil {
+	if err := s.input.human.Load(); err != nil {
 		return *err
 	}
 	now := readHID()
-	if now == s.hidBaseline {
+	if now == s.input.hidBaseline {
 		return nil
 	}
 	human := diag.HumanInput.Errorf("the keyboard or mouse sent input kago did not send: %d key presses, %d button presses, %d pointer moves, %d wheel events",
-		now.Keys-s.hidBaseline.Keys, now.Buttons-s.hidBaseline.Buttons, now.Moves-s.hidBaseline.Moves, now.Wheel-s.hidBaseline.Wheel)
-	s.human.CompareAndSwap(nil, &human)
-	return *s.human.Load()
+		now.Keys-s.input.hidBaseline.Keys, now.Buttons-s.input.hidBaseline.Buttons, now.Moves-s.input.hidBaseline.Moves, now.Wheel-s.input.hidBaseline.Wheel)
+	s.input.human.CompareAndSwap(nil, &human)
+	return *s.input.human.Load()
 }

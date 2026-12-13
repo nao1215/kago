@@ -19,12 +19,14 @@ type device struct {
 	changes chan struct{}
 }
 
-// Device is a driver whose calls are recorded. It counts frame changes and
-// reports the driver's state whether or not the driver does: without them
-// the count is not kept and the state is nil.
+// Device is a driver whose calls are recorded. It counts frame changes,
+// reports when input was posted and reports the driver's state whether or
+// not the driver does: without them the count is not kept, no posting time
+// is known and the state is nil.
 type Device interface {
 	driver.Driver
 	driver.FrameWatcher
+	driver.Poster
 	driver.Inspector
 }
 
@@ -77,7 +79,12 @@ func (d *device) Input(ctx context.Context, in driver.Input) error {
 	d.rec.add("engine", "input sent", detail)
 	start := time.Now()
 	err := d.Driver.Input(ctx, in)
-	d.call("input delivered", start, err, nil)
+	var delivered map[string]any
+	if posted, ok := d.Posted(); ok {
+		// The time the driver spent finding and raising the window first.
+		delivered = map[string]any{"posted_ms": millis(posted.Sub(start))}
+	}
+	d.call("input delivered", start, err, delivered)
 	return err
 }
 
@@ -145,6 +152,15 @@ func (d *device) FrameChanges() (uint64, bool) {
 		return w.FrameChanges()
 	}
 	return 0, false
+}
+
+// Posted returns when the driver began posting the last input, when it
+// reports that.
+func (d *device) Posted() (time.Time, bool) {
+	if p, ok := d.Driver.(driver.Poster); ok {
+		return p.Posted()
+	}
+	return time.Time{}, false
 }
 
 // Inspect returns the driver's state when the driver offers it.

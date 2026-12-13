@@ -273,7 +273,7 @@ func (s *session) watch(ctx context.Context) {
 			return false, nil
 		}
 		sampled = time.Now()
-		known := s.human.Load() != nil
+		known := s.input.human.Load() != nil
 		if s.humanInput() != nil && !known {
 			// Wake a waiting engine; its next operation reports the input.
 			s.notify()
