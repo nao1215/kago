@@ -58,7 +58,7 @@ func (s *session) awaitHandled(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	limit := idleShare + 2*s.background
+	limit := idleShare + 2*s.lastInput.background
 	before := cpuTimes("/proc", members)
 	samples := []cpuSample{{at: time.Now()}}
 	wait, cancel := context.WithTimeout(ctx, handleWait)
@@ -73,7 +73,7 @@ func (s *session) awaitHandled(ctx context.Context) error {
 		// The cap ends the wait as idle does; only the caller's end fails it.
 		return ctx.Err()
 	})
-	s.mark = &cpuMark{at: time.Now(), members: members, times: before}
+	s.lastInput.mark = &cpuMark{at: time.Now(), members: members, times: before}
 	if errors.Is(err, context.DeadlineExceeded) {
 		// The application read its input; a deadline met while it works
 		// leaves the rest to settling.
@@ -86,14 +86,14 @@ func (s *session) awaitHandled(ctx context.Context) error {
 // mark, when the mark is at least idleWindow old, and drops the mark so
 // later inputs before the next wait keep the share.
 func (s *session) markBackground() {
-	if s.mark == nil {
+	if s.lastInput.mark == nil {
 		return
 	}
-	mark := s.mark
-	s.mark = nil
-	s.background = 0
+	mark := s.lastInput.mark
+	s.lastInput.mark = nil
+	s.lastInput.background = 0
 	if elapsed := time.Since(mark.at); elapsed >= idleWindow {
-		s.background = float64(cpuGrowth(mark.times, cpuTimes("/proc", mark.members))) / float64(elapsed)
+		s.lastInput.background = float64(cpuGrowth(mark.times, cpuTimes("/proc", mark.members))) / float64(elapsed)
 	}
 }
 

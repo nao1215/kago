@@ -49,14 +49,14 @@ func TestHumanInputStopsTheSession(t *testing.T) {
 	if err := poll(ctx, func() (bool, error) { return s.monitor.injected.Load() > 0 && keyDown(shift.code), nil }, nil); err != nil {
 		t.Fatalf("the hooks never saw kago's shift press: %v", err)
 	}
-	for len(s.changes) > 0 {
-		<-s.changes
+	for len(s.Changes()) > 0 {
+		<-s.Changes()
 	}
 	human := mouseHookInfo{pt: point{1, 2}}
 	// #nosec G103 -- The hook procedure reads the MSLLHOOKSTRUCT it is given.
 	mouseHook(0, 0x200, uintptr(unsafe.Pointer(&human)))
 	select {
-	case <-s.changes:
+	case <-s.Changes():
 	case <-ctx.Done():
 		t.Fatal("Changes did not wake after human input")
 	}

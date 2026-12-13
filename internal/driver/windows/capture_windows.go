@@ -216,23 +216,20 @@ func screenRegion(r image.Rectangle) (img *image.RGBA, err error) {
 
 // watch signals Changes whenever the application's shown windows, their
 // places or the screen pixels under their client areas differ from the last
-// sample, and when a sample fails, until ctx ends; then it closes Changes. It
-// reads the screen, not the windows, so the application handles no message
-// for it. Window events signal Changes as well, through the monitor.
-func (s *session) watch(ctx context.Context) {
-	defer close(s.changes)
+// sample, and when a sample fails, until ctx ends; it runs on s.sampling,
+// which closes Changes after it. It reads the screen, not the windows, so
+// the application handles no message for it. Window events signal Changes
+// as well, through the monitor.
+func (s *session) watch(ctx context.Context) error {
 	var last uint64
-	err := poll(ctx, func() (bool, error) {
+	return poll(ctx, func() (bool, error) {
 		sum, err := s.sample()
 		if err != nil || sum != last {
 			last = sum
-			s.notify()
+			s.sampling.Notify()
 		}
 		return false, nil
 	}, nil)
-	if !errors.Is(err, context.Canceled) {
-		s.notify()
-	}
 }
 
 // sample hashes the shown windows of the application, their client areas
@@ -255,12 +252,4 @@ func (s *session) sample() (uint64, error) {
 		h.Write(img.Pix)
 	}
 	return h.Sum64(), nil
-}
-
-// notify signals Changes without blocking; one pending signal covers many changes.
-func (s *session) notify() {
-	select {
-	case s.changes <- struct{}{}:
-	default:
-	}
 }
