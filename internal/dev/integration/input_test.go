@@ -165,8 +165,9 @@ func TestHeadlessBusyApplicationReadsInputLate(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if test.key == "y" {
-				// AwaitInputRead sees the client read the key, not handle it.
-				skipOn(t, "wayland", "the Wayland driver cannot tell a key read from a key handled")
+				// The Wayland driver tells a key handled by the client's CPU
+				// use, and y sleeps.
+				skipOn(t, "wayland", "the Wayland driver cannot tell a key read from a key handled by a sleeping client")
 			}
 			dir := t.TempDir()
 			retainFailure(t, dir)
