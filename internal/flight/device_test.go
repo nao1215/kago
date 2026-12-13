@@ -161,3 +161,37 @@ func TestWrapForwardsFrameChanges(t *testing.T) {
 		t.Fatalf("FrameChanges of a driver without a count = %d, %t", n, ok)
 	}
 }
+
+// posting is a driver that posts each input a moment after Input begins.
+type posting struct {
+	driver.Driver
+	posted time.Time
+}
+
+func (p *posting) Input(context.Context, driver.Input) error {
+	p.posted = time.Now().Add(5 * time.Millisecond)
+	return nil
+}
+
+func (p *posting) Posted() (time.Time, bool) { return p.posted, !p.posted.IsZero() }
+
+func TestWrapForwardsAndRecordsPosting(t *testing.T) {
+	inner := &posting{}
+	r := New()
+	d := Wrap(inner, r)
+	if _, ok := d.Posted(); ok {
+		t.Fatal("a posting time before any input")
+	}
+	if err := d.Input(context.Background(), driver.Input{Kind: driver.Key, Text: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	if posted, ok := d.Posted(); !ok || !posted.Equal(inner.posted) {
+		t.Fatalf("Posted = %v, %t", posted, ok)
+	}
+	if ms, ok := eventsOf(r)["engine input delivered"].Detail["posted_ms"].(float64); !ok || ms <= 0 {
+		t.Fatalf("input delivered: %v", eventsOf(r)["engine input delivered"].Detail)
+	}
+	if _, ok := Wrap(inspectless{}, New()).Posted(); ok {
+		t.Fatal("a posting time from a driver that does not report one")
+	}
+}

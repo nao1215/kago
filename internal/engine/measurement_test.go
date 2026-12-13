@@ -527,6 +527,45 @@ func TestMeasuredInputWaitsForTheFirstChange(t *testing.T) {
 	}
 }
 
+// preparingDriver takes prepare to find and raise the window before it
+// posts each input, and reports when it posted.
+type preparingDriver struct {
+	*measuredDriver
+	prepare time.Duration
+	posted  time.Time
+}
+
+func (d *preparingDriver) Input(ctx context.Context, in driver.Input) error {
+	<-time.After(d.prepare)
+	d.posted = time.Now()
+	return d.measuredDriver.Input(ctx, in)
+}
+
+func (d *preparingDriver) Posted() (time.Time, bool) { return d.posted, !d.posted.IsZero() }
+
+// TestMeasuredLatencyStartsWhenPosted proves a recorded input's latency
+// starts when the driver posted it: the time the driver took to prepare
+// stays in the input's delivery time and out of the sample.
+func TestMeasuredLatencyStartsWhenPosted(t *testing.T) {
+	suite, options := makeSpec(t)
+	key := "x"
+	suite.Scenarios[0].Steps = []spec.Step{{Key: &key, Record: &spec.Record{Name: "op"}}}
+	prepare := 300 * time.Millisecond
+	d := &preparingDriver{measuredDriver: &measuredDriver{fakeDriver: newFake(), rss: []uint64{100}}, prepare: prepare}
+	result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
+	if result.Error != "" {
+		t.Fatal(result.Error)
+	}
+	trace := result.Steps[0]
+	if trace.InputDuration < prepare {
+		t.Fatal("delivery omits the preparation", trace.InputDuration)
+	}
+	// The fake repaints as it posts, so the sample is one capture long.
+	if m := trace.Measurement; m == nil || m.Duration >= prepare {
+		t.Fatalf("measurement %+v includes the preparation", m)
+	}
+}
+
 // TestMetricsOutputKeepsAForeignFile proves --metrics-out replaces or
 // removes only an empty file or earlier metrics: a file of other content,
 // such as a spec given as the output by mistake, is kept and refused,

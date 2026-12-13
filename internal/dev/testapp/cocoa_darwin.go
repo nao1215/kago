@@ -314,10 +314,13 @@ func (a *cocoaApp) changeState(state uint32) error {
 		a.showMain()
 	}
 	a.state = state
+	// Read before the write: kago can read the file before this thread
+	// returns from writing it.
+	idle := time.Now()
 	if err := a.signal("idle"); err != nil {
 		return err
 	}
-	if err := timeline("idle", time.Now()); err != nil {
+	if err := timeline("idle", idle); err != nil {
 		return err
 	}
 	a.draw()

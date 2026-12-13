@@ -32,6 +32,7 @@ var (
 	_ driver.Driver       = (*session)(nil)
 	_ driver.Inspector    = (*session)(nil)
 	_ driver.FrameWatcher = (*session)(nil)
+	_ driver.Poster       = (*session)(nil)
 	_ driver.Scaled       = (*session)(nil)
 )
 
@@ -63,14 +64,12 @@ type session struct {
 	lastSample, longestSample atomic.Int64
 	// frameChanges is the count FrameChanges reports.
 	frameChanges atomic.Uint64
-	// hidBaseline holds the HID system's counters when the session
-	// started; human holds the KGO4006 error once they moved.
-	hidBaseline hidCounts
-	human       atomic.Pointer[error]
-	changes     chan struct{}
-	stopWatch   context.CancelFunc
-	watched     chan struct{}
-	closed      chan struct{}
+	// input tells kago's input from a person's.
+	input     inputSource
+	changes   chan struct{}
+	stopWatch context.CancelFunc
+	watched   chan struct{}
+	closed    chan struct{}
 }
 
 // New prepares a session whose application client area is width by height,
@@ -99,7 +98,7 @@ func New(ctx context.Context, width, height int) (driver.Driver, error) {
 		return nil, errors.Join(diag.Platform.Errorf("%w", err), os.RemoveAll(dir))
 	}
 	s := &session{width: width, height: height, scale: driver.Scale(100 * pixels), timeout: driver.OperationTimeout(ctx), dir: dir, appLog: process.NewLog(), insets: map[uint32]int{}, changes: make(chan struct{}, 1), closed: make(chan struct{})}
-	s.hidBaseline = readHID()
+	s.input.hidBaseline = readHID()
 	s.slowCapture.Store(!haveCGWindowListCreateImage)
 	watch, stop := context.WithCancel(context.WithoutCancel(ctx))
 	s.stopWatch, s.watched = stop, make(chan struct{})
@@ -122,7 +121,7 @@ func (s *session) bounded(ctx context.Context, op func(context.Context) error) e
 	}
 	err := op(ctx)
 	if err != nil && s.humanInput() != nil {
-		if human := s.human.Load(); human != nil {
+		if human := s.input.human.Load(); human != nil {
 			return *human
 		}
 	}
@@ -226,7 +225,7 @@ func (s *session) Inspect(ctx context.Context) (state map[string]any, err error)
 		if pids, err := s.processes(); err == nil {
 			state["processes"] = pids
 		}
-		if human := s.human.Load(); human != nil {
+		if human := s.input.human.Load(); human != nil {
 			state["human_input"] = (*human).Error()
 		}
 		state["frontmost_process"] = axFrontmost()

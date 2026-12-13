@@ -310,7 +310,9 @@ func (e *execution) burst(ctx context.Context, s spec.Step, t *Trace) error {
 	return e.settleInput(ctx, s, t)
 }
 
-// deliver sends the step's input and returns when delivery started.
+// deliver sends the step's input and returns when delivery started: when
+// the driver began posting it, after it found and raised the window, if
+// the driver reports that.
 func (e *execution) deliver(ctx context.Context, s spec.Step, t *Trace) (time.Time, error) {
 	in := s.Input()
 	if in.Kind == driver.Type {
@@ -323,6 +325,9 @@ func (e *execution) deliver(ctx context.Context, s spec.Step, t *Trace) (time.Ti
 	e.unread = true
 	err := e.device.Input(ctx, in)
 	t.InputDuration = time.Since(start)
+	if posted, ok := e.device.Posted(); ok && posted.After(start) {
+		start = posted
+	}
 	return start, err
 }
 
