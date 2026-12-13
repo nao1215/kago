@@ -128,7 +128,7 @@ jobs:
       - uses: $/.github/actions/setup-kago
         with:
           gui: "true"
-          packages: ${{ steps.packages.outputs.list }} fonts-noto-cjk python3-yaml pkg-config ${{ inputs.display == 'wayland' && 'sway' || '' }}
+          packages: ${{ steps.packages.outputs.list }} fonts-noto-cjk python3-yaml pkg-config ${{ inputs.display == 'wayland' && 'sway qt6-wayland' || '' }}
 
       - name: Install the pinned Rust toolchain
         if: matrix.app == 'egui' || matrix.app == 'iced'
