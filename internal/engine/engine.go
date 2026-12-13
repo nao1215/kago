@@ -232,7 +232,11 @@ func (e *execution) step(ctx context.Context, index int, s spec.Step) (trace Tra
 		return trace, err
 	}
 	err = e.action(ctx, s, &trace)
-	if captureErr := e.traceFrame(ctx, index, "after", &trace); captureErr != nil {
+	// A step that makes the application quit, such as a quit shortcut, leaves
+	// no window for the frame after it; that is the step's outcome, not a
+	// failure. Stop still fails an unclean exit, and a later step that needs
+	// a window fails on its own.
+	if captureErr := e.traceFrame(ctx, index, "after", &trace); captureErr != nil && !errors.Is(captureErr, driver.ErrExited) {
 		if err != nil {
 			return trace, fmt.Errorf("trace capture: %w (step error: %w)", captureErr, err)
 		}

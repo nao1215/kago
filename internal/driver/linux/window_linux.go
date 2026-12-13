@@ -187,7 +187,7 @@ func (s *session) refreshTarget(ctx context.Context) error {
 			return false, err
 		}
 		if !mapped && linuxhost.Gone(s.App) {
-			return false, fmt.Errorf("application exited without a mapped client window: %w", s.App.Exit())
+			return false, driver.Exited("application exited without a mapped client window", s.App.Exit())
 		}
 		if !mapped && !driver.WaitsForWindow(ctx) {
 			return false, driver.ErrWindowUnavailable
@@ -276,7 +276,7 @@ func (s *session) selectWindow(ctx context.Context, target driver.Window) error 
 			return true, err
 		}
 		if err == nil && linuxhost.Gone(s.App) {
-			err = fmt.Errorf("application exited without a mapped client window: %w", s.App.Exit())
+			err = driver.Exited("application exited without a mapped client window", s.App.Exit())
 		}
 		return false, err
 	}, func(err error) error {
