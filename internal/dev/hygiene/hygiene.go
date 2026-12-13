@@ -25,6 +25,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K043", "struct-size", "A struct past 16 fields holds several responsibilities, as the drivers' sessions and the test application's clients came to, and every field it gains makes the split harder", "Split the struct by responsibility; list a struct whose fields mirror an outside vocabulary in mirrorStructs with the reason", "TestStructSize/TestStructSizeGuard"},
 	{"K042", "drag-path", "Every driver moved a drag through the same five points, written out in each; a change to one would have made drags differ between systems", "Move through driver.DragPath instead of interpolating the drag in the driver", "TestDragPathRule/TestDragPathRuleGuard"},
 	{"K041", "host-os", "The unit tests run on Linux only, so a spec or engine branch on runtime.GOOS for Windows or macOS went untested; the private home and the shell of shell: true take the system from a host value instead", "Read the system through the host in internal/spec/platform.go and pass it to a function a test can call for every system", "TestHostOS/TestHostOSGuard"},
 	{"K040", "gui-workflows", "A workflow that ran kago against applications with a plain build left its drivers' code out of the coverage number, and without a weekly run a changed runner image first broke an unrelated pull request", "Build kago with make build-cover, upload GOCOVERDIR as a coverage-* artifact, add the workflow to coverage.yml's list and give it a weekly schedule", "TestGUIWorkflows/TestGUIWorkflowsGuard"},
@@ -104,6 +105,7 @@ func Check(root, path string, data []byte) map[string][]string {
 	checkDriverParity(path, f, add)
 	checkHostOS(path, f, add)
 	checkDragPath(path, f, add)
+	checkStructSize(path, f, add)
 	if strings.HasSuffix(path, "_test.go") {
 		impl := strings.TrimSuffix(path, "_test.go") + ".go"
 		if _, err := os.Stat(filepath.Join(root, impl)); err != nil && !strings.HasPrefix(path, integrationDir) || badTest.MatchString(path) {
