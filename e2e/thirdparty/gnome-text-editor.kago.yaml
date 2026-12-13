@@ -134,6 +134,10 @@ app:
       Line 78: deterministic editor input
       Line 79: deterministic editor input
   timeout: 60s
+vars:
+  # The chooser's Modified cell, which sits lower under sway, below the
+  # header bar the chooser draws itself.
+  modified_y: {x11: 64, wayland: 111}
 settling:
   stable_for: 400ms
   timeout: 15s
@@ -197,7 +201,7 @@ scenarios:
       name: feature-dialog-open
       masks:
       - - 712
-        - 64
+        - "${modified_y}"
         - 110
         - 50
     window: active
