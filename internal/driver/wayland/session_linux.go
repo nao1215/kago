@@ -143,8 +143,13 @@ func (s *session) bounded(ctx context.Context, op func(context.Context) error) e
 		return err
 	}
 	// The operation failed after its context ended; a socket that could
-	// not be woken is part of why.
+	// not be woken is part of why. The context's end is the cause: a write
+	// the past deadline stopped reports only an i/o timeout, which a caller
+	// whose wait expired would take for a broken connection.
 	<-woken
+	if cause := ctx.Err(); !errors.Is(err, cause) {
+		err = fmt.Errorf("%w: %w", cause, err)
+	}
 	return errors.Join(err, interrupted)
 }
 
