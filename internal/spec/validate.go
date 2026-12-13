@@ -178,7 +178,7 @@ func validatePoints(points []Coordinate, size []int) error {
 	}
 	for i := range n {
 		if points[i].known() && points[i].Value >= size[i%2] {
-			return fmt.Errorf("input coordinate outside client area")
+			return fmt.Errorf("input coordinate outside client area: %s %d is not below app.size [%d, %d]", [2]string{"x", "y"}[i%2], points[i].Value, size[0], size[1])
 		}
 	}
 	return nil

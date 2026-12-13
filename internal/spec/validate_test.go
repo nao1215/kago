@@ -143,7 +143,7 @@ func TestStepLimits(t *testing.T) {
 	for body, want := range map[string]string{
 		"click: [319, 239]":      "",
 		"click: [320, 0]":        "outside client area",
-		"click: [0, 240]":        "outside client area",
+		"click: [0, 240]":        "outside client area: y 240 is not below app.size [320, 240]",
 		"click: [-1, 0]":         "must not be negative",
 		"click: [0, -1]":         "must not be negative",
 		"wheel: [319, 239, 500]": "",
