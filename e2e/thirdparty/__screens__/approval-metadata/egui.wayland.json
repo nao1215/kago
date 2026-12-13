@@ -1,0 +1,12 @@
+{
+  "app": "egui",
+  "approved": true,
+  "platform": "linux",
+  "display": "wayland",
+  "locale": "C.UTF-8",
+  "gtk_theme": "Adwaita:light",
+  "qt_style": "Fusion",
+  "package": "egui 0.31.1 / eframe 0.31.1",
+  "spec_sha256": "b2f73df20ca6a38c0a07626d70fac43f4e5d9b49db41218c8064b405ebb8761e",
+  "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nsway 1.11-3"
+}

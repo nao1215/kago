@@ -1,0 +1,12 @@
+{
+  "app": "qt6-widget-gallery",
+  "approved": true,
+  "platform": "linux",
+  "display": "wayland",
+  "locale": "C.UTF-8",
+  "gtk_theme": "Adwaita:light",
+  "qt_style": "Fusion",
+  "package": "qt6-base-examples 6.10.2+dfsg-7",
+  "spec_sha256": "ac0b1fbedbf2f50a7064ffe3d53f0cdcad95c24bdb0be43158b27b1e21ec9755",
+  "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nsway 1.11-3"
+}

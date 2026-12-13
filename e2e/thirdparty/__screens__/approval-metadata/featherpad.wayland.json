@@ -1,0 +1,12 @@
+{
+  "app": "featherpad",
+  "approved": true,
+  "platform": "linux",
+  "display": "wayland",
+  "locale": "C.UTF-8",
+  "gtk_theme": "Adwaita:light",
+  "qt_style": "Fusion",
+  "package": "featherpad 1.6.3-0ubuntu1",
+  "spec_sha256": "ee68b2036204ebfd82f07c4e597e95204ce9077a5df721245ace95f01534dc28",
+  "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nsway 1.11-3"
+}

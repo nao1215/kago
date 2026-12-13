@@ -1,0 +1,12 @@
+{
+  "app": "gimp",
+  "approved": true,
+  "platform": "linux",
+  "display": "wayland",
+  "locale": "C.UTF-8",
+  "gtk_theme": "Adwaita:light",
+  "qt_style": "Fusion",
+  "package": "gimp 3.2.2-1ubuntu0.26.04.1",
+  "spec_sha256": "6b659720ca221de11a53a5555f937a424bf62f42d72e2243921c1cd9d9c59999",
+  "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nsway 1.11-3"
+}
