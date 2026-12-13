@@ -225,19 +225,23 @@ func TestHeadlessPointerOnlyAndTitleSelection(t *testing.T) {
 	if app == "" {
 		t.Fatal("KAGO_TESTAPP must identify the built test application")
 	}
-	for _, mode := range []string{"KAGO_NO_FOCUS", "KAGO_DECOY", "KAGO_DECOY_ABOVE"} {
-		t.Run(mode, func(t *testing.T) {
+	// KAGO_BATCHED_POINTER=frame handles the pointer events of one frame
+	// together and ignores the moves of the frame that ends a drag, as egui
+	// does: the drag must still release where it ends.
+	for _, mode := range []string{"KAGO_NO_FOCUS=1", "KAGO_DECOY=1", "KAGO_DECOY_ABOVE=1", "KAGO_BATCHED_POINTER=frame"} {
+		name, value, _ := strings.Cut(mode, "=")
+		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			retainFailure(t, dir)
 			receipt := filepath.Join(dir, "events")
 			path := filepath.Join(dir, "pointer.kago.yaml")
-			source := fmt.Sprintf("version: '1'\napp:\n  command: %q\n  window_title: '^kago main$'\n  size: [320, 240]\n  env: {%s: '1', KAGO_POINTER_EVENTS: %q}\nscenarios:\n  - name: pointer\n    steps:\n      - click: [100, 100]\n      - shot: clicked\n      - drag: [20, 80, 200, 160]\n      - shot: dragged\n", app, mode, receipt)
+			source := fmt.Sprintf("version: '1'\napp:\n  command: %q\n  window_title: '^kago main$'\n  size: [320, 240]\n  env: {%s: '%s', KAGO_POINTER_EVENTS: %q}\nscenarios:\n  - name: pointer\n    steps:\n      - click: [100, 100]\n      - shot: clicked\n      - drag: [20, 80, 200, 160]\n      - shot: dragged\n", app, name, value, receipt)
 			// #nosec G703 -- The spec is written inside the test-owned directory.
 			if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 				t.Fatal(err)
 			}
 			if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
-				t.Fatalf("%s exit %d", mode, code)
+				t.Fatalf("%s exit %d", name, code)
 			}
 			base := filepath.Join(dir, "__screens__", screens, "pointer")
 			verifyPixel(t, filepath.Join(base, "clicked.png"), color.RGBA{R: 0x29, G: 0x80, B: 0xb9, A: 255})

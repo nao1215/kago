@@ -20,17 +20,24 @@ import (
 )
 
 type application struct {
-	depth                     byte
-	frameTicks                int
-	hidden                    bool
-	popup                     xproto.Window
-	secondary                 xproto.Window
-	focusWidget               xproto.Window
-	text                      string
-	startupTicks              int
-	minimumTicks              int
-	wrapTicks                 int
-	gdkQueue                  bool
+	depth        byte
+	frameTicks   int
+	hidden       bool
+	popup        xproto.Window
+	secondary    xproto.Window
+	focusWidget  xproto.Window
+	text         string
+	startupTicks int
+	minimumTicks int
+	wrapTicks    int
+	gdkQueue     bool
+	// framed (KAGO_BATCHED_POINTER=frame) holds pointer events in held
+	// until the 30 ms tick, as egui handles the events of one frame
+	// together; pointerX and pointerY are where the pointer was when the
+	// tick began.
+	framed                    bool
+	held                      []xgb.Event
+	pointerX, pointerY        int16
 	decoyOpened               bool
 	secondaryTicks            int
 	secondaryExposed          bool
@@ -126,6 +133,7 @@ func run() error {
 		a.wrapTicks = 10
 	}
 	a.gdkQueue = os.Getenv("KAGO_GDK_QUEUE") == "1"
+	a.framed = os.Getenv("KAGO_BATCHED_POINTER") == "frame"
 	if os.Getenv("KAGO_DECOY") == "1" {
 		if err := a.openDecoy(); err != nil {
 			return err
@@ -168,6 +176,9 @@ func run() error {
 			// KAGO_QUIT names a file whose creation asks for a clean exit, as rosier's quit file does.
 			if _, err := os.Stat(a.quit); a.quit != "" && err == nil {
 				return nil
+			}
+			if err := a.handleFrame(); err != nil {
+				return err
 			}
 			if err := a.tick(); err != nil {
 				return err
@@ -229,6 +240,14 @@ func (a *application) signal(value string) error {
 	return os.WriteFile(a.ready, []byte(value), 0600)
 }
 func (a *application) event(event xgb.Event) error {
+	if a.framed && pointerEvent(event) {
+		a.held = append(a.held, event)
+		return nil
+	}
+	return a.dispatch(event)
+}
+
+func (a *application) dispatch(event xgb.Event) error {
 	switch e := event.(type) {
 	case xproto.ExposeEvent:
 		if e.Window == a.secondary {
@@ -283,42 +302,8 @@ func (a *application) event(event xgb.Event) error {
 		return a.key(e.Detail, e.Event)
 	case xproto.ClientMessageEvent:
 		return a.answerPing(e)
-	case xproto.ButtonPressEvent:
-		if err := receipt("KAGO_EVENT_LOG", fmt.Sprintf("press@%d", e.Time)); err != nil {
-			return err
-		}
-		if err := receipt("KAGO_POINTER_EVENTS", fmt.Sprintf("press %d %d", e.EventX, e.EventY)); err != nil {
-			return err
-		}
-		a.pressed = e.Detail == 1
-		switch e.Detail {
-		case 1:
-			a.state = 2
-		case 3:
-			a.state = 3
-		case 4:
-			a.state = 4
-		case 5:
-			a.state = 5
-		}
-		return a.draw()
-	case xproto.ButtonReleaseEvent:
-		if err := receipt("KAGO_POINTER_EVENTS", fmt.Sprintf("release %d %d", e.EventX, e.EventY)); err != nil {
-			return err
-		}
-		a.pressed = false
-	case xproto.EnterNotifyEvent:
-		if e.Event == a.window {
-			return receipt("KAGO_MOTION_LOG", fmt.Sprintf("enter %d %d", e.EventX, e.EventY))
-		}
-	case xproto.MotionNotifyEvent:
-		if err := receipt("KAGO_MOTION_LOG", fmt.Sprintf("motion %d %d", e.EventX, e.EventY)); err != nil {
-			return err
-		}
-		if a.pressed {
-			a.state = 6
-			return a.draw()
-		}
+	case xproto.ButtonPressEvent, xproto.ButtonReleaseEvent, xproto.EnterNotifyEvent, xproto.MotionNotifyEvent:
+		return a.pointer(event)
 	}
 	return nil
 }

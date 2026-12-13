@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
 )
 
@@ -153,4 +154,88 @@ func writeTyped(text string) error {
 	}
 	// #nosec G703 -- KAGO_TYPED explicitly selects this test process's receipt file.
 	return os.WriteFile(path, []byte(text), 0600)
+}
+
+// pointerEvent reports whether event is a button press, a release or a motion.
+func pointerEvent(event xgb.Event) bool {
+	switch event.(type) {
+	case xproto.ButtonPressEvent, xproto.ButtonReleaseEvent, xproto.MotionNotifyEvent:
+		return true
+	}
+	return false
+}
+
+// handleFrame dispatches the pointer events a framed client held since the
+// last tick. A release after a motion of the same tick acts where the
+// pointer was when the tick began, or where the button went down if it did
+// in this tick: egui ignores the moves of the frame that ends a drag, so a
+// drag whose press and release share a frame is a click.
+func (a *application) handleFrame() error {
+	held := a.held
+	a.held = nil
+	anchorX, anchorY := a.pointerX, a.pointerY
+	moved := false
+	for _, event := range held {
+		switch e := event.(type) {
+		case xproto.MotionNotifyEvent:
+			moved = true
+			a.pointerX, a.pointerY = e.EventX, e.EventY
+		case xproto.ButtonPressEvent:
+			anchorX, anchorY = e.EventX, e.EventY
+			a.pointerX, a.pointerY = e.EventX, e.EventY
+		case xproto.ButtonReleaseEvent:
+			if moved {
+				e.EventX, e.EventY = anchorX, anchorY
+				event = e
+			}
+		}
+		if err := a.dispatch(event); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// pointer handles a button press or release, the pointer entering the main
+// window and a motion.
+func (a *application) pointer(event xgb.Event) error {
+	switch e := event.(type) {
+	case xproto.ButtonPressEvent:
+		if err := receipt("KAGO_EVENT_LOG", fmt.Sprintf("press@%d", e.Time)); err != nil {
+			return err
+		}
+		if err := receipt("KAGO_POINTER_EVENTS", fmt.Sprintf("press %d %d", e.EventX, e.EventY)); err != nil {
+			return err
+		}
+		a.pressed = e.Detail == 1
+		switch e.Detail {
+		case 1:
+			a.state = 2
+		case 3:
+			a.state = 3
+		case 4:
+			a.state = 4
+		case 5:
+			a.state = 5
+		}
+		return a.draw()
+	case xproto.ButtonReleaseEvent:
+		if err := receipt("KAGO_POINTER_EVENTS", fmt.Sprintf("release %d %d", e.EventX, e.EventY)); err != nil {
+			return err
+		}
+		a.pressed = false
+	case xproto.EnterNotifyEvent:
+		if e.Event == a.window {
+			return receipt("KAGO_MOTION_LOG", fmt.Sprintf("enter %d %d", e.EventX, e.EventY))
+		}
+	case xproto.MotionNotifyEvent:
+		if err := receipt("KAGO_MOTION_LOG", fmt.Sprintf("motion %d %d", e.EventX, e.EventY)); err != nil {
+			return err
+		}
+		if a.pressed {
+			a.state = 6
+			return a.draw()
+		}
+	}
+	return nil
 }
