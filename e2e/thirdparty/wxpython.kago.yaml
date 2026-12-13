@@ -99,9 +99,13 @@ scenarios:
   - shot: feature-menu
   - key: esc
   - shot: menu-dismissed
+  # wxWidgets maps the dialog about 390 ms after it read the click under
+  # sway, past the 400 ms quiet interval's margin, and nothing repaints in
+  # between: the quiet interval after this click is longer.
   - click:
     - 850
     - 92
+    stable_for: 1500ms
   - shot: feature-dialog-open
   - key: esc
     window: active
