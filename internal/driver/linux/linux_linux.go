@@ -42,16 +42,10 @@ type session struct {
 	linuxhost.Host
 	captureCount     atomic.Uint64
 	captureNanos     atomic.Int64
-	preexisting      map[xproto.Window]bool
-	configured       map[xproto.Window]bool
-	remapped         map[xproto.Window]bool
-	abandoned        map[xproto.Window]bool
 	unicode          keyPool
 	wmProtocols      xproto.Atom
 	netWmPing        xproto.Atom
 	replies          replies
-	watched          map[xproto.Window]bool
-	tracked          map[xproto.Window]bool
 	destroyed        destroyed
 	mapped           mapped
 	owner            xproto.Window
@@ -65,25 +59,24 @@ type session struct {
 	conn             *xgb.Conn
 	// socket carries conn; end closes it. endMu guards it, ended and endErr,
 	// which the watchdog of bounded writes.
-	socket  net.Conn
-	endMu   sync.Mutex
-	ended   bool
-	endErr  error
-	root    xproto.Window
-	window  xproto.Window
-	subject xproto.Window
+	socket net.Conn
+	endMu  sync.Mutex
+	ended  bool
+	endErr error
+	root   xproto.Window
+	// sel tracks which windows the session addresses.
+	sel selection
+	// windows holds the per-window lifetime state of step operations.
+	windows windowSets
 	// recipient is the client that received the last input, 0 when unknown.
 	recipient xproto.Window
 	// inputMapped marks the windows mapped before the current input, so
 	// the input fence can tell the dialogs the input opened.
-	inputMapped    uint64
-	titlePattern   *regexp.Regexp
-	explicitWindow bool
-	capturedWindow xproto.Window
-	atoms          map[string]xproto.Atom
-	changes        chan struct{}
-	eventsDone     chan struct{}
-	repairs        repairs
+	inputMapped uint64
+	atoms       map[string]xproto.Atom
+	changes     chan struct{}
+	eventsDone  chan struct{}
+	repairs     repairs
 }
 
 // New starts an isolated compositor and XWayland server.
@@ -102,7 +95,7 @@ func New(ctx context.Context, width, height int) (driver.Driver, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &session{Host: linuxhost.Host{Runtime: dir, Width: width, Height: height, Timeout: driver.OperationTimeout(ctx), Log: process.NewLog(), AppLog: process.NewLog()}, icd: paths[0], atoms: map[string]xproto.Atom{}, watched: map[xproto.Window]bool{}, tracked: map[xproto.Window]bool{}, changes: make(chan struct{}, 1)}
+	s := &session{Host: linuxhost.Host{Runtime: dir, Width: width, Height: height, Timeout: driver.OperationTimeout(ctx), Log: process.NewLog(), AppLog: process.NewLog()}, icd: paths[0], atoms: map[string]xproto.Atom{}, windows: windowSets{watched: map[xproto.Window]bool{}, tracked: map[xproto.Window]bool{}}, changes: make(chan struct{}, 1)}
 	if err := s.start(ctx); err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
@@ -297,18 +290,18 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 		return err
 	}
 	if app.WindowTitle != "" {
-		s.titlePattern = pattern
+		s.sel.title = pattern
 	}
 	env := process.Environment(s.Env, app.Env)
 	// Display routing cannot be overridden by application environment entries.
 	env = process.Environment(env, map[string]string{"DISPLAY": s.Display, "WAYLAND_DISPLAY": "", "XDG_RUNTIME_DIR": s.Runtime, "VK_ICD_FILENAMES": s.icd, "GDK_BACKEND": "x11", "QT_QPA_PLATFORM": "xcb"})
-	s.preexisting = map[xproto.Window]bool{}
+	s.windows.preexisting = map[xproto.Window]bool{}
 	if err := s.excludeExisting(s.root); err != nil {
 		return err
 	}
-	s.configured = map[xproto.Window]bool{}
-	s.remapped = map[xproto.Window]bool{}
-	s.abandoned = map[xproto.Window]bool{}
+	s.sel.sized = map[xproto.Window]bool{}
+	s.windows.remapped = map[xproto.Window]bool{}
+	s.windows.abandoned = map[xproto.Window]bool{}
 	child, err := process.Start(ctx, app.Command, app.Args, env, app.Dir, s.AppLog, linuxhost.OwnedProcess())
 	if err != nil {
 		return err
@@ -316,10 +309,10 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 	s.App = child
 	if err := s.refreshTarget(timeout); err != nil {
 		pattern := ""
-		if s.titlePattern != nil {
-			pattern = s.titlePattern.String()
+		if s.sel.title != nil {
+			pattern = s.sel.title.String()
 		}
-		return fmt.Errorf("window discovery: %w; subject=%d window_title=%q windows=%s; application output ends with %q", err, s.subject, pattern, s.describeClients(), s.AppLog.Tail())
+		return fmt.Errorf("window discovery: %w; subject=%d window_title=%q windows=%s; application output ends with %q", err, s.sel.subject, pattern, s.describeClients(), s.AppLog.Tail())
 	}
 	return nil
 }
@@ -376,25 +369,25 @@ func (s *session) inspect(ctx context.Context) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	state := map[string]any{"application_log": s.AppLog.String(), "capture_rule": "pinned subject with overlapping clients; explicit selection is step-local", "subject_window": uint32(s.subject), "captured_window": uint32(s.capturedWindow), "captured_window_title": s.windowTitle(s.capturedWindow), "runtime_directory": s.Runtime, "window": uint32(s.window), "root": uint32(s.root), "size": []int{s.Width, s.Height}, "input_focus": uint32(focus.Focus), "active_window": uint32(s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW")), "damage_events": s.damageEvents.Load(), "capture_count": s.captureCount.Load(), "capture_duration_ns": s.captureNanos.Load(), "remapped_windows": windowIDs(s.remapped), "abandoned_windows": windowIDs(s.abandoned), "application_windows": s.describeClients()}
-	exists, _, err := s.windowState(s.window)
+	state := map[string]any{"application_log": s.AppLog.String(), "capture_rule": "pinned subject with overlapping clients; explicit selection is step-local", "subject_window": uint32(s.sel.subject), "captured_window": uint32(s.sel.captured), "captured_window_title": s.windowTitle(s.sel.captured), "runtime_directory": s.Runtime, "window": uint32(s.sel.window), "root": uint32(s.root), "size": []int{s.Width, s.Height}, "input_focus": uint32(focus.Focus), "active_window": uint32(s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW")), "damage_events": s.damageEvents.Load(), "capture_count": s.captureCount.Load(), "capture_duration_ns": s.captureNanos.Load(), "remapped_windows": windowIDs(s.windows.remapped), "abandoned_windows": windowIDs(s.windows.abandoned), "application_windows": s.describeClients()}
+	exists, _, err := s.windowState(s.sel.window)
 	if err != nil || !exists {
 		state["window_exists"] = false
 		return state, err
 	}
 	state["window_exists"] = true
-	state["window_title"] = s.windowTitle(s.window)
-	geometry, err := xproto.GetGeometry(s.conn, xproto.Drawable(s.window)).Reply()
+	state["window_title"] = s.windowTitle(s.sel.window)
+	geometry, err := xproto.GetGeometry(s.conn, xproto.Drawable(s.sel.window)).Reply()
 	if err != nil {
 		return state, ignoreVanished(err)
 	}
 	state["client_size"] = []uint16{geometry.Width, geometry.Height}
-	origin, err := xproto.TranslateCoordinates(s.conn, s.window, s.root, 0, 0).Reply()
+	origin, err := xproto.TranslateCoordinates(s.conn, s.sel.window, s.root, 0, 0).Reply()
 	if err != nil {
 		return state, ignoreVanished(err)
 	}
 	state["origin"] = []int16{origin.DstX, origin.DstY}
-	pointer, err := xproto.QueryPointer(s.conn, s.window).Reply()
+	pointer, err := xproto.QueryPointer(s.conn, s.sel.window).Reply()
 	if err != nil {
 		return state, ignoreVanished(err)
 	}

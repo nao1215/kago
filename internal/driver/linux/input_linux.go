@@ -121,8 +121,8 @@ func (s *session) press(keys []string) (err error) {
 // move puts the pointer at client point (x, y) with put and waits until the
 // server reports it there.
 func (s *session) move(ctx context.Context, x, y int, put func(x, y int16) error) error {
-	if s.explicitWindow {
-		geometry, err := xproto.GetGeometry(s.conn, xproto.Drawable(s.window)).Reply()
+	if s.sel.explicit {
+		geometry, err := xproto.GetGeometry(s.conn, xproto.Drawable(s.sel.window)).Reply()
 		if err != nil {
 			return err
 		}
@@ -131,7 +131,7 @@ func (s *session) move(ctx context.Context, x, y int, put func(x, y int16) error
 		}
 	}
 	// #nosec G115 -- Values come from the X11 keycode range or validated client coordinates.
-	translated, err := xproto.TranslateCoordinates(s.conn, s.window, s.root, int16(x), int16(y)).Reply()
+	translated, err := xproto.TranslateCoordinates(s.conn, s.sel.window, s.root, int16(x), int16(y)).Reply()
 	if err != nil {
 		return err
 	}

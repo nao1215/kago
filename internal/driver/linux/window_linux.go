@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -15,6 +16,34 @@ import (
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/linuxhost"
 )
+
+// selection tracks which windows the session addresses.
+type selection struct {
+	// title filters the subject's title; nil accepts any.
+	title *regexp.Regexp
+	// subject is the scenario's window, 0 before discovery.
+	subject xproto.Window
+	// window is the window steps address: the subject, or the window a step
+	// selected when explicit is set.
+	window   xproto.Window
+	explicit bool
+	// sized records the subjects kago placed and sized.
+	sized map[xproto.Window]bool
+	// captured is the window the last capture addressed.
+	captured xproto.Window
+}
+
+// forget drops the roles and the sizing of a destroyed window, so a window
+// that reuses its id is identified again through the subject filters.
+func (sel *selection) forget(window xproto.Window) {
+	delete(sel.sized, window)
+	if sel.subject == window {
+		sel.subject = 0
+	}
+	if sel.window == window {
+		sel.window, sel.explicit = 0, false
+	}
+}
 
 type clientWindow struct {
 	id       xproto.Window
@@ -27,7 +56,7 @@ func (s *session) excludeExisting(parent xproto.Window) error {
 		return err
 	}
 	for _, window := range tree.Children {
-		s.preexisting[window] = true
+		s.windows.preexisting[window] = true
 		if err := s.excludeExisting(window); err != nil && !vanishedWindow(err) {
 			return err
 		}
@@ -57,7 +86,7 @@ func (s *session) clientWindows(parent xproto.Window, depth int) ([]clientWindow
 		if err != nil || attrs.MapState != xproto.MapStateViewable || attrs.Class != xproto.WindowClassInputOutput {
 			continue
 		}
-		if s.preexisting[window] {
+		if s.windows.preexisting[window] {
 			continue
 		}
 		// Evaluated lazily: top-level windows need no property round trips.
@@ -96,12 +125,12 @@ func nextSubject(top xproto.Window, clients []clientWindow) xproto.Window {
 // app's window_title, or all of them without one.
 func (s *session) eligibleClients() ([]clientWindow, error) {
 	clients, err := s.clientWindows(s.root, 0)
-	if err != nil || s.titlePattern == nil {
+	if err != nil || s.sel.title == nil {
 		return clients, err
 	}
 	eligible := clients[:0]
 	for _, client := range clients {
-		if s.titlePattern.MatchString(s.windowTitle(client.id)) {
+		if s.sel.title.MatchString(s.windowTitle(client.id)) {
 			eligible = append(eligible, client)
 		}
 	}
@@ -175,13 +204,13 @@ func (s *session) refreshTarget(ctx context.Context) error {
 }
 
 func (s *session) refreshIdentity() (bool, error) {
-	exists, _, err := s.windowState(s.subject)
+	exists, _, err := s.windowState(s.sel.subject)
 	if err != nil {
 		return false, err
 	}
 	var top xproto.Window
 	if exists {
-		if top, err = s.topLevel(s.subject); err != nil {
+		if top, err = s.topLevel(s.sel.subject); err != nil {
 			return false, err
 		}
 	}
@@ -191,23 +220,23 @@ func (s *session) refreshIdentity() (bool, error) {
 			return false, err
 		}
 	}
-	s.subject = nextSubject(top, clients)
-	if s.explicitWindow {
+	s.sel.subject = nextSubject(top, clients)
+	if s.sel.explicit {
 		// A selected client that is gone or hidden, as a dialog an
 		// application unmaps to close it, returns the step to the subject:
 		// waiting for it to be mapped again would wait out the timeout.
-		exists, mapped, err := s.windowState(s.window)
+		exists, mapped, err := s.windowState(s.sel.window)
 		if err != nil {
 			return false, err
 		}
 		if !exists || !mapped {
-			s.explicitWindow = false
+			s.sel.explicit = false
 		}
 	}
-	if !s.explicitWindow {
-		s.window = s.subject
+	if !s.sel.explicit {
+		s.sel.window = s.sel.subject
 	}
-	_, mapped, err := s.windowState(s.window)
+	_, mapped, err := s.windowState(s.sel.window)
 	return mapped, err
 }
 
@@ -218,7 +247,7 @@ func (s *session) SelectWindow(ctx context.Context, target driver.Window) error 
 }
 
 func (s *session) selectWindow(ctx context.Context, target driver.Window) error {
-	s.explicitWindow = false
+	s.sel.explicit = false
 	if err := s.awaitShown(ctx); err != nil {
 		return err
 	}
@@ -243,7 +272,7 @@ func (s *session) selectWindow(ctx context.Context, target driver.Window) error 
 		}
 		active, err := s.activeClient()
 		if active != 0 {
-			s.window, s.explicitWindow = active, true
+			s.sel.window, s.sel.explicit = active, true
 			return true, err
 		}
 		if err == nil && linuxhost.Gone(s.App) {
@@ -251,7 +280,7 @@ func (s *session) selectWindow(ctx context.Context, target driver.Window) error 
 		}
 		return false, err
 	}, func(err error) error {
-		return fmt.Errorf("window: %s found no active application client other than the subject (_NET_ACTIVE_WINDOW=%d, subject=%d, clients=%s): %w", driver.Active, s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW"), s.subject, s.describeClients(), err)
+		return fmt.Errorf("window: %s found no active application client other than the subject (_NET_ACTIVE_WINDOW=%d, subject=%d, clients=%s): %w", driver.Active, s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW"), s.sel.subject, s.describeClients(), err)
 	})
 	if err != nil {
 		return err
@@ -344,7 +373,7 @@ func (s *session) abandon(window xproto.Window) error {
 	if err := s.track(window); err != nil && !vanishedWindow(err) {
 		return err
 	}
-	s.abandoned[window] = true
+	s.windows.abandoned[window] = true
 	return nil
 }
 
@@ -368,7 +397,7 @@ func (s *session) unshownClients() ([]xproto.Window, error) {
 	}
 	var hidden []xproto.Window
 	for _, client := range clients {
-		if !client.override && !shown[client.id] && !s.abandoned[client.id] {
+		if !client.override && !shown[client.id] && !s.windows.abandoned[client.id] {
 			hidden = append(hidden, client.id)
 		}
 	}
@@ -380,7 +409,7 @@ func (s *session) remap(window xproto.Window) error {
 	if err := s.track(window); err != nil {
 		return ignoreVanished(err)
 	}
-	s.remapped[window] = true
+	s.windows.remapped[window] = true
 	if err := xproto.UnmapWindowChecked(s.conn, window).Check(); err != nil {
 		if vanishedWindow(err) {
 			return nil
@@ -408,7 +437,7 @@ func (s *session) describeClients() string {
 	var parts []string
 	for _, window := range tree.Children {
 		attrs, err := xproto.GetWindowAttributes(s.conn, window).Reply()
-		if err != nil || s.preexisting[window] || attrs.Class != xproto.WindowClassInputOutput {
+		if err != nil || s.windows.preexisting[window] || attrs.Class != xproto.WindowClassInputOutput {
 			continue
 		}
 		kind := "normal"
@@ -417,7 +446,7 @@ func (s *session) describeClients() string {
 		}
 		title := s.windowTitle(window)
 		part := fmt.Sprintf("%d %s %q map=%s pid=%d", window, kind, title, mapStates[attrs.MapState], s.propertyWindow(window, "_NET_WM_PID"))
-		if attrs.MapState == xproto.MapStateViewable && !attrs.OverrideRedirect && (s.titlePattern == nil || s.titlePattern.MatchString(title)) {
+		if attrs.MapState == xproto.MapStateViewable && !attrs.OverrideRedirect && (s.sel.title == nil || s.sel.title.MatchString(title)) {
 			part += " candidate"
 		}
 		parts = append(parts, part)

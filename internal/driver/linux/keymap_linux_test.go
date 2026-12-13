@@ -193,7 +193,7 @@ func pingingDisplay(t *testing.T, s *session, delay func(xproto.Window) time.Dur
 // after the responsive selected client did.
 func TestUnicodeReuseFencesTheRecipient(t *testing.T) {
 	const subject, helper = xproto.Window(10), xproto.Window(30)
-	s := &session{window: subject, subject: subject, recipient: helper}
+	s := &session{sel: selection{window: subject, subject: subject}, recipient: helper}
 	d := pingingDisplay(t, s, func(window xproto.Window) time.Duration {
 		if window == helper {
 			return 50 * time.Millisecond

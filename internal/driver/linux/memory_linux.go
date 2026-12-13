@@ -22,7 +22,7 @@ func (s *session) memory(ctx context.Context) (uint64, error) {
 	if err == nil || s.App == nil {
 		return rss, err
 	}
-	pid := s.propertyWindow(s.window, "_NET_WM_PID")
+	pid := s.propertyWindow(s.sel.window, "_NET_WM_PID")
 	if pid == 0 {
 		return 0, err
 	}

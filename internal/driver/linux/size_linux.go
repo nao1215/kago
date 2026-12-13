@@ -12,13 +12,13 @@ import (
 )
 
 func (s *session) configureTarget(ctx context.Context) error {
-	if s.window == s.subject && !s.configured[s.window] {
+	if s.sel.window == s.sel.subject && !s.sel.sized[s.sel.window] {
 		if err := s.resize(ctx, s.Width, s.Height); err != nil {
 			return err
 		}
-		s.configured[s.window] = true
+		s.sel.sized[s.sel.window] = true
 	}
-	return s.watchDamage(s.window)
+	return s.watchDamage(s.sel.window)
 }
 
 // resize fixes the client dimensions and waits for geometry confirmation.
@@ -30,7 +30,7 @@ func (s *session) resize(ctx context.Context, width, height int) error {
 		return err
 	}
 	// #nosec G115 -- CheckSize bounded both dimensions to MaxSide.
-	if err := xproto.ConfigureWindowChecked(s.conn, s.window, xproto.ConfigWindowX|xproto.ConfigWindowY|xproto.ConfigWindowWidth|xproto.ConfigWindowHeight, []uint32{0, 0, uint32(width), uint32(height)}).Check(); err != nil {
+	if err := xproto.ConfigureWindowChecked(s.conn, s.sel.window, xproto.ConfigWindowX|xproto.ConfigWindowY|xproto.ConfigWindowWidth|xproto.ConfigWindowHeight, []uint32{0, 0, uint32(width), uint32(height)}).Check(); err != nil {
 		return err
 	}
 	timeout, cancel := context.WithTimeout(ctx, driver.OperationTimeout(ctx))
@@ -59,11 +59,11 @@ func awaitSize(ctx context.Context, width, height int, query func() (*xproto.Get
 }
 
 func (s *session) sizeObservation(width, height int) (*xproto.GetGeometryReply, error) {
-	geometry, err := xproto.GetGeometry(s.conn, xproto.Drawable(s.window)).Reply()
+	geometry, err := xproto.GetGeometry(s.conn, xproto.Drawable(s.sel.window)).Reply()
 	if err != nil {
 		return nil, err
 	}
-	hints, err := s.property(s.window, "WM_NORMAL_HINTS", xproto.AtomWmSizeHints, 18)
+	hints, err := s.property(s.sel.window, "WM_NORMAL_HINTS", xproto.AtomWmSizeHints, 18)
 	if err != nil {
 		return nil, err
 	}
