@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -257,7 +258,16 @@ func verifyTrace(t *testing.T, dir string) {
 	}
 }
 
+// TestHeadlessCancellation checks that kago, stopped by Ctrl-C, by kill or
+// timeout (SIGTERM) or by a closed terminal (SIGHUP), cancels the running
+// step, writes the report and removes the display and scenario directories.
 func TestHeadlessCancellation(t *testing.T) {
+	for _, signal := range []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP} {
+		t.Run(signal.String(), func(t *testing.T) { cancellation(t, signal) })
+	}
+}
+
+func cancellation(t *testing.T, signal os.Signal) {
 	app, binary := os.Getenv("KAGO_TESTAPP"), os.Getenv("KAGO_BIN")
 	if app == "" || binary == "" {
 		t.Fatal("KAGO_TESTAPP and KAGO_BIN must identify built executables")
@@ -306,7 +316,7 @@ func TestHeadlessCancellation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := owned.Signal(os.Interrupt); err != nil {
+	if err := owned.Signal(signal); err != nil {
 		t.Fatal(err)
 	}
 	if err := child.Wait(); err == nil || err.Error() != "exit status 4" {
