@@ -250,11 +250,12 @@ func (a *wlApp) handleHeld() error {
 
 // handleFrame handles the pointer events a "frame" batch held since the
 // last tick. A release after a motion of the same tick acts where the
-// pointer was at the tick before.
+// pointer was when the tick began, or where the button went down if it did
+// in this tick.
 func (a *wlApp) handleFrame() error {
 	held := a.held
 	a.held = nil
-	beforeX, beforeY := a.px, a.py
+	anchorX, anchorY := a.px, a.py
 	moved := false
 	for _, e := range held {
 		var err error
@@ -262,11 +263,14 @@ func (a *wlApp) handleFrame() error {
 		case e.motion:
 			moved = true
 			err = a.motion(e.x, e.y)
-		case e.down || !moved:
-			err = a.button(e.at, e.button, e.down)
+		case e.down:
+			anchorX, anchorY = a.px, a.py
+			err = a.button(e.at, e.button, true)
+		case !moved:
+			err = a.button(e.at, e.button, false)
 		default:
 			x, y := a.px, a.py
-			a.px, a.py = beforeX, beforeY
+			a.px, a.py = anchorX, anchorY
 			err = a.button(e.at, e.button, false)
 			a.px, a.py = x, y
 		}

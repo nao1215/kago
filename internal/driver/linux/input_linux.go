@@ -11,6 +11,7 @@ import (
 	"github.com/jezek/xgb/xproto"
 	"github.com/jezek/xgb/xtest"
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/linuxhost"
 )
 
 // Input injects events into the private display.
@@ -116,7 +117,10 @@ func (s *session) press(keys []string) (err error) {
 	}
 	return nil
 }
-func (s *session) move(ctx context.Context, x, y int) error {
+
+// move puts the pointer at client point (x, y) with put and waits until the
+// server reports it there.
+func (s *session) move(ctx context.Context, x, y int, put func(x, y int16) error) error {
 	if s.explicitWindow {
 		geometry, err := xproto.GetGeometry(s.conn, xproto.Drawable(s.window)).Reply()
 		if err != nil {
@@ -131,7 +135,7 @@ func (s *session) move(ctx context.Context, x, y int) error {
 	if err != nil {
 		return err
 	}
-	if err := xproto.WarpPointerChecked(s.conn, 0, s.root, 0, 0, 0, 0, translated.DstX, translated.DstY).Check(); err != nil {
+	if err := put(translated.DstX, translated.DstY); err != nil {
 		return err
 	}
 	// Pointer events reach the top-level client under the pointer, which
@@ -149,6 +153,18 @@ func (s *session) move(ctx context.Context, x, y int) error {
 		s.Event("pointer moved", map[string]any{"root": []int{int(translated.DstX), int(translated.DstY)}, "window_under": uint32(under)})
 	}
 	return err
+}
+
+// warp puts the pointer at root point (x, y) without a device's motion.
+func (s *session) warp(x, y int16) error {
+	return xproto.WarpPointerChecked(s.conn, 0, s.root, 0, 0, 0, 0, x, y).Check()
+}
+
+// slide moves the pointer to root point (x, y) as a device's motion. A drag
+// moves with it: XInput2 clients such as winit see a warp as no motion of
+// the held button, and egui took the drag for a click at its start.
+func (s *session) slide(x, y int16) error {
+	return xtest.FakeInputChecked(s.conn, xproto.MotionNotify, 0, 0, s.root, x, y, 0).Check()
 }
 
 // clickGap is the XTEST delay, in milliseconds, before each repeated press of
@@ -201,7 +217,7 @@ func (s *session) pointer(ctx context.Context, in driver.Input) error {
 	if len(p) < 2 {
 		return fmt.Errorf("pointer action needs coordinates")
 	}
-	if err := s.move(ctx, p[0], p[1]); err != nil {
+	if err := s.move(ctx, p[0], p[1], s.warp); err != nil {
 		return err
 	}
 	switch in.Kind {
@@ -211,13 +227,22 @@ func (s *session) pointer(ctx context.Context, in driver.Input) error {
 		if len(p) != 4 {
 			return fmt.Errorf("drag needs four coordinates")
 		}
+		// Each event of the drag reaches the application before the next,
+		// as a mouse moved by hand sends them; the release waits until the
+		// application drew the last move.
 		return s.hold(ctx, 1, 0, func() error {
+			if err := s.awaitInputRead(ctx); err != nil {
+				return err
+			}
 			for _, q := range driver.DragPath(p) {
-				if err := s.move(ctx, q.X, q.Y); err != nil {
+				if err := s.move(ctx, q.X, q.Y, s.slide); err != nil {
+					return err
+				}
+				if err := s.awaitInputRead(ctx); err != nil {
 					return err
 				}
 			}
-			return nil
+			return driver.AwaitDrawn(ctx, linuxhost.PollInterval, s.damageEvents.Load)
 		})
 	case driver.Click, driver.Wheel:
 		return s.clicks(ctx, in)

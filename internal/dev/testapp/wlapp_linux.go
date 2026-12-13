@@ -47,8 +47,8 @@ type wlApp struct {
 	// events of one socket read wait for its last event and act at the
 	// pointer position after the read, as in iced. With "frame" every
 	// pointer event waits for the 30 ms tick, and a release that shares its
-	// tick with motions acts where the pointer was at the tick before, as
-	// egui ignores the moves of the frame that releases.
+	// tick with motions ignores them, as egui ignores the moves of the
+	// frame that ends a drag.
 	batch string
 	held  []heldPointer
 }
