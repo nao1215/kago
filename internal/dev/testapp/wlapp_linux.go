@@ -42,15 +42,22 @@ type wlApp struct {
 	// scrolled is true between a scroll event and the pointer frame that
 	// closes it.
 	scrolled bool
-	// batched (KAGO_BATCHED_POINTER=1) holds the button events of one
-	// socket read in held until the read's last event, then handles them
-	// at the pointer position after the read, as iced does.
-	batched bool
-	held    []heldButton
+	// batch (KAGO_BATCHED_POINTER) holds pointer events in held as
+	// toolkits that handle input in batches do. With "read" the button
+	// events of one socket read wait for its last event and act at the
+	// pointer position after the read, as in iced. With "frame" every
+	// pointer event waits for the 30 ms tick, and a release that shares its
+	// tick with motions acts where the pointer was at the tick before, as
+	// egui ignores the moves of the frame that releases.
+	batch string
+	held  []heldPointer
 }
 
-// heldButton is a button event a batched client handles after its read.
-type heldButton struct {
+// heldPointer is a pointer event a batching client handles later: a motion
+// to x, y or a button event.
+type heldPointer struct {
+	motion     bool
+	x, y       float64
 	at, button uint32
 	down       bool
 }
@@ -62,7 +69,7 @@ func runWayland() error {
 		return err
 	}
 	conn.KeepFDs()
-	a := &wlApp{w: wlwire.NewClient(conn), ready: os.Getenv("KAGO_READY"), quit: os.Getenv("KAGO_QUIT"), changes: make(chan uint32, 8), helper: os.Getenv("KAGO_HELPER_FOR") != "", batched: os.Getenv("KAGO_BATCHED_POINTER") == "1"}
+	a := &wlApp{w: wlwire.NewClient(conn), ready: os.Getenv("KAGO_READY"), quit: os.Getenv("KAGO_QUIT"), changes: make(chan uint32, 8), helper: os.Getenv("KAGO_HELPER_FOR") != "", batch: os.Getenv("KAGO_BATCHED_POINTER")}
 	defer func() { err = errors.Join(err, a.close()) }()
 	if err := a.bind(); err != nil {
 		return err
@@ -193,8 +200,8 @@ func (a *wlApp) loop() error {
 		case err = <-failures:
 		case event := <-events:
 			err = a.w.Deliver(event.msg)
-			if err == nil && event.last {
-				err = a.releaseHeld()
+			if err == nil && event.last && a.batch == "read" {
+				err = a.handleHeld()
 			}
 		case state := <-a.changes:
 			err = a.change(state)
@@ -203,7 +210,12 @@ func (a *wlApp) loop() error {
 			if _, statErr := os.Stat(a.quit); a.quit != "" && statErr == nil {
 				return nil
 			}
-			err = a.tick()
+			if a.batch == "frame" {
+				err = a.handleFrame()
+			}
+			if err == nil {
+				err = a.tick()
+			}
 		}
 		if errors.Is(err, errClosed) {
 			return nil

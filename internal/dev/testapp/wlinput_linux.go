@@ -143,25 +143,23 @@ func (a *wlApp) onPointer(msg wlwire.Message) error {
 		a.px, a.py = r.Fixed(), r.Fixed()
 	case pointerEventMotion:
 		r.Uint()
-		a.px, a.py = r.Fixed(), r.Fixed()
+		x, y := r.Fixed(), r.Fixed()
 		if r.Err != nil {
 			return r.Err
 		}
-		if err := receipt("KAGO_INPUT_LOG", fmt.Sprintf("motion %g %g", a.px, a.py)); err != nil {
-			return err
+		if a.batch == "frame" {
+			a.held = append(a.held, heldPointer{motion: true, x: x, y: y})
+			return nil
 		}
-		if a.pressed && a.pointerFocus == a.main.surface {
-			a.state = 6
-			return a.main.draw()
-		}
+		return a.motion(x, y)
 	case pointerEventButton:
 		r.Uint()
 		at, button, state := r.Uint(), r.Uint(), r.Uint()
 		if r.Err != nil {
 			return r.Err
 		}
-		if a.batched {
-			a.held = append(a.held, heldButton{at: at, button: button, down: state == pressed})
+		if a.batch != "" {
+			a.held = append(a.held, heldPointer{at: at, button: button, down: state == pressed})
 			return nil
 		}
 		return a.button(at, button, state == pressed)
@@ -223,13 +221,56 @@ func (a *wlApp) button(at, button uint32, down bool) error {
 	return a.main.draw()
 }
 
-// releaseHeld handles the button events a batched client held during its
-// read, each at the pointer position after the read.
-func (a *wlApp) releaseHeld() error {
+// motion logs a pointer motion to x, y and paints the drag state while the
+// left button is down over the main window.
+func (a *wlApp) motion(x, y float64) error {
+	a.px, a.py = x, y
+	if err := receipt("KAGO_INPUT_LOG", fmt.Sprintf("motion %g %g", a.px, a.py)); err != nil {
+		return err
+	}
+	if a.pressed && a.pointerFocus == a.main.surface {
+		a.state = 6
+		return a.main.draw()
+	}
+	return nil
+}
+
+// handleHeld handles the button events a "read" batch held, each at the
+// pointer position after the read.
+func (a *wlApp) handleHeld() error {
 	held := a.held
 	a.held = nil
 	for _, b := range held {
 		if err := a.button(b.at, b.button, b.down); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// handleFrame handles the pointer events a "frame" batch held since the
+// last tick. A release after a motion of the same tick acts where the
+// pointer was at the tick before.
+func (a *wlApp) handleFrame() error {
+	held := a.held
+	a.held = nil
+	beforeX, beforeY := a.px, a.py
+	moved := false
+	for _, e := range held {
+		var err error
+		switch {
+		case e.motion:
+			moved = true
+			err = a.motion(e.x, e.y)
+		case e.down || !moved:
+			err = a.button(e.at, e.button, e.down)
+		default:
+			x, y := a.px, a.py
+			a.px, a.py = beforeX, beforeY
+			err = a.button(e.at, e.button, false)
+			a.px, a.py = x, y
+		}
+		if err != nil {
 			return err
 		}
 	}

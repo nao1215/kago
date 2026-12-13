@@ -287,21 +287,27 @@ func TestWaylandPointerEntersWithMotion(t *testing.T) {
 	}
 }
 
-// TestWaylandDragReachesABatchingClient checks that a drag presses where it
-// starts and releases where it ends for a client that handles the events of
-// one socket read together at the pointer position after the read, as iced
-// does: a drag sent in one burst reached iced as a click at its end point,
-// and the approval showed no selection.
-func TestWaylandDragReachesABatchingClient(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	log := filepath.Join(t.TempDir(), "input")
-	session := waylandSession(t, ctx, map[string]string{"KAGO_INPUT_LOG": log, "KAGO_BATCHED_POINTER": "1"})
-	input(t, ctx, session, driver.Input{Kind: driver.Drag, Points: []int{20, 30, 120, 130}})
-	lines := awaitLog(t, ctx, log, func(line string) bool { return strings.HasPrefix(line, "button 272 release") })
-	p := readPointerLog(lines)
-	if len(p.buttons) != 2 || !strings.HasPrefix(p.buttons[0], "button 272 press 20 30 ") || !strings.HasPrefix(p.buttons[1], "button 272 release 120 130 ") {
-		t.Fatalf("button events %q, want a press at 20 30 and a release at 120 130", p.buttons)
+// TestWaylandDragReachesBatchingClients checks that a drag presses where it
+// starts and releases where it ends for clients that handle input in
+// batches. A "read" client handles the events of one socket read at the
+// pointer position after it, as iced does: a drag sent in one burst reached
+// iced as a click at its end point. A "frame" client handles the events of
+// one frame together and ignores the moves of the frame that releases, as
+// egui does: egui ended the selection where an earlier move left it.
+func TestWaylandDragReachesBatchingClients(t *testing.T) {
+	for _, batch := range []string{"read", "frame"} {
+		t.Run(batch, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+			defer cancel()
+			log := filepath.Join(t.TempDir(), "input")
+			session := waylandSession(t, ctx, map[string]string{"KAGO_INPUT_LOG": log, "KAGO_BATCHED_POINTER": batch})
+			input(t, ctx, session, driver.Input{Kind: driver.Drag, Points: []int{20, 30, 120, 130}})
+			lines := awaitLog(t, ctx, log, func(line string) bool { return strings.HasPrefix(line, "button 272 release") })
+			p := readPointerLog(lines)
+			if len(p.buttons) != 2 || !strings.HasPrefix(p.buttons[0], "button 272 press 20 30 ") || !strings.HasPrefix(p.buttons[1], "button 272 release 120 130 ") {
+				t.Fatalf("button events %q, want a press at 20 30 and a release at 120 130", p.buttons)
+			}
+		})
 	}
 }
 
