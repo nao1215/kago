@@ -225,9 +225,27 @@ func openWorkdir() (*workdir, error) {
 	return &workdir{dir: dir, root: root}, nil
 }
 
-// remove closes the root and deletes the directory with its contents.
+// removeRetry bounds how long remove retries deleting the work directory.
+// On Windows a file stays locked for a moment after the process that held it
+// ended: Qt Designer's files failed to delete with a sharing violation right
+// after the application stopped (crossplatform.yml run 49177344153).
+const removeRetry = 3 * time.Second
+
+// removeInterval is the pause between those tries.
+const removeInterval = 100 * time.Millisecond
+
+// remove closes the root and deletes the directory with its contents,
+// trying again for up to removeRetry while a file in it is still in use.
 func (w *workdir) remove() error {
-	return errors.Join(w.root.Close(), os.RemoveAll(w.dir))
+	closed := w.root.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), removeRetry)
+	defer cancel()
+	var last error
+	err := driver.Poll(ctx, removeInterval, func() (bool, error) {
+		last = os.RemoveAll(w.dir)
+		return last == nil, nil
+	}, func(error) error { return last })
+	return errors.Join(closed, err)
 }
 
 // readProbe reads the regular file at path for a file probe without
