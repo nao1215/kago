@@ -238,8 +238,20 @@ class RunnerContracts(unittest.TestCase):
             self.assertEqual({'TZ': runner.SHIFTED_TZ, 'LANG': 'C.UTF-8'}, shifted['app']['env'])
             self.assertEqual({'TZ': runner.SHIFTED_TZ}, shifted['scenarios'][0]['app']['env'])
             self.assertEqual({'HOME': 'h'}, shifted['scenarios'][1]['app']['env'])
+            # A clock changes few pixels, so the shifted check allows none beyond the channel delta.
+            self.assertNotIn('threshold', approved)
+            self.assertEqual({'percent': 0}, shifted['threshold'])
             self.assertEqual(b'ci', shot.read_bytes())
             self.assertIn('# Approved-with: app 2.0', spec.read_text())
+
+    def test_shifted_spec_keeps_a_percentage_the_spec_sets(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary)/'spec'/'case.kago.yaml'; path.parent.mkdir()
+            document = {'threshold': {'channel': 10, 'percent': 0.2}, 'app': {'command': 'app'}, 'scenarios': [{'name': 'case'}]}
+            shifted = yaml.safe_load(runner.shifted_spec(path, document).read_text())
+            self.assertEqual({'channel': 10, 'percent': 0.2}, shifted['threshold'])
+            self.assertEqual({'TZ': runner.SHIFTED_TZ}, shifted['app']['env'])
+            self.assertNotIn('env', document['app'])
 
     def test_approval_whose_images_change_with_the_time_zone_is_not_published(self):
         # An unmasked clock passes a check run right after the approval in the

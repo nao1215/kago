@@ -183,10 +183,12 @@ jobs:
 
       # run.py approves, then compares once more with the application's TZ
       # (UTC in each spec's app.env) set to Pacific/Chatham, 12:45 or 13:45
-      # ahead, in a staged copy of the spec. A clock
-      # or date outside the masks passes a comparison in the approval's own
-      # time zone and fails hours later; under the shifted zone it reads
-      # differently at once. A failing comparison fails this step, nothing is
+      # ahead, in a staged copy of the spec that allows no changed pixel
+      # beyond the channel delta. A clock or date outside the masks passes a
+      # comparison in the approval's own time zone and fails hours later;
+      # under the shifted zone it reads differently at once, and a few
+      # characters stay under the default percentage, hence the strict
+      # comparison. A failing comparison fails this step, nothing is
       # uploaded as approved, and the evidence below holds each changed image
       # with its -approved, -actual and -diff PNGs.
       - name: Approve new images and check them under a shifted time zone

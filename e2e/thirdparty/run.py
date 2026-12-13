@@ -283,11 +283,15 @@ def shifted_spec(path, document):
 
     app.env wins over kago's own environment and a scenario's env merges over
     the suite's, so the zone replaces TZ in the suite's env and in every
-    scenario env that names it. The copy lives in a directory of its own, as
-    kago rejects two spec files of one directory defining one scenario, and
-    holds a copy of the images path approved.
+    scenario env that names it. A clock is a few characters: one time drew
+    106 changed pixels over another in a 821x374 dialog, 0.035 percent, under
+    the default 0.05, so the copy allows no changed pixel beyond the channel
+    delta unless the spec sets its own percentage. The copy lives in a
+    directory of its own, as kago rejects two spec files of one directory
+    defining one scenario, and holds a copy of the images path approved.
     """
     shifted = copy.deepcopy(document)
+    shifted.setdefault('threshold', {}).setdefault('percent', 0)
     shifted['app'].setdefault('env', {})['TZ'] = SHIFTED_TZ
     for scenario in shifted['scenarios']:
         env = scenario.get('app', {}).get('env', {})
