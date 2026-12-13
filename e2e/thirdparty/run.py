@@ -53,6 +53,17 @@ DOWNLOADS = {
 }
 
 
+# The check that follows an approval runs the application under this time zone,
+# 12:45 or 13:45 ahead of the runner's UTC and so off by both hours and
+# minutes: a clock or date left outside the masks reads differently and fails
+# the approval while it runs, not hours later in an unrelated pull request.
+# The approval itself keeps the runner's zone. kago passes TZ on to the
+# application: no driver and no spec sets it.
+SHIFTED_TZ = 'Pacific/Chatham'
+SHIFTED_PHASE = 'check-shifted-tz'
+ZONEINFO = Path('/usr/share/zoneinfo')
+
+
 def argv_of(app):
     """Tokenize an app command as kago does, with ${specdir} resolved."""
     return shlex.split(app['command'].replace('${specdir}', str(SPECS)))
@@ -212,9 +223,24 @@ def prepare(name, output):
 
 
 def phases(mode):
-    """Name the kago invocations of one mode: check, approve, or verify (approve, then five checks)."""
-    return {'check': ['check'], 'approve': ['approve'],
+    """Name the kago invocations of one mode.
+
+    check compares once; approve approves, then compares once under SHIFTED_TZ;
+    verify approves, then compares five times.
+    """
+    return {'check': ['check'], 'approve': ['approve', SHIFTED_PHASE],
             'verify': ['approve'] + [f'check-{n}' for n in range(1, 6)]}[mode]
+
+
+def phase_environment(phase):
+    """Return the environment of one kago invocation: the shifted check gets TZ=SHIFTED_TZ."""
+    environment = dict(os.environ)
+    if phase == SHIFTED_PHASE:
+        if not (ZONEINFO / SHIFTED_TZ).is_file():
+            # Without the zone file the C library falls back to UTC and the check proves nothing.
+            raise FileNotFoundError(f'install tzdata: {ZONEINFO / SHIFTED_TZ} is missing')
+        environment['TZ'] = SHIFTED_TZ
+    return environment
 
 
 def resolve_specdir(value):
@@ -243,18 +269,23 @@ def staged_spec(name, document, output, fresh):
 
 def run_app(name, document, output, mode, timeout, display='x11'):
     selected = phases(mode)
+    # Before the approval, so a host without the shifted zone spends no run on it.
+    environments = {phase: phase_environment(phase) for phase in selected}
     path = staged_spec(name, document, output, selected[0] == 'approve')
     records = []
     for phase in selected:
+        # The shifted check compares with this approval's images; without them it has nothing to say.
+        if phase == SHIFTED_PHASE and not all(passed_record(record) for record in records): break
         artifact = output / phase
         command = ['snapshot', 'update'] if phase == 'approve' else ['run']
         argv = [ROOT / 'bin/kago', *command, '--parallel', '1', '--keep-shots', '--debug-steps', '--display', display, '--artifacts-dir', artifact, path]
-        environment = dict(os.environ)
+        environment = environments[phase]
         # Keep both application profiles and their singleton sockets below Unix path limits.
         with tempfile.TemporaryDirectory(prefix='kago-tp-', dir='/tmp') as temporary:
             environment['TMPDIR'] = temporary
             record = execute(argv, output / (phase+'.log'), timeout, environment)
         record['phase'] = phase
+        if 'TZ' in environment: record['tz'] = environment['TZ']
         record['report_valid'] = False
         report = artifact / 'report.json'
         if report.is_file():
@@ -268,7 +299,17 @@ def run_app(name, document, output, mode, timeout, display='x11'):
         records.append(record)
         (output / 'commands.json').write_text(json.dumps(records, indent=2)+'\n')
         print(f'{name} {phase}: exit={record["exit"]}, timeout={record["timeout"]}, {record["seconds"]:.2f}s', flush=True)
+        if phase == SHIFTED_PHASE and not passed_record(record):
+            for scenario in record.get('scenarios', []):
+                if scenario['error']:
+                    print(f'{name} {phase}: {scenario["name"]}: under TZ={SHIFTED_TZ}: {scenario["error"]}', flush=True)
+            print(f'{name}: the approved images change with the time zone alone; mask the time or date they show', flush=True)
     return path, records
+
+
+def passed_record(record):
+    """Report whether one kago invocation ended in time, with success and a complete report."""
+    return record['exit'] == 0 and not record['timeout'] and record.get('report_valid', False)
 
 
 def publish_baselines(path, metadata):
@@ -343,7 +384,7 @@ def main(argv=None):
     parser.add_argument('--app', default='', help='one spec stem, or all specs when empty')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--verify', action='store_true', help='approve in staging, then run five checks')
-    modes.add_argument('--approve', action='store_true', help='approve in staging once, then publish (CI approval image)')
+    modes.add_argument('--approve', action='store_true', help='approve in staging, compare once under a shifted time zone, then publish (CI approval image)')
     parser.add_argument('--prepare-only', action='store_true', help='build/check dependencies without a display')
     parser.add_argument('--list', action='store_true', help='list selected specs and package versions without launching')
     parser.add_argument('--timeout', type=int, default=600, help='seconds per kago invocation')
@@ -369,7 +410,7 @@ def main(argv=None):
                 row['status'] = 'prepared (GUI not run)'
             else:
                 path, records = run_app(name, document, app_output, mode, args.timeout, args.display)
-                passed = len(records) == len(phases(mode)) and all(record['exit'] == 0 and not record['timeout'] and record.get('report_valid', False) for record in records)
+                passed = len(records) == len(phases(mode)) and all(passed_record(record) for record in records)
                 row.update(status='passed' if passed else 'failed', runs=records)
                 if mode != 'check' and passed: publish_baselines(path, metadata)
                 if mode == 'check':
