@@ -9,6 +9,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/process"
 	"golang.org/x/sys/unix"
 )
@@ -62,7 +63,7 @@ func groupProcesses(group int) ([]int, error) {
 // kilobytes, and returns bytes.
 func residentMemory(ctx context.Context, pids []int) (uint64, error) {
 	if len(pids) == 0 {
-		return 0, nil
+		return 0, driver.ErrExited
 	}
 	list := make([]string, len(pids))
 	for i, pid := range pids {

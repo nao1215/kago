@@ -353,14 +353,14 @@ func compatibleLayout(name string, registered, current *xproto.QueryExtensionRep
 	return nil
 }
 
-func checkDependencies(find func(string) error, icds []string) error {
+func checkDependencies(find func(string) error, icd string) error {
 	var missing []string
 	for _, name := range []string{"labwc", "Xwayland", "wlr-randr"} {
 		if err := find(name); err != nil {
 			missing = append(missing, name)
 		}
 	}
-	if len(icds) == 0 {
+	if icd == "" {
 		missing = append(missing, "Mesa lavapipe ICD (mesa-vulkan-drivers)")
 	}
 	if len(missing) != 0 {
