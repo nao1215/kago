@@ -324,6 +324,7 @@ func (s *session) multiClick(ctx context.Context, button byte, count int) (err e
 func (s *session) prepareInput(ctx context.Context, keyboard bool) error {
 	s.lastInput.recipient = 0
 	s.lastInput.mapped = s.loop.mapped.mark()
+	s.lastInput.activated = false
 	for {
 		// A replacement subject can appear after the step selected its window.
 		if err := s.awaitShown(ctx); err != nil {
