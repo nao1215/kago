@@ -176,18 +176,35 @@ func (m *mapped) since(mark uint64) []xproto.Window {
 // instead of keeping the old window's role.
 func (s *session) forgetDestroyed() {
 	for _, window := range s.destroyed.take() {
-		for _, state := range []map[xproto.Window]bool{s.watched, s.tracked, s.configured, s.remapped, s.abandoned, s.preexisting} {
-			delete(state, window)
-		}
-		if s.subject == window {
-			s.subject = 0
-		}
-		if s.window == window {
-			s.window, s.explicitWindow = 0, false
-		}
+		s.windows.forget(window)
+		s.sel.forget(window)
 		if s.recipient == window {
 			s.recipient = 0
 		}
+	}
+}
+
+// windowSets holds the per-window state that lasts as long as a window.
+// Only step operations read and write it; the event loop reports destroyed
+// windows through destroyed instead.
+type windowSets struct {
+	// preexisting holds the windows that existed before the application
+	// launched; discovery leaves them out.
+	preexisting map[xproto.Window]bool
+	// remapped holds the clients kago unmapped and mapped again.
+	remapped map[xproto.Window]bool
+	// abandoned holds the clients kago stopped waiting for the compositor to list.
+	abandoned map[xproto.Window]bool
+	// watched holds the windows kago receives damage and shape changes of.
+	watched map[xproto.Window]bool
+	// tracked holds the windows that report their StructureNotify.
+	tracked map[xproto.Window]bool
+}
+
+// forget drops the state of window from every set.
+func (w *windowSets) forget(window xproto.Window) {
+	for _, set := range []map[xproto.Window]bool{w.watched, w.tracked, w.remapped, w.abandoned, w.preexisting} {
+		delete(set, window)
 	}
 }
 
@@ -206,13 +223,13 @@ func (s *session) currentLifetimes(ctx context.Context) error {
 // DestroyNotify reaches the event loop also when it is not a child of the
 // root.
 func (s *session) track(window xproto.Window) error {
-	if s.tracked[window] {
+	if s.windows.tracked[window] {
 		return nil
 	}
 	if err := xproto.ChangeWindowAttributesChecked(s.conn, window, xproto.CwEventMask, []uint32{xproto.EventMaskStructureNotify}).Check(); err != nil {
 		return err
 	}
-	s.tracked[window] = true
+	s.windows.tracked[window] = true
 	return nil
 }
 

@@ -53,7 +53,7 @@ func (s *session) awaitInputRead(ctx context.Context) error {
 // AwaitInputRead describes, and returns an error wrapping errNoPing when
 // that client cannot answer. It returns nil when every target is gone.
 func (s *session) fence(ctx context.Context) error {
-	for _, window := range fenceTargets(s.recipient, s.window, s.subject) {
+	for _, window := range fenceTargets(s.recipient, s.sel.window, s.sel.subject) {
 		err := s.ping(ctx, window)
 		if err == nil {
 			err = s.ping(ctx, window)

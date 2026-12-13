@@ -15,7 +15,7 @@ import (
 // activeClient returns the active normal application client when it is not the subject.
 func (s *session) activeClient() (xproto.Window, error) {
 	active := s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW")
-	if active == 0 || active == s.subject {
+	if active == 0 || active == s.sel.subject {
 		return 0, nil
 	}
 	clients, err := s.clientWindows(s.root, 0)
@@ -39,7 +39,7 @@ func (s *session) activate(ctx context.Context, keyboard bool) error {
 	if !keyboard {
 		return s.raise(ctx)
 	}
-	return awaitFocus(ctx, s.window, s.requestActivation, func() (xproto.Window, xproto.Window, error) {
+	return awaitFocus(ctx, s.sel.window, s.requestActivation, func() (xproto.Window, xproto.Window, error) {
 		focus, err := xproto.GetInputFocus(s.conn).Reply()
 		if err != nil {
 			return 0, 0, err
@@ -54,7 +54,7 @@ func (s *session) activate(ctx context.Context, keyboard bool) error {
 // focusAnchor returns the top-level client containing window.
 func (s *session) focusAnchor(window xproto.Window) xproto.Window {
 	for range 32 {
-		if window == s.window || window == 0 || window == s.root {
+		if window == s.sel.window || window == 0 || window == s.root {
 			return window
 		}
 		tree, err := xproto.QueryTree(s.conn, window).Reply()
@@ -69,13 +69,13 @@ func (s *session) focusAnchor(window xproto.Window) xproto.Window {
 	return 0
 }
 
-// inputOwner returns s.window for s.window, its descendants and its transients,
+// inputOwner returns s.sel.window for s.sel.window, its descendants and its transients,
 // directly or through a WM_TRANSIENT_FOR chain; otherwise the top-level client.
 func (s *session) inputOwner(window xproto.Window) xproto.Window {
 	anchor := s.focusAnchor(window)
 	for current, depth := anchor, 0; current != 0 && current != s.root && depth < 8; depth++ {
-		if current == s.window {
-			return s.window
+		if current == s.sel.window {
+			return s.sel.window
 		}
 		current = s.propertyWindow(current, "WM_TRANSIENT_FOR")
 	}
@@ -125,7 +125,7 @@ func (s *session) requestActivation() error {
 	if err != nil {
 		return err
 	}
-	event := xproto.ClientMessageEvent{Format: 32, Window: s.window, Type: atom, Data: xproto.ClientMessageDataUnionData32New([]uint32{2, 0, 0, 0, 0})}
+	event := xproto.ClientMessageEvent{Format: 32, Window: s.sel.window, Type: atom, Data: xproto.ClientMessageDataUnionData32New([]uint32{2, 0, 0, 0, 0})}
 	return xproto.SendEventChecked(s.conn, false, s.root, xproto.EventMaskSubstructureRedirect|xproto.EventMaskSubstructureNotify, string(event.Bytes())).Check()
 }
 
@@ -146,10 +146,10 @@ func (s *session) raise(ctx context.Context) error {
 				top = client.id
 			}
 		}
-		return s.inputOwner(top) == s.window, nil
+		return s.inputOwner(top) == s.sel.window, nil
 	})
 	if err != nil && ctx.Err() != nil && errors.Is(err, ctx.Err()) {
-		return fmt.Errorf("window %d was not raised (top=%d): %w", s.window, top, err)
+		return fmt.Errorf("window %d was not raised (top=%d): %w", s.sel.window, top, err)
 	}
 	return err
 }

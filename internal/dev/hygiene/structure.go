@@ -313,7 +313,7 @@ const pendingSplit = "split pending (plan: structure review 2026-12-13)"
 // more than maxStructFields fields at the count they hold, so none grows
 // before it is split. A split lowers its entry or removes it.
 var pendingSplits = map[string]int{
-	"internal/driver/linux.session":    41,
+	"internal/driver/linux.session":    32,
 	"internal/dev/testapp.application": 37,
 	"internal/dev/testapp.wlApp":       34,
 	"internal/dev/testapp.cocoaApp":    34,

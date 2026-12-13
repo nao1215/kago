@@ -39,7 +39,7 @@ func (s *session) capture(ctx context.Context) (*image.RGBA, error) {
 		var err error
 		frame, err = s.readRepaired(ctx, s.captureClients)
 		if err == nil {
-			s.capturedWindow = s.window
+			s.sel.captured = s.sel.window
 		}
 		if err != nil && vanishedWindow(err) {
 			return false, nil
@@ -65,12 +65,12 @@ func (s *session) readRepaired(ctx context.Context, read func() (*image.RGBA, er
 }
 
 func (s *session) captureClients() (*image.RGBA, error) {
-	frame, err := s.captureDrawable(s.window)
+	frame, err := s.captureDrawable(s.sel.window)
 	if err != nil {
 		return nil, err
 	}
 	// A client can publish its minimum size after the requested size was confirmed.
-	if s.window == s.subject && (frame.Rect.Dx() != s.Width || frame.Rect.Dy() != s.Height) {
+	if s.sel.window == s.sel.subject && (frame.Rect.Dx() != s.Width || frame.Rect.Dy() != s.Height) {
 		if _, err := s.sizeObservation(s.Width, s.Height); err != nil {
 			return nil, err
 		}
@@ -81,7 +81,7 @@ func (s *session) captureClients() (*image.RGBA, error) {
 	}
 	above := false
 	for _, window := range windows {
-		if window.id == s.window {
+		if window.id == s.sel.window {
 			above = true
 			continue
 		}
@@ -182,7 +182,7 @@ func (s *session) captureOverlay(window xproto.Window, frame *image.RGBA) error 
 	if err != nil {
 		return err
 	}
-	origin, err := xproto.TranslateCoordinates(s.conn, window, s.window, 0, 0).Reply()
+	origin, err := xproto.TranslateCoordinates(s.conn, window, s.sel.window, 0, 0).Reply()
 	if err != nil {
 		return err
 	}
@@ -244,7 +244,7 @@ func blend(frame, overlay *image.RGBA, origin image.Point) {
 // lifetime of the window.
 func (s *session) watchDamage(window xproto.Window) error {
 	s.forgetDestroyed()
-	if s.watched[window] {
+	if s.windows.watched[window] {
 		return nil
 	}
 	if err := s.track(window); err != nil {
@@ -262,7 +262,7 @@ func (s *session) watchDamage(window xproto.Window) error {
 	if err := damage.CreateChecked(s.conn, id, xproto.Drawable(window), damage.ReportLevelRawRectangles).Check(); err != nil {
 		return err
 	}
-	s.watched[window] = true
+	s.windows.watched[window] = true
 	return nil
 }
 
