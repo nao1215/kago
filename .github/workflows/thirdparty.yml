@@ -53,37 +53,49 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      apps: ${{ steps.list.outputs.apps }}
+      jobs: ${{ steps.list.outputs.jobs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Check the runner's offline contracts
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s e2e/thirdparty -p '*_test.py'
+      # Every application runs on X11. On Wayland run the applications with a
+      # Wayland approval (approval-metadata/<app>.wayland.json); a dispatched
+      # run takes its display, and its app, from the inputs instead.
       - name: List the specs
         id: list
         env:
           ONLY: ${{ inputs.app }}
+          DISPLAY_INPUT: ${{ inputs.display }}
         run: |
           apps=$(find e2e/thirdparty -maxdepth 1 -name '*.kago.yaml' -printf '%f\n' | sed 's/\.kago\.yaml$//' | sort)
           if [ -n "$ONLY" ]; then
             grep -qx -- "$ONLY" <<< "$apps" || { echo "::error::no spec named $ONLY"; exit 1; }
             apps=$ONLY
           fi
-          echo "apps=$(jq -cnR '[inputs]' <<< "$apps")" >> "$GITHUB_OUTPUT"
+          if [ -n "$DISPLAY_INPUT" ]; then
+            jobs=$(jq -cnR --arg display "$DISPLAY_INPUT" '[inputs | {app: ., display: $display}]' <<< "$apps")
+          else
+            wayland=$(find e2e/thirdparty/__screens__/approval-metadata -name '*.wayland.json' -printf '%f\n' | sed 's/\.wayland\.json$//' | sort)
+            jobs=$(jq -cn --arg apps "$apps" --arg wayland "$wayland" \
+              '($apps | split("\n") | map(select(. != "") | {app: ., display: "x11"}))
+               + ($wayland | split("\n") | map(select(. != "") | {app: ., display: "wayland"}))')
+          fi
+          echo "jobs=$jobs" >> "$GITHUB_OUTPUT"
 
   app:
-    name: ${{ matrix.app }}
+    name: ${{ matrix.display == 'wayland' && format('{0} (wayland)', matrix.app) || matrix.app }}
     needs: list
     runs-on: ubuntu-latest
     timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
-        app: ${{ fromJSON(needs.list.outputs.apps) }}
+        include: ${{ fromJSON(needs.list.outputs.jobs) }}
     env:
       APP: ${{ matrix.app }}
-      DISPLAY_SERVER: ${{ inputs.display || 'x11' }}
+      DISPLAY_SERVER: ${{ matrix.display }}
       PYTHONDONTWRITEBYTECODE: "1"
       # The Rust toolchain the CRATES apps in run.py are built with.
       RUST_TOOLCHAIN: "1.100.0"
@@ -128,7 +140,7 @@ jobs:
       - uses: $/.github/actions/setup-kago
         with:
           gui: "true"
-          packages: ${{ steps.packages.outputs.list }} fonts-noto-cjk python3-yaml pkg-config ${{ inputs.display == 'wayland' && 'sway qt6-wayland' || '' }}
+          packages: ${{ steps.packages.outputs.list }} fonts-noto-cjk python3-yaml pkg-config ${{ matrix.display == 'wayland' && 'sway qt6-wayland' || '' }}
 
       - name: Install the pinned Rust toolchain
         if: matrix.app == 'egui' || matrix.app == 'iced'
@@ -182,7 +194,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: coverage-thirdparty-${{ matrix.app }}
+          name: coverage-thirdparty-${{ matrix.display }}-${{ matrix.app }}
           path: ${{ runner.temp }}/covdata
           if-no-files-found: ignore
           retention-days: 3

@@ -274,6 +274,15 @@ class RunnerContracts(unittest.TestCase):
                 runner.run_app('case', document, root/'out', 'check', 1, 'wayland')
             self.assertEqual('wayland', calls[0][calls[0].index('--display')+1])
 
+    def test_wayland_approvals_name_specs(self):
+        # thirdparty.yml runs an app on Wayland when it has a Wayland approval record.
+        for path in (runner.SPECS/'__screens__'/'approval-metadata').glob('*.wayland.json'):
+            with self.subTest(path.name):
+                metadata = json.loads(path.read_text())
+                self.assertEqual('wayland', metadata['display'])
+                self.assertEqual(path.name, runner.metadata_name(metadata))
+                self.assertTrue((runner.SPECS/(metadata['app']+'.kago.yaml')).is_file())
+
     def test_approval_metadata_is_kept_per_display(self):
         # A Wayland approval must not overwrite the X11 record of the same app.
         self.assertEqual('case.json', runner.metadata_name({'app': 'case', 'display': 'x11'}))
