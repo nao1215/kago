@@ -10,6 +10,7 @@ import (
 	"image"
 	"image/draw"
 	"math/bits"
+	"sync/atomic"
 	"time"
 
 	"github.com/jezek/xgb/damage"
@@ -19,10 +20,17 @@ import (
 	"github.com/nao1215/kago/internal/driver/linuxhost"
 )
 
+// captureStats counts the frames Capture read and the nanoseconds it took,
+// for Inspect.
+type captureStats struct {
+	count atomic.Uint64
+	nanos atomic.Int64
+}
+
 // Capture reads the selected client's actual bounds and owned overlapping clients.
 func (s *session) Capture(ctx context.Context) (frame *image.RGBA, err error) {
 	start := time.Now()
-	defer func() { s.captureCount.Add(1); s.captureNanos.Add(time.Since(start).Nanoseconds()) }()
+	defer func() { s.captures.count.Add(1); s.captures.nanos.Add(time.Since(start).Nanoseconds()) }()
 	err = s.bounded(ctx, func(ctx context.Context) error {
 		frame, err = s.capture(ctx)
 		return err
@@ -58,7 +66,7 @@ func (s *session) capture(ctx context.Context) (*image.RGBA, error) {
 // announced before the call finished; a failed repair fails it, because it
 // can leave the frame black.
 func (s *session) readRepaired(ctx context.Context, read func() (*image.RGBA, error)) (*image.RGBA, error) {
-	if err := s.repairs.settled(ctx); err != nil {
+	if err := s.loop.repairs.settled(ctx); err != nil {
 		return nil, err
 	}
 	return read()

@@ -190,7 +190,7 @@ func TestOpaqueFrame(t *testing.T) {
 // step operations.
 func TestReusedWindowIsWatchedAgain(t *testing.T) {
 	d := newFakeDisplay(t, nil)
-	s := &session{conn: d.conn, root: 1, owner: 2, syncAtom: 9, windows: windowSets{watched: map[xproto.Window]bool{}, tracked: map[xproto.Window]bool{}}, sel: selection{sized: map[xproto.Window]bool{5: true}}, changes: make(chan struct{}, 1), eventsDone: make(chan struct{})}
+	s := &session{conn: d.conn, root: 1, owner: 2, atoms: atomTable{sync: 9}, windows: windowSets{watched: map[xproto.Window]bool{}, tracked: map[xproto.Window]bool{}}, sel: selection{sized: map[xproto.Window]bool{5: true}}, loop: eventLoop{changes: make(chan struct{}, 1), done: make(chan struct{})}}
 	go s.events()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -251,25 +251,25 @@ func TestClipToRegion(t *testing.T) {
 // lives on keeps its role.
 func TestDestroyedWindowLosesItsIdentity(t *testing.T) {
 	d := newFakeDisplay(t, nil)
-	s := &session{conn: d.conn, root: 1, owner: 2, syncAtom: 9, windows: windowSets{watched: map[xproto.Window]bool{}, tracked: map[xproto.Window]bool{}}, changes: make(chan struct{}, 1), eventsDone: make(chan struct{})}
+	s := &session{conn: d.conn, root: 1, owner: 2, atoms: atomTable{sync: 9}, windows: windowSets{watched: map[xproto.Window]bool{}, tracked: map[xproto.Window]bool{}}, loop: eventLoop{changes: make(chan struct{}, 1), done: make(chan struct{})}}
 	go s.events()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	s.sel.subject, s.sel.window, s.sel.explicit, s.recipient = 5, 7, true, 8
+	s.sel.subject, s.sel.window, s.sel.explicit, s.lastInput.recipient = 5, 7, true, 8
 	d.send(t, xproto.DestroyNotifyEvent{Event: 1, Window: 7}.Bytes())
 	d.send(t, xproto.DestroyNotifyEvent{Event: 1, Window: 8}.Bytes())
 	if err := s.currentLifetimes(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if s.sel.subject != 5 || s.sel.window != 0 || s.sel.explicit || s.recipient != 0 {
-		t.Fatalf("subject %d window %d explicit %t recipient %d after the selected client and the recipient were destroyed", s.sel.subject, s.sel.window, s.sel.explicit, s.recipient)
+	if s.sel.subject != 5 || s.sel.window != 0 || s.sel.explicit || s.lastInput.recipient != 0 {
+		t.Fatalf("subject %d window %d explicit %t recipient %d after the selected client and the recipient were destroyed", s.sel.subject, s.sel.window, s.sel.explicit, s.lastInput.recipient)
 	}
-	s.sel.window, s.recipient = 5, 5
+	s.sel.window, s.lastInput.recipient = 5, 5
 	d.send(t, xproto.DestroyNotifyEvent{Event: 1, Window: 5}.Bytes())
 	if err := s.currentLifetimes(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if s.sel.subject != 0 || s.sel.window != 0 || s.recipient != 0 {
-		t.Fatalf("subject %d window %d recipient %d after the subject was destroyed", s.sel.subject, s.sel.window, s.recipient)
+	if s.sel.subject != 0 || s.sel.window != 0 || s.lastInput.recipient != 0 {
+		t.Fatalf("subject %d window %d recipient %d after the subject was destroyed", s.sel.subject, s.sel.window, s.lastInput.recipient)
 	}
 }

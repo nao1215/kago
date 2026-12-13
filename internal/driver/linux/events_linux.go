@@ -8,18 +8,33 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"sync/atomic"
 
 	"github.com/jezek/xgb/damage"
 	"github.com/jezek/xgb/shape"
 	"github.com/jezek/xgb/xproto"
 )
 
+// eventLoop holds what the event goroutine shares with step operations;
+// each field synchronizes itself.
+type eventLoop struct {
+	// changes reports a change of a window the application shows.
+	changes chan struct{}
+	// done closes when the event goroutine returned.
+	done         chan struct{}
+	replies      replies
+	destroyed    destroyed
+	mapped       mapped
+	repairs      repairs
+	damageEvents atomic.Uint64
+}
+
 // events reads the display's events until the connection ends. It runs the
 // border repairs it registers on a worker of its own and stops that worker
-// before it closes changes and eventsDone.
+// before it closes the loop's changes and done.
 func (s *session) events() {
-	defer close(s.eventsDone)
-	defer close(s.changes)
+	defer close(s.loop.done)
+	defer close(s.loop.changes)
 	stop, repaired := make(chan struct{}), make(chan struct{})
 	go s.repairLoop(stop, repaired)
 	defer func() {
@@ -33,7 +48,7 @@ func (s *session) events() {
 			return
 		}
 		if _, ok := event.(xproto.MappingNotifyEvent); ok {
-			s.keymapEpoch.Add(1)
+			s.keyboard.epoch.Add(1)
 		}
 		if message, ok := event.(xproto.ClientMessageEvent); ok {
 			s.answer(message)
@@ -49,24 +64,24 @@ func (s *session) events() {
 			if e.Event == s.root && borderChanged(borders, e.Window, e.BorderWidth) {
 				// Registered before the change is published, so capture
 				// waits for the repair the change announces.
-				s.repairs.add(e.Window)
+				s.loop.repairs.add(e.Window)
 			}
 		case xproto.DestroyNotifyEvent:
 			delete(borders, e.Window)
-			s.destroyed.add(e.Window)
+			s.loop.destroyed.add(e.Window)
 		case damage.NotifyEvent:
-			s.damageEvents.Add(1)
+			s.loop.damageEvents.Add(1)
 		case shape.NotifyEvent:
 		case xproto.MapNotifyEvent:
 			if e.Event == s.root {
-				s.mapped.add(e.Window)
+				s.loop.mapped.add(e.Window)
 			}
 		case xproto.UnmapNotifyEvent, xproto.PropertyNotifyEvent:
 		default:
 			continue
 		}
 		select {
-		case s.changes <- struct{}{}:
+		case s.loop.changes <- struct{}{}:
 		default:
 		}
 	}
@@ -81,10 +96,10 @@ func (s *session) answer(message xproto.ClientMessageEvent) {
 	}
 	data := message.Data.Data32
 	switch {
-	case message.Type == s.syncAtom && message.Window == s.owner:
-		s.replies.deliver(replyKey{window: s.owner, token: data[0]})
-	case message.Type == s.wmProtocols && xproto.Atom(data[0]) == s.netWmPing:
-		s.replies.deliver(replyKey{window: xproto.Window(data[2]), token: data[1]})
+	case message.Type == s.atoms.sync && message.Window == s.owner:
+		s.loop.replies.deliver(replyKey{window: s.owner, token: data[0]})
+	case message.Type == s.atoms.wmProtocols && xproto.Atom(data[0]) == s.atoms.netWmPing:
+		s.loop.replies.deliver(replyKey{window: xproto.Window(data[2]), token: data[1]})
 	}
 }
 
@@ -92,16 +107,16 @@ func (s *session) answer(message xproto.ClientMessageEvent) {
 // sent before the call: it sends kago's own window a client message, which
 // the server delivers after them, and waits for the loop to read it.
 func (s *session) syncEvents(ctx context.Context) error {
-	token, handled, forget := s.replies.expect(s.owner)
+	token, handled, forget := s.loop.replies.expect(s.owner)
 	defer forget()
-	event := xproto.ClientMessageEvent{Format: 32, Window: s.owner, Type: s.syncAtom, Data: xproto.ClientMessageDataUnionData32New([]uint32{token, 0, 0, 0, 0})}
+	event := xproto.ClientMessageEvent{Format: 32, Window: s.owner, Type: s.atoms.sync, Data: xproto.ClientMessageDataUnionData32New([]uint32{token, 0, 0, 0, 0})}
 	if err := xproto.SendEventChecked(s.conn, false, s.owner, xproto.EventMaskNoEvent, string(event.Bytes())).Check(); err != nil {
 		return err
 	}
 	select {
 	case <-handled:
 		return nil
-	case <-s.eventsDone:
+	case <-s.loop.done:
 		return errors.New("the X11 event loop ended")
 	case <-ctx.Done():
 		return fmt.Errorf("waiting for the X11 event loop: %w", ctx.Err())
@@ -175,11 +190,11 @@ func (m *mapped) since(mark uint64) []xproto.Window {
 // that reuses its id is identified again through the subject filters
 // instead of keeping the old window's role.
 func (s *session) forgetDestroyed() {
-	for _, window := range s.destroyed.take() {
+	for _, window := range s.loop.destroyed.take() {
 		s.windows.forget(window)
 		s.sel.forget(window)
-		if s.recipient == window {
-			s.recipient = 0
+		if s.lastInput.recipient == window {
+			s.lastInput.recipient = 0
 		}
 	}
 }
@@ -418,10 +433,10 @@ func (r *repairs) settled(ctx context.Context) error {
 func (s *session) repairLoop(stop <-chan struct{}, done chan<- struct{}) {
 	defer close(done)
 	for {
-		window, ok := s.repairs.next(stop)
+		window, ok := s.loop.repairs.next(stop)
 		if !ok {
 			return
 		}
-		s.repairs.finish(window, s.repaint(window))
+		s.loop.repairs.finish(window, s.repaint(window))
 	}
 }

@@ -213,18 +213,41 @@ func serverCrash(output string) string {
 	return "Xwayland: fatal server error"
 }
 
+// ending holds the X11 socket end closes and the outcome of end. mu guards
+// every field, because the watchdog of bounded writes calls end from its own
+// goroutine.
+type ending struct {
+	mu sync.Mutex
+	// socket carries the session's conn.
+	socket net.Conn
+	ended  bool
+	err    error
+}
+
+// atomTable holds the atoms interned on the display; atoms never change for
+// a server's lifetime. connect sets wmProtocols, netWmPing and sync before
+// it starts the event goroutine, which only reads them.
+type atomTable struct {
+	wmProtocols xproto.Atom
+	netWmPing   xproto.Atom
+	// sync is the type of the client message syncEvents sends.
+	sync xproto.Atom
+	// names caches every atom atom interned, by name.
+	names map[string]xproto.Atom
+}
+
 // end ends the display session once: it closes the X11 socket, so every
 // pending and later request fails at once, and stops the compositor's
 // process group, which holds Xwayland.
 func (s *session) end() {
-	s.endMu.Lock()
-	if s.ended {
-		s.endMu.Unlock()
+	s.ending.mu.Lock()
+	if s.ending.ended {
+		s.ending.mu.Unlock()
 		return
 	}
-	s.ended = true
-	socket := s.socket
-	s.endMu.Unlock()
+	s.ending.ended = true
+	socket := s.ending.socket
+	s.ending.mu.Unlock()
 	var failures []error
 	if socket != nil {
 		failures = append(failures, linuxhost.IgnoreClosed(socket.Close()))
@@ -233,21 +256,21 @@ func (s *session) end() {
 		_, _, err := s.Compositor.Stop()
 		failures = append(failures, err)
 	}
-	s.endMu.Lock()
-	s.endErr = errors.Join(failures...)
-	s.endMu.Unlock()
+	s.ending.mu.Lock()
+	s.ending.err = errors.Join(failures...)
+	s.ending.mu.Unlock()
 }
 
 // awaitEvents waits up to stallGrace for the event loop to stop after end
 // closed its socket; teardown goes on either way.
 func (s *session) awaitEvents() error {
-	if s.eventsDone == nil {
+	if s.loop.done == nil {
 		return nil
 	}
 	wait, cancel := context.WithTimeout(context.Background(), stallGrace)
 	defer cancel()
 	select {
-	case <-s.eventsDone:
+	case <-s.loop.done:
 		return nil
 	case <-wait.Done():
 		return errors.New("the X11 event loop did not stop after its connection closed")
@@ -257,10 +280,10 @@ func (s *session) awaitEvents() error {
 // adopt records the X11 socket that end closes, closing it at once when the
 // session already ended.
 func (s *session) adopt(socket net.Conn) error {
-	s.endMu.Lock()
-	s.socket = socket
-	ended := s.ended
-	s.endMu.Unlock()
+	s.ending.mu.Lock()
+	s.ending.socket = socket
+	ended := s.ending.ended
+	s.ending.mu.Unlock()
 	if ended {
 		return errors.Join(s.endedError(), linuxhost.IgnoreClosed(socket.Close()))
 	}
@@ -269,9 +292,9 @@ func (s *session) adopt(socket net.Conn) error {
 
 // endedError reports that bounded ended the display session, nil before.
 func (s *session) endedError() error {
-	s.endMu.Lock()
-	defer s.endMu.Unlock()
-	if !s.ended {
+	s.ending.mu.Lock()
+	defer s.ending.mu.Unlock()
+	if !s.ending.ended {
 		return nil
 	}
 	return fmt.Errorf("the X11 display did not answer within the operation timeout %s and %s more; kago ended the display session", s.Timeout, stallGrace)

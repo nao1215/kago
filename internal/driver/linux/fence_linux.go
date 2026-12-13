@@ -26,6 +26,15 @@ var errNoPing = errors.New("it does not support _NET_WM_PING")
 // ends there.
 var errHeld = errors.New("it opened a dialog over the window")
 
+// lastInput records where the last input went, for the input fence.
+type lastInput struct {
+	// recipient is the client that received the last input, 0 when unknown.
+	recipient xproto.Window
+	// mapped marks the windows mapped before the current input, so the
+	// input fence can tell the dialogs the input opened.
+	mapped uint64
+}
+
 // AwaitInputRead pings the client that received the last input twice, or,
 // when that client is unknown or gone, the selected client and then the
 // subject, and waits for each answer. The receiving client can be another
@@ -53,7 +62,7 @@ func (s *session) awaitInputRead(ctx context.Context) error {
 // AwaitInputRead describes, and returns an error wrapping errNoPing when
 // that client cannot answer. It returns nil when every target is gone.
 func (s *session) fence(ctx context.Context) error {
-	for _, window := range fenceTargets(s.recipient, s.sel.window, s.sel.subject) {
+	for _, window := range fenceTargets(s.lastInput.recipient, s.sel.window, s.sel.subject) {
 		err := s.ping(ctx, window)
 		if err == nil {
 			err = s.ping(ctx, window)
@@ -89,15 +98,15 @@ func (s *session) ping(ctx context.Context, window xproto.Window) error {
 	}
 	supported := false
 	for _, protocol := range card32s(protocols.Value) {
-		supported = supported || xproto.Atom(protocol) == s.netWmPing
+		supported = supported || xproto.Atom(protocol) == s.atoms.netWmPing
 	}
 	if !supported {
 		return errNoPing
 	}
 	// Registered before the ping is sent, so the answer cannot arrive first.
-	token, answered, forget := s.replies.expect(window)
+	token, answered, forget := s.loop.replies.expect(window)
 	defer forget()
-	event := xproto.ClientMessageEvent{Format: 32, Window: window, Type: s.wmProtocols, Data: xproto.ClientMessageDataUnionData32New([]uint32{uint32(s.netWmPing), token, uint32(window), 0, 0})}
+	event := xproto.ClientMessageEvent{Format: 32, Window: window, Type: s.atoms.wmProtocols, Data: xproto.ClientMessageDataUnionData32New([]uint32{uint32(s.atoms.netWmPing), token, uint32(window), 0, 0})}
 	if err := xproto.SendEventChecked(s.conn, false, window, xproto.EventMaskNoEvent, string(event.Bytes())).Check(); err != nil {
 		return err
 	}
@@ -113,7 +122,7 @@ func (s *session) ping(ctx context.Context, window xproto.Window) error {
 		if err == nil && !exists {
 			err = xproto.WindowError{BadValue: uint32(window)}
 		}
-		if err == nil && s.dialogOver(window, s.mapped.since(s.inputMapped)) {
+		if err == nil && s.dialogOver(window, s.loop.mapped.since(s.lastInput.mapped)) {
 			err = errHeld
 		}
 		return false, err

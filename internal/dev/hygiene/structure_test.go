@@ -150,12 +150,15 @@ func TestStructSizeGuard(t *testing.T) {
 			t.Fatal("K043 rejected", path, got["K043"])
 		}
 	}
-	session := func(n int) string { return strings.Replace(fields(n), "wide", "session", 1) }
-	limit := pendingSplits["internal/driver/linux.session"]
-	if got := Check(t.TempDir(), "internal/driver/linux/linux_linux.go", []byte(session(limit))); len(got["K043"]) != 0 {
-		t.Fatal("K043 rejected a struct at its cap", got["K043"])
+	for name, limit := range pendingSplits {
+		dot := strings.LastIndex(name, ".")
+		path, typeName := name[:dot]+"/"+name[dot+1:]+".go", name[dot+1:]
+		capped := func(n int) string { return strings.Replace(fields(n), "wide", typeName, 1) }
+		if got := Check(t.TempDir(), path, []byte(capped(limit))); len(got["K043"]) != 0 {
+			t.Fatal("K043 rejected a struct at its cap", name, got["K043"])
+		}
+		guard(t, "K043", path, capped(limit+1))
 	}
-	guard(t, "K043", "internal/driver/linux/linux_linux.go", session(limit+1))
 	if got := Check(t.TempDir(), "internal/spec/steps.go", []byte(strings.Replace(fields(40), "wide", "Step", 1))); len(got["K043"]) != 0 {
 		t.Fatal("K043 rejected a mirror struct", got["K043"])
 	}
