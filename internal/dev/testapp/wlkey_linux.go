@@ -87,7 +87,26 @@ func (a *wlApp) key(sym uint32) error {
 	default:
 		a.state = 1
 	}
+	if err := spin(os.Getenv("KAGO_BUSY_DRAW")); err != nil {
+		return err
+	}
 	return a.main.draw()
+}
+
+// spin keeps the main loop on the CPU for the duration value names, if
+// any, as a toolkit rendering with software GL does before its frame: the
+// reader goroutine reads later input meanwhile.
+func spin(value string) error {
+	if value == "" {
+		return nil
+	}
+	d, err := time.ParseDuration(value)
+	if err != nil {
+		return err
+	}
+	for start := time.Now(); time.Since(start) < d; {
+	}
+	return nil
 }
 
 // windowKey handles the function keys that open, hide or resize windows

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"image"
+	"image/color"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -457,6 +458,30 @@ func TestWaylandAwaitInputReadIgnoresAnIdleConnection(t *testing.T) {
 	if err := session.AwaitInputRead(read); err != nil {
 		t.Fatalf("AwaitInputRead with an idle connection: %v", err)
 	}
+}
+
+// TestWaylandSettlesAfterBusyHandling checks that settling after a key
+// waits for a client that read the key and then works on the CPU before it
+// paints, longer than the quiet interval: GTK 4 rendering with software GL
+// read typed text and drew it more than 400 ms later, and the approval
+// took the frame from before the typing.
+func TestWaylandSettlesAfterBusyHandling(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "busy.kago.yaml")
+	source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240], env: {KAGO_BUSY_DRAW: 800ms}}\nsettling: {stable_for: 300ms, timeout: 5s}\nscenarios: [{name: busy, steps: [{key: x}, {shot: typed}]}]\n", app)
+	// #nosec G703 -- The fixture is written inside the test-owned directory.
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := approve(t, path, filepath.Join(dir, "trace")); code != 0 {
+		t.Fatalf("busy client exit %d", code)
+	}
+	verifyPixel(t, filepath.Join(dir, "__screens__", screens, "busy", "typed.png"), color.RGBA{R: 0xd3, G: 0x54, A: 255})
 }
 
 // TestWaylandDamageAnywhereIsAChange checks that a repaint far from the
