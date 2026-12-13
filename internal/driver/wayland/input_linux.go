@@ -18,6 +18,16 @@ import (
 // on how fast kago sends them.
 const clickGapMS = 30
 
+// A drag releases its button once the output stayed unchanged for
+// releaseQuiet after the last move, or after releaseWait at most: a toolkit
+// such as egui handles the events of one frame together and ignores the
+// moves of the frame that releases, so the release waits until the
+// application drew the last move, as a hand stops before it lets go.
+const (
+	releaseQuiet = 100 * time.Millisecond
+	releaseWait  = time.Second
+)
+
 // Input delivers one action to the selected window.
 func (s *session) Input(ctx context.Context, in driver.Input) error {
 	return s.bounded(ctx, func(ctx context.Context) error { return s.input(ctx, in) })
@@ -64,7 +74,7 @@ func (s *session) input(ctx context.Context, in driver.Input) (err error) {
 		}
 		return nil
 	default:
-		return s.pointer(client, in)
+		return s.pointer(ctx, client, in)
 	}
 }
 
@@ -98,7 +108,7 @@ func (s *session) releaseKeys(keys []key) error {
 	return errors.Join(failures...)
 }
 
-func (s *session) pointer(client rect, in driver.Input) error {
+func (s *session) pointer(ctx context.Context, client rect, in driver.Input) error {
 	p := in.Points
 	if len(p) < 2 {
 		return errors.New("pointer action needs coordinates")
@@ -122,13 +132,23 @@ func (s *session) pointer(client rect, in driver.Input) error {
 		if len(p) != 4 {
 			return errors.New("drag needs four coordinates")
 		}
+		// Each event of the drag reaches the application in a read of its
+		// own, as a mouse moved by hand sends them: a toolkit such as iced
+		// handles the events of one read at the pointer position after it,
+		// so a drag sent in one burst would press where it ends.
 		return s.hold(btnLeft, func() error {
+			if err := s.awaitRead(ctx); err != nil {
+				return err
+			}
 			for _, q := range driver.DragPath(p) {
 				if err := moveTo(q.X, q.Y); err != nil {
 					return err
 				}
+				if err := s.awaitRead(ctx); err != nil {
+					return err
+				}
 			}
-			return nil
+			return s.awaitDrawn(ctx)
 		})
 	case driver.Wheel:
 		if len(p) != 3 {
@@ -204,6 +224,20 @@ func (s *session) hold(button uint32, during func() error) error {
 	}
 	err := during()
 	return errors.Join(err, s.dev.button(button, stateReleased))
+}
+
+// awaitDrawn returns once the output stayed unchanged for releaseQuiet, or
+// after releaseWait for an application that keeps repainting.
+func (s *session) awaitDrawn(ctx context.Context) error {
+	start := time.Now()
+	last, since := s.damage.count(), start
+	return driver.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
+		now := time.Now()
+		if n := s.damage.count(); n != last {
+			last, since = n, now
+		}
+		return now.Sub(since) >= releaseQuiet || now.Sub(start) >= releaseWait, nil
+	}, nil)
 }
 
 // AwaitInputRead returns once sway has handled every input kago sent and
