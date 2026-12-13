@@ -194,29 +194,104 @@ class RunnerContracts(unittest.TestCase):
             self.assertEqual(b'unchanged', (unrelated/'retained.png').read_bytes())
             self.assertIn('# Approved-with: app 1.0', (specs/'case.kago.yaml').read_text())
 
-    def test_approve_runs_once_without_old_baselines_and_publishes(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary); specs = root/'specs'; specs.mkdir()
-            (specs/'case.kago.yaml').write_text('# Approved-with: pending\nversion: "1"\n')
-            old = specs/'__screens__/linux-x11-100x100/case'; old.mkdir(parents=True)
-            (old/'shot.png').write_bytes(b'host')
-            calls = []
-            def fake(argv, log, timeout, environment):
-                calls.append(argv)
-                staged = Path(argv[-1]).parent/'__screens__'
+    def approve(self, root, check_error=None, approve_exit=0):
+        """Run main(['--approve']) on one scenario whose shifted check fails with check_error."""
+        specs = root/'specs'; specs.mkdir()
+        zoneinfo = root/'zoneinfo'; (zoneinfo/runner.SHIFTED_TZ).parent.mkdir(parents=True)
+        (zoneinfo/runner.SHIFTED_TZ).write_bytes(b'TZif')
+        (specs/'case.kago.yaml').write_text('# Approved-with: pending\nversion: "1"\n')
+        old = specs/'__screens__/linux-x11-100x100/case'; old.mkdir(parents=True)
+        (old/'shot.png').write_bytes(b'host')
+        calls = []
+        def fake(argv, log, timeout, environment):
+            spec = yaml.safe_load(Path(argv[-1]).read_text())
+            calls.append((argv, dict(environment), spec))
+            staged = Path(argv[-1]).parent/'__screens__'
+            # kago rejects two specs of one directory that define one scenario.
+            self.assertEqual([Path(argv[-1]).name], [p.name for p in Path(argv[-1]).parent.glob('*.kago.yaml')])
+            artifact = Path(argv[argv.index('--artifacts-dir')+1]); artifact.mkdir(parents=True)
+            if argv[1:3] == ['snapshot', 'update']:
                 self.assertFalse(staged.exists())
-                artifact = Path(argv[argv.index('--artifacts-dir')+1]); artifact.mkdir(parents=True)
-                (artifact/'report.json').write_text(json.dumps([{'name': 'case', 'duration_ns': 1}]))
+                (artifact/'report.json').write_text(json.dumps([{'name': 'case', 'duration_ns': 1}, {'name': 'other', 'duration_ns': 1}]))
                 (staged/'linux-x11-100x100/case').mkdir(parents=True)
                 (staged/'linux-x11-100x100/case/shot.png').write_bytes(b'ci')
-                return {'exit': 0, 'timeout': False, 'seconds': 0}
+                return {'exit': approve_exit, 'timeout': False, 'seconds': 0}
+            # The shifted check compares with this approval's images, not the committed ones.
+            self.assertEqual(b'ci', (staged/'linux-x11-100x100/case/shot.png').read_bytes())
+            (artifact/'report.json').write_text(json.dumps([{'name': 'case', 'duration_ns': 1, 'error': check_error}, {'name': 'other', 'duration_ns': 1}]))
+            return {'exit': 1 if check_error else 0, 'timeout': False, 'seconds': 0}
+        document = {'app': {'command': 'app', 'env': {'TZ': 'UTC', 'LANG': 'C.UTF-8'}},
+                    'scenarios': [{'name': 'case', 'app': {'env': {'TZ': 'UTC'}}}, {'name': 'other', 'app': {'env': {'HOME': 'h'}}}]}
+        with patch.multiple(runner, ROOT=root, SPECS=specs, ZONEINFO=zoneinfo), patch.dict(runner.os.environ, {'TZ': 'UTC'}), patch.object(runner, 'versions', return_value={'app': 'case', 'package': 'app 2.0'}), patch.object(runner, 'prepare', return_value=document), patch.object(runner, 'execute', side_effect=fake):
+            code = runner.main(['--approve'])
+        return code, calls, old/'shot.png', specs/'case.kago.yaml'
+
+    def test_approve_checks_once_under_a_shifted_time_zone_and_publishes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            code, calls, shot, spec = self.approve(Path(temporary))
+            self.assertEqual(0, code)
+            self.assertEqual([['snapshot', 'update'], ['run', '--parallel']], [argv[1:3] for argv, _, _ in calls])
+            self.assertEqual(['UTC', runner.SHIFTED_TZ], [environment['TZ'] for _, environment, _ in calls])
+            # Every spec pins TZ in app.env, which wins over kago's environment.
+            approved, shifted = calls[0][2], calls[1][2]
+            self.assertEqual(('UTC', 'UTC'), (approved['app']['env']['TZ'], approved['scenarios'][0]['app']['env']['TZ']))
+            self.assertEqual({'TZ': runner.SHIFTED_TZ, 'LANG': 'C.UTF-8'}, shifted['app']['env'])
+            self.assertEqual({'TZ': runner.SHIFTED_TZ}, shifted['scenarios'][0]['app']['env'])
+            self.assertEqual({'HOME': 'h'}, shifted['scenarios'][1]['app']['env'])
+            # A clock changes few pixels, so the shifted check allows none beyond the channel delta.
+            self.assertNotIn('threshold', approved)
+            self.assertEqual({'percent': 0}, shifted['threshold'])
+            self.assertEqual(b'ci', shot.read_bytes())
+            self.assertIn('# Approved-with: app 2.0', spec.read_text())
+
+    def test_shifted_spec_keeps_a_percentage_the_spec_sets(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary)/'spec'/'case.kago.yaml'; path.parent.mkdir()
+            document = {'threshold': {'channel': 10, 'percent': 0.2}, 'app': {'command': 'app'}, 'scenarios': [{'name': 'case'}]}
+            shifted = yaml.safe_load(runner.shifted_spec(path, document).read_text())
+            self.assertEqual({'channel': 10, 'percent': 0.2}, shifted['threshold'])
+            self.assertEqual({'TZ': runner.SHIFTED_TZ}, shifted['app']['env'])
+            self.assertNotIn('env', document['app'])
+
+    def test_approval_whose_images_change_with_the_time_zone_is_not_published(self):
+        # An unmasked clock passes a check run right after the approval in the
+        # same zone; under another zone it reads differently and must fail.
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            code, calls, shot, spec = self.approve(root, check_error='editor: 0.41% changed exceeds 0%')
+            self.assertEqual(1, code)
+            self.assertEqual(2, len(calls))
+            self.assertEqual(b'host', shot.read_bytes())
+            self.assertIn('# Approved-with: pending', spec.read_text())
+            summary = json.loads(next((root/'plan/verify').glob('*/summary.json')).read_text())
+            self.assertEqual('failed', summary[0]['status'])
+            shifted = summary[0]['runs'][1]
+            self.assertEqual((runner.SHIFTED_PHASE, runner.SHIFTED_TZ), (shifted['phase'], shifted['tz']))
+            self.assertEqual('editor: 0.41% changed exceeds 0%', shifted['scenarios'][0]['error'])
+
+    def test_failed_approval_skips_the_shifted_check(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            code, calls, shot, _ = self.approve(Path(temporary), approve_exit=1)
+            self.assertEqual(1, code)
+            self.assertEqual([['snapshot', 'update']], [argv[1:3] for argv, _, _ in calls])
+            self.assertEqual(b'host', shot.read_bytes())
+
+    def test_approval_without_the_shifted_zone_runs_nothing(self):
+        # Without the zone file the C library would run the check in UTC and prove nothing.
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
             document = {'app': {'command': 'app'}, 'scenarios': [{'name': 'case'}]}
-            with patch.multiple(runner, ROOT=root, SPECS=specs), patch.object(runner, 'versions', return_value={'app': 'case', 'package': 'app 2.0'}), patch.object(runner, 'prepare', return_value=document), patch.object(runner, 'execute', side_effect=fake):
-                self.assertEqual(0, runner.main(['--approve']))
-            self.assertEqual(1, len(calls))
-            self.assertEqual(['snapshot', 'update'], calls[0][1:3])
-            self.assertEqual(b'ci', (old/'shot.png').read_bytes())
-            self.assertIn('# Approved-with: app 2.0', (specs/'case.kago.yaml').read_text())
+            with patch.object(runner, 'ZONEINFO', output/'none'), patch.object(runner, 'execute') as execute:
+                with self.assertRaises(FileNotFoundError):
+                    runner.run_app('case', document, output, 'approve', 1)
+                execute.assert_not_called()
+
+    def test_check_and_verify_keep_the_host_time_zone(self):
+        with patch.dict(runner.os.environ, {'TZ': 'UTC'}):
+            for mode in ('check', 'verify'):
+                with self.subTest(mode=mode):
+                    self.assertNotIn(runner.SHIFTED_PHASE, runner.phases(mode))
+                    self.assertEqual({'UTC'}, {runner.phase_environment(phase)['TZ'] for phase in runner.phases(mode)})
 
     def test_check_compares_with_committed_baselines_once(self):
         with tempfile.TemporaryDirectory() as temporary:

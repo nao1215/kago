@@ -33,9 +33,12 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-  # Runner images change without a commit here; a weekly run notices.
+  # Runner images change without a commit here; the nightly rounds notice.
   schedule:
-    - cron: "0 5 * * 1"
+    # Three rounds a night on main; flaky.yml lists the jobs that failed.
+    - cron: "0 15 * * *"
+    - cron: "0 17 * * *"
+    - cron: "0 19 * * *"
   workflow_dispatch:
     inputs:
       approve:

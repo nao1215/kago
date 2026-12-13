@@ -10,7 +10,9 @@ name: Third-party applications
 # Each passing application uploads "thirdparty-approved-<display>-<app>", whose content
 # mirrors the repository (e2e/thirdparty/...): new and changed images, the
 # approval metadata and the spec with its updated "Approved-with" line, plus
-# deleted-files.txt naming baselines the approval dropped. Download and commit:
+# deleted-files.txt naming baselines the approval dropped. An application whose
+# new images change under a shifted time zone fails instead and uploads none.
+# Download and commit:
 #   gh run download <run id> -R nao1215/kago -p 'thirdparty-approved-*' -D /tmp/approved
 #   for dir in /tmp/approved/*/; do cp -R "$dir"e2e .; done
 #   cat /tmp/approved/*/deleted-files.txt | xargs -r git rm   # when present
@@ -23,7 +25,10 @@ on:
   pull_request:
     branches: [main]
   schedule:
-    - cron: "0 5 * * 1"
+    # Three rounds a night on main; flaky.yml lists the jobs that failed.
+    - cron: "0 15 * * *"
+    - cron: "0 17 * * *"
+    - cron: "0 19 * * *"
   workflow_dispatch:
     inputs:
       approve:
@@ -179,7 +184,17 @@ jobs:
             echo "evidence=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Approve new images
+      # run.py approves, then compares once more with the application's TZ
+      # (UTC in each spec's app.env) set to Pacific/Chatham, 12:45 or 13:45
+      # ahead, in a staged copy of the spec that allows no changed pixel
+      # beyond the channel delta. A clock or date outside the masks passes a
+      # comparison in the approval's own time zone and fails hours later;
+      # under the shifted zone it reads differently at once, and a few
+      # characters stay under the default percentage, hence the strict
+      # comparison. A failing comparison fails this step, nothing is
+      # uploaded as approved, and the evidence below holds each changed image
+      # with its -approved, -actual and -diff PNGs.
+      - name: Approve new images and check them under a shifted time zone
         if: ${{ inputs.approve }}
         run: python3 e2e/thirdparty/run.py --app "$APP" --display "$DISPLAY_SERVER" --approve --timeout 480
 
