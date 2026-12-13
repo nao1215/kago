@@ -336,6 +336,18 @@ type FrameWatcher interface {
 	FrameChanges() (uint64, bool)
 }
 
+// Poster is a driver whose Input prepares before it sends the action, such
+// as finding the addressed window and bringing it to the front, and reports
+// when the sending began. A recorded input's latency starts there: the
+// preparation waits on the system, not on the application, and a macOS
+// runner once stalled it for 300 ms. It stays optional: without it, the
+// latency starts when the engine calls Input.
+type Poster interface {
+	// Posted returns when the last Input began sending the action, and
+	// false when that Input did not reach it.
+	Posted() (time.Time, bool)
+}
+
 // Recorder keeps one event of a driver, such as how long a sample of the
 // windows took or where it moved the pointer, for the flight recording the
 // engine writes next to the report when a step fails.

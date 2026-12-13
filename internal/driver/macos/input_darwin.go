@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 	"unicode/utf16"
 	"unicode/utf8"
 
@@ -139,6 +140,7 @@ func heldFlags(modifiers []driver.Modifier) (uint64, []uint16, error) {
 // real input. Modifiers a pointer action holds are released before it
 // returns, also when it fails.
 func (s *session) Input(ctx context.Context, in driver.Input) error {
+	s.input.posted = time.Time{}
 	return s.bounded(ctx, func(ctx context.Context) (err error) {
 		w, err := s.target(ctx)
 		if err != nil {
@@ -151,6 +153,11 @@ func (s *session) Input(ctx context.Context, in driver.Input) error {
 			// The subject keeps its identity from now on, also off screen.
 			s.sel.committed = true
 		}
+		// A recorded input's latency starts here. Listing the windows and
+		// raising one above wait on the window server, which stalled them
+		// for 300 ms on a runner; posting an event does not wait for it to
+		// be handled.
+		s.input.posted = time.Now()
 		switch in.Kind {
 		case driver.Key:
 			events, err := chordEvents(in.Text)
@@ -180,6 +187,12 @@ func (s *session) Input(ctx context.Context, in driver.Input) error {
 		}()
 		return s.pointer(ctx, w, in, flags)
 	})
+}
+
+// Posted returns when the last Input had found and raised the window and
+// began posting the action's events.
+func (s *session) Posted() (time.Time, bool) {
+	return s.input.posted, !s.input.posted.IsZero()
 }
 
 // Quartz event types and fields.
