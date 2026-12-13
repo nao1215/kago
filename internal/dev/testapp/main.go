@@ -160,10 +160,13 @@ func run() error {
 				a.hidden = false
 			}
 			a.state = state
+			// Read before the write: kago can read the file before this
+			// thread returns from writing it.
+			idle := time.Now()
 			if err := a.signal("idle"); err != nil {
 				return err
 			}
-			if err := timeline("idle", time.Now()); err != nil {
+			if err := timeline("idle", idle); err != nil {
 				return err
 			}
 			if err := a.draw(); err != nil {
@@ -381,8 +384,9 @@ func init() { xgb.Logger.SetOutput(io.Discard) }
 // KAGO_POINTER_EVENTS receives pointer positions; KAGO_EVENT_LOG the order in
 // which keymap changes, key presses and button presses (with their server
 // time) reach the client; KAGO_TIMELINE when a delayed redraw key was read
-// and when its idle signal and redraw happened, in Unix nanoseconds, so a
-// test can compare kago's measured latency with the application's own;
+// and when it began writing its idle signal and finished its redraw, in
+// Unix nanoseconds, so a test can compare kago's measured latency with the
+// application's own;
 // KAGO_MOTION_LOG where the pointer entered and moved in the main window.
 func receipt(variable, line string) error {
 	path := os.Getenv(variable)
