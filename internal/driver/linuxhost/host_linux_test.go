@@ -194,3 +194,23 @@ func TestDescribeWithoutDisplay(t *testing.T) {
 		t.Fatal(state)
 	}
 }
+
+// TestICDListKeepsEveryManifest checks that a host with lavapipe for two
+// architectures passes both manifests, so the loader picks the one that fits
+// the application whichever sorts first, and that none yields "".
+func TestICDListKeepsEveryManifest(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"lvp_icd.i686.json", "lvp_icd.x86_64.json", "radeon_icd.json"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("{}"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := icdList(filepath.Join(dir, "lvp_icd*.json"))
+	want := filepath.Join(dir, "lvp_icd.i686.json") + ":" + filepath.Join(dir, "lvp_icd.x86_64.json")
+	if err != nil || got != want {
+		t.Fatalf("icdList = %q, %v; want %q", got, err, want)
+	}
+	if got, err := icdList(filepath.Join(t.TempDir(), "lvp_icd*.json")); err != nil || got != "" {
+		t.Fatalf("no manifest gave %q, %v", got, err)
+	}
+}
