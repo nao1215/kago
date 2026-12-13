@@ -204,20 +204,24 @@ class RunnerContracts(unittest.TestCase):
         (old/'shot.png').write_bytes(b'host')
         calls = []
         def fake(argv, log, timeout, environment):
-            calls.append((argv, dict(environment)))
+            spec = yaml.safe_load(Path(argv[-1]).read_text())
+            calls.append((argv, dict(environment), spec))
             staged = Path(argv[-1]).parent/'__screens__'
+            # kago rejects two specs of one directory that define one scenario.
+            self.assertEqual([Path(argv[-1]).name], [p.name for p in Path(argv[-1]).parent.glob('*.kago.yaml')])
             artifact = Path(argv[argv.index('--artifacts-dir')+1]); artifact.mkdir(parents=True)
             if argv[1:3] == ['snapshot', 'update']:
                 self.assertFalse(staged.exists())
-                (artifact/'report.json').write_text(json.dumps([{'name': 'case', 'duration_ns': 1}]))
+                (artifact/'report.json').write_text(json.dumps([{'name': 'case', 'duration_ns': 1}, {'name': 'other', 'duration_ns': 1}]))
                 (staged/'linux-x11-100x100/case').mkdir(parents=True)
                 (staged/'linux-x11-100x100/case/shot.png').write_bytes(b'ci')
                 return {'exit': approve_exit, 'timeout': False, 'seconds': 0}
             # The shifted check compares with this approval's images, not the committed ones.
             self.assertEqual(b'ci', (staged/'linux-x11-100x100/case/shot.png').read_bytes())
-            (artifact/'report.json').write_text(json.dumps([{'name': 'case', 'duration_ns': 1, 'error': check_error}]))
+            (artifact/'report.json').write_text(json.dumps([{'name': 'case', 'duration_ns': 1, 'error': check_error}, {'name': 'other', 'duration_ns': 1}]))
             return {'exit': 1 if check_error else 0, 'timeout': False, 'seconds': 0}
-        document = {'app': {'command': 'app'}, 'scenarios': [{'name': 'case'}]}
+        document = {'app': {'command': 'app', 'env': {'TZ': 'UTC', 'LANG': 'C.UTF-8'}},
+                    'scenarios': [{'name': 'case', 'app': {'env': {'TZ': 'UTC'}}}, {'name': 'other', 'app': {'env': {'HOME': 'h'}}}]}
         with patch.multiple(runner, ROOT=root, SPECS=specs, ZONEINFO=zoneinfo), patch.dict(runner.os.environ, {'TZ': 'UTC'}), patch.object(runner, 'versions', return_value={'app': 'case', 'package': 'app 2.0'}), patch.object(runner, 'prepare', return_value=document), patch.object(runner, 'execute', side_effect=fake):
             code = runner.main(['--approve'])
         return code, calls, old/'shot.png', specs/'case.kago.yaml'
@@ -226,8 +230,14 @@ class RunnerContracts(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             code, calls, shot, spec = self.approve(Path(temporary))
             self.assertEqual(0, code)
-            self.assertEqual([['snapshot', 'update'], ['run', '--parallel']], [argv[1:3] for argv, _ in calls])
-            self.assertEqual(['UTC', runner.SHIFTED_TZ], [environment['TZ'] for _, environment in calls])
+            self.assertEqual([['snapshot', 'update'], ['run', '--parallel']], [argv[1:3] for argv, _, _ in calls])
+            self.assertEqual(['UTC', runner.SHIFTED_TZ], [environment['TZ'] for _, environment, _ in calls])
+            # Every spec pins TZ in app.env, which wins over kago's environment.
+            approved, shifted = calls[0][2], calls[1][2]
+            self.assertEqual(('UTC', 'UTC'), (approved['app']['env']['TZ'], approved['scenarios'][0]['app']['env']['TZ']))
+            self.assertEqual({'TZ': runner.SHIFTED_TZ, 'LANG': 'C.UTF-8'}, shifted['app']['env'])
+            self.assertEqual({'TZ': runner.SHIFTED_TZ}, shifted['scenarios'][0]['app']['env'])
+            self.assertEqual({'HOME': 'h'}, shifted['scenarios'][1]['app']['env'])
             self.assertEqual(b'ci', shot.read_bytes())
             self.assertIn('# Approved-with: app 2.0', spec.read_text())
 
@@ -251,7 +261,7 @@ class RunnerContracts(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             code, calls, shot, _ = self.approve(Path(temporary), approve_exit=1)
             self.assertEqual(1, code)
-            self.assertEqual([['snapshot', 'update']], [argv[1:3] for argv, _ in calls])
+            self.assertEqual([['snapshot', 'update']], [argv[1:3] for argv, _, _ in calls])
             self.assertEqual(b'host', shot.read_bytes())
 
     def test_approval_without_the_shifted_zone_runs_nothing(self):

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build and run third-party specs; GUI execution is always explicit."""
 import argparse
+import copy
 import datetime
 import hashlib
 import json
@@ -57,8 +58,9 @@ DOWNLOADS = {
 # 12:45 or 13:45 ahead of the runner's UTC and so off by both hours and
 # minutes: a clock or date left outside the masks reads differently and fails
 # the approval while it runs, not hours later in an unrelated pull request.
-# The approval itself keeps the runner's zone. kago passes TZ on to the
-# application: no driver and no spec sets it.
+# The approval itself keeps the spec's zone. Every spec pins TZ in app.env,
+# which kago applies over its own environment, so the check runs a copy of
+# the staged spec whose app.env names this zone (see shifted_spec).
 SHIFTED_TZ = 'Pacific/Chatham'
 SHIFTED_PHASE = 'check-shifted-tz'
 ZONEINFO = Path('/usr/share/zoneinfo')
@@ -233,7 +235,12 @@ def phases(mode):
 
 
 def phase_environment(phase):
-    """Return the environment of one kago invocation: the shifted check gets TZ=SHIFTED_TZ."""
+    """Return the environment of one kago invocation.
+
+    The shifted check gets TZ=SHIFTED_TZ too, for kago and for any process a
+    spec starts without TZ in app.env; the application's zone is set in the
+    staged spec (shifted_spec).
+    """
     environment = dict(os.environ)
     if phase == SHIFTED_PHASE:
         if not (ZONEINFO / SHIFTED_TZ).is_file():
@@ -259,12 +266,38 @@ def staged_spec(name, document, output, fresh):
             if 'from' in fixture: fixture['from'] = str((SPECS / fixture['from']).resolve())
     path = output / 'spec' / (name+'.kago.yaml')
     path.parent.mkdir(parents=True, exist_ok=True)
-    yaml.SafeDumper.ignore_aliases = lambda self, value: True
-    path.write_text(yaml.safe_dump(document, sort_keys=False, allow_unicode=True))
+    write_spec(path, document)
     # An approval starts from no baselines, so the staged images are this run's alone.
     if not fresh and (SPECS / '__screens__').exists():
         shutil.copytree(SPECS / '__screens__', path.parent / '__screens__')
     return path
+
+
+def write_spec(path, document):
+    yaml.SafeDumper.ignore_aliases = lambda self, value: True
+    path.write_text(yaml.safe_dump(document, sort_keys=False, allow_unicode=True))
+
+
+def shifted_spec(path, document):
+    """Stage a copy of document whose application runs under SHIFTED_TZ, with path's images.
+
+    app.env wins over kago's own environment and a scenario's env merges over
+    the suite's, so the zone replaces TZ in the suite's env and in every
+    scenario env that names it. The copy lives in a directory of its own, as
+    kago rejects two spec files of one directory defining one scenario, and
+    holds a copy of the images path approved.
+    """
+    shifted = copy.deepcopy(document)
+    shifted['app'].setdefault('env', {})['TZ'] = SHIFTED_TZ
+    for scenario in shifted['scenarios']:
+        env = scenario.get('app', {}).get('env', {})
+        if 'TZ' in env: env['TZ'] = SHIFTED_TZ
+    destination = path.parent.with_name(path.parent.name+'-'+SHIFTED_PHASE) / path.name
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    write_spec(destination, shifted)
+    if (path.parent / '__screens__').exists():
+        shutil.copytree(path.parent / '__screens__', destination.parent / '__screens__')
+    return destination
 
 
 def run_app(name, document, output, mode, timeout, display='x11'):
@@ -278,7 +311,8 @@ def run_app(name, document, output, mode, timeout, display='x11'):
         if phase == SHIFTED_PHASE and not all(passed_record(record) for record in records): break
         artifact = output / phase
         command = ['snapshot', 'update'] if phase == 'approve' else ['run']
-        argv = [ROOT / 'bin/kago', *command, '--parallel', '1', '--keep-shots', '--debug-steps', '--display', display, '--artifacts-dir', artifact, path]
+        spec = shifted_spec(path, document) if phase == SHIFTED_PHASE else path
+        argv = [ROOT / 'bin/kago', *command, '--parallel', '1', '--keep-shots', '--debug-steps', '--display', display, '--artifacts-dir', artifact, spec]
         environment = environments[phase]
         # Keep both application profiles and their singleton sockets below Unix path limits.
         with tempfile.TemporaryDirectory(prefix='kago-tp-', dir='/tmp') as temporary:

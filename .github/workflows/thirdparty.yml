@@ -181,8 +181,9 @@ jobs:
             echo "evidence=true" >> "$GITHUB_OUTPUT"
           fi
 
-      # run.py approves, then compares once more with the application under
-      # TZ=Pacific/Chatham (12:45 or 13:45 ahead of the runner's UTC). A clock
+      # run.py approves, then compares once more with the application's TZ
+      # (UTC in each spec's app.env) set to Pacific/Chatham, 12:45 or 13:45
+      # ahead, in a staged copy of the spec. A clock
       # or date outside the masks passes a comparison in the approval's own
       # time zone and fails hours later; under the shifted zone it reads
       # differently at once. A failing comparison fails this step, nothing is
