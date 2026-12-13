@@ -76,8 +76,13 @@ type session struct {
 	// queuedBefore holds the bytes queued on the application's connections
 	// when the last input began, by socket inode.
 	queuedBefore map[uint32]uint32
-	closeOnce    sync.Once
-	closeErr     error
+	// mark is the application's CPU time at the end of the last
+	// AwaitInputRead, until the next input measures background from it:
+	// the share of one CPU the application used meanwhile.
+	mark       *cpuMark
+	background float64
+	closeOnce  sync.Once
+	closeErr   error
 }
 
 // New starts a private headless sway session with one output of the given size.

@@ -31,6 +31,7 @@ func (s *session) input(ctx context.Context, in driver.Input) (err error) {
 	if s.queuedBefore, err = s.inputQueues(ctx); err != nil {
 		return err
 	}
+	s.markBackground()
 	// sway sends a modifier state only to the window with the keyboard
 	// focus, and a click focuses its window only after kago pressed the
 	// modifiers, a scroll never. A pointer action with modifiers focuses its
@@ -217,15 +218,22 @@ func (s *session) hold(button uint32, during func() error) error {
 	return errors.Join(err, s.dev.button(button, stateReleased))
 }
 
-// AwaitInputRead returns once sway has handled every input kago sent and
-// the application has read every byte sway queued for it since the input
-// began. A connection still holding only the bytes it held before, which
-// received none of the input, does not hold the wait.
+// AwaitInputRead returns once sway has handled every input kago sent, the
+// application has read every byte sway queued for it since the input began
+// and then stopped running on a CPU as awaitHandled describes. A connection
+// still holding only the bytes it held before, which received none of the
+// input, does not hold the wait.
 func (s *session) AwaitInputRead(ctx context.Context) error {
-	return s.bounded(ctx, s.awaitRead)
+	return s.bounded(ctx, func(ctx context.Context) error {
+		if err := s.awaitRead(ctx); err != nil || s.app == nil {
+			return err
+		}
+		return s.awaitHandled(ctx)
+	})
 }
 
-// awaitRead is AwaitInputRead within an operation that holds the session.
+// awaitRead is the read part of AwaitInputRead, within an operation that
+// holds the session.
 func (s *session) awaitRead(ctx context.Context) error {
 	// The first roundtrip proves sway handled the input; the second ends
 	// after the event loop iteration that flushed the resulting events
