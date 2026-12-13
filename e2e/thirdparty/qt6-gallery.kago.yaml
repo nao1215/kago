@@ -1,4 +1,4 @@
-# Mask justification: qt6-gallery-cursor blinks the probe's empty line edit caret on purpose; it was measured at [22,52,1,18] and is masked at [21,45,4,32], the field height; gallery date, progress and visible model state are fixed before mapping. qt6-gallery-dialog's stock QInputDialog blinks its spin box caret every 500 ms with no blink setting the xcb theme reads; it was measured at [418,332,1,18] and its settling masks the spin box field [413,330,164,21].
+# Mask justification: qt6-gallery-cursor blinks the probe's empty line edit caret on purpose; it was measured at [22,52,1,18] and is masked at [21,45,4,32], the field height; gallery date, progress and visible model state are fixed before mapping. qt6-gallery-dialog's stock QInputDialog blinks its spin box caret every 500 ms with no blink setting the xcb theme reads; it was measured at [418,332,1,18] and its settling masks the spin box field [413,330,164,21]; under sway the field is [423,368,178,21] in the approved linux-wayland image.
 # Toolkit: Qt6
 # Install: sudo apt install qt6-base-examples qt6-base-dev
 # Approved-with: qt6-base-examples 6.10.2+dfsg-7
@@ -54,6 +54,12 @@ app:
       gtk-application-prefer-dark-theme=false
       gtk-cursor-blink=false
   timeout: 60s
+vars:
+  # qt6-gallery-dialog's spin box field, which sway places elsewhere and
+  # draws wider than labwc and Xwayland do.
+  dialog_field_x: {x11: 413, wayland: 423}
+  dialog_field_y: {x11: 330, wayland: 368}
+  dialog_field_width: {x11: 164, wayland: 178}
 settling:
   stable_for: 400ms
   timeout: 15s
@@ -173,9 +179,9 @@ scenarios:
   # the quiet interval from ending.
   settling:
     masks:
-    - - 413
-      - 330
-      - 164
+    - - "${dialog_field_x}"
+      - "${dialog_field_y}"
+      - "${dialog_field_width}"
       - 21
   steps:
   - key: alt-i

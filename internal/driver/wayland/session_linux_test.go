@@ -146,6 +146,55 @@ func TestBoundedDeadlineEndsABlockedWaylandWrite(t *testing.T) {
 	}
 }
 
+// A Wayland write that the end of the operation's context stops reports
+// that end, as an interrupted read does: a caller whose wait expired, such
+// as the wait for a first paint, tells it from a broken connection by the
+// context's error.
+func TestBoundedWriteStoppedByTheContextReportsIt(t *testing.T) {
+	for name, test := range map[string]struct {
+		timeout time.Duration
+		ctx     func() (context.Context, context.CancelFunc)
+		want    error
+	}{
+		"caller deadline": {timeout: 10 * time.Second, ctx: func() (context.Context, context.CancelFunc) {
+			return context.WithTimeout(context.Background(), 50*time.Millisecond)
+		}, want: context.DeadlineExceeded},
+		"operation timeout": {timeout: 50 * time.Millisecond, ctx: func() (context.Context, context.CancelFunc) {
+			return context.WithCancel(context.Background())
+		}, want: context.DeadlineExceeded},
+		"caller cancel": {timeout: 10 * time.Second, ctx: func() (context.Context, context.CancelFunc) {
+			ctx, cancel := context.WithCancel(context.Background())
+			time.AfterFunc(50*time.Millisecond, cancel)
+			return ctx, cancel
+		}, want: context.Canceled},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, _ := compositorPair(t)
+			s := &session{wl: wlwire.NewClient(c), timeout: test.timeout}
+			ctx, cancel := test.ctx()
+			defer cancel()
+			// The writes go on after the context ended until the socket's
+			// deadline stops one, as a capture under way when its wait expires.
+			write := func(ctx context.Context) error {
+				<-ctx.Done()
+				for {
+					if err := s.wl.C.Send(wlwire.DisplayID, wlwire.DisplaySync, (&wlwire.Args{}).Uint(2)); err != nil {
+						return err
+					}
+				}
+			}
+			var err error
+			returnsWithin(t, func() error {
+				err = s.bounded(ctx, write)
+				return err
+			})
+			if !errors.Is(err, test.want) {
+				t.Fatalf("the stopped write failed with %v, want %v", err, test.want)
+			}
+		})
+	}
+}
+
 // A sway that accepts the subscription's connection and never answers
 // does not hold New past its startup timeout.
 func TestSubscribeHonoursItsTimeout(t *testing.T) {
