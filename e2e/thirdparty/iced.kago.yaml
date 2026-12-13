@@ -63,11 +63,11 @@ scenarios:
   - key: ctrl-a
   - shot: selected-initial
   - type: Kago regression
-  # Under sway kago sometimes captures this frame half drawn, the input's
-  # glyphs cut at the bottom (44 pixels). The shot keeps the default
-  # allowance itself, so the approval's shifted-zone check, which compares
-  # with none, does not fail on it. Remove once the capture waits for the
-  # whole frame.
+  # Under sway iced sometimes draws this frame with damaged glyphs, the
+  # descenders cut and stray marks under some letters (44 pixels), and
+  # keeps it on screen past settling. The shot keeps the default allowance
+  # itself, so the approval's shifted-zone check, which compares with none,
+  # does not fail on it. Remove once iced draws it the same every run.
   - shot:
       name: typed-ascii
       threshold: {channel: 40, percent: 0.05}
