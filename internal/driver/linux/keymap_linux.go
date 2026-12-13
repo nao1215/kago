@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 
 	"github.com/jezek/xgb/xproto"
 )
@@ -40,18 +41,31 @@ func symbol(name string) (uint32, error) {
 	return 0, fmt.Errorf("unknown key %q", name)
 }
 
+// keyboard holds the keymap kago last read and the keycodes it remapped to
+// characters. Only step operations use it, except epoch, which the event
+// goroutine advances on every MappingNotify.
+type keyboard struct {
+	epoch atomic.Uint64
+	// keymap is the mapping read at epoch generation.
+	keymap     *xproto.GetKeyboardMappingReply
+	generation uint64
+	unicode    keyPool
+	// unicodeEpoch is the epoch at which unicode was last retained.
+	unicodeEpoch uint64
+}
+
 func (s *session) mapping(sym uint32) (xproto.Keycode, bool, error) {
 	setup := xproto.Setup(s.conn)
-	generation := s.keymapEpoch.Load()
-	if s.keymap == nil || s.keymapGeneration != generation {
+	generation := s.keyboard.epoch.Load()
+	if s.keyboard.keymap == nil || s.keyboard.generation != generation {
 		mapping, err := s.keyboardMapping()
 		if err != nil {
 			return 0, false, err
 		}
-		s.keymap = mapping
-		s.keymapGeneration = generation
+		s.keyboard.keymap = mapping
+		s.keyboard.generation = generation
 	}
-	mapping := s.keymap
+	mapping := s.keyboard.keymap
 	for i, key := range mapping.Keysyms {
 		column := i % int(mapping.KeysymsPerKeycode)
 		if uint32(key) == sym && column < 2 {
@@ -158,7 +172,7 @@ func (s *session) premap(text string) error {
 		if err != nil {
 			return err
 		}
-		if _, ok := s.unicode.codes[sym]; ok {
+		if _, ok := s.keyboard.unicode.codes[sym]; ok {
 			continue
 		}
 		if _, _, err := s.mapping(sym); err == nil {
@@ -192,8 +206,8 @@ func (s *session) assignKey(mapping *xproto.GetKeyboardMappingReply, sym uint32,
 	if err := xproto.ChangeKeyboardMappingChecked(s.conn, 1, code, mapping.KeysymsPerKeycode, replacement).Check(); err != nil {
 		return err
 	}
-	s.unicode.assign(sym, code)
-	s.keymap = nil
+	s.keyboard.unicode.assign(sym, code)
+	s.keyboard.keymap = nil
 	return nil
 }
 
@@ -213,7 +227,7 @@ func (s *session) retainUnicode() (*xproto.GetKeyboardMappingReply, error) {
 		return nil, err
 	}
 	width := int(mapping.KeysymsPerKeycode)
-	s.unicode.retain(func(code xproto.Keycode, held uint32) bool {
+	s.keyboard.unicode.retain(func(code xproto.Keycode, held uint32) bool {
 		offset := (int(code) - int(setup.MinKeycode)) * width
 		return width > 0 && offset >= 0 && offset < len(mapping.Keysyms) && uint32(mapping.Keysyms[offset]) == held
 	})
@@ -221,17 +235,17 @@ func (s *session) retainUnicode() (*xproto.GetKeyboardMappingReply, error) {
 }
 
 func (s *session) reuseKey(ctx context.Context, sym uint32) (xproto.Keycode, error) {
-	if code, ok := s.unicode.evict(); ok {
+	if code, ok := s.keyboard.unicode.evict(); ok {
 		return code, nil
 	}
 	// The keycodes are recycled only after the client that received the
 	// typed keys, which can be another process than the selected client,
 	// proved it read them.
 	if err := s.fence(ctx); err != nil {
-		return 0, fmt.Errorf("no spare keycode for U+%04X: the client may still be decoding the %d remapped keycodes and %w; split the type step", sym&0xffffff, len(s.unicode.syms), err)
+		return 0, fmt.Errorf("no spare keycode for U+%04X: the client may still be decoding the %d remapped keycodes and %w; split the type step", sym&0xffffff, len(s.keyboard.unicode.syms), err)
 	}
-	s.unicode.fence()
-	if code, ok := s.unicode.evict(); ok {
+	s.keyboard.unicode.fence()
+	if code, ok := s.keyboard.unicode.evict(); ok {
 		return code, nil
 	}
 	return 0, fmt.Errorf("private X11 keymap has no spare keycode for U+%04X", sym&0xffffff)

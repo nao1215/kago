@@ -7,13 +7,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/jezek/xgb"
@@ -40,43 +37,27 @@ type session struct {
 	driver.Recording
 	// Host holds the display's runtime, size, outputs and owned processes.
 	linuxhost.Host
-	captureCount     atomic.Uint64
-	captureNanos     atomic.Int64
-	unicode          keyPool
-	wmProtocols      xproto.Atom
-	netWmPing        xproto.Atom
-	replies          replies
-	destroyed        destroyed
-	mapped           mapped
-	owner            xproto.Window
-	syncAtom         xproto.Atom
-	damageEvents     atomic.Uint64
-	keymapEpoch      atomic.Uint64
-	keymapGeneration uint64
-	unicodeEpoch     uint64
-	keymap           *xproto.GetKeyboardMappingReply
-	icd              string
-	conn             *xgb.Conn
-	// socket carries conn; end closes it. endMu guards it, ended and endErr,
-	// which the watchdog of bounded writes.
-	socket net.Conn
-	endMu  sync.Mutex
-	ended  bool
-	endErr error
-	root   xproto.Window
+	icd  string
+	conn *xgb.Conn
+	root xproto.Window
+	// owner is kago's own window; see decorate.
+	owner xproto.Window
+	// ending holds the socket under conn and whether the session ended.
+	ending ending
+	// atoms caches the atoms interned on the display.
+	atoms atomTable
+	// loop holds what the event goroutine shares with step operations.
+	loop eventLoop
+	// keyboard holds the keymap kago read and the keycodes it remapped.
+	keyboard keyboard
+	// lastInput records where the last input went.
+	lastInput lastInput
+	// captures counts the frames Capture read and the time it took.
+	captures captureStats
 	// sel tracks which windows the session addresses.
 	sel selection
 	// windows holds the per-window lifetime state of step operations.
 	windows windowSets
-	// recipient is the client that received the last input, 0 when unknown.
-	recipient xproto.Window
-	// inputMapped marks the windows mapped before the current input, so
-	// the input fence can tell the dialogs the input opened.
-	inputMapped uint64
-	atoms       map[string]xproto.Atom
-	changes     chan struct{}
-	eventsDone  chan struct{}
-	repairs     repairs
 }
 
 // New starts an isolated compositor and XWayland server.
@@ -95,7 +76,7 @@ func New(ctx context.Context, width, height int) (driver.Driver, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &session{Host: linuxhost.Host{Runtime: dir, Width: width, Height: height, Timeout: driver.OperationTimeout(ctx), Log: process.NewLog(), AppLog: process.NewLog()}, icd: paths[0], atoms: map[string]xproto.Atom{}, windows: windowSets{watched: map[xproto.Window]bool{}, tracked: map[xproto.Window]bool{}}, changes: make(chan struct{}, 1)}
+	s := &session{Host: linuxhost.Host{Runtime: dir, Width: width, Height: height, Timeout: driver.OperationTimeout(ctx), Log: process.NewLog(), AppLog: process.NewLog()}, icd: paths[0], atoms: atomTable{names: map[string]xproto.Atom{}}, windows: windowSets{watched: map[xproto.Window]bool{}, tracked: map[xproto.Window]bool{}}, loop: eventLoop{changes: make(chan struct{}, 1)}}
 	if err := s.start(ctx); err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
@@ -178,16 +159,16 @@ func (s *session) connect(timeout context.Context) error {
 		return err
 	}
 	// The event goroutine reads these atoms; intern them before it starts.
-	if s.wmProtocols, err = s.atom("WM_PROTOCOLS"); err != nil {
+	if s.atoms.wmProtocols, err = s.atom("WM_PROTOCOLS"); err != nil {
 		return err
 	}
-	if s.netWmPing, err = s.atom("_NET_WM_PING"); err != nil {
+	if s.atoms.netWmPing, err = s.atom("_NET_WM_PING"); err != nil {
 		return err
 	}
-	if s.syncAtom, err = s.atom("_KAGO_SYNC"); err != nil {
+	if s.atoms.sync, err = s.atom("_KAGO_SYNC"); err != nil {
 		return err
 	}
-	s.eventsDone = make(chan struct{})
+	s.loop.done = make(chan struct{})
 	go s.events()
 	return nil
 }
@@ -207,7 +188,7 @@ func (s *session) park(ctx context.Context) error {
 
 // atom interns name once per display; atoms never change for a server's lifetime.
 func (s *session) atom(name string) (xproto.Atom, error) {
-	if atom, ok := s.atoms[name]; ok {
+	if atom, ok := s.atoms.names[name]; ok {
 		return atom, nil
 	}
 	// #nosec G115 -- Atom names are fixed constants and process IDs are positive OS identifiers.
@@ -215,7 +196,7 @@ func (s *session) atom(name string) (xproto.Atom, error) {
 	if err != nil {
 		return 0, err
 	}
-	s.atoms[name] = r.Atom
+	s.atoms.names[name] = r.Atom
 	return r.Atom, nil
 }
 
@@ -334,7 +315,7 @@ func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, er
 }
 
 // Changes reports XDamage notifications for the application window.
-func (s *session) Changes() <-chan struct{} { return s.changes }
+func (s *session) Changes() <-chan struct{} { return s.loop.changes }
 
 // Close stops owned children and releases the display connection.
 func (s *session) Close() error {
@@ -343,9 +324,9 @@ func (s *session) Close() error {
 		// does not answer cannot hold teardown; stopping the compositor's
 		// group ends Xwayland.
 		s.end()
-		s.endMu.Lock()
-		endErr := s.endErr
-		s.endMu.Unlock()
+		s.ending.mu.Lock()
+		endErr := s.ending.err
+		s.ending.mu.Unlock()
 		return []error{endErr, s.awaitEvents()}
 	})
 }
@@ -369,7 +350,7 @@ func (s *session) inspect(ctx context.Context) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	state := map[string]any{"application_log": s.AppLog.String(), "capture_rule": "pinned subject with overlapping clients; explicit selection is step-local", "subject_window": uint32(s.sel.subject), "captured_window": uint32(s.sel.captured), "captured_window_title": s.windowTitle(s.sel.captured), "runtime_directory": s.Runtime, "window": uint32(s.sel.window), "root": uint32(s.root), "size": []int{s.Width, s.Height}, "input_focus": uint32(focus.Focus), "active_window": uint32(s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW")), "damage_events": s.damageEvents.Load(), "capture_count": s.captureCount.Load(), "capture_duration_ns": s.captureNanos.Load(), "remapped_windows": windowIDs(s.windows.remapped), "abandoned_windows": windowIDs(s.windows.abandoned), "application_windows": s.describeClients()}
+	state := map[string]any{"application_log": s.AppLog.String(), "capture_rule": "pinned subject with overlapping clients; explicit selection is step-local", "subject_window": uint32(s.sel.subject), "captured_window": uint32(s.sel.captured), "captured_window_title": s.windowTitle(s.sel.captured), "runtime_directory": s.Runtime, "window": uint32(s.sel.window), "root": uint32(s.root), "size": []int{s.Width, s.Height}, "input_focus": uint32(focus.Focus), "active_window": uint32(s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW")), "damage_events": s.loop.damageEvents.Load(), "capture_count": s.captures.count.Load(), "capture_duration_ns": s.captures.nanos.Load(), "remapped_windows": windowIDs(s.windows.remapped), "abandoned_windows": windowIDs(s.windows.abandoned), "application_windows": s.describeClients()}
 	exists, _, err := s.windowState(s.sel.window)
 	if err != nil || !exists {
 		state["window_exists"] = false

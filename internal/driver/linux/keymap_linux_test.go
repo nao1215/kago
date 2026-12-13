@@ -167,7 +167,7 @@ func pingingDisplay(t *testing.T, s *session, delay func(xproto.Window) time.Dur
 			data := make([]byte, 28)
 			xgb.Put32(data, uint32(xproto.AtomAtom))
 			xgb.Put32(data[8:], 1)
-			xgb.Put32(data[24:], uint32(s.netWmPing))
+			xgb.Put32(data[24:], uint32(s.atoms.netWmPing))
 			reply := fakeReply(data)
 			reply[1] = 32
 			return reply
@@ -180,9 +180,9 @@ func pingingDisplay(t *testing.T, s *session, delay func(xproto.Window) time.Dur
 		}
 		return nil
 	})
-	s.conn, s.root, s.wmProtocols, s.netWmPing = d.conn, 1, 2, 3
-	s.atoms = map[string]xproto.Atom{"WM_PROTOCOLS": 2}
-	s.changes, s.eventsDone = make(chan struct{}, 1), make(chan struct{})
+	s.conn, s.root, s.atoms.wmProtocols, s.atoms.netWmPing = d.conn, 1, 2, 3
+	s.atoms.names = map[string]xproto.Atom{"WM_PROTOCOLS": 2}
+	s.loop.changes, s.loop.done = make(chan struct{}, 1), make(chan struct{})
 	go s.events()
 	return d
 }
@@ -193,14 +193,14 @@ func pingingDisplay(t *testing.T, s *session, delay func(xproto.Window) time.Dur
 // after the responsive selected client did.
 func TestUnicodeReuseFencesTheRecipient(t *testing.T) {
 	const subject, helper = xproto.Window(10), xproto.Window(30)
-	s := &session{sel: selection{window: subject, subject: subject}, recipient: helper}
+	s := &session{sel: selection{window: subject, subject: subject}, lastInput: lastInput{recipient: helper}}
 	d := pingingDisplay(t, s, func(window xproto.Window) time.Duration {
 		if window == helper {
 			return 50 * time.Millisecond
 		}
 		return 0
 	})
-	s.unicode.assign(0x01004e00, 200)
+	s.keyboard.unicode.assign(0x01004e00, 200)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	code, err := s.reuseKey(ctx, 0x01004e01)

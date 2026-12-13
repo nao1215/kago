@@ -149,7 +149,7 @@ func (s *session) move(ctx context.Context, x, y int, put func(x, y int16) error
 		return pointer, err
 	})
 	if err == nil {
-		s.recipient = under
+		s.lastInput.recipient = under
 		s.Event("pointer moved", map[string]any{"root": []int{int(translated.DstX), int(translated.DstY)}, "window_under": uint32(under)})
 	}
 	return err
@@ -242,7 +242,7 @@ func (s *session) pointer(ctx context.Context, in driver.Input) error {
 					return err
 				}
 			}
-			return driver.AwaitDrawn(ctx, linuxhost.PollInterval, s.damageEvents.Load)
+			return driver.AwaitDrawn(ctx, linuxhost.PollInterval, s.loop.damageEvents.Load)
 		})
 	case driver.Click, driver.Wheel:
 		return s.clicks(ctx, in)
@@ -322,8 +322,8 @@ func (s *session) multiClick(ctx context.Context, button byte, count int) (err e
 
 // prepareInput runs within the deadline Input sets.
 func (s *session) prepareInput(ctx context.Context, keyboard bool) error {
-	s.recipient = 0
-	s.inputMapped = s.mapped.mark()
+	s.lastInput.recipient = 0
+	s.lastInput.mapped = s.loop.mapped.mark()
 	for {
 		// A replacement subject can appear after the step selected its window.
 		if err := s.awaitShown(ctx); err != nil {
@@ -349,13 +349,13 @@ func (s *session) typeRune(ctx context.Context, r rune) error {
 		return err
 	}
 	// Another client may have remapped a spare keycode since it was assigned.
-	if epoch := s.keymapEpoch.Load(); epoch != s.unicodeEpoch {
+	if epoch := s.keyboard.epoch.Load(); epoch != s.keyboard.unicodeEpoch {
 		if _, err := s.retainUnicode(); err != nil {
 			return err
 		}
-		s.unicodeEpoch = epoch
+		s.keyboard.unicodeEpoch = epoch
 	}
-	code, ok := s.unicode.lookup(sym)
+	code, ok := s.keyboard.unicode.lookup(sym)
 	if !ok {
 		if _, _, err := s.mapping(sym); err == nil {
 			return s.press([]string{string(r)})

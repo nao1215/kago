@@ -39,17 +39,17 @@ func TestBorderChanged(t *testing.T) {
 
 // pingReply returns the _NET_WM_PING answer a client sends for token and window.
 func pingReply(s *session, window xproto.Window, token uint32) xproto.ClientMessageEvent {
-	return xproto.ClientMessageEvent{Format: 32, Window: s.root, Type: s.wmProtocols, Data: xproto.ClientMessageDataUnionData32New([]uint32{uint32(s.netWmPing), token, uint32(window), 0, 0})}
+	return xproto.ClientMessageEvent{Format: 32, Window: s.root, Type: s.atoms.wmProtocols, Data: xproto.ClientMessageDataUnionData32New([]uint32{uint32(s.atoms.netWmPing), token, uint32(window), 0, 0})}
 }
 
 // TestPongReachesItsPing proves unrelated _NET_WM_PING replies, such as
 // another client's probes, a reply naming another window, or the reply to an
 // earlier ping, neither displace nor complete kago's ping.
 func TestPongReachesItsPing(t *testing.T) {
-	s := &session{root: 1, wmProtocols: 2, netWmPing: 3}
-	stale, _, forgetStale := s.replies.expect(10)
+	s := &session{root: 1, atoms: atomTable{wmProtocols: 2, netWmPing: 3}}
+	stale, _, forgetStale := s.loop.replies.expect(10)
 	forgetStale()
-	token, answered, forget := s.replies.expect(10)
+	token, answered, forget := s.loop.replies.expect(10)
 	defer forget()
 	for token := range uint32(8) {
 		s.answer(pingReply(s, 99, 100+token))
@@ -82,15 +82,15 @@ func TestBorderRepairPrecedesCapture(t *testing.T) {
 		}
 		return nil
 	})
-	s := &session{conn: d.conn, root: 1, changes: make(chan struct{}, 1), eventsDone: make(chan struct{})}
+	s := &session{conn: d.conn, root: 1, loop: eventLoop{changes: make(chan struct{}, 1), done: make(chan struct{})}}
 	go s.events()
 	d.send(t, xproto.CreateNotifyEvent{Parent: 1, Window: 5, BorderWidth: 1}.Bytes())
 	d.send(t, xproto.ConfigureNotifyEvent{Event: 1, Window: 5}.Bytes())
-	<-s.changes
+	<-s.loop.changes
 	time.AfterFunc(50*time.Millisecond, func() { close(release) })
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := s.repairs.settled(ctx); err == nil || !strings.Contains(err.Error(), "repaint window 5") {
+	if err := s.loop.repairs.settled(ctx); err == nil || !strings.Contains(err.Error(), "repaint window 5") {
 		t.Fatalf("capture did not wait for the repair: %v", err)
 	}
 }
@@ -113,13 +113,13 @@ func TestShapeChangeIsAChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &session{conn: d.conn, root: 1, changes: make(chan struct{}, 1), eventsDone: make(chan struct{})}
+	s := &session{conn: d.conn, root: 1, loop: eventLoop{changes: make(chan struct{}, 1), done: make(chan struct{})}}
 	go s.events()
 	event := shape.NotifyEvent{AffectedWindow: 5, Shaped: true}.Bytes()
 	event[0] = firstEvent
 	d.send(t, event)
 	select {
-	case <-s.changes:
+	case <-s.loop.changes:
 	case <-time.After(10 * time.Second):
 		t.Fatal("a shape change published no change")
 	}
@@ -172,8 +172,8 @@ func TestRepairsSettledWaitsForEveryGeneration(t *testing.T) {
 // repair's failure fails the capture.
 func TestCaptureReadsAfterTheRepairs(t *testing.T) {
 	var s session
-	s.repairs.add(5)
-	time.AfterFunc(50*time.Millisecond, func() { s.repairs.finish(5, errors.New("lost")) })
+	s.loop.repairs.add(5)
+	time.AfterFunc(50*time.Millisecond, func() { s.loop.repairs.finish(5, errors.New("lost")) })
 	read := false
 	_, err := s.readRepaired(context.Background(), func() (*image.RGBA, error) {
 		read = true

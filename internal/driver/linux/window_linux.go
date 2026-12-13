@@ -489,7 +489,7 @@ func (s *session) closeWindows() (int, error) {
 		if client.override || err != nil || !slices.Contains(card32s(protocols.Value), uint32(deleteWindow)) {
 			continue
 		}
-		event := xproto.ClientMessageEvent{Format: 32, Window: client.id, Type: s.wmProtocols, Data: xproto.ClientMessageDataUnionData32New([]uint32{uint32(deleteWindow), xproto.TimeCurrentTime, 0, 0, 0})}
+		event := xproto.ClientMessageEvent{Format: 32, Window: client.id, Type: s.atoms.wmProtocols, Data: xproto.ClientMessageDataUnionData32New([]uint32{uint32(deleteWindow), xproto.TimeCurrentTime, 0, 0, 0})}
 		if err := xproto.SendEventChecked(s.conn, false, client.id, xproto.EventMaskNoEvent, string(event.Bytes())).Check(); err == nil {
 			sent++
 		}

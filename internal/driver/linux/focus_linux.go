@@ -46,7 +46,7 @@ func (s *session) activate(ctx context.Context, keyboard bool) error {
 		}
 		// Keys reach the focused client, which can be a transient of the
 		// selected client owned by another process.
-		s.recipient = s.focusAnchor(focus.Focus)
+		s.lastInput.recipient = s.focusAnchor(focus.Focus)
 		return s.inputOwner(s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW")), s.inputOwner(focus.Focus), nil
 	})
 }

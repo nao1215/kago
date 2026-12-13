@@ -267,7 +267,7 @@ func remappingDisplay(t *testing.T, s *session) *fakeDisplay {
 		switch {
 		case r.major == fakeExtensions["XTEST"] && r.body[0] == xproto.KeyPress && r.body[1] == 37:
 			control = 50
-			s.keymapEpoch.Add(1)
+			s.keyboard.epoch.Add(1)
 		case r.major == 101: // GetKeyboardMapping
 			keysyms := make([]byte, 4*248)
 			xgb.Put32(keysyms[4*int(control-8):], 0xffe3)
