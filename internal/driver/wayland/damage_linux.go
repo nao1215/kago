@@ -19,7 +19,7 @@ import (
 // keeps.
 type watcher struct {
 	w      *wlwire.Client
-	d      *devices
+	c      *capturer
 	events atomic.Uint64
 }
 
@@ -29,32 +29,32 @@ func watchDamage(ctx context.Context, runtimeDir, display string) (*watcher, err
 	if err != nil {
 		return nil, err
 	}
-	d, err := openCapture(w)
+	c, err := openCapture(w)
 	if err == nil {
-		d.keep = true
+		c.frames = &frameCache{}
 		err = w.Roundtrip(ctx)
 	}
 	if err != nil {
 		return nil, errors.Join(err, w.Close())
 	}
-	return &watcher{w: w, d: d}, nil
+	return &watcher{w: w, c: c}, nil
 }
 
 // run copies frames until a copy fails, which closing the connection
 // causes, and returns the failure.
 func (dw *watcher) run(changes chan<- struct{}) (err error) {
 	defer func() {
-		if dw.d.kept != nil {
-			err = errors.Join(err, dw.d.kept.Unmap())
+		if dw.c.frames.buffer != nil {
+			err = errors.Join(err, dw.c.frames.buffer.Unmap())
 		}
 	}()
 	// sway answers a copy of any region of the output with damage
 	// anywhere on it, so one pixel tells every repaint.
 	request := func(frame uint32) *wlwire.Args {
-		return (&wlwire.Args{}).Uint(frame).Int(0).Uint(dw.d.output).Int(0).Int(0).Int(1).Int(1)
+		return (&wlwire.Args{}).Uint(frame).Int(0).Uint(dw.c.output).Int(0).Int(0).Int(1).Int(1)
 	}
 	for {
-		err := dw.d.copyFrame(context.Background(), screencopyCaptureRegion, request, frameCopyWithDamage, func(*frameShape, []byte) {})
+		err := dw.c.copyFrame(context.Background(), screencopyCaptureRegion, request, frameCopyWithDamage, func(*frameShape, []byte) {})
 		if err != nil {
 			return fmt.Errorf("output damage: %w", err)
 		}
