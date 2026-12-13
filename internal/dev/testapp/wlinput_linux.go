@@ -160,6 +160,10 @@ func (a *wlApp) onPointer(msg wlwire.Message) error {
 		if r.Err != nil {
 			return r.Err
 		}
+		if a.batched {
+			a.held = append(a.held, heldButton{at: at, button: button, down: state == pressed})
+			return nil
+		}
 		return a.button(at, button, state == pressed)
 	case pointerEventAxis:
 		r.Uint()
@@ -217,6 +221,19 @@ func (a *wlApp) button(at, button uint32, down bool) error {
 		a.state = 3
 	}
 	return a.main.draw()
+}
+
+// releaseHeld handles the button events a batched client held during its
+// read, each at the pointer position after the read.
+func (a *wlApp) releaseHeld() error {
+	held := a.held
+	a.held = nil
+	for _, b := range held {
+		if err := a.button(b.at, b.button, b.down); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // axis logs a scroll; on the vertical axis, scrolling up paints state 4

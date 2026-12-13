@@ -187,6 +187,34 @@ func TestConnReadReassemblesSplitAndJoinedEvents(t *testing.T) {
 	}
 }
 
+// Buffered reports a complete event left by the read that brought the one
+// before it, and neither a part of an event nor an empty buffer.
+func TestConnBufferedTellsWhereAReadEnds(t *testing.T) {
+	c, peer := socketPair(t)
+	if c.Buffered() {
+		t.Fatal("an empty buffer reports an event")
+	}
+	third := frame(5, 0, (&Args{}).Uint(7).Bytes())
+	burst := append(append(frame(3, 0, nil), frame(4, 0, nil)...), third[:HeaderSize+2]...)
+	if _, err := peer.Write(burst); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []bool{true, false} {
+		if _, err := c.Read(); err != nil {
+			t.Fatal(err)
+		}
+		if got := c.Buffered(); got != want {
+			t.Fatalf("after event %d of the read, Buffered is %t, want %t", i+1, got, want)
+		}
+	}
+	if _, err := peer.Write(third[HeaderSize+2:]); err != nil {
+		t.Fatal(err)
+	}
+	if msg, err := c.Read(); err != nil || msg.Sender != 5 || c.Buffered() {
+		t.Fatalf("the split event read as %+v, %v; Buffered %t", msg, err, c.Buffered())
+	}
+}
+
 func TestConnReadReportsClosedCompositor(t *testing.T) {
 	c, peer := socketPair(t)
 	if err := peer.Close(); err != nil {

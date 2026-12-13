@@ -42,6 +42,17 @@ type wlApp struct {
 	// scrolled is true between a scroll event and the pointer frame that
 	// closes it.
 	scrolled bool
+	// batched (KAGO_BATCHED_POINTER=1) holds the button events of one
+	// socket read in held until the read's last event, then handles them
+	// at the pointer position after the read, as iced does.
+	batched bool
+	held    []heldButton
+}
+
+// heldButton is a button event a batched client handles after its read.
+type heldButton struct {
+	at, button uint32
+	down       bool
 }
 
 // runWayland runs the client on the Wayland display of WAYLAND_DISPLAY.
@@ -51,7 +62,7 @@ func runWayland() error {
 		return err
 	}
 	conn.KeepFDs()
-	a := &wlApp{w: wlwire.NewClient(conn), ready: os.Getenv("KAGO_READY"), quit: os.Getenv("KAGO_QUIT"), changes: make(chan uint32, 8), helper: os.Getenv("KAGO_HELPER_FOR") != ""}
+	a := &wlApp{w: wlwire.NewClient(conn), ready: os.Getenv("KAGO_READY"), quit: os.Getenv("KAGO_QUIT"), changes: make(chan uint32, 8), helper: os.Getenv("KAGO_HELPER_FOR") != "", batched: os.Getenv("KAGO_BATCHED_POINTER") == "1"}
 	defer func() { err = errors.Join(err, a.close()) }()
 	if err := a.bind(); err != nil {
 		return err
@@ -152,11 +163,17 @@ func (a *wlApp) close() error {
 	return err
 }
 
+// received is one event and whether it is the last of its socket read.
+type received struct {
+	msg  wlwire.Message
+	last bool
+}
+
 // loop handles events, delayed changes and the 30 ms tick. A reader
 // goroutine reads one event at a time and waits for the loop to take it,
 // so a busy loop leaves later input unread in the socket.
 func (a *wlApp) loop() error {
-	events := make(chan wlwire.Message)
+	events := make(chan received)
 	failures := make(chan error, 1)
 	go func() {
 		for {
@@ -165,7 +182,7 @@ func (a *wlApp) loop() error {
 				failures <- err
 				return
 			}
-			events <- msg
+			events <- received{msg: msg, last: !a.w.C.Buffered()}
 		}
 	}()
 	ticker := time.NewTicker(30 * time.Millisecond)
@@ -174,8 +191,11 @@ func (a *wlApp) loop() error {
 		var err error
 		select {
 		case err = <-failures:
-		case msg := <-events:
-			err = a.w.Deliver(msg)
+		case event := <-events:
+			err = a.w.Deliver(event.msg)
+			if err == nil && event.last {
+				err = a.releaseHeld()
+			}
 		case state := <-a.changes:
 			err = a.change(state)
 		case <-ticker.C:

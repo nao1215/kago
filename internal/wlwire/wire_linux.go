@@ -225,6 +225,16 @@ func (c *Conn) Read() (Message, error) {
 	}
 }
 
+// Buffered reports whether a complete event of an earlier socket read waits
+// in the buffer: the next Read returns it without reading the socket. A
+// client that dispatches what one read brought tells by it where that ends.
+func (c *Conn) Buffered() bool {
+	if len(c.in) < HeaderSize {
+		return false
+	}
+	return len(c.in) >= int(Order.Uint32(c.in[4:])>>16)
+}
+
 // decode takes one complete message from the buffer.
 func (c *Conn) decode() (Message, bool, error) {
 	if len(c.in) < HeaderSize {

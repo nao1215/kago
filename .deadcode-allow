@@ -11,3 +11,4 @@ internal/spec.Defaults | the hygiene rule K017 checks that every default is boun
 internal/spec.Parse | the hygiene rules parse repository specs and in-memory fixtures with it; kago itself reads files through Load
 internal/wlwire.Reader.Int | the Wayland test application in internal/dev/testapp decodes signed sizes and scroll steps with it
 internal/wlwire.Reader.Fixed | the Wayland test application in internal/dev/testapp decodes pointer positions and scroll distances with it
+internal/wlwire.Conn.Buffered | the Wayland test application in internal/dev/testapp ends the batch of one socket read with it, as iced does
