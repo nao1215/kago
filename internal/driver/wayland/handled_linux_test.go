@@ -90,19 +90,19 @@ func TestCPUTimesOfThisProcess(t *testing.T) {
 }
 
 func TestMarkBackground(t *testing.T) {
-	s := &session{background: 0.5}
+	s := &session{lastInput: lastInput{background: 0.5}}
 	s.markBackground()
-	if s.background != 0.5 {
-		t.Fatalf("background without a mark = %v, want it kept", s.background)
+	if s.lastInput.background != 0.5 {
+		t.Fatalf("background without a mark = %v, want it kept", s.lastInput.background)
 	}
-	s.mark = &cpuMark{at: time.Now(), members: []int{os.Getpid()}, times: cpuTimes("/proc", []int{os.Getpid()})}
+	s.lastInput.mark = &cpuMark{at: time.Now(), members: []int{os.Getpid()}, times: cpuTimes("/proc", []int{os.Getpid()})}
 	s.markBackground()
-	if s.mark != nil || s.background != 0 {
-		t.Fatalf("mark %v, background %v after a fresh mark; want no mark and no share", s.mark, s.background)
+	if s.lastInput.mark != nil || s.lastInput.background != 0 {
+		t.Fatalf("mark %v, background %v after a fresh mark; want no mark and no share", s.lastInput.mark, s.lastInput.background)
 	}
-	s.mark = &cpuMark{at: time.Now().Add(-time.Second), members: []int{os.Getpid()}, times: map[int]uint64{}}
+	s.lastInput.mark = &cpuMark{at: time.Now().Add(-time.Second), members: []int{os.Getpid()}, times: map[int]uint64{}}
 	s.markBackground()
-	if s.background <= 0 {
-		t.Fatalf("background = %v after a mark with no time; want the process's whole time over a second", s.background)
+	if s.lastInput.background <= 0 {
+		t.Fatalf("background = %v after a mark with no time; want the process's whole time over a second", s.lastInput.background)
 	}
 }

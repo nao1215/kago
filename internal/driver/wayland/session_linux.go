@@ -49,30 +49,34 @@ type session struct {
 	// Host holds the display's runtime, size, outputs and owned processes;
 	// Display names sway's Wayland socket in Runtime.
 	linuxhost.Host
-	mu      sync.Mutex
-	ipc     *ipc
-	events  *ipc
-	wl      *wlwire.Client
-	dev     *devices
-	damage  *watcher
-	changes chan struct{}
-	// loops counts the running loops of watch.
-	loops sync.WaitGroup
-	// endMu guards ended, the reason the first loop of watch ended.
-	endMu   sync.Mutex
-	ended   error
+	mu  sync.Mutex
+	ipc *ipc
+	wl  *wlwire.Client
+	// dev is the virtual pointer and keyboard on wl.
+	dev *inputDevices
+	// screen copies regions of the output over wl.
+	screen *capturer
+	// loops holds the loops that signal Changes and why the first ended.
+	loops   watchLoops
 	windows windows
-	// pointerOver is the container the last pointer action moved the
-	// pointer into; 0 before the first.
-	pointerOver int64
-	// queuedBefore holds the bytes queued on the application's connections
-	// when the last input began, by socket inode.
-	queuedBefore map[uint32]uint32
-	// mark is the application's CPU time at the end of the last
-	// AwaitInputRead, until the next input measures background from it:
-	// the share of one CPU the application used meanwhile.
-	mark       *cpuMark
-	background float64
+	// lastInput records what the last input left for the next one and for
+	// AwaitInputRead.
+	lastInput lastInput
+}
+
+// watchLoops holds the loops of watch: sway's window events and the
+// output's damage. The step operations share changes, the wait group and
+// ended with the loops' goroutines.
+type watchLoops struct {
+	events *ipc
+	damage *watcher
+	// changes reports pixel damage on the output and window changes.
+	changes chan struct{}
+	// running counts the running loops of watch.
+	running sync.WaitGroup
+	// mu guards ended, the reason the first loop of watch ended.
+	mu    sync.Mutex
+	ended error
 }
 
 // New starts a private headless sway session with one output of the given size.
@@ -87,7 +91,7 @@ func New(ctx context.Context, width, height int) (driver.Driver, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &session{Host: linuxhost.Host{Runtime: dir, Width: width, Height: height, Timeout: driver.OperationTimeout(ctx), Log: process.NewLog(), AppLog: process.NewLog()}, changes: make(chan struct{}, 1)}
+	s := &session{Host: linuxhost.Host{Runtime: dir, Width: width, Height: height, Timeout: driver.OperationTimeout(ctx), Log: process.NewLog(), AppLog: process.NewLog()}, loops: watchLoops{changes: make(chan struct{}, 1)}}
 	err = s.bounded(ctx, func(timeout context.Context) error { return s.start(ctx, timeout) })
 	if err != nil {
 		return nil, errors.Join(err, s.Close())
@@ -181,10 +185,13 @@ func (s *session) start(ctx, timeout context.Context) error {
 		return err
 	}
 	var listen func() error
-	if s.events, listen, err = subscribe(timeout, ipcPath, s.changes); err != nil {
+	if s.loops.events, listen, err = subscribe(timeout, ipcPath, s.loops.changes); err != nil {
 		return err
 	}
 	if s.wl, err = wlwire.Connect(timeout, s.Runtime, display); err != nil {
+		return err
+	}
+	if s.screen, err = openCapture(s.wl); err != nil {
 		return err
 	}
 	if s.dev, err = openDevices(timeout, s.wl); err != nil {
@@ -193,10 +200,10 @@ func (s *session) start(ctx, timeout context.Context) error {
 	if err := s.awaitOutput(timeout); err != nil {
 		return err
 	}
-	if s.damage, err = watchDamage(timeout, s.Runtime, display); err != nil {
+	if s.loops.damage, err = watchDamage(timeout, s.Runtime, display); err != nil {
 		return err
 	}
-	s.watch(listen, func() error { return s.damage.run(s.changes) })
+	s.watch(listen, func() error { return s.loops.damage.run(s.loops.changes) })
 	return nil
 }
 
@@ -206,31 +213,31 @@ func (s *session) start(ctx, timeout context.Context) error {
 // can no longer tell when the application paints.
 func (s *session) watch(loops ...func() error) {
 	for _, loop := range loops {
-		s.loops.Add(1)
+		s.loops.running.Add(1)
 		go func() {
-			defer s.loops.Done()
+			defer s.loops.running.Done()
 			err := loop()
-			s.endMu.Lock()
-			defer s.endMu.Unlock()
-			if s.ended == nil {
-				s.ended = err
+			s.loops.mu.Lock()
+			defer s.loops.mu.Unlock()
+			if s.loops.ended == nil {
+				s.loops.ended = err
 			}
 		}()
 	}
 	go func() {
-		s.loops.Wait()
-		close(s.changes)
+		s.loops.running.Wait()
+		close(s.loops.changes)
 	}()
 }
 
 // endedError reports why a loop of watch ended, nil while all run.
 func (s *session) endedError() error {
-	s.endMu.Lock()
-	defer s.endMu.Unlock()
-	if s.ended == nil {
+	s.loops.mu.Lock()
+	defer s.loops.mu.Unlock()
+	if s.loops.ended == nil {
 		return nil
 	}
-	return fmt.Errorf("the sway session stopped: %w", s.ended)
+	return fmt.Errorf("the sway session stopped: %w", s.loops.ended)
 }
 
 // ipcSocket is the name of sway's IPC socket in the runtime directory;
@@ -281,17 +288,17 @@ func (s *session) awaitOutput(ctx context.Context) error {
 }
 
 // Changes reports pixel damage on the output and window changes.
-func (s *session) Changes() <-chan struct{} { return s.changes }
+func (s *session) Changes() <-chan struct{} { return s.loops.changes }
 
 // Close stops owned children and the compositor. Changes is closed when it
 // returns, unless New failed before the session watched it.
 func (s *session) Close() error {
 	return s.Shutdown(func() []error {
 		var failures []error
-		if s.damage != nil {
-			failures = append(failures, s.damage.close())
+		if s.loops.damage != nil {
+			failures = append(failures, s.loops.damage.close())
 		}
-		for _, c := range []*ipc{s.ipc, s.events} {
+		for _, c := range []*ipc{s.ipc, s.loops.events} {
 			if c != nil {
 				failures = append(failures, linuxhost.IgnoreClosed(c.close()))
 			}
@@ -300,7 +307,7 @@ func (s *session) Close() error {
 			failures = append(failures, linuxhost.IgnoreClosed(s.wl.Close()))
 		}
 		// The closed connections end the loops of watch.
-		s.loops.Wait()
+		s.loops.running.Wait()
 		if s.Compositor != nil {
 			_, _, err := s.Compositor.Stop()
 			failures = append(failures, err)
@@ -337,7 +344,7 @@ func (s *session) Inspect(ctx context.Context) (state map[string]any, err error)
 
 func (s *session) inspect(views []node) map[string]any {
 	addressed := s.windows.addressed()
-	state := map[string]any{"application_log": s.AppLog.String(), "runtime_directory": s.Runtime, "size": []int{s.Width, s.Height}, "subject_window": s.windows.subject, "window": addressed, "captured_window": addressed, "capture_rule": "addressed window as the output shows it, clipped to the output", "window_exists": false, "input_focus": int64(0), "active_window": int64(0), "damage_events": s.damage.count()}
+	state := map[string]any{"application_log": s.AppLog.String(), "runtime_directory": s.Runtime, "size": []int{s.Width, s.Height}, "subject_window": s.windows.subject, "window": addressed, "captured_window": addressed, "capture_rule": "addressed window as the output shows it, clipped to the output", "window_exists": false, "input_focus": int64(0), "active_window": int64(0), "damage_events": s.loops.damage.count()}
 	windows := make([]map[string]any, 0, len(views))
 	var origin image.Point
 	for _, v := range views {
