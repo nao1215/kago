@@ -1,0 +1,53 @@
+name: Flaky jobs
+
+# ci.yml, thirdparty.yml and crossplatform.yml run on main three times a
+# night (15:00, 17:00 and 19:00 UTC). Every morning this lists the jobs that
+# failed in the last day's runs of main, scheduled and pushed, with links:
+# a job that also passed is flaky, one that never passed is broken. The run
+# is red when any job failed. A change to this file or its script runs the
+# script's tests.
+on:
+  schedule:
+    - cron: "0 22 * * *"
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: How many hours back to read the runs of main.
+        type: choice
+        options: ["24", "72", "168"]
+        default: "24"
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/flaky.yml
+      - .github/scripts/flaky.py
+      - .github/scripts/flaky_test.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  report:
+    name: failed jobs on main
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Reading other workflows' runs and jobs needs actions: read.
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test the script
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s .github/scripts -p 'flaky_test.py'
+      - name: List the failed jobs
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOURS: ${{ inputs.hours || '24' }}
+        run: PYTHONDONTWRITEBYTECODE=1 python3 .github/scripts/flaky.py "$GITHUB_REPOSITORY" "$HOURS" "$GITHUB_STEP_SUMMARY"

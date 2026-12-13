@@ -6,6 +6,11 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  schedule:
+    # Three rounds a night on main; flaky.yml lists the jobs that failed.
+    - cron: "0 15 * * *"
+    - cron: "0 17 * * *"
+    - cron: "0 19 * * *"
 
 permissions:
   contents: read
