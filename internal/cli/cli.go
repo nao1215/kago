@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"runtime/debug"
 	"slices"
@@ -37,6 +38,8 @@ Commands:
   version                     Print version
   help                        Show help
 Run options: --parallel N --keep-shots --debug-steps
+             --run REGEXP (only the scenarios whose names match, as go test -run;
+               one that matches none is an error)
              --report console|json|junit|gha|tap (default console)
              --artifacts-dir DIR (default .kago; every captured shot is also written to
                DIR/__screens__/<platform>-<width>x<height>/<scenario>/<shot>.png,
@@ -152,6 +155,24 @@ func dispatch(ctx context.Context, args []string, out, stderr *output) int {
 	}
 }
 
+// selectJobs keeps the jobs whose scenario names match the --run regular
+// expression; an empty one keeps every job, and one that keeps none is an
+// invocation error, so a mistyped name does not pass an empty run.
+func selectJobs(jobs []job, pattern string) ([]job, error) {
+	if pattern == "" {
+		return jobs, nil
+	}
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return nil, diag.Invocation.Errorf("--run: %w", err)
+	}
+	kept := slices.DeleteFunc(slices.Clone(jobs), func(j job) bool { return !re.MatchString(j.scenario.Name) })
+	if len(kept) == 0 {
+		return nil, diag.Invocation.Errorf("--run %q matches no scenario name", pattern)
+	}
+	return kept, nil
+}
+
 type job struct {
 	suite    *spec.Spec
 	scenario spec.Scenario
@@ -175,6 +196,7 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	retries := flags.Int("retry-failed", 0, "run a failed scenario up to N more times; one that then passes is flaky")
 	allowFlaky := flags.Bool("allow-flaky", false, "pass the run when scenarios are flaky")
 	repeat := flags.Int("repeat", 1, "run every scenario N times to find flaky ones")
+	only := flags.String("run", "", "run only the scenarios whose names match this regular expression")
 	paths, err := parseAnywhere(flags, args)
 	if err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -211,6 +233,9 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	jobs, err := loadJobs(paths, selected.display)
 	if err != nil {
 		return emit(stderr, diag.Ensure(err, diag.Selection))
+	}
+	if jobs, err = selectJobs(jobs, *only); err != nil {
+		return emit(stderr, err)
 	}
 	dir, err := filepath.Abs(*artifacts)
 	if err != nil {
