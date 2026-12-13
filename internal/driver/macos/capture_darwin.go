@@ -262,13 +262,12 @@ const slowSampleInterval = 150 * time.Millisecond
 
 // watch signals Changes whenever the application's windows, their frames
 // or their pixels differ from the last sample, and when a sample fails,
-// until ctx ends; then it closes Changes.
-func (s *session) watch(ctx context.Context) {
-	defer close(s.changes)
+// until ctx ends; it runs on s.sampling, which closes Changes after it.
+func (s *session) watch(ctx context.Context) error {
 	// seen watches every shown window, frame the captured stack alone.
 	var seen, frame sampler
 	var sampled time.Time
-	err := poll(ctx, func() (bool, error) {
+	return poll(ctx, func() (bool, error) {
 		if s.slowCapture.Load() && time.Since(sampled) < slowSampleInterval {
 			return false, nil
 		}
@@ -276,7 +275,7 @@ func (s *session) watch(ctx context.Context) {
 		known := s.human.Load() != nil
 		if s.humanInput() != nil && !known {
 			// Wake a waiting engine; its next operation reports the input.
-			s.notify()
+			s.sampling.Notify()
 		}
 		started := time.Now()
 		sum, framed, err := s.sample(ctx)
@@ -295,14 +294,11 @@ func (s *session) watch(ctx context.Context) {
 			s.frameChanges.Add(1)
 		}
 		if changed {
-			s.notify()
+			s.sampling.Notify()
 		}
 		s.Event("sample", map[string]any{"ms": float64(took) / 1e6, "changed": changed, "frame_changed": moved})
 		return false, nil
 	}, nil)
-	if !errors.Is(err, context.Canceled) {
-		s.notify()
-	}
 }
 
 // sampleGap is the longest time between the starts of two samples that

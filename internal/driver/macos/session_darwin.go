@@ -67,10 +67,9 @@ type session struct {
 	// started; human holds the KGO4006 error once they moved.
 	hidBaseline hidCounts
 	human       atomic.Pointer[error]
-	changes     chan struct{}
-	stopWatch   context.CancelFunc
-	watched     chan struct{}
-	closed      chan struct{}
+	// sampling runs watch, which signals Changes.
+	sampling driver.Watch
+	closed   chan struct{}
 }
 
 // New prepares a session whose application client area is width by height,
@@ -98,15 +97,10 @@ func New(ctx context.Context, width, height int) (driver.Driver, error) {
 	if err != nil {
 		return nil, errors.Join(diag.Platform.Errorf("%w", err), os.RemoveAll(dir))
 	}
-	s := &session{width: width, height: height, scale: driver.Scale(100 * pixels), timeout: driver.OperationTimeout(ctx), dir: dir, appLog: process.NewLog(), insets: map[uint32]int{}, changes: make(chan struct{}, 1), closed: make(chan struct{})}
+	s := &session{width: width, height: height, scale: driver.Scale(100 * pixels), timeout: driver.OperationTimeout(ctx), dir: dir, appLog: process.NewLog(), insets: map[uint32]int{}, sampling: driver.NewWatch(), closed: make(chan struct{})}
 	s.hidBaseline = readHID()
 	s.slowCapture.Store(!haveCGWindowListCreateImage)
-	watch, stop := context.WithCancel(context.WithoutCancel(ctx))
-	s.stopWatch, s.watched = stop, make(chan struct{})
-	go func() {
-		defer close(s.watched)
-		s.watch(watch)
-	}()
+	s.sampling.Start(ctx, s.watch)
 	return s, nil
 }
 
@@ -131,15 +125,7 @@ func (s *session) bounded(ctx context.Context, op func(context.Context) error) e
 
 // Changes reports changed window lists and changed pixels of the
 // application's windows; it closes when the session closes.
-func (s *session) Changes() <-chan struct{} { return s.changes }
-
-// notify signals Changes without blocking; one pending signal covers many changes.
-func (s *session) notify() {
-	select {
-	case s.changes <- struct{}{}:
-	default:
-	}
-}
+func (s *session) Changes() <-chan struct{} { return s.sampling.Changes() }
 
 // Close ends the application's process group and the sampling.
 func (s *session) Close() error {
@@ -154,8 +140,7 @@ func (s *session) Close() error {
 		_, _, err := s.app.Stop()
 		failures = append(failures, err)
 	}
-	s.stopWatch()
-	<-s.watched
+	s.sampling.Stop()
 	return errors.Join(append(failures, os.RemoveAll(s.dir))...)
 }
 

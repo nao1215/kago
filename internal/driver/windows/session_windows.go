@@ -70,20 +70,20 @@ type session struct {
 	// dpi is the monitor's DPI when the session started; scale is its
 	// percent, rounded, which converts coordinates. Captures render at dpi
 	// itself: at a custom DPI the percent does not round-trip.
-	dpi       int
-	scale     driver.Scale
-	timeout   time.Duration
-	options   Options
-	job       *job
-	monitor   *monitor
-	input     *sender
-	app       *process.Child
-	appLog    *process.Log
-	sel       selection
-	changes   chan struct{}
-	stopWatch context.CancelFunc
-	watched   chan struct{}
-	closed    chan struct{}
+	dpi     int
+	scale   driver.Scale
+	timeout time.Duration
+	options Options
+	job     *job
+	monitor *monitor
+	input   *sender
+	app     *process.Child
+	appLog  *process.Log
+	sel     selection
+	// sampling runs watch, which signals Changes, as the monitor's window
+	// events and interrupt do.
+	sampling driver.Watch
+	closed   chan struct{}
 }
 
 // New prepares a session whose application client area is width by height:
@@ -100,23 +100,18 @@ func New(ctx context.Context, width, height int, options Options) (driver.Driver
 	if err != nil {
 		return nil, diag.Platform.Errorf("reading the display scale: %w", err)
 	}
-	s := &session{width: width, height: height, dpi: dpi, scale: driver.ScaleOfDPI(dpi), timeout: driver.OperationTimeout(ctx), options: options, appLog: process.NewLog(), changes: make(chan struct{}, 1), closed: make(chan struct{})}
+	s := &session{width: width, height: height, dpi: dpi, scale: driver.ScaleOfDPI(dpi), timeout: driver.OperationTimeout(ctx), options: options, appLog: process.NewLog(), sampling: driver.NewWatch(), closed: make(chan struct{})}
 	if s.job, err = newJob(); err != nil {
 		return nil, err
 	}
-	if s.monitor, err = startMonitor(s.notify, s.interrupt); err != nil {
+	if s.monitor, err = startMonitor(s.sampling.Notify, s.interrupt); err != nil {
 		return nil, errors.Join(err, s.job.close())
 	}
 	if s.input, err = startSender(options.BlockInput); err != nil {
 		s.monitor.stop()
 		return nil, errors.Join(err, s.job.close())
 	}
-	watch, stop := context.WithCancel(context.WithoutCancel(ctx))
-	s.stopWatch, s.watched = stop, make(chan struct{})
-	go func() {
-		defer close(s.watched)
-		s.watch(watch)
-	}()
+	s.sampling.Start(ctx, s.watch)
 	return s, nil
 }
 
@@ -128,10 +123,10 @@ func (s *session) interrupt() {
 		// A failed release leaves keys down, which only a person can see; the
 		// run already stops with the human input error.
 		if err := s.input.do(s.input.releaseAll); err != nil {
-			s.notify()
+			s.sampling.Notify()
 		}
 	}()
-	s.notify()
+	s.sampling.Notify()
 }
 
 // bounded runs one driver operation within the operation timeout, unless
@@ -151,7 +146,7 @@ func (s *session) bounded(ctx context.Context, op func(context.Context) error) e
 
 // Changes reports window events and changed screen samples of the
 // application's windows; it closes when the session closes.
-func (s *session) Changes() <-chan struct{} { return s.changes }
+func (s *session) Changes() <-chan struct{} { return s.sampling.Changes() }
 
 // Close ends the application's processes, releases held input, lifts a
 // block and removes the hooks.
@@ -169,8 +164,7 @@ func (s *session) Close() error {
 	}
 	s.input.stop()
 	s.monitor.stop()
-	s.stopWatch()
-	<-s.watched
+	s.sampling.Stop()
 	return errors.Join(append(failures, s.job.close())...)
 }
 
