@@ -1,4 +1,4 @@
-# Mask justification: subject shots mask the status bar message area [24,712,420,26]: gedit shows "Loading file" and "Saving file" there for a few seconds, so whether a shot still has it depends on step timing.
+# Mask justification: subject shots mask the status bar message area [24,712,420,26], under sway [4,742,440,26]: gedit shows "Loading file" and "Saving file" there for a few seconds, so whether a shot still has it depends on step timing.
 # Mask justification: feature-dialog-open captures the file chooser and masks only its Accessed cell for document.txt; the scenario saves the file, so it shows the run's clock time.
 # Toolkit: GTK3
 # Install: sudo apt install gedit
@@ -132,6 +132,12 @@ app:
       Line 78: deterministic editor input
       Line 79: deterministic editor input
   timeout: 60s
+vars:
+  # The status bar message area, which sits lower under sway, below the
+  # title bar gedit draws itself, and starts nearer the left edge.
+  status_x: {x11: 24, wayland: 4}
+  status_y: {x11: 712, wayland: 742}
+  status_width: {x11: 420, wayland: 440}
 settling:
   stable_for: 400ms
   timeout: 15s
@@ -144,49 +150,49 @@ scenarios:
   - shot:
       name: entry-focus
       masks:
-      - - 24
-        - 712
-        - 420
+      - - "${status_x}"
+        - "${status_y}"
+        - "${status_width}"
         - 26
   - key: ctrl-a
   - shot:
       name: selected-initial
       masks:
-      - - 24
-        - 712
-        - 420
+      - - "${status_x}"
+        - "${status_y}"
+        - "${status_width}"
         - 26
   - type: Kago regression
   - shot:
       name: typed-ascii
       masks:
-      - - 24
-        - 712
-        - 420
+      - - "${status_x}"
+        - "${status_y}"
+        - "${status_width}"
         - 26
   - type: ' 日本語'
   - shot:
       name: typed-japanese
       masks:
-      - - 24
-        - 712
-        - 420
+      - - "${status_x}"
+        - "${status_y}"
+        - "${status_width}"
         - 26
   - type: ' café'
   - shot:
       name: typed-accented
       masks:
-      - - 24
-        - 712
-        - 420
+      - - "${status_x}"
+        - "${status_y}"
+        - "${status_width}"
         - 26
   - key: ctrl-a
   - shot:
       name: shortcut-selection
       masks:
-      - - 24
-        - 712
-        - 420
+      - - "${status_x}"
+        - "${status_y}"
+        - "${status_width}"
         - 26
   - click:
     - 195
@@ -195,9 +201,9 @@ scenarios:
   - shot:
       name: double-click-selection
       masks:
-      - - 24
-        - 712
-        - 420
+      - - "${status_x}"
+        - "${status_y}"
+        - "${status_width}"
         - 26
   - click:
     - 195
@@ -206,17 +212,17 @@ scenarios:
   - shot:
       name: context-menu
       masks:
-      - - 24
-        - 712
-        - 420
+      - - "${status_x}"
+        - "${status_y}"
+        - "${status_width}"
         - 26
   - key: esc
   - shot:
       name: context-dismissed
       masks:
-      - - 24
-        - 712
-        - 420
+      - - "${status_x}"
+        - "${status_y}"
+        - "${status_width}"
         - 26
   - drag:
     - 160
@@ -226,9 +232,9 @@ scenarios:
   - shot:
       name: drag-selection
       masks:
-      - - 24
-        - 712
-        - 420
+      - - "${status_x}"
+        - "${status_y}"
+        - "${status_width}"
         - 26
   - wheel:
     - 300
@@ -237,33 +243,33 @@ scenarios:
   - shot:
       name: wheel-scrolled
       masks:
-      - - 24
-        - 712
-        - 420
+      - - "${status_x}"
+        - "${status_y}"
+        - "${status_width}"
         - 26
   - key: ctrl-s
   - shot:
       name: saved
       masks:
-      - - 24
-        - 712
-        - 420
+      - - "${status_x}"
+        - "${status_y}"
+        - "${status_width}"
         - 26
   - key: f10
   - shot:
       name: feature-menu
       masks:
-      - - 24
-        - 712
-        - 420
+      - - "${status_x}"
+        - "${status_y}"
+        - "${status_width}"
         - 26
   - key: esc
   - shot:
       name: menu-dismissed
       masks:
-      - - 24
-        - 712
-        - 420
+      - - "${status_x}"
+        - "${status_y}"
+        - "${status_width}"
         - 26
   - key: ctrl-o
   # Selecting the active client waits for the chooser to map.
@@ -280,9 +286,9 @@ scenarios:
   - shot:
       name: feature-dialog-closed
       masks:
-      - - 24
-        - 712
-        - 420
+      - - "${status_x}"
+        - "${status_y}"
+        - "${status_width}"
         - 26
   - key: ctrl-n
   - shot: feature-second-window
