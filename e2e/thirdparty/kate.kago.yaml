@@ -5,10 +5,10 @@
 # Kate (LGPL-2.0-or-later) is the KDE text editor, built on Qt6 and KDE
 # Frameworks 6.
 # Failures are kago's to fix here; nothing is reported upstream.
-# -n starts a new instance; without a session bus Kate could not hand the
-# file to a running one anyway. The menu opens with alt-f, as KDE binds no
-# F10. No dialog or second window: FeatherPad and the Qt6 examples cover
-# both in Qt6.
+# -n starts a new instance. --block keeps the process kago started: without
+# it Kate 25.12 calls daemon() and its first process exits before a window
+# maps. The menu opens with alt-f, as KDE binds no F10. No dialog or
+# second window: FeatherPad and the Qt6 examples cover both in Qt6.
 version: '1'
 suite:
   name: kate-third-party-contracts
@@ -37,8 +37,6 @@ app:
     GDK_SCALE: '1'
     GSETTINGS_BACKEND: memory
     DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
-    # Qt logs to journald when stderr is no terminal; kago reports stderr.
-    QT_FORCE_STDERR_LOGGING: '1'
   fixtures:
   - path: home/.keep
   - path: config/.keep
@@ -57,6 +55,11 @@ app:
       gtk-theme-name=Adwaita
       gtk-application-prefer-dark-theme=false
       gtk-cursor-blink=false
+  # The navigation bar shows the document's per-run work path.
+  - path: config/katerc
+    content: |
+      [General]
+      Show Url Nav Bar=false
   - path: home/document.txt
     content: |
       Line 00: deterministic editor input
