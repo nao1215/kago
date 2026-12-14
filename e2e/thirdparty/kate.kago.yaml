@@ -13,7 +13,7 @@ version: '1'
 suite:
   name: kate-third-party-contracts
 app:
-  command: kate -n ${workdir}/home/document.txt
+  command: kate -n --block ${workdir}/home/document.txt
   cwd: "${workdir}/home"
   size:
   - 1024
