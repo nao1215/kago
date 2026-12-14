@@ -419,10 +419,10 @@ func TestLaunchErrorKeepsExpandedValuesOut(t *testing.T) {
 	}
 }
 
-// TestWorkdirRemoveRetries deletes a work directory that cannot be deleted
-// at first, as a file stays locked for a moment after a Windows process
-// ended, once deletion succeeds.
-func TestWorkdirRemoveRetries(t *testing.T) {
+// TestWorkdirRemoveReturnsAPermanentErrorAtOnce checks that a work
+// directory that cannot be deleted for a reason other than a Windows file
+// in use fails at once: only Windows retries, and only while a file is in use.
+func TestWorkdirRemoveReturnsAPermanentErrorAtOnce(t *testing.T) {
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("a directory without write permission blocks deletion only for an ordinary user on Unix")
 	}
@@ -438,19 +438,23 @@ func TestWorkdirRemoveRetries(t *testing.T) {
 	if err := os.Chmod(locked, 0500); err != nil {
 		t.Fatal(err)
 	}
-	released := make(chan error, 1)
-	go func() {
-		<-time.After(300 * time.Millisecond)
-		// #nosec G302 -- The test directory gets its owner's write permission back.
-		released <- os.Chmod(locked, 0700)
-	}()
-	if err := work.remove(); err != nil {
-		t.Fatalf("remove gave up: %v", err)
+	t.Cleanup(func() {
+		// #nosec G302 -- The test directory gets its owner's write permission back so it can be removed.
+		if err := os.Chmod(locked, 0700); err != nil {
+			t.Error(err)
+		}
+		if err := os.RemoveAll(work.dir); err != nil {
+			t.Error(err)
+		}
+	})
+	start := time.Now()
+	if err := work.remove(); !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("remove %v, want the permission error", err)
 	}
-	if err := <-released; err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(work.dir); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("work directory remains: %v", err)
+	if elapsed := time.Since(start); elapsed > removeAtOnce {
+		t.Fatalf("remove took %v; a permanent error must not be retried", elapsed)
 	}
 }
+
+// removeAtOnce bounds how long a deletion that is not retried may take.
+const removeAtOnce = 500 * time.Millisecond

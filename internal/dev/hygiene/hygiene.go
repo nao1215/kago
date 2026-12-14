@@ -199,8 +199,13 @@ var timers = map[string]bool{"NewTicker": true, "Tick": true, "NewTimer": true, 
 // holdScreen times a screen wait's stable_for.
 var engineTimers = map[string]bool{"waitDuration": true, "settle": true, "newFileWait": true, "holdScreen": true}
 
+// driverWaits are the driver helpers that wait a fixed time: in the engine
+// they are fixed waits as much as a timer is.
+var driverWaits = map[string]bool{"Poll": true, "Pause": true}
+
 // checkWaits rejects time.Sleep outside pollFile, timers in a driver
-// outside pollFile, and timers in the engine outside engineTimers.
+// outside pollFile, and timers and the driver's waits in the engine outside
+// engineTimers.
 func checkWaits(path string, aliases map[string]string, f *ast.File, add func(string, string)) {
 	if path == pollFile {
 		return
@@ -208,6 +213,13 @@ func checkWaits(path string, aliases map[string]string, f *ast.File, add func(st
 	production := !strings.HasSuffix(path, "_test.go")
 	driver := production && strings.HasPrefix(path, "internal/driver/")
 	engine := production && strings.HasPrefix(path, "internal/engine/")
+	if engine {
+		for _, imp := range f.Imports {
+			if imp.Name != nil && imp.Name.Name == "." && stringLit(imp.Path) == driverPackage {
+				add("K002", "dot-imported driver hides driver.Poll and driver.Pause")
+			}
+		}
+	}
 	for _, decl := range f.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
 		allowed := ok && engineTimers[fn.Name.Name]
@@ -216,7 +228,15 @@ func checkWaits(path string, aliases map[string]string, f *ast.File, add func(st
 			if !ok {
 				return true
 			}
-			if ident, ok := s.X.(*ast.Ident); !ok || aliases[ident.Name] != "time" {
+			ident, ok := s.X.(*ast.Ident)
+			if !ok {
+				return true
+			}
+			if engine && !allowed && aliases[ident.Name] == driverPackage && driverWaits[s.Sel.Name] {
+				add("K002", "driver."+s.Sel.Name+" in the engine is a fixed wait; wait on a change notification, a file or an approved image")
+				return true
+			}
+			if aliases[ident.Name] != "time" {
 				return true
 			}
 			switch {

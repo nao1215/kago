@@ -5,10 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/color"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/spec"
 )
 
 func TestMaskedStableContinuousDamage(t *testing.T) {
@@ -385,5 +391,162 @@ func TestSettleEndsAtTheLastVisibleChange(t *testing.T) {
 	}
 	if since := time.Since(start); since < 100*time.Millisecond {
 		t.Fatalf("settled after %v, before the count stopped moving", since)
+	}
+}
+
+// pastDeadline is a context whose deadline passed before its timer recorded
+// the end, as a context is for a moment after its deadline.
+type pastDeadline struct{ context.Context }
+
+func (pastDeadline) Deadline() (time.Time, bool) { return time.Now().Add(-time.Millisecond), true }
+
+// TestEndedReportsAPassedDeadline checks that a settling whose deadline
+// passed while a final query ran fails, before the context records it.
+func TestEndedReportsAPassedDeadline(t *testing.T) {
+	if err := ended(pastDeadline{context.Background()}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("ended %v, want the deadline", err)
+	}
+	if err := ended(context.Background()); err != nil {
+		t.Fatalf("ended %v without a deadline", err)
+	}
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := ended(canceled); !errors.Is(err, context.Canceled) {
+		t.Fatalf("ended %v, want the cancellation", err)
+	}
+}
+
+// lateReader is an application that reads its input only when the driver's
+// fence waits for it, later than the quiet interval of the settling wait. With
+// refocus, reading the input activates another client and the application
+// repaints its inactive state only when the next fence waits for it. With
+// restless, every fence activates another client, as a window manager that
+// keeps moving focus does. Until its settling ended, it records the
+// deadline of every fence and capture, so a test can tell whether the
+// settling renewed its budget between rounds.
+type lateReader struct {
+	*fakeDriver
+	refocus   bool
+	restless  bool
+	fences    int
+	active    uint64
+	queries   int
+	deadlines []time.Time
+}
+
+func (l *lateReader) Input(context.Context, driver.Input) error { return nil }
+
+// ActiveClient reports the active client. Each round of the settling after
+// input asks before its fence and after its quiet interval, so the first
+// query starts the first round and the fourth ends the second.
+func (l *lateReader) ActiveClient() uint64 {
+	l.queries++
+	return l.active
+}
+
+func (l *lateReader) Capture(ctx context.Context) (*image.RGBA, error) {
+	l.record(ctx)
+	return l.fakeDriver.Capture(ctx)
+}
+
+// record keeps ctx's deadline, the zero time without one, while the first
+// two rounds of the settling after input run.
+func (l *lateReader) record(ctx context.Context) {
+	if l.queries < 1 || l.queries > 3 {
+		return
+	}
+	deadline, _ := ctx.Deadline()
+	l.deadlines = append(l.deadlines, deadline)
+}
+
+func (l *lateReader) AwaitInputRead(ctx context.Context) error {
+	l.record(ctx)
+	l.fences++
+	if l.restless {
+		l.active++
+	}
+	switch {
+	case l.fences == 1:
+		l.frame = painted(color.RGBA{R: 255, A: 255})
+		if l.refocus {
+			l.active = 2
+		}
+	case l.refocus && l.fences == 2:
+		l.frame = painted(color.RGBA{R: 255, G: 255, A: 255})
+	}
+	return nil
+}
+
+func TestSettlingAfterInputWaitsForTheApplicationToReadIt(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		refocus  bool
+		restless bool
+		fences   int
+		green    uint8
+	}{
+		{"input read late", false, false, 1, 0},
+		{"activation changed while settling", true, false, 2, 255},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			suite, options := makeSpec(t)
+			options.Update = true
+			key := "x"
+			suite.Scenarios[0].Steps = []spec.Step{{Key: &key}, {Shot: &spec.Shot{Name: "typed"}}}
+			device := &lateReader{fakeDriver: newFake(), refocus: test.refocus, restless: test.restless, active: 1}
+			result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+			if result.Error != "" {
+				t.Fatal(result.Error)
+			}
+			frame, err := loadPNG(filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8", suite.Scenarios[0].Name, "typed.png"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if device.fences != test.fences || frame.RGBAAt(1, 1) != (color.RGBA{R: 255, G: test.green, A: 255}) {
+				t.Fatalf("fenced %d times, shot %v: the shot was taken before the application read the input or its focus change", device.fences, frame.RGBAAt(1, 1))
+			}
+		})
+	}
+}
+
+// TestSettlingAfterInputSharesOneDeadline checks that the fences and the
+// quiet intervals of every round after an activation change share the
+// settling timeout: a round that started over with a fresh budget let a
+// settling outlive its timeout.
+func TestSettlingAfterInputSharesOneDeadline(t *testing.T) {
+	suite, options := makeSpec(t)
+	options.Update = true
+	key := "x"
+	suite.Scenarios[0].Steps = []spec.Step{{Key: &key}, {Shot: &spec.Shot{Name: "typed"}}}
+	device := &lateReader{fakeDriver: newFake(), refocus: true, active: 1}
+	result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+	if result.Error != "" {
+		t.Fatal(result.Error)
+	}
+	if device.fences != 2 || len(device.deadlines) < 3 {
+		t.Fatalf("fenced %d times, %d fences and captures; want a second round after the activation change", device.fences, len(device.deadlines))
+	}
+	for _, deadline := range device.deadlines {
+		if deadline.IsZero() || !deadline.Equal(device.deadlines[0]) {
+			t.Fatalf("deadlines %v: every fence and capture of the settling must share the first one", device.deadlines)
+		}
+	}
+}
+
+// TestSettlingAfterInputFailsWhileActivationKeepsChanging checks that a
+// window manager that keeps moving the focus fails the settling at its
+// timeout instead of passing on a fixed round.
+func TestSettlingAfterInputFailsWhileActivationKeepsChanging(t *testing.T) {
+	suite, options := makeSpec(t)
+	options.Update = true
+	key := "x"
+	suite.Scenarios[0].Steps = []spec.Step{{Key: &key}, {Shot: &spec.Shot{Name: "typed"}}}
+	device := &lateReader{fakeDriver: newFake(), restless: true, active: 1}
+	result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+	if !strings.Contains(result.Error, context.DeadlineExceeded.Error()) {
+		t.Fatalf("error %q, want the settling timeout", result.Error)
+	}
+	if device.fences < 4 {
+		t.Fatalf("fenced %d times; want the rounds to go on until the timeout", device.fences)
 	}
 }

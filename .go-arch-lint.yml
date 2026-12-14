@@ -24,6 +24,7 @@ components:
   macos: {in: internal/driver/macos/**}
   wlwire: {in: internal/wlwire/**}
   process: {in: internal/process/**}
+  fsutil: {in: internal/fsutil/**}
   hygiene: {in: internal/dev/hygiene/**}
   testapp: {in: internal/dev/testapp/**}
   displaymode: {in: internal/dev/displaymode/**}
@@ -34,7 +35,7 @@ deps:
   displaymode: {mayDependOn: [driver]}
   cli: {mayDependOn: [spec, engine, driver, linux, wayland, windows, macos, diag]}
   spec: {mayDependOn: [driver, diag]}
-  engine: {mayDependOn: [spec, driver, diag, flight, process]}
+  engine: {mayDependOn: [spec, driver, diag, flight, process, fsutil]}
   flight: {mayDependOn: [driver]}
   linux: {mayDependOn: [driver, linuxhost, process, diag]}
   linuxhost: {mayDependOn: [driver, process, diag]}
