@@ -3,59 +3,57 @@
 package fsutil
 
 import (
-	"bytes"
-	"context"
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
 	"golang.org/x/sys/windows"
-
-	"github.com/nao1215/kago/internal/process"
 )
 
-// holdDirectory starts a process whose working directory is dir, which
-// keeps Windows from deleting dir until the process ends. A process holds
-// its working directory from its creation, so it holds dir once Start
-// returned.
-func holdDirectory(t *testing.T, dir string) *process.Child {
+// holdDirectory opens dir without sharing deletion, as a process that
+// opened the directory that way does, and returns the function that closes
+// the handle. Windows refuses to delete dir while the handle is open.
+func holdDirectory(t *testing.T, dir string) func() {
 	t.Helper()
-	var out bytes.Buffer
-	child, err := process.Start(context.Background(), "powershell", []string{"-NoProfile", "-Command", "Start-Sleep -Seconds 60"}, os.Environ(), dir, &out)
+	name, err := windows.UTF16PtrFromString(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		// A child killed by the test reports its end as an error.
-		if _, _, err := child.Stop(); err != nil {
-			t.Log(err)
-		}
-	})
-	return child
+	handle, err := windows.CreateFile(name, windows.FILE_LIST_DIRECTORY, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var once sync.Once
+	release := func() {
+		once.Do(func() {
+			if err := windows.CloseHandle(handle); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	t.Cleanup(release)
+	return release
 }
 
-// TestRemoveAllWindowsWaitsForAProcessToLetGo checks that a directory a
-// process still uses as its working directory is deleted once the process
-// ends during the same call.
-func TestRemoveAllWindowsWaitsForAProcessToLetGo(t *testing.T) {
+// TestRemoveAllWindowsWaitsForAHandleToClose checks that a directory held
+// open without delete sharing is deleted once the handle closes during the
+// same call.
+func TestRemoveAllWindowsWaitsForAHandleToClose(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "held")
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	child := holdDirectory(t, dir)
+	release := holdDirectory(t, dir)
 	if err := os.Remove(dir); !inUse(err) {
 		t.Fatalf("deleting a held directory gave %v; the test needs a directory in use", err)
 	}
-	release := time.AfterFunc(300*time.Millisecond, func() {
-		if _, _, err := child.Stop(); err != nil {
-			t.Log(err)
-		}
-	})
-	defer release.Stop()
+	timer := time.AfterFunc(300*time.Millisecond, release)
+	defer timer.Stop()
 	if err := RemoveAll(dir); err != nil {
-		t.Fatalf("RemoveAll %v, want the directory deleted once the process ended", err)
+		t.Fatalf("RemoveAll %v, want the directory deleted once the handle closed", err)
 	}
 	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("directory remains: %v", err)
@@ -70,6 +68,9 @@ func TestRemoveAllWindowsGivesUpAfterTheBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	holdDirectory(t, dir)
+	if err := os.Remove(dir); !inUse(err) {
+		t.Fatalf("deleting a held directory gave %v; the test needs a directory in use", err)
+	}
 	const budget = 300 * time.Millisecond
 	start := time.Now()
 	err := removeAll(dir, os.RemoveAll, budget)
