@@ -1,0 +1,12 @@
+{
+  "app": "kate",
+  "approved": true,
+  "platform": "linux",
+  "display": "x11",
+  "locale": "C.UTF-8",
+  "gtk_theme": "Adwaita:light",
+  "qt_style": "Fusion",
+  "package": "kate 4:25.12.3-0ubuntu1",
+  "spec_sha256": "3b726c918f0150ad2db6a1716540cc046f8662e71560a2dccce8aa1e5963dd14",
+  "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlabwc 0.9.3-1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nxwayland 2:24.1.10-1ubuntu0.1"
+}
