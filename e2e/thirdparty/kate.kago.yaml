@@ -37,6 +37,8 @@ app:
     GDK_SCALE: '1'
     GSETTINGS_BACKEND: memory
     DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+    # Qt logs to journald when stderr is no terminal; kago reports stderr.
+    QT_FORCE_STDERR_LOGGING: '1'
   fixtures:
   - path: home/.keep
   - path: config/.keep
