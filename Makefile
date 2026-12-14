@@ -123,7 +123,7 @@ e2e-windows:
 	$(GO) build $(BUILD_FLAGS) -o bin/kago.exe ./cmd/kago
 	$(GO) build -ldflags=-H=windowsgui -o bin/kago-testapp.exe ./internal/dev/testapp
 	KAGO_TESTAPP=$(WINDOWS_ROOT)/bin/kago-testapp.exe $(GO) test -v -count=1 $(E2E_TEST_FLAGS) ./internal/driver/windows $(E2E_TEST_ARGS)
-	$(GO) test -count=1 -run 'Windows' $(E2E_TEST_FLAGS) ./internal/cli ./internal/process $(E2E_TEST_ARGS)
+	$(GO) test -v -count=1 -run 'Windows' $(E2E_TEST_FLAGS) ./internal/cli ./internal/process ./internal/fsutil $(E2E_TEST_ARGS)
 	rm -rf '$(WINDOWS_ARTIFACTS)/driver' && mkdir -p '$(WINDOWS_ARTIFACTS)/driver'
 	sed 's|command: kago-testapp|command: $(WINDOWS_ROOT)/bin/kago-testapp.exe|' e2e/driver.kago.yaml > '$(WINDOWS_ARTIFACTS)/driver/driver.kago.yaml'
 	cp e2e/displays.kago-vars.yaml '$(WINDOWS_ARTIFACTS)/driver/'
