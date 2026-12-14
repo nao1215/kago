@@ -1,6 +1,6 @@
 # Toolkit: GTK3
 # Install: sudo apt install libreoffice-writer libreoffice-gtk3 fonts-liberation
-# Approved-with: pending
+# Approved-with: libreoffice-writer 4:26.2.7.3-0ubuntu0.26.04.1
 # Covers: libreoffice-writer-document
 # LibreOffice (MPL-2.0) runs on its gtk3 VCL plugin, which draws the menu bar,
 # menus and dialogs with GTK3 widgets.
