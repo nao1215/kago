@@ -6,7 +6,9 @@
 # Failures are kago's to fix here; nothing is reported upstream.
 # The preferences skip the start screen, so each run opens one empty
 # document, and give the text tool 36 px type, readable at the 47% zoom
-# that fits the page.
+# that fits the page. The text tool blinks its caret every half
+# gtk-cursor-blink-time whatever gtk-cursor-blink says, so the longest
+# blink time keeps the caret shown after each key.
 version: '1'
 suite:
   name: inkscape-third-party-contracts
@@ -42,6 +44,7 @@ app:
       gtk-theme-name=Adwaita
       gtk-application-prefer-dark-theme=false
       gtk-cursor-blink=false
+      gtk-cursor-blink-time=2147483647
   - path: config/inkscape/preferences.xml
     content: |
       <?xml version="1.0" encoding="UTF-8" standalone="no"?>
