@@ -1,6 +1,6 @@
 # Toolkit: Qt6
 # Install: sudo apt install kate qt6-gtk-platformtheme
-# Approved-with: pending
+# Approved-with: kate 4:25.12.3-0ubuntu1
 # Covers: kate-document
 # Kate (LGPL-2.0-or-later) is the KDE text editor, built on Qt6 and KDE
 # Frameworks 6.
