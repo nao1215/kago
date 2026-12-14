@@ -1,0 +1,102 @@
+# Toolkit: GTK3
+# Install: sudo apt install inkscape
+# Approved-with: pending
+# Covers: inkscape-drawing
+# Inkscape (GPL-2.0-or-later) is a vector graphics editor built on GTK3.
+# Failures are kago's to fix here; nothing is reported upstream.
+# The preferences skip the start screen, so each run opens one empty
+# document.
+version: '1'
+suite:
+  name: inkscape-third-party-contracts
+app:
+  command: inkscape
+  cwd: ${specdir}
+  size:
+  - 1024
+  - 768
+  env:
+    HOME: '${workdir}/home'
+    XDG_CONFIG_HOME: '${workdir}/config'
+    XDG_DATA_HOME: '${workdir}/data'
+    XDG_CACHE_HOME: '${workdir}/cache'
+    XDG_STATE_HOME: '${workdir}/state'
+    LANG: C.UTF-8
+    LC_ALL: C.UTF-8
+    TZ: UTC
+    GTK_THEME: Adwaita:light
+    QT_STYLE_OVERRIDE: Fusion
+    QT_SCALE_FACTOR: '1'
+    GDK_SCALE: '1'
+    GSETTINGS_BACKEND: memory
+    DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+  fixtures:
+  - path: home/.keep
+  - path: data/.keep
+  - path: cache/.keep
+  - path: state/.keep
+  - path: config/gtk-3.0/settings.ini
+    content: |
+      [Settings]
+      gtk-theme-name=Adwaita
+      gtk-application-prefer-dark-theme=false
+      gtk-cursor-blink=false
+  - path: config/inkscape/preferences.xml
+    content: |
+      <?xml version="1.0" encoding="UTF-8" standalone="no"?>
+      <inkscape version="1">
+        <group id="options">
+          <group id="boot" enabled="0" />
+        </group>
+      </inkscape>
+  timeout: 90s
+settling:
+  stable_for: 400ms
+  timeout: 15s
+scenarios:
+- name: inkscape-drawing
+  steps:
+  - wait:
+      pixels: unchanged
+      stable_for: 3s
+      timeout: 60s
+  - shot: started
+  - click:
+    - 500
+    - 400
+  - shot: entry-focus
+  - key: r
+  - drag:
+    - 300
+    - 300
+    - 500
+    - 450
+  - shot: drag-rectangle
+  - key: t
+  - click:
+    - 300
+    - 550
+  - type: Kago regression
+  - shot: typed-ascii
+  - type: ' 日本語'
+  - shot: typed-japanese
+  - type: ' café'
+  - shot: typed-accented
+  - key: esc
+  - key: s
+  - key: ctrl-a
+  - shot: shortcut-selection
+  - click:
+    - 700
+    - 300
+    button: right
+  - shot: context-menu
+  - key: esc
+  - shot: context-dismissed
+  - key: f10
+  - shot: feature-menu
+  - key: esc
+  - shot: menu-dismissed
+  - key: ctrl-n
+  - shot: feature-second-window
+    window: active
