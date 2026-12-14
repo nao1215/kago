@@ -47,7 +47,7 @@ on:
       parallel:
         description: Scenarios of one spec kago runs at a time when comparing; the nightly rounds use 4.
         type: choice
-        options: ["1", "4"]
+        options: ["1", "2", "4"]
         default: "1"
 
 permissions:

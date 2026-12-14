@@ -5,13 +5,16 @@
 # The Rerun Viewer (MIT OR Apache-2.0) is built on egui. run.py downloads its
 # release executable pinned by sha256 (DOWNLOADS); it runs on CI only. The
 # welcome screen, which loads examples from the network, is hidden.
+# --port auto gives every viewer a port of its own: on the default 9876 a
+# second scenario running beside the first handed its launch to that viewer
+# and exited.
 # Failures are kago's to fix here; nothing is reported upstream.
 # Mask justification: egui blinks the text caret every 500 ms and has no setting to stop it, so the command palette sometimes never settled (4 of 30 runs); rerun-command-palette masks only the caret, in the empty field and after "settings" and " 日本語"; the caret overlaps the last column of the typed text.
 version: '1'
 suite:
   name: rerun-third-party-contracts
 app:
-  command: ../../bin/thirdparty/rerun/bin/rerun --hide-welcome-screen --renderer vulkan
+  command: ../../bin/thirdparty/rerun/bin/rerun --hide-welcome-screen --renderer vulkan --port auto
   cwd: ${specdir}
   size:
   - 1024
