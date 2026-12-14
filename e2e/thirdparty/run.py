@@ -32,7 +32,7 @@ PACKAGES = {
     'gnome-calculator': 'gnome-calculator', 'gnome-text-editor': 'gnome-text-editor',
     'gedit': 'gedit', 'featherpad': 'featherpad', 'xeyes': 'x11-apps',
     'code': 'code', 'google-chrome': 'google-chrome-stable', 'gimp': 'gimp',
-    'jedit': 'jedit',
+    'jedit': 'jedit', 'libreoffice-writer': 'libreoffice-writer',
 }
 # The apps built with cargo from a pinned crate rather than installed by apt.
 CRATES = {'egui': 'egui 0.31.1 / eframe 0.31.1', 'iced': 'iced 0.13.1'}

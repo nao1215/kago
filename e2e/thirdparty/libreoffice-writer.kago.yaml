@@ -1,0 +1,117 @@
+# Toolkit: GTK3
+# Install: sudo apt install libreoffice-writer libreoffice-gtk3 fonts-liberation
+# Approved-with: pending
+# Covers: libreoffice-writer-document
+# LibreOffice (MPL-2.0) runs on its gtk3 VCL plugin, which draws the menu bar,
+# menus and dialogs with GTK3 widgets.
+# Failures are kago's to fix here; nothing is reported upstream.
+# The profile turns off the first-start tip, the release and donation info
+# bars, autosave and automatic spell checking, so a fresh profile opens the
+# same empty document every run.
+version: '1'
+suite:
+  name: libreoffice-writer-third-party-contracts
+app:
+  command: libreoffice --writer --norestore --nologo
+  cwd: ${specdir}
+  size:
+  - 1024
+  - 768
+  env:
+    HOME: '${workdir}/home'
+    XDG_CONFIG_HOME: '${workdir}/config'
+    XDG_DATA_HOME: '${workdir}/data'
+    XDG_CACHE_HOME: '${workdir}/cache'
+    XDG_STATE_HOME: '${workdir}/state'
+    LANG: C.UTF-8
+    LC_ALL: C.UTF-8
+    TZ: UTC
+    GTK_THEME: Adwaita:light
+    QT_STYLE_OVERRIDE: Fusion
+    QT_SCALE_FACTOR: '1'
+    GDK_SCALE: '1'
+    GSETTINGS_BACKEND: memory
+    DBUS_SESSION_BUS_ADDRESS: unix:path=${workdir}/no-session-bus
+    SAL_USE_VCLPLUGIN: gtk3
+  fixtures:
+  - path: home/.keep
+  - path: data/.keep
+  - path: cache/.keep
+  - path: state/.keep
+  - path: config/gtk-3.0/settings.ini
+    content: |
+      [Settings]
+      gtk-theme-name=Adwaita
+      gtk-application-prefer-dark-theme=false
+      gtk-cursor-blink=false
+  - path: config/libreoffice/4/user/registrymodifications.xcu
+    content: |
+      <?xml version="1.0" encoding="UTF-8"?>
+      <oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+      <item oor:path="/org.openoffice.Office.Common/Misc"><prop oor:name="ShowTipOfTheDay" oor:op="fuse"><value>false</value></prop></item>
+      <item oor:path="/org.openoffice.Office.Common/Misc"><prop oor:name="FirstRun" oor:op="fuse"><value>false</value></prop></item>
+      <item oor:path="/org.openoffice.Setup/Product"><prop oor:name="ooSetupLastVersion" oor:op="fuse"><value>99.0</value></prop></item>
+      <item oor:path="/org.openoffice.Setup/Product"><prop oor:name="LastTimeGetInvolvedShown" oor:op="fuse"><value>4102444800</value></prop></item>
+      <item oor:path="/org.openoffice.Setup/Product"><prop oor:name="LastTimeDonateShown" oor:op="fuse"><value>4102444800</value></prop></item>
+      <item oor:path="/org.openoffice.Office.Recovery/AutoSave"><prop oor:name="Enabled" oor:op="fuse"><value>false</value></prop></item>
+      <item oor:path="/org.openoffice.Office.Linguistic/SpellChecking"><prop oor:name="IsSpellAuto" oor:op="fuse"><value>false</value></prop></item>
+      </oor:items>
+  timeout: 60s
+settling:
+  stable_for: 400ms
+  timeout: 15s
+scenarios:
+- name: libreoffice-writer-document
+  steps:
+  # Writer maps its window before the toolbars, the ruler and the sidebar
+  # are drawn, and pauses between them for longer than the quiet interval.
+  - wait:
+      pixels: unchanged
+      stable_for: 2s
+      timeout: 30s
+  - click:
+    - 500
+    - 300
+  - shot: entry-focus
+  - type: Kago regression
+  - shot: typed-ascii
+  - type: ' 日本語'
+  - shot: typed-japanese
+  - type: ' café'
+  - shot: typed-accented
+  - key: ctrl-a
+  - shot: shortcut-selection
+  # On the selected text: below it, Writer kept the selection in some runs
+  # and moved the cursor to the end of the text in others.
+  - click:
+    - 200
+    - 237
+    button: right
+  - shot: context-menu
+  - key: esc
+  - shot: context-dismissed
+  # The word "regression" on the first line.
+  - click:
+    - 220
+    - 237
+    times: 2
+  - shot: double-click-selection
+  - drag:
+    - 155
+    - 237
+    - 258
+    - 237
+  - shot: drag-selection
+  - key: f10
+  - shot: feature-menu
+  - key: esc
+  - shot: menu-dismissed
+  - key: ctrl-h
+  - shot: feature-dialog-open
+    window: active
+  - key: esc
+    window: active
+  - shot: feature-dialog-closed
+  - key: ctrl-n
+  - shot: feature-second-window
+    window: active
