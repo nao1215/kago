@@ -321,9 +321,10 @@ func TestSelectJobs(t *testing.T) {
 	}
 }
 
-// TestDefaultParallel runs one scenario per CPU up to four at a time.
+// TestDefaultParallel runs one scenario per two CPUs, from one up to four at
+// a time.
 func TestDefaultParallel(t *testing.T) {
-	for cpus, want := range map[int]int{0: 1, 1: 1, 2: 2, 4: 4, 16: 4, 128: 4} {
+	for cpus, want := range map[int]int{0: 1, 1: 1, 2: 1, 3: 1, 4: 2, 6: 3, 8: 4, 16: 4, 128: 4} {
 		if got := defaultParallel(cpus); got != want {
 			t.Errorf("defaultParallel(%d) = %d, want %d", cpus, got, want)
 		}
