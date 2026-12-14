@@ -1,0 +1,12 @@
+{
+  "app": "inkscape",
+  "approved": true,
+  "platform": "linux",
+  "display": "x11",
+  "locale": "C.UTF-8",
+  "gtk_theme": "Adwaita:light",
+  "qt_style": "Fusion",
+  "package": "inkscape 1.4.3-0ubuntu2",
+  "spec_sha256": "763ac9a2807be39c2f2d8a33ba7ed18b61c25de3173c6bbc1032ad1931345f66",
+  "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlabwc 0.9.3-1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nxwayland 2:24.1.10-1ubuntu0.1"
+}

@@ -1,6 +1,6 @@
 # Toolkit: GTK3
 # Install: sudo apt install inkscape
-# Approved-with: pending
+# Approved-with: inkscape 1.4.3-0ubuntu2
 # Covers: inkscape-drawing
 # Inkscape (GPL-2.0-or-later) is a vector graphics editor built on GTK3.
 # Failures are kago's to fix here; nothing is reported upstream.
