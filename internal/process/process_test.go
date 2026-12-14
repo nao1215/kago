@@ -162,12 +162,33 @@ func TestStatusReportsExitCodeAndSignal(t *testing.T) {
 	}
 }
 
+// detachedEnv makes the test binary, started as a descendant, leave its
+// session and hold the output it inherited for 30 s. macOS ships no setsid
+// command, so the test binary calls setsid(2) itself.
+const detachedEnv = "KAGO_PROCESS_TEST_DETACHED"
+
+func TestMain(m *testing.M) {
+	if os.Getenv(detachedEnv) != "" {
+		if _, err := syscall.Setsid(); err != nil {
+			os.Exit(2)
+		}
+		<-time.After(30 * time.Second)
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
 // TestStopReturnsWhileDetachedDescendantHoldsOutput proves Stop and Done
 // follow the child's exit, not the end of its output: a descendant in a new
 // session that keeps the output pipe open cannot hold teardown.
 func TestStopReturnsWhileDetachedDescendantHoldsOutput(t *testing.T) {
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
 	log := NewLog()
-	child, err := Start(context.Background(), "sh", []string{"-c", "setsid sleep 30 & echo $!"}, os.Environ(), "", log)
+	env := append(os.Environ(), detachedEnv+"=1")
+	child, err := Start(context.Background(), "sh", []string{"-c", `"$0" & echo $!`, executable}, env, "", log)
 	if err != nil {
 		t.Fatal(err)
 	}

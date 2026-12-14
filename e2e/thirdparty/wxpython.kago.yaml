@@ -106,7 +106,10 @@ scenarios:
     - 850
     - 92
     stable_for: 1500ms
+  # The dialog alone: under sway the main window took its inactive style
+  # before this shot in some runs and after it in others.
   - shot: feature-dialog-open
+    window: active
   - key: esc
     window: active
   - shot: feature-dialog-closed
