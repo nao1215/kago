@@ -304,7 +304,7 @@ def shifted_spec(path, document):
     return destination
 
 
-def run_app(name, document, output, mode, timeout, display='x11'):
+def run_app(name, document, output, mode, timeout, display='x11', parallel=1):
     selected = phases(mode)
     # Before the approval, so a host without the shifted zone spends no run on it.
     environments = {phase: phase_environment(phase) for phase in selected}
@@ -316,7 +316,7 @@ def run_app(name, document, output, mode, timeout, display='x11'):
         artifact = output / phase
         command = ['snapshot', 'update'] if phase == 'approve' else ['run']
         spec = shifted_spec(path, document) if phase == SHIFTED_PHASE else path
-        argv = [ROOT / 'bin/kago', *command, '--parallel', '1', '--keep-shots', '--debug-steps', '--display', display, '--artifacts-dir', artifact, spec]
+        argv = [ROOT / 'bin/kago', *command, '--parallel', str(parallel), '--keep-shots', '--debug-steps', '--display', display, '--artifacts-dir', artifact, spec]
         environment = environments[phase]
         # Keep both application profiles and their singleton sockets below Unix path limits.
         with tempfile.TemporaryDirectory(prefix='kago-tp-', dir='/tmp') as temporary:
@@ -428,6 +428,7 @@ def main(argv=None):
     parser.add_argument('--list', action='store_true', help='list selected specs and package versions without launching')
     parser.add_argument('--timeout', type=int, default=600, help='seconds per kago invocation')
     parser.add_argument('--display', choices=('x11', 'wayland'), default='x11', help='the Linux display server kago drives')
+    parser.add_argument('--parallel', type=int, default=1, help='scenarios of one spec kago runs at a time')
     args = parser.parse_args(argv)
     specs = {p.stem.removesuffix('.kago'): p for p in SPECS.glob('*.kago.yaml')}
     if args.app and args.app not in specs: parser.error('unknown application: '+args.app)
@@ -448,7 +449,7 @@ def main(argv=None):
             if args.prepare_only:
                 row['status'] = 'prepared (GUI not run)'
             else:
-                path, records = run_app(name, document, app_output, mode, args.timeout, args.display)
+                path, records = run_app(name, document, app_output, mode, args.timeout, args.display, args.parallel)
                 passed = len(records) == len(phases(mode)) and all(passed_record(record) for record in records)
                 row.update(status='passed' if passed else 'failed', runs=records)
                 if mode != 'check' and passed: publish_baselines(path, metadata)

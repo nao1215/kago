@@ -37,7 +37,7 @@ Commands:
   explain CODE                Describe a diagnostic and its fix
   version                     Print version
   help                        Show help
-Run options: --parallel N --keep-shots --debug-steps
+Run options: --parallel N (default: the CPU count, at most 4) --keep-shots --debug-steps
              --run REGEXP (only the scenarios whose names match, as go test -run;
                one that matches none is an error)
              --report console|json|junit|gha|tap (default console)
@@ -155,6 +155,16 @@ func dispatch(ctx context.Context, args []string, out, stderr *output) int {
 	}
 }
 
+// maxDefaultParallel caps the default of --parallel. Each scenario starts a
+// compositor, an X server and the application, and the software Vulkan
+// driver spreads each application's drawing over every CPU, so one scenario
+// per CPU on a large machine made them contend; four at a time is what the
+// nightly third-party rounds run.
+const maxDefaultParallel = 4
+
+// defaultParallel is the --parallel default on a machine with cpus CPUs.
+func defaultParallel(cpus int) int { return max(1, min(cpus, maxDefaultParallel)) }
+
 // selectJobs keeps the jobs whose scenario names match the --run regular
 // expression; an empty one keeps every job, and one that keeps none is an
 // invocation error, so a mistyped name does not pass an empty run.
@@ -185,7 +195,7 @@ type job struct {
 func run(ctx context.Context, command string, args []string, update bool, out, stderr *output) int {
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	parallel := flags.Int("parallel", runtime.NumCPU(), "isolated concurrent scenarios")
+	parallel := flags.Int("parallel", defaultParallel(runtime.NumCPU()), "isolated concurrent scenarios")
 	debug := flags.Bool("debug-steps", false, "retain full before/after frames and driver routing state")
 	keep := flags.Bool("keep-shots", false, "keep passing captured PNGs")
 	metrics := flags.String("metrics-out", "", "write himorime metrics and force serial execution")
