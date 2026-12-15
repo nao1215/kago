@@ -32,6 +32,21 @@ func closing(t testing.TB, close func() error) {
 	})
 }
 
+// socketPath returns a path for a Unix socket named name in a new directory
+// that is removed when the test ends. It is not under t.TempDir, whose name
+// holds the test's: a long test name under a deep TMPDIR, such as the one a
+// mutation run gives, makes the path longer than the 108 bytes a socket
+// address can hold, and bind fails.
+func socketPath(t testing.TB, name string) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "kago")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closing(t, func() error { return os.RemoveAll(dir) })
+	return filepath.Join(dir, name)
+}
+
 // background runs f on its own goroutine and reports its error when the
 // test ends, after f returned.
 func background(t testing.TB, f func() error) {
@@ -50,7 +65,7 @@ func background(t testing.TB, f func() error) {
 // accepts the connection a request dials again after a failure.
 func fakeSway(t *testing.T, reply func(kind uint32, payload string) (uint32, string), before ...uint32) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "ipc.sock")
+	path := socketPath(t, "ipc.sock")
 	listener, err := net.Listen("unix", path)
 	if err != nil {
 		t.Fatal(err)
@@ -178,7 +193,7 @@ func TestIPCCommandReportsSwayError(t *testing.T) {
 }
 
 func TestIPCRequestHonoursDeadline(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "ipc.sock")
+	path := socketPath(t, "ipc.sock")
 	listener, err := net.Listen("unix", path)
 	if err != nil {
 		t.Fatal(err)
@@ -239,7 +254,7 @@ func TestIPCTreeListsViewsWithClientRects(t *testing.T) {
 }
 
 func TestIPCSubscribeSignalsWindowEvents(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "ipc.sock")
+	path := socketPath(t, "ipc.sock")
 	listener, err := net.Listen("unix", path)
 	if err != nil {
 		t.Fatal(err)
@@ -286,7 +301,7 @@ func TestIPCSubscribeSignalsWindowEvents(t *testing.T) {
 // A reply that arrives after its request gave up never answers a later
 // request: each request gets the reply to its own payload.
 func TestIPCRequestAfterDeadlineGetsItsOwnReply(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "ipc.sock")
+	path := socketPath(t, "ipc.sock")
 	listener, err := net.Listen("unix", path)
 	if err != nil {
 		t.Fatal(err)
