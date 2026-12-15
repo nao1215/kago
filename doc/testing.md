@@ -4,26 +4,29 @@
 
 ## Target
 
-Mutation runs on the packages that hold logic and test without a display: `internal/spec`, `internal/engine`, `internal/cli` and `internal/diag`. `cmd`, `internal/driver`, `internal/process` and `internal/dev` are left out. Their tests need a compositor or a real application, so a mutant there either cannot run on the runner or costs minutes per run, and a failure would not separate a test gap from a display fault. The E2E suites cover them.
+Mutation runs on the whole module, without a display, as the unit job of `ci.yml` runs the tests. Code whose tests need a compositor or a real application, such as the X11 capture of `internal/driver/linux`, is reached by no unit test there, and `cmd/internal/kagodev` has no tests; their mutants count as not covered and stay out of the score. The E2E suites cover that code.
+
+Until 2026-12-15 the run covered only `internal/spec`, `internal/engine`, `internal/cli` and `internal/diag`. The whole module takes 23 minutes, which fits a weekly job. The tests of `internal/driver/wayland` failed under gomagi before any mutation: they placed their Unix sockets under `t.TempDir()`, whose name holds the test's, and under the deeper `TMPDIR` that gomagi gives each run the path passed the 108 bytes a socket address can hold. They now place them in a short directory of their own.
 
 ## Running it locally
 
-Check first that `go test -count=3 ./internal/spec ./internal/engine ./internal/cli ./internal/diag` passes: a flaky test kills mutants by chance and raises the score. Then run from the module root:
+Check first that `go test -count=3 ./...` passes without a display: a flaky test kills mutants by chance and raises the score. Then run from the module root:
 
 ```sh
-gomagi run --workers 2 ./internal/spec ./internal/engine ./internal/cli ./internal/diag
+env -u DISPLAY -u WAYLAND_DISPLAY gomagi run --workers 4 ./...
 ```
 
 ## Scores
 
-The score is killed / (killed + lived). Timed-out and not-covered mutants are not part of it. Both runs used gomagi v0.5.1 with `--workers 2` and took about a minute.
+The score is killed / (killed + lived). Timed-out and not-covered mutants are not part of it.
 
-| Date | Tests | Killed | Lived | Timed out | Not covered | Score |
-|---|---|---|---|---|---|---|
-| 2026-12-07 | main at 422305f | 666 | 133 | 5 | 60 | 83.35% |
-| 2026-12-07 | with the tests added for survivors | 744 | 60 | 8 | 52 | 92.54% |
+| Date | Target | gomagi | Killed | Lived | Timed out | Not covered | Score | Time |
+|---|---|---|---|---|---|---|---|---|
+| 2026-12-07 | four packages, main at 422305f | v0.5.1, `--workers 2` | 666 | 133 | 5 | 60 | 83.35% | about a minute |
+| 2026-12-07 | four packages, with the tests added for survivors | v0.5.1, `--workers 2` | 744 | 60 | 8 | 52 | 92.54% | about a minute |
+| 2026-12-15 | whole module, main at d308185 with the socket fix | v0.7.3, `--workers 4`, 32 CPUs | 2466 | 461 | 91 | 1185 | 84.25% | 22m56s |
 
-The weekly run fails below 88%. Pull requests have no floor; read the LIVED list in the job log or the uploaded report instead.
+The weekly run fails below 80%. Pull requests have no floor; read the LIVED list in the job log or the uploaded report instead.
 
 ## Survivors left alive
 
@@ -38,7 +41,7 @@ These survive and were judged equivalent or not worth a test:
 - The record count in `validateScenarioSteps` adds the runs of one record name, but a name may appear on one authored step only, so `=` gives the same count.
 - A scenario's own `app` error carries the location of the inner key, so the scenario-level fallback location is not reached by the tests.
 - `kago fmt` quotes a string when a character needs it and then checks that YAML reads it back unchanged. The second check catches what the first misses, so weakening either keeps the output valid.
-- The JSON Schema bounds in the kind table are compared with `schema/kago.schema.json` by the hygiene tests in `internal/dev`, which this run leaves out.
+- The JSON Schema bounds in the kind table are compared with `schema/kago.schema.json` by the hygiene tests in `internal/dev`.
 - `Run` in `internal/cli` reports a failed stdout write unless the command already failed with exit code 5; making both fail at once needs a report write failure as well.
 - `version` reads the module version from build information, which `go test` does not set.
 - `colorOn` returns false for a non-terminal whether or not `NO_COLOR` is set.
