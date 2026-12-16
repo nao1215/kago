@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- setup-kago no longer fails when an Ubuntu mirror is slow and its package cache already holds everything. On an exact cache hit for the runner image and package list it now installs from the cached .deb files, checked against the SHA-256 list saved with them, without fetching the apt indexes. A slow archive.ubuntu.com had taken more than 60 seconds for the universe index on each of three attempts. When the cache is older, incomplete or not enough on its own, setup-kago fetches the indexes as before. The cache key starts over at v2, so the first run on each image downloads once.
+
 ## [0.13.0] - 2026-12-16
 
 ### Added
