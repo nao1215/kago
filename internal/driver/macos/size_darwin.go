@@ -83,13 +83,40 @@ func (s *session) fit(ctx context.Context, w appWindow) (appWindow, error) {
 	if want := s.frameFor(w); want.Max.X > screen.W || want.Max.Y > screen.H {
 		return w, fmt.Errorf("a %dx%d client area with a %d point title bar at %v does not fit the %dx%d main display; macOS keeps windows on the screen, so choose a larger display mode", s.width, s.height, w.client.Min.Y-w.frame.Min.Y, frameOrigin, screen.W, screen.H)
 	}
+	f := fitter{list: s.listWindows, place: axPlace, want: s.frameFor, shown: s.stillShown}
+	w, err = f.run(ctx, w)
+	if errors.Is(err, errLeftScreen) {
+		return w, err
+	}
+	if err != nil {
+		return w, &driver.SizeError{Requested: [2]int{s.width, s.height}, Observed: [2]int{w.client.Dx(), w.client.Dy()}, Err: err}
+	}
+	return w, nil
+}
+
+// fitter places a window through the accessibility API and waits until the
+// window server lists it with the frame want gives it.
+type fitter struct {
+	// list returns the windows as the window server lists them.
+	list func(context.Context) ([]appWindow, error)
+	// place asks the application to give the window a frame.
+	place func(appWindow, image.Rectangle) error
+	// want is the frame the window is to have.
+	want func(appWindow) image.Rectangle
+	// shown reports whether the window is still listed and shown.
+	shown func(context.Context, appWindow) bool
+}
+
+// run places w and returns it as listed once it holds the frame, and
+// errLeftScreen once w is gone or off screen.
+func (f fitter) run(ctx context.Context, w appWindow) (appWindow, error) {
 	var last image.Rectangle
 	asked := false
 	// busy is the last refusal of an application that could not answer
 	// yet; the fit asks again until its deadline and then reports it.
 	var busy error
-	err = poll(ctx, func() (bool, error) {
-		windows, err := s.listWindows(ctx)
+	err := poll(ctx, func() (bool, error) {
+		windows, err := f.list(ctx)
 		if err != nil {
 			return false, err
 		}
@@ -98,7 +125,7 @@ func (s *session) fit(ctx context.Context, w appWindow) (appWindow, error) {
 			return false, errLeftScreen
 		}
 		w = windows[i]
-		want := s.frameFor(w)
+		want := f.want(w)
 		if w.frame == want {
 			return true, nil
 		}
@@ -109,12 +136,12 @@ func (s *session) fit(ctx context.Context, w appWindow) (appWindow, error) {
 			return false, nil
 		}
 		asked, last = true, w.frame
-		err = axPlace(w, want)
+		err = f.place(w, want)
 		if errors.Is(err, errAppBusy) {
 			busy, asked = err, false
 			return false, nil
 		}
-		if errors.Is(err, errWindowGone) && !s.stillShown(ctx, w) {
+		if errors.Is(err, errWindowGone) && !f.shown(ctx, w) {
 			return false, errLeftScreen
 		}
 		return false, err
@@ -124,13 +151,7 @@ func (s *session) fit(ctx context.Context, w appWindow) (appWindow, error) {
 		}
 		return err
 	})
-	if errors.Is(err, errLeftScreen) {
-		return w, err
-	}
-	if err != nil {
-		return w, &driver.SizeError{Requested: [2]int{s.width, s.height}, Observed: [2]int{w.client.Dx(), w.client.Dy()}, Err: err}
-	}
-	return w, nil
+	return w, err
 }
 
 // frameFor is the frame at frameOrigin that gives w's client area the
