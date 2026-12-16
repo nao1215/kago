@@ -7,6 +7,32 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-16
+
+### Added
+
+- `--run REGEXP` keeps only the scenarios whose names match, as `go test -run` selects tests. It works with `kago run` and `kago snapshot update`, so one scenario of a long spec can be fixed or rerun with `--debug-steps` alone.
+
+### Changed
+
+- On Linux, applications start with `LANG=C.UTF-8`, `TZ=UTC`, `GDK_SCALE=1` and `QT_SCALE_FACTOR=1`, and the host's `LANGUAGE` and `LC_*` are not passed on. An image approved on a CI runner failed on a desktop in another language or time zone, because menus, dates and clocks read differently. `app.env` sets any of them again. A spec that relied on the host's locale without setting `LANG`, such as one approved on a Japanese desktop, now runs in English and needs `LANG` in `app.env` or a new approval. macOS and Windows are unchanged.
+
+### Fixed
+
+- On macOS, window discovery no longer fails at once with KGO4005 "does not list window N to accessibility: the window is gone" while the window server still shows the window. kago places the window again until the launch deadline. On GitHub's macOS runners this failed about once per long run, in a different scenario each time.
+- On macOS, the latency kago measures for an input starts when its events are posted. It included the window listing and activation before them, and a 300 ms stall of the window server there was reported as the application's.
+- A scenario whose last step makes the application quit, such as `key: ctrl-q` with `after_input: false`, passes. It failed with KGO4002 on Linux, where the final memory sample and the frame captured after the step found no process; the report now leaves out `rss_end_bytes` and the frame. An unclean exit still fails.
+- kago cleans up on SIGTERM and SIGHUP as on Ctrl-C: it writes the report and removes its `kago-display-*` and `kago-scenario-*` directories, and on macOS closes the application. It died at once before.
+- A click outside the client area names the axis, the value and `app.size` in its error: `x 320 is not below app.size [320, 240]`.
+- On Wayland, applications get Mesa's software Vulkan driver (lavapipe), as under X11, so they render the same on every machine. Under X11 kago passes every lavapipe manifest, not only the first, which on a host with Mesa for both i686 and x86_64 was the 32-bit one.
+- On Wayland, after input kago waits until the application stops using the CPU before settling, at most 2 seconds. GTK 4 with software GL read typed text and drew 190 to 550 ms later, after the 400 ms quiet interval, so a shot could show the frame from before the typing.
+- Drags on Wayland and X11 select what a hand drag selects. On Wayland the whole drag arrived in one read and iced took it for a click; on X11 egui did not see a pointer warp as a move of the held button. Each press and move now waits until the application read it, and the release waits until the screen stayed unchanged for 100 ms.
+- On Linux, after input that opens a window, kago waits for the window manager to activate it before settling, so a shot no longer comes before the activation repaint.
+- After input, settling has one deadline for all its rounds. A window whose activation kept changing passed on a later round with a fresh budget; it now fails at the settling timeout.
+- On Windows, deleting a scenario's work directory retries for up to 2 seconds while a file in it is still in use. Other errors, and every error on other systems, return at once.
+- On Wayland, a launch whose wait for a first paint ran out its settling timeout no longer fails with "wayland write: i/o timeout".
+- Holding 1 MB of application output no longer copies the whole megabyte on every write.
+
 ## [0.12.2] - 2026-12-13
 
 ### Fixed
@@ -297,7 +323,8 @@ Initial release.
 - Runs on Linux only: X11 applications under a headless labwc and Xwayland. kago builds on macOS and Windows, but `kago run` stops there with KGO3003.
 - Release archives for Linux amd64 and arm64 and a .deb package, with a cosign-signed `checksums.txt`, an SPDX SBOM per archive and SLSA build provenance.
 
-[Unreleased]: https://github.com/nao1215/kago/compare/v0.12.2...HEAD
+[Unreleased]: https://github.com/nao1215/kago/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/nao1215/kago/compare/v0.12.2...v0.13.0
 [0.12.2]: https://github.com/nao1215/kago/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/nao1215/kago/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/nao1215/kago/compare/v0.11.1...v0.12.0
