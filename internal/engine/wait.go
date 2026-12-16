@@ -275,32 +275,48 @@ func (e *execution) awaitPaint(ctx context.Context) error {
 	return err
 }
 
-// activationRounds bounds how often settling after input starts again because
-// the window manager activated another client meanwhile.
-const activationRounds = 3
-
 // settleAfterInput waits until the application has read the delivered input,
 // then for the settling quiet interval, so the interval starts after the
 // application could react: a busy application read a click later than the
 // quiet interval on CI and the shot showed the frame from before it. When the
 // active client changed meanwhile, such as a dialog opening or closing, it
 // fences and settles again, because toolkits repaint the active and inactive
-// state only after reading the focus change.
+// state only after reading the focus change. Every round shares the settling
+// timeout, so an activation that keeps changing fails the settling at its
+// timeout. The bound covers the fences and the quiet intervals; an
+// activation query that blocks past it is not cut short, but its result
+// cannot pass for settled.
 func (e *execution) settleAfterInput(ctx context.Context, rule spec.Settle) error {
-	for round := 1; ; round++ {
+	ctx, cancel := context.WithTimeout(ctx, rule.Timeout)
+	defer cancel()
+	for {
 		active := e.device.ActiveClient()
-		read, cancel := context.WithTimeout(ctx, rule.Timeout)
-		err := e.device.AwaitInputRead(read)
-		cancel()
-		if err != nil {
+		if err := e.device.AwaitInputRead(ctx); err != nil {
 			return err
 		}
 		e.unread = false
 		if err := e.stable(ctx, rule); err != nil {
 			return err
 		}
-		if round == activationRounds || e.device.ActiveClient() == active {
-			return nil
+		if e.device.ActiveClient() != active {
+			continue
 		}
+		if err := ended(ctx); err != nil {
+			return fmt.Errorf("stable: %w", err)
+		}
+		return nil
 	}
+}
+
+// ended returns ctx's error, or context.DeadlineExceeded once its deadline
+// passed: the context records the deadline only when its timer runs, a
+// moment after the deadline.
+func ended(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if deadline, ok := ctx.Deadline(); ok && !time.Now().Before(deadline) {
+		return context.DeadlineExceeded
+	}
+	return nil
 }

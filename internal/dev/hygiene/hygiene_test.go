@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -58,6 +59,18 @@ func TestSleepGuard(t *testing.T) {
 	}
 	for _, wait := range []string{"<-time.After(d)", "t := time.NewTimer(d); <-t.C", "time.AfterFunc(d, func() {})", "for range time.Tick(d) {}"} {
 		guard(t, "K002", "internal/engine/shot.go", "package engine\nimport \"time\"\nfunc (e *execution) shot(d time.Duration) { "+wait+" }")
+	}
+	const driverImport = "\"github.com/nao1215/kago/internal/driver\""
+	for _, call := range []string{"driver.Poll(ctx, d, nil, nil)", "driver.Pause(ctx, d)"} {
+		guard(t, "K002", "internal/engine/launch.go", "package engine\nimport (\"context\"; \"time\"; "+driverImport+")\nfunc f(ctx context.Context, d time.Duration) { _ = "+call+" }")
+	}
+	guard(t, "K002", "internal/engine/launch.go", "package engine\nimport (\"context\"; \"time\"; dev "+driverImport+")\nfunc f(ctx context.Context, d time.Duration) { _ = dev.Pause(ctx, d) }")
+	guard(t, "K002", "internal/engine/launch.go", "package engine\nimport (\"context\"; \"time\"; . "+driverImport+")\nfunc f(ctx context.Context, d time.Duration) { _ = Pause(ctx, d) }")
+	if got := Check(t.TempDir(), "internal/driver/linux/window_linux.go", []byte("package linux\nimport (\"context\"; \"time\"; "+driverImport+")\nfunc f(ctx context.Context, d time.Duration) { _ = driver.Pause(ctx, d) }")); len(got["K002"]) != 0 {
+		t.Fatal("K002 rejected a driver's own wait", got["K002"])
+	}
+	if got := Check(t.TempDir(), "internal/engine/launch_test.go", []byte("package engine\nimport (\"context\"; \"time\"; "+driverImport+")\nfunc f(ctx context.Context, d time.Duration) { _ = driver.Pause(ctx, d) }")); len(got["K002"]) != 0 {
+		t.Fatal("K002 rejected a test's wait", got["K002"])
 	}
 	for name := range engineTimers {
 		if got := Check(t.TempDir(), "internal/engine/wait.go", []byte("package engine\nimport \"time\"\nfunc "+name+"(d time.Duration) { t := time.NewTimer(d); <-t.C }")); len(got["K002"]) != 0 {
@@ -147,10 +160,21 @@ func TestArchitectureContract(t *testing.T) {
 	for path, data := range files {
 		write(path, data)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
+	// The linter is built first, as make lint builds it: on a cold module
+	// cache, downloading and compiling it takes longer than a check may.
+	bin := filepath.Join(t.TempDir(), "go-arch-lint")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	build, cancelBuild := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancelBuild()
+	if out, err := process.Run(build, root, os.Environ(), "go", "build", "-modfile=tools/go.mod", "-o", bin, "github.com/fe3dback/go-arch-lint"); err != nil {
+		t.Fatalf("build go-arch-lint: %v\n%s", err, out)
+	}
 	run := func() ([]byte, error) {
-		return process.Run(ctx, tmp, os.Environ(), "go", "tool", "-modfile="+filepath.Join(root, "tools/go.mod"), "go-arch-lint", "check")
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		return process.Run(ctx, tmp, os.Environ(), bin, "check")
 	}
 	write("internal/dev/testapp/main.go", "package main\nimport _ \"github.com/nao1215/kago/internal/process\"\n")
 	if out, err := run(); err != nil {

@@ -8,7 +8,6 @@ import (
 	"image"
 	"net"
 	"os"
-	"path/filepath"
 	"reflect"
 	"runtime"
 	"strings"
@@ -24,7 +23,7 @@ import (
 // socket of a listener that plays the compositor.
 func compositorPair(t *testing.T) (*wlwire.Conn, *net.UnixConn) {
 	t.Helper()
-	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(t.TempDir(), "wayland-0"), Net: "unix"})
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: socketPath(t, "wayland-0"), Net: "unix"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +45,7 @@ func compositorPair(t *testing.T) (*wlwire.Conn, *net.UnixConn) {
 // got and never answers.
 func silentSway(t *testing.T) (path string, got <-chan struct{}) {
 	t.Helper()
-	path = filepath.Join(t.TempDir(), "ipc.sock")
+	path = socketPath(t, "ipc.sock")
 	listener, err := net.Listen("unix", path)
 	if err != nil {
 		t.Fatal(err)

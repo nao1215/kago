@@ -2,22 +2,21 @@ name: Mutation
 # Mutation testing rewrites one expression at a time and checks that a test
 # fails. gomagi builds one test binary per package that holds every mutant and
 # runs only the tests that reach each one. Pull requests mutate only the lines
-# they change (--diff); the whole set runs weekly.
+# they change (--diff); the whole module runs weekly.
 #
-# Only the packages that hold logic and test without a display are mutated:
-# internal/spec (parsing, validation, formatting), internal/engine
-# (comparison, wait conditions, measurement, reports), internal/cli (console
-# and report formats) and internal/diag. The drivers, the process helpers and
-# internal/dev need a compositor or a real application, so a mutant there
-# either cannot run on the runner or costs minutes per run without telling a
-# test gap from a display fault. cmd only wires packages together.
+# The whole module is mutated, with the same environment as the unit job of
+# ci.yml: no display. Code whose tests need a compositor or a real application,
+# such as the X11 capture in internal/driver/linux, is reached by no unit test
+# there, and cmd/internal/kagodev has no tests; their mutants count as not
+# covered and do not lower the score.
 #
-# The full run took about a minute locally (--workers 2) on 2026-12-07 and
-# scored 92.54%; doc/testing.md records it. --min-score sits a few points
-# below, because the rapid properties draw new cases every run and the score
-# moves a little. It fails the weekly run when tests stop killing mutants they
-# used to kill. Pull requests have no floor: a few changed lines give too few
-# mutants for a stable score, and the LIVED list is the useful output there.
+# The full run took 23 minutes locally (--workers 4, 32 CPUs, gomagi v0.7.3) on
+# 2026-12-15 and scored 84.25%; doc/testing.md records it. --min-score sits a
+# few points below, because the rapid properties draw new cases every run and
+# the score moves a little. It fails the weekly run when tests stop killing
+# mutants they used to kill. Pull requests have no floor: a few changed lines
+# give too few mutants for a stable score, and the LIVED list is the useful
+# output there.
 on:
   schedule:
     - cron: '0 3 * * 0'
@@ -38,14 +37,14 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  GOMAGI_VERSION: v0.5.1
-  MIN_SCORE: '88'
+  GOMAGI_VERSION: v0.7.3
+  MIN_SCORE: '80'
 
 jobs:
   mutation:
     name: Mutation testing
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -61,10 +60,10 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: gomagi run --workers 4 --diff "$BASE_SHA" --output mutation.html ./internal/spec ./internal/engine ./internal/cli ./internal/diag
-      - name: Mutate the logic packages
+        run: gomagi run --workers 4 --diff "$BASE_SHA" --output mutation.html ./...
+      - name: Mutate the module
         if: github.event_name != 'pull_request'
-        run: gomagi run --workers 4 --min-score "$MIN_SCORE" --output mutation.html ./internal/spec ./internal/engine ./internal/cli ./internal/diag
+        run: gomagi run --workers 4 --min-score "$MIN_SCORE" --output mutation.html ./...
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

@@ -1,0 +1,12 @@
+{
+  "app": "libreoffice-writer",
+  "approved": true,
+  "platform": "linux",
+  "display": "x11",
+  "locale": "C.UTF-8",
+  "gtk_theme": "Adwaita:light",
+  "qt_style": "Fusion",
+  "package": "libreoffice-writer 4:26.2.7.3-0ubuntu0.26.04.1",
+  "spec_sha256": "60fbb5bd9d846fee6a995e593382408f87939d7f6685678d4359fc052857a20f",
+  "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlabwc 0.9.3-1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nxwayland 2:24.1.10-1ubuntu0.1"
+}

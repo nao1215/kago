@@ -7,6 +7,6 @@
   "gtk_theme": "Adwaita:light",
   "qt_style": "Fusion",
   "package": "python3-wxgtk4.0 4.2.4+dfsg-1build1",
-  "spec_sha256": "7aa547f25499e9762b29013401b4af8be2c9c388b0e3ad5a718a16a7cacfc97e",
+  "spec_sha256": "eb5592a72ecd3fad66f90dab99f3426d1c4ec66223ab9947d8ad9d50fcd62ad4",
   "rendering_packages": "fonts-noto-cjk 1:20240730+repack1-1build1\nlibgl1-mesa-dri 26.2.4-1ubuntu1~26.04.1\nsway 1.11-3"
 }

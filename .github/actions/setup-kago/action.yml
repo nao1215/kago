@@ -53,7 +53,7 @@ runs:
         read -r -a extra <<< "$PACKAGES"
         list=$(printf '%s\n' labwc xwayland wlr-randr mesa-vulkan-drivers "${extra[@]}" | sort -u)
         hash=$(sha256sum <<< "$list" | cut -c1-16)
-        prefix="kago-apt-v1-${ImageOS:-unknown}-${ARCH}-${hash}-"
+        prefix="kago-apt-v2-${ImageOS:-unknown}-${ARCH}-${hash}-"
         {
           echo "dir=$HOME/.cache/kago-apt"
           echo "prefix=$prefix"
@@ -79,6 +79,7 @@ runs:
       env:
         PACKAGES: ${{ inputs.packages }}
         DEBS: ${{ steps.apt-key.outputs.dir }}
+        EXACT: ${{ steps.apt-restore.outputs.cache-hit }}
       run: |
         read -r -a extra <<< "$PACKAGES"
         packages=(labwc xwayland wlr-randr mesa-vulkan-drivers "${extra[@]}")
@@ -87,6 +88,25 @@ runs:
         echo "$cached .deb files restored from the cache"
         apt_opts=(-o Dir::Cache::Archives="$DEBS" -o APT::Keep-Downloaded-Packages=true
           -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
+        # The entry saved for this very image and list (an exact hit) holds
+        # every .deb the image lacked, listed with its SHA-256 when it was
+        # saved. When all of them are there and intact, and apt can install
+        # the list from them alone, no index is fetched: a slow mirror once
+        # took over 60 s for the universe index on each of three attempts.
+        # Anything less (a newer image, a missing or changed file, a
+        # dependency apt would download) goes the usual way below.
+        if [ "$EXACT" = true ] && [ -s "$DEBS/manifest.sha256" ] \
+          && (cd "$DEBS" && sha256sum --quiet --strict -c manifest.sha256); then
+          files=()
+          while read -r _ name; do files+=("$DEBS/$name"); done < "$DEBS/manifest.sha256"
+          local_opts=(-y --no-download --no-install-recommends --no-remove "${apt_opts[@]}")
+          if sudo apt-get install -s "${local_opts[@]}" "${packages[@]}" "${files[@]}" > /dev/null; then
+            echo "Installing from the cached packages only"
+            sudo apt-get install "${local_opts[@]}" "${packages[@]}" "${files[@]}"
+            exit 0
+          fi
+          echo "::notice::the cached packages are not enough on their own; fetching the indexes"
+        fi
         # The network part (index and .deb downloads) runs under a time
         # limit and again on failure, the later attempts on amd64 from
         # archive.ubuntu.com instead of the runner's mirror. What one attempt
@@ -124,6 +144,8 @@ runs:
           name=$(dpkg-deb -f "$f" Package)
           [ "$(dpkg-query -W -f='${Version}' "$name" 2>/dev/null)" = "$(dpkg-deb -f "$f" Version)" ] || rm -f "$f"
         done
+        # What an exact hit on this entry may install from alone (see above).
+        (cd "$DEBS" && find . -maxdepth 1 -name '*.deb' -printf '%f\0' | sort -z | xargs -0 -r sha256sum > manifest.sha256)
         du -sh "$DEBS"
     - name: Save the downloaded packages
       if: >-
