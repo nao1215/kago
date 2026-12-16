@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -159,10 +160,21 @@ func TestArchitectureContract(t *testing.T) {
 	for path, data := range files {
 		write(path, data)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
+	// The linter is built first, as make lint builds it: on a cold module
+	// cache, downloading and compiling it takes longer than a check may.
+	bin := filepath.Join(t.TempDir(), "go-arch-lint")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	build, cancelBuild := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancelBuild()
+	if out, err := process.Run(build, root, os.Environ(), "go", "build", "-modfile=tools/go.mod", "-o", bin, "github.com/fe3dback/go-arch-lint"); err != nil {
+		t.Fatalf("build go-arch-lint: %v\n%s", err, out)
+	}
 	run := func() ([]byte, error) {
-		return process.Run(ctx, tmp, os.Environ(), "go", "tool", "-modfile="+filepath.Join(root, "tools/go.mod"), "go-arch-lint", "check")
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		return process.Run(ctx, tmp, os.Environ(), bin, "check")
 	}
 	write("internal/dev/testapp/main.go", "package main\nimport _ \"github.com/nao1215/kago/internal/process\"\n")
 	if out, err := run(); err != nil {
