@@ -9,7 +9,7 @@ Commands:
   explain CODE                Describe a diagnostic and its fix
   version                     Print version
   help                        Show help
-Run options: --parallel N --keep-shots --debug-steps
+Run options: --parallel N (default: half the CPU count, at most 4) --keep-shots --debug-steps
              --run REGEXP (only the scenarios whose names match, as go test -run;
                one that matches none is an error)
              --report console|json|junit|gha|tap (default console)

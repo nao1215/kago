@@ -309,6 +309,20 @@ class RunnerContracts(unittest.TestCase):
                 _, records = runner.run_app('case', document, root/'out', 'check', 1)
             self.assertEqual(['check'], [record['phase'] for record in records])
             self.assertEqual(['run'], calls[0][1:2])
+            self.assertEqual(['--parallel', '1'], calls[0][2:4])
+
+    def test_check_runs_the_scenarios_it_is_asked_to_at_once(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary); specs = root/'specs'; specs.mkdir()
+            (specs/'case.kago.yaml').write_text('version: "1"\n')
+            calls = []
+            def fake(argv, log, timeout, environment):
+                calls.append(argv)
+                return {'exit': 0, 'timeout': False, 'seconds': 0}
+            document = {'app': {'command': 'app'}, 'scenarios': [{'name': 'case'}]}
+            with patch.object(runner, 'SPECS', specs), patch.object(runner, 'execute', side_effect=fake):
+                runner.run_app('case', document, root/'out', 'check', 1, 'x11', 4)
+            self.assertEqual(['--parallel', '4'], calls[0][2:4])
 
     def test_known_failures_name_existing_scenarios_with_reasons(self):
         document = yaml.safe_load((runner.SPECS/'known_failures.yaml').read_text())

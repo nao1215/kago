@@ -44,6 +44,11 @@ on:
         type: choice
         options: [x11, wayland]
         default: x11
+      parallel:
+        description: Scenarios of one spec kago runs at a time when comparing; the nightly rounds use 2.
+        type: choice
+        options: ["1", "2", "4"]
+        default: "1"
 
 permissions:
   contents: read
@@ -174,12 +179,18 @@ jobs:
           make build-cover
 
       # Scenarios listed in e2e/thirdparty/known_failures.yaml may fail
-      # without failing the job; a listed one that passes fails it.
+      # without failing the job; a listed one that passes fails it. The
+      # nightly rounds run a spec's scenarios two at a time, kago's default
+      # on this 4-CPU runner, so flaky.yml reports what running real
+      # applications side by side breaks; pull requests run them one at a
+      # time.
       - name: Compare with the approved images
         id: compare
         if: ${{ !inputs.approve }}
+        env:
+          PARALLEL: ${{ github.event_name == 'schedule' && '2' || inputs.parallel || '1' }}
         run: |
-          python3 e2e/thirdparty/run.py --app "$APP" --display "$DISPLAY_SERVER" --timeout 480
+          python3 e2e/thirdparty/run.py --app "$APP" --display "$DISPLAY_SERVER" --parallel "$PARALLEL" --timeout 480
           if jq -e 'any(.[]; .status != "passed")' plan/verify/thirdparty-*/summary.json > /dev/null; then
             echo "evidence=true" >> "$GITHUB_OUTPUT"
           fi
