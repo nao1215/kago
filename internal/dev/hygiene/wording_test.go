@@ -20,7 +20,7 @@ func TestRetiredVocabularyGuard(t *testing.T) {
 	if got := Check(t.TempDir(), deprecationFile, []byte("package spec\nvar deprecatedKeys = map[string]string{\"stable\": \"stable_for\"}\nfunc warnRenamed(key string) {}")); len(got["K026"]) != 0 {
 		t.Fatal("K026 rejected the deprecation table of a released key", got["K026"])
 	}
-	repo := fstest.MapFS{"AGENTS.md": {Data: []byte("Wait on an approved image (signal).\n")}, "e2e/rosier/a.kago.yaml": {Data: []byte("env: {HOME: '{{work}}/home'}\n")}}
+	repo := fstest.MapFS{"schema/vocabulary.txt": {Data: []byte("Wait on an approved image (signal).\n")}, "e2e/rosier/a.kago.yaml": {Data: []byte("env: {HOME: '{{work}}/home'}\n")}}
 	if len(CheckRetiredDocuments(repo)) != 2 {
 		t.Fatal("retired words in documents accepted", CheckRetiredDocuments(repo))
 	}
