@@ -20,3 +20,7 @@ cover.html
 /website/public/
 /website/resources/
 /website/.hugo_build.lock
+
+# Agent instructions stay out of the repository.
+AGENTS.md
+CLAUDE.md
