@@ -1,9 +1,15 @@
 package engine
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"image"
 	"image/color"
 	"image/jpeg"
+	"image/png"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -12,6 +18,8 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/spec"
+
+	"github.com/nao1215/kago/internal/driver"
 )
 
 func TestReportEscapesContent(t *testing.T) {
@@ -194,4 +202,141 @@ func near(c color.Color, want color.RGBA) bool {
 		}
 	}
 	return true
+}
+
+type debugDriver struct {
+	*fakeDriver
+	inspections int
+}
+
+func (d *debugDriver) Inspect(context.Context) (map[string]any, error) {
+	d.inspections++
+	return map[string]any{"inspection": d.inspections}, nil
+}
+
+func checkFramePNG(t *testing.T, path string, frame *image.RGBA, level png.CompressionLevel) {
+	t.Helper()
+	data, err := readRegular(path, unbounded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var expected bytes.Buffer
+	enc := png.Encoder{CompressionLevel: level}
+	if err := enc.Encode(&expected, frame); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(data, expected.Bytes()) {
+		t.Errorf("%s: bytes differ from compression level %d", filepath.Base(path), level)
+	}
+	decoded, err := DecodePNG(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if decoded.Rect != frame.Rect || !bytes.Equal(decoded.Pix, frame.Pix) {
+		t.Errorf("%s: decoded pixels changed", path)
+	}
+}
+
+func TestDebugStepFrames(t *testing.T) {
+	suite, options := makeSpec(t)
+	options.Update = true
+	options.DebugSteps = true
+	key := "red"
+	suite.Scenarios[0].Steps = []spec.Step{{Key: &key}, {Shot: &spec.Shot{AllowBlank: true, Name: "red"}}}
+	device := &debugDriver{fakeDriver: newFake()}
+	before := device.frame
+	r := Run(t.Context(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+	if r.Error != "" {
+		t.Fatal(r.Error)
+	}
+	trace := r.Steps[0]
+	checkFramePNG(t, filepath.Join(options.Artifacts, trace.DebugBefore), before, png.BestSpeed)
+	checkFramePNG(t, filepath.Join(options.Artifacts, trace.DebugAfter), device.frame, png.BestSpeed)
+	checkFramePNG(t, filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8", "test", "red.png"), device.frame, png.DefaultCompression)
+	if trace.BeforeState["inspection"] != 1 || trace.AfterState["inspection"] != 2 {
+		t.Fatalf("phase inspections: before %v, after %v", trace.BeforeState, trace.AfterState)
+	}
+	if bytes.Equal(before.Pix, device.frame.Pix) {
+		t.Fatal("input did not change the frame")
+	}
+	if trace.InputDuration <= 0 || trace.WaitDuration <= 0 || trace.CaptureDuration <= 0 {
+		t.Fatalf("missing phase timings: %+v", trace)
+	}
+	options.DebugSteps = false
+	r = runFake(t, suite, options, newFake())
+	if r.Error != "" {
+		t.Fatal(r.Error)
+	}
+	if r.Steps[0].DebugBefore != "" || r.Steps[0].DebugAfter != "" {
+		t.Fatal("debug images enabled without request")
+	}
+}
+
+func TestDebugStepFrameWriteFailure(t *testing.T) {
+	for _, phase := range []string{"before", "after"} {
+		t.Run(phase, func(t *testing.T) {
+			suite, options := makeSpec(t)
+			options.DebugSteps = true
+			key := "red"
+			suite.Scenarios[0].Steps = []spec.Step{{Key: &key}}
+			device := newFake()
+			before := device.frame
+			name := "001-" + phase + ".png"
+			if err := os.MkdirAll(filepath.Join(options.Artifacts, "test", name), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			r := runFake(t, suite, options, device)
+			if len(r.Steps) != 1 || !strings.Contains(r.Steps[0].Error, "KGO5001") || !strings.Contains(r.Error, name) {
+				t.Fatalf("failed %s write: %+v", phase, r)
+			}
+			if got := device.frame != before; got != (phase == "after") {
+				t.Fatalf("input delivered = %t at failed %s write", got, phase)
+			}
+		})
+	}
+}
+
+type failedFlightDriver struct {
+	*fakeDriver
+	artifacts string
+}
+
+func (d *failedFlightDriver) SelectWindow(ctx context.Context, window driver.Window) error {
+	if window != driver.Active {
+		return d.fakeDriver.SelectWindow(ctx, window)
+	}
+	dir := filepath.Join(d.artifacts, "test")
+	frames, err := filepath.Glob(filepath.Join(dir, "001-flight", "frame-001-*.png"))
+	if err != nil {
+		return err
+	}
+	if len(frames) != 1 {
+		return fmt.Errorf("missing first recording frame: %v", frames)
+	}
+	// The next window includes the same first frame with the same timestamp.
+	if err := os.MkdirAll(filepath.Join(dir, "002-flight", filepath.Base(frames[0])), 0o700); err != nil {
+		return err
+	}
+	return errors.New("window selection failed")
+}
+
+func TestCachedFlightWriteFailure(t *testing.T) {
+	suite, options := makeSpec(t)
+	options.DebugSteps = true
+	key := "red"
+	suite.Scenarios[0].Steps = []spec.Step{{Key: &key}, {Window: driver.Active, Key: &key}}
+	device := &failedFlightDriver{fakeDriver: newFake(), artifacts: options.Artifacts}
+	r := Run(t.Context(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+	if len(r.Steps) != 2 || r.Steps[0].Flight == "" {
+		t.Fatalf("missing first recording: %+v", r)
+	}
+	failed := r.Steps[1]
+	if failed.Flight != "" || !strings.Contains(failed.Error, "window selection failed") {
+		t.Fatalf("failed step: %+v", failed)
+	}
+	for _, want := range []string{failed.Error, "KGO5001", filepath.Join("002-flight", "frame-001-")} {
+		if !strings.Contains(r.Error, want) {
+			t.Errorf("scenario error %q lacks %q", r.Error, want)
+		}
+	}
 }

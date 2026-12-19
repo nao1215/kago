@@ -240,3 +240,62 @@ func TestCompareSubImages(t *testing.T) {
 		t.Fatalf("identical sub-images: %+v %v", same, err)
 	}
 }
+
+// paddedFrame returns a translated subimage with green padding around its rows.
+func paddedFrame(w, h, pad int) *image.RGBA {
+	parent := solid(w+2*pad, h+2, color.RGBA{G: 255, A: 255})
+	parent.Rect = parent.Rect.Add(image.Pt(-2*pad, pad))
+	rect := image.Rect(-pad, pad+2, w-pad, h+pad+2)
+	sub, ok := parent.SubImage(rect).(*image.RGBA)
+	if !ok {
+		panic("RGBA subimage changed type")
+	}
+	for y := rect.Min.Y; y < rect.Max.Y; y++ {
+		for x := rect.Min.X; x < rect.Max.X; x++ {
+			sub.SetRGBA(x, y, color.RGBA{B: 1, A: 255})
+		}
+	}
+	return sub
+}
+
+func TestSettleComparisonAllocations(t *testing.T) {
+	a, b := paddedFrame(17, 11, 3), paddedFrame(17, 11, 5)
+	allocs := testing.AllocsPerRun(20, func() {
+		changed, err := visibleChange(a, b, nil)
+		if err != nil || changed {
+			t.Fatal(changed, err)
+		}
+	})
+	if allocs != 0 {
+		t.Fatalf("equal padded frames allocated %g times", allocs)
+	}
+}
+
+func TestSettleComparisonProperties(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		w := rapid.IntRange(1, 32).Draw(t, "width")
+		h := rapid.IntRange(1, 32).Draw(t, "height")
+		x := rapid.IntRange(0, w-1).Draw(t, "x")
+		y := rapid.IntRange(0, h-1).Draw(t, "y")
+		channel := rapid.IntRange(0, 3).Draw(t, "changed channel")
+		a, b := paddedFrame(w, h, 1), paddedFrame(w, h, 3)
+		b.Pix[y*b.Stride+x*4+channel] ^= 1
+		for _, masks := range [][][]int{nil, {{0, 0, w, h}}, {{x, y, 1, 1}}, {{w / 2, h / 2, w, h}}} {
+			want, err := compare(a, b, masks, 0, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := visibleChange(a, b, masks)
+			if err != nil || got == want.Match {
+				t.Fatalf("changed %t, error %v, reference %+v", got, err, want)
+			}
+		}
+	})
+}
+
+func TestSettleComparisonValidatesMasksBeforePixelChanges(t *testing.T) {
+	a, b := painted(color.RGBA{A: 255}), painted(color.RGBA{R: 255, A: 255})
+	if _, err := visibleChange(a, b, [][]int{{1, 1, 1, 1}, {0, 0, 0, 1}}); err == nil {
+		t.Fatal("first pixel difference hid invalid mask")
+	}
+}

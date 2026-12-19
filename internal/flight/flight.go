@@ -27,6 +27,8 @@ const (
 	// maxFrameBytes bounds the pixels of the frames kept, about two dozen
 	// frames of 1280x800; the oldest go first, the last one stays.
 	maxFrameBytes = 96 << 20
+	// maxPNGBytes bounds encoded frame data retained per recorder.
+	maxPNGBytes = 8 << 20
 )
 
 // Event is one thing the engine or the driver did or saw.
@@ -45,6 +47,7 @@ type Event struct {
 
 // frame is a captured image kept with the time it was captured.
 type frame struct {
+	id  uint64
 	at  time.Time
 	img *image.RGBA
 }
@@ -59,11 +62,16 @@ type Recorder struct {
 	frames     []frame
 	frameBytes int
 	last       uint64
+	serial     uint64
+	pngs       pngCache
 }
 
 // New starts a recording.
 func New() *Recorder {
-	return &Recorder{start: time.Now(), seed: maphash.MakeSeed()}
+	return &Recorder{
+		start: time.Now(), seed: maphash.MakeSeed(),
+		pngs: pngCache{encoder: png.Encoder{CompressionLevel: png.BestSpeed}, limit: maxPNGBytes},
+	}
 }
 
 // Event records an event of the driver; it is the driver.Recorder the
@@ -101,10 +109,12 @@ func (r *Recorder) keep(img *image.RGBA) bool {
 	}
 	r.last = sum
 	clone := &image.RGBA{Pix: bytes.Clone(img.Pix), Stride: img.Stride, Rect: img.Rect}
-	r.frames = append(r.frames, frame{at: now, img: clone})
+	r.serial++
+	r.frames = append(r.frames, frame{id: r.serial, at: now, img: clone})
 	r.frameBytes += len(clone.Pix)
 	for r.frameBytes > maxFrameBytes && len(r.frames) > 1 {
 		r.frameBytes -= len(r.frames[0].img.Pix)
+		r.frames[0] = frame{}
 		r.frames = r.frames[1:]
 	}
 	return true
@@ -167,15 +177,14 @@ func (r *Recorder) Write(dir string, from time.Time) error {
 		}
 		rows = append(rows, row{at: e.At, Millis: e.Millis, Source: e.Source, Kind: e.Kind, Detail: string(detail)})
 	}
-	pngs := png.Encoder{CompressionLevel: png.BestSpeed}
 	for i, f := range frames {
 		ms := millis(f.at.Sub(r.start))
 		name := fmt.Sprintf("frame-%03d-%.0fms.png", i+1, ms)
-		var data bytes.Buffer
-		if err := pngs.Encode(&data, f.img); err != nil {
+		data, err := r.pngs.encode(f)
+		if err != nil {
 			return err
 		}
-		if err := os.WriteFile(filepath.Join(dir, name), data.Bytes(), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
 			return err
 		}
 		rows = append(rows, row{at: f.at, Millis: ms, Source: "frame", Kind: fmt.Sprintf("%dx%d", f.img.Rect.Dx(), f.img.Rect.Dy()), Image: name})
@@ -186,6 +195,48 @@ func (r *Recorder) Write(dir string, from time.Time) error {
 		return err
 	}
 	return os.WriteFile(filepath.Join(dir, "index.html"), page.Bytes(), 0o600)
+}
+
+// pngCache holds encoded frames in insertion order. Numeric keys let the
+// recorder drop raw images independently of their encoded copies.
+type pngCache struct {
+	mu          sync.Mutex
+	encoder     png.Encoder
+	limit, used int
+	entries     map[uint64][]byte
+	order       []uint64
+}
+
+func (c *pngCache) encode(f frame) ([]byte, error) {
+	// Concurrent writers share encodes without delaying captures or events.
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if data, ok := c.entries[f.id]; ok {
+		return data, nil
+	}
+	var buf bytes.Buffer
+	if err := c.encoder.Encode(&buf, f.img); err != nil {
+		return nil, err
+	}
+	if buf.Len() > c.limit {
+		return buf.Bytes(), nil
+	}
+	for c.used+buf.Len() > c.limit {
+		oldest := c.order[0]
+		c.order = c.order[1:]
+		c.used -= len(c.entries[oldest])
+		delete(c.entries, oldest)
+	}
+	if c.entries == nil {
+		c.entries = make(map[uint64][]byte)
+	}
+	// Do not retain spare buffer capacity beyond the byte budget.
+	data := make([]byte, buf.Len())
+	copy(data, buf.Bytes())
+	c.entries[f.id] = data
+	c.order = append(c.order, f.id)
+	c.used += len(data)
+	return data, nil
 }
 
 // row is one line of index.html: an event or a frame.

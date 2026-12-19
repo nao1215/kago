@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"fmt"
 	"image"
@@ -163,4 +164,31 @@ func BlankFrame(img *image.RGBA) bool {
 		}
 	}
 	return true
+}
+
+// visibleChange reports a resize or an unmasked RGB difference between captures.
+func visibleChange(old, cur *image.RGBA, masks [][]int) (bool, error) {
+	if old.Rect.Size() != cur.Rect.Size() {
+		return true, nil
+	}
+	if old.Rect.Empty() {
+		return false, fmt.Errorf("empty frame")
+	}
+	if err := spec.CheckComparison(0, 0, masks); err != nil {
+		return false, err
+	}
+	width := cur.Rect.Dx() * 4
+	for y := range cur.Rect.Dy() {
+		a := old.Pix[y*old.Stride:][:width]
+		b := cur.Pix[y*cur.Stride:][:width]
+		if bytes.Equal(a, b) {
+			continue
+		}
+		for i := 0; i < width; i += 4 {
+			if !bytes.Equal(a[i:i+3], b[i:i+3]) && !masked(i/4, y, masks) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }

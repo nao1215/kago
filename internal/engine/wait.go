@@ -124,13 +124,9 @@ func settle(ctx context.Context, changes <-chan struct{}, capture func(context.C
 		// frame that changes and changes back. A wake captures once more so
 		// damage queued at the deadline cannot hide a visible change.
 		// A resize is a visible change: compositors may adjust a new window before it settles.
-		visible := true
-		if previous.Rect.Size() == current.Rect.Size() {
-			result, err := compare(previous, current, masks, 0, 0)
-			if err != nil {
-				return false, err
-			}
-			visible = !result.Match
+		visible, err := visibleChange(previous, current, masks)
+		if err != nil {
+			return false, err
 		}
 		// The count can move without a visible change, as after a long gap
 		// between samples: it keeps the frame from settling, but only pixels
