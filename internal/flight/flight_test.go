@@ -2,14 +2,19 @@ package flight
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/color"
+	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
+	"weak"
 )
 
 func solid(c color.RGBA, w, h int) *image.RGBA {
@@ -41,8 +46,19 @@ func TestRecorderKeepsAFrameOnlyWhenItChanged(t *testing.T) {
 func TestRecorderDropsTheOldestFramesPastItsBound(t *testing.T) {
 	r := New()
 	side := 1024
+	var oldest weak.Pointer[image.RGBA]
 	for i := range 30 {
 		r.keep(solid(color.RGBA{R: uint8(i), A: 255}, side, side))
+		if i == 0 {
+			oldest = weak.Make(r.frames[0].img)
+			if err := r.Write(t.TempDir(), r.start); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	runtime.GC()
+	if oldest.Value() != nil {
+		t.Error("recorder retains the raw pixels of the evicted first frame")
 	}
 	if r.frameBytes > maxFrameBytes {
 		t.Fatalf("kept %d bytes, bound %d", r.frameBytes, maxFrameBytes)
@@ -112,5 +128,151 @@ func TestWriteKeepsTheWindowFromItsStart(t *testing.T) {
 	shown, sample, after := strings.Index(string(page), filepath.Base(frames[0])), strings.Index(string(page), "sample"), strings.Index(string(page), filepath.Base(frames[1]))
 	if shown < 0 || shown > sample || sample > after {
 		t.Fatalf("index.html does not list the frame shown, the sample and the next frame in order:\n%s", page)
+	}
+}
+
+// png.Encode gets one buffer for each encode, including identical outputs.
+type encodeCount struct {
+	n   int
+	rec *Recorder
+	t   *testing.T
+}
+
+func (c *encodeCount) Get() *png.EncoderBuffer {
+	c.n++
+	if !c.rec.mu.TryLock() {
+		c.t.Fatal("encoding holds the recorder lock")
+	}
+	c.rec.mu.Unlock()
+	return nil
+}
+
+func (*encodeCount) Put(*png.EncoderBuffer) {}
+
+func TestOverlappingRecordingsReusePNG(t *testing.T) {
+	r := New()
+	count := &encodeCount{rec: r, t: t}
+	r.pngs.encoder.BufferPool = count
+	red, green, blue := color.RGBA{R: 255, A: 255}, color.RGBA{G: 255, A: 255}, color.RGBA{B: 255, A: 255}
+	r.keep(solid(red, 4, 4))
+	r.Note("first input", nil)
+	r.keep(solid(green, 4, 4))
+	first := t.TempDir()
+	if err := r.Write(first, r.start); err != nil {
+		t.Fatal(err)
+	}
+	from := time.Now()
+	r.Note("second input", nil)
+	r.keep(solid(blue, 4, 4))
+	second := t.TempDir()
+	if err := r.Write(second, from); err != nil {
+		t.Fatal(err)
+	}
+	checkWindowPNGs(t, first, "first input", red, green)
+	checkWindowPNGs(t, second, "second input", green, blue)
+	if count.n != 3 {
+		t.Fatalf("two overlapping windows encoded %d frames, want 3", count.n)
+	}
+}
+
+func checkWindowPNGs(t *testing.T, dir, event string, colors ...color.RGBA) {
+	t.Helper()
+	names, err := filepath.Glob(filepath.Join(dir, "frame-*.png"))
+	if err != nil || len(names) != len(colors) {
+		t.Fatalf("frame files %v, error %v", names, err)
+	}
+	// #nosec G304 -- The recording is in the test directory.
+	page, err := os.ReadFile(filepath.Join(dir, "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := -1
+	for i, path := range names {
+		name := filepath.Base(path)
+		if !strings.HasPrefix(name, fmt.Sprintf("frame-%03d-", i+1)) {
+			t.Fatalf("unexpected local frame name %q", name)
+		}
+		at := bytes.Index(page, []byte(`src="`+name+`"`))
+		if at <= last {
+			t.Fatalf("missing or out-of-order frame %s", name)
+		}
+		if i == 1 {
+			input := bytes.Index(page, []byte(event))
+			if input <= last || input >= at {
+				t.Fatalf("%q should appear between the frames", event)
+			}
+		}
+		last = at
+		// #nosec G304 -- The recording is in the test directory.
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, err := png.Decode(bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if img.Bounds() != image.Rect(0, 0, 4, 4) {
+			t.Fatal(img.Bounds())
+		}
+		for y := range 4 {
+			for x := range 4 {
+				if img.At(x, y) != colors[i] {
+					t.Fatalf("%s pixel (%d,%d) differs from %v", name, x, y, colors[i])
+				}
+			}
+		}
+	}
+}
+
+func TestRecordingCacheByteLimit(t *testing.T) {
+	a, b := solid(color.RGBA{A: 255}, 4, 4), solid(color.RGBA{A: 254}, 4, 4)
+	size := func(img *image.RGBA) int {
+		t.Helper()
+		var encoded bytes.Buffer
+		enc := png.Encoder{CompressionLevel: png.BestSpeed}
+		if err := enc.Encode(&encoded, img); err != nil {
+			t.Fatal(err)
+		}
+		return encoded.Len()
+	}
+	small := solid(color.RGBA{A: 255, R: 254}, 4, 4)
+	limit := max(size(a), size(small))
+	if size(b) <= limit {
+		t.Fatal("oversized fixture fits the cache")
+	}
+	for _, tc := range []struct {
+		name        string
+		second      *image.RGBA
+		afterRepeat int
+	}{
+		{"evict", small, 2},
+		{"oversized", b, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := New()
+			count := &encodeCount{rec: r, t: t}
+			r.pngs.encoder.BufferPool = count
+			r.pngs.limit = limit
+			r.keep(a)
+			write := func(from time.Time, wantEncodes int) {
+				t.Helper()
+				if err := r.Write(t.TempDir(), from); err != nil {
+					t.Fatal(err)
+				}
+				if count.n != wantEncodes {
+					t.Fatalf("encoded %d times, want %d", count.n, wantEncodes)
+				}
+			}
+			write(r.start, 1)
+			write(r.start, 1)
+			r.keep(tc.second)
+			onlySecond := r.frames[1].at.Add(time.Nanosecond)
+			write(onlySecond, 2)
+			write(onlySecond, tc.afterRepeat)
+			// When the second frame fits, both encode again. Otherwise only
+			// the oversized second frame needs encoding.
+			write(r.start, 4)
+		})
 	}
 }
