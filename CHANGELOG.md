@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-19
+
 ### Changed
 
 - Debug steps use faster lossless PNG compression, settling stops comparing at the first visible pixel change, and overlapping flight recordings reuse recently encoded frames.
@@ -332,7 +334,8 @@ Initial release.
 - Runs on Linux only: X11 applications under a headless labwc and Xwayland. kago builds on macOS and Windows, but `kago run` stops there with KGO3003.
 - Release archives for Linux amd64 and arm64 and a .deb package, with a cosign-signed `checksums.txt`, an SPDX SBOM per archive and SLSA build provenance.
 
-[Unreleased]: https://github.com/nao1215/kago/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/nao1215/kago/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/nao1215/kago/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/nao1215/kago/compare/v0.12.2...v0.13.0
 [0.12.2]: https://github.com/nao1215/kago/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/nao1215/kago/compare/v0.12.0...v0.12.1
