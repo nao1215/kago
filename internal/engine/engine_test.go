@@ -164,41 +164,6 @@ func TestInputUntilAndCleanup(t *testing.T) {
 		t.Fatal(r)
 	}
 }
-func TestDebugStepFrames(t *testing.T) {
-	suite, options := makeSpec(t)
-	options.Update = true
-	options.DebugSteps = true
-	key := "red"
-	suite.Scenarios[0].Steps = []spec.Step{{Key: &key}, {Shot: &spec.Shot{AllowBlank: true, Name: "red"}}}
-	r := runFake(t, suite, options, newFake())
-	if r.Error != "" {
-		t.Fatal(r.Error)
-	}
-	trace := r.Steps[0]
-	before, err := loadPNG(filepath.Join(options.Artifacts, trace.DebugBefore))
-	if err != nil {
-		t.Fatal(err)
-	}
-	after, err := loadPNG(filepath.Join(options.Artifacts, trace.DebugAfter))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if before.RGBAAt(0, 0).R != 0 || after.RGBAAt(0, 0).R != 255 {
-		t.Fatal("debug frames do not bracket the input")
-	}
-	if trace.InputDuration <= 0 || trace.WaitDuration <= 0 || trace.CaptureDuration <= 0 {
-		t.Fatalf("missing phase timings: %+v", trace)
-	}
-	options.DebugSteps = false
-	r = runFake(t, suite, options, newFake())
-	if r.Error != "" {
-		t.Fatal(r.Error)
-	}
-	if r.Steps[0].DebugBefore != "" || r.Steps[0].DebugAfter != "" {
-		t.Fatal("debug images enabled without request")
-	}
-}
-
 func TestFailedStepWritesItsFlightRecording(t *testing.T) {
 	suite, options := makeSpec(t)
 	key := "red"

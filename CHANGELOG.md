@@ -9,6 +9,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Debug steps use faster lossless PNG compression, settling stops comparing at the first visible pixel change, and overlapping flight recordings reuse recently encoded frames.
 - `--parallel` defaults to half the CPU count, at least 1 and at most 4, instead of the CPU count. On a 16-CPU machine `kago run` started up to 16 compositors, X servers and applications at once, and the software Vulkan driver spread each application's drawing over every CPU, so they slowed each other down. Pass `--parallel N` to choose.
 
 ### Fixed

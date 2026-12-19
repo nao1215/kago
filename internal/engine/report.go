@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"image"
 	"image/jpeg"
+	"image/png"
 	"io"
 	"path/filepath"
 	"time"
@@ -187,10 +188,12 @@ func (e *execution) traceFrame(ctx context.Context, index int, phase string, t *
 	if !e.options.DebugSteps {
 		return nil
 	}
-	var debug string
-	if err := e.artifact(fmt.Sprintf("%03d-%s.png", index+1, phase), frame, &debug); err != nil {
-		return err
+	name = fmt.Sprintf("%03d-%s.png", index+1, phase)
+	encoder := png.Encoder{CompressionLevel: png.BestSpeed}
+	if err := writeFile(filepath.Join(e.artifacts, name), func(w io.Writer) error { return encoder.Encode(w, frame) }); err != nil {
+		return unsaved(err)
 	}
+	debug := filepath.Join(e.scenario.Name, name)
 	state, err := e.device.Inspect(ctx)
 	if err != nil {
 		return err
