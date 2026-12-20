@@ -340,3 +340,54 @@ func TestCachedFlightWriteFailure(t *testing.T) {
 		}
 	}
 }
+
+func TestThumbnailMatchesReferenceWithoutPerPixelAllocations(t *testing.T) {
+	img := paddedFrame(321, 199, 3)
+	for y := range img.Rect.Dy() {
+		for x := range img.Rect.Dx() {
+			c := color.RGBA{R: byte(x & 127), G: byte(y & 127), B: byte((x ^ y) & 127), A: 128}
+			img.SetRGBA(img.Rect.Min.X+x, img.Rect.Min.Y+y, c)
+		}
+	}
+	const width = 240
+	height := img.Rect.Dy() * width / img.Rect.Dx()
+	ref := image.NewRGBA(image.Rect(0, 0, width, height))
+	for y := range height {
+		for x := range width {
+			ref.Set(x, y, img.At(img.Rect.Min.X+x*img.Rect.Dx()/width, img.Rect.Min.Y+y*img.Rect.Dy()/height))
+		}
+	}
+	var want bytes.Buffer
+	if err := jpeg.Encode(&want, ref, &jpeg.Options{Quality: 75}); err != nil {
+		t.Fatal(err)
+	}
+	e := execution{artifacts: t.TempDir()}
+	var path string
+	allocs := testing.AllocsPerRun(3, func() {
+		var err error
+		path, err = e.thumbnail(0, "before", img)
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+	// #nosec G304 -- The thumbnail is inside the test directory.
+	got, err := os.ReadFile(filepath.Join(e.artifacts, path))
+	if err != nil || !bytes.Equal(got, want.Bytes()) {
+		t.Fatalf("thumbnail differs from reference JPEG, read error %v", err)
+	}
+	// Allow the JPEG encoder and file writer their fixed overhead.
+	if allocs >= 1000 {
+		t.Fatalf("writing a %dx%d thumbnail took %g allocations", width, height, allocs)
+	}
+}
+
+func BenchmarkTraceThumbnail(b *testing.B) {
+	e := execution{artifacts: b.TempDir()}
+	img := solid(1280, 800, color.RGBA{B: 7, A: 255})
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := e.thumbnail(0, "before", img); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

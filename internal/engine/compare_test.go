@@ -299,3 +299,83 @@ func TestSettleComparisonValidatesMasksBeforePixelChanges(t *testing.T) {
 		t.Fatal("first pixel difference hid invalid mask")
 	}
 }
+
+// exhaustiveComparison counts every unmasked RGB difference in frame coordinates.
+func exhaustiveComparison(a, b *image.RGBA, masks [][]int, channel int, limit float64) Comparison {
+	var count, total int
+	for y := range a.Rect.Dy() {
+		for x := range a.Rect.Dx() {
+			if masked(x, y, masks) {
+				continue
+			}
+			total++
+			p := a.RGBAAt(a.Rect.Min.X+x, a.Rect.Min.Y+y)
+			q := b.RGBAAt(b.Rect.Min.X+x, b.Rect.Min.Y+y)
+			if changed([]byte{p.R, p.G, p.B}, []byte{q.R, q.G, q.B}, channel) {
+				count++
+			}
+		}
+	}
+	var percent float64
+	if total > 0 {
+		percent = 100 * float64(count) / float64(total)
+	}
+	return Comparison{Percent: percent, Match: percent <= limit}
+}
+
+func TestCompareEqualVisibleRows(t *testing.T) {
+	a, b := paddedFrame(17, 11, 3), paddedFrame(17, 11, 5)
+	b.Pix[17*4]++ // First byte of row padding.
+	for _, masks := range [][][]int{nil, {{1, 1, 3, 4}}} {
+		want := exhaustiveComparison(a, b, masks, 4, 0.5)
+		allocs := testing.AllocsPerRun(20, func() {
+			got, err := compare(a, b, masks, 4, 0.5)
+			if err != nil || got != want {
+				t.Fatalf("compare = %+v, %v, want %+v", got, err, want)
+			}
+		})
+		if allocs != 0 {
+			t.Errorf("equal visible rows with %v masks allocated %g times", masks, allocs)
+		}
+	}
+	for _, channel := range []int{0, 3, 4, 255} {
+		for i := range 4 {
+			idx := (b.Rect.Dy()-1)*b.Stride + (b.Rect.Dx()-1)*4 + i
+			b.Pix[idx] ^= 4
+			for _, masks := range [][][]int{nil, {{0, 0, 16, 11}}, {{16, 10, 1, 1}}, {{0, 0, 17, 11}}} {
+				got, err := compare(a, b, masks, channel, 0.5)
+				if want := exhaustiveComparison(a, b, masks, channel, 0.5); err != nil || got != want {
+					t.Fatalf("channel %d, masks %v, compare = %+v, %v, want %+v", channel, masks, got, err, want)
+				}
+			}
+			b.Pix[idx] ^= 4
+		}
+	}
+}
+
+func BenchmarkScreenshotComparison(b *testing.B) {
+	for _, tc := range []struct {
+		name   string
+		masks  [][]int
+		change bool
+	}{
+		{"equal", nil, false},
+		{"masked-equal", [][]int{{20, 30, 12, 12}}, false},
+		{"last-pixel", nil, true},
+		{"masked-last-pixel", [][]int{{20, 30, 12, 12}}, true},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			a := solid(1280, 800, color.RGBA{B: 7, A: 255})
+			cur := solid(1280, 800, color.RGBA{B: 7, A: 255})
+			if tc.change {
+				cur.SetRGBA(1279, 799, color.RGBA{R: 255, A: 255})
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := compare(a, cur, tc.masks, 40, 0.05); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}

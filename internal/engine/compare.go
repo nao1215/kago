@@ -2,7 +2,6 @@ package engine
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"fmt"
 	"image"
 	"image/color"
@@ -80,7 +79,7 @@ func compare(old, cur *image.RGBA, masks [][]int, channel int, maxPercent float6
 	if err := spec.CheckComparison(channel, maxPercent, masks); err != nil {
 		return Comparison{}, err
 	}
-	if len(masks) == 0 && sha256.Sum256(packed(old)) == sha256.Sum256(packed(cur)) {
+	if equalPixels(old, cur) {
 		return Comparison{Match: true}, nil
 	}
 	total, count := 0, 0
@@ -96,6 +95,17 @@ func compare(old, cur *image.RGBA, masks [][]int, channel int, maxPercent float6
 	}
 	result.Match = result.Percent <= maxPercent
 	return result, nil
+}
+
+// equalPixels compares the visible RGBA bytes of equally sized frames.
+func equalPixels(a, b *image.RGBA) bool {
+	width := a.Rect.Dx() * 4
+	for y := range a.Rect.Dy() {
+		if !bytes.Equal(a.Pix[y*a.Stride:][:width], b.Pix[y*b.Stride:][:width]) {
+			return false
+		}
+	}
+	return true
 }
 
 // eachChanged visits every unmasked pixel of two equally sized frames and reports

@@ -22,8 +22,10 @@ func (e *execution) thumbnail(index int, phase string, img *image.RGBA) (string,
 	height := max(1, img.Rect.Dy()*width/img.Rect.Dx())
 	thumb := image.NewRGBA(image.Rect(0, 0, width, height))
 	for y := range height {
+		srcY := img.Rect.Min.Y + y*img.Rect.Dy()/height
 		for x := range width {
-			thumb.Set(x, y, img.At(img.Rect.Min.X+x*img.Rect.Dx()/width, img.Rect.Min.Y+y*img.Rect.Dy()/height))
+			srcX := img.Rect.Min.X + x*img.Rect.Dx()/width
+			thumb.SetRGBA(x, y, img.RGBAAt(srcX, srcY))
 		}
 	}
 	name := fmt.Sprintf("%03d-%s.jpg", index+1, phase)

@@ -6,14 +6,17 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -345,5 +348,83 @@ func TestIPCRequestAfterDeadlineGetsItsOwnReply(t *testing.T) {
 	reply, err := c.request(ctx, ipcRunCommand, "second")
 	if err != nil || string(reply) != "second" {
 		t.Fatalf("the next request got %q, %v; want its own reply", reply, err)
+	}
+}
+
+// treeServer sends one reply per GET_TREE on an in-memory connection.
+func treeServer(t testing.TB, replies ...string) (*ipc, *atomic.Int64) {
+	t.Helper()
+	client, server := net.Pipe()
+	count := new(atomic.Int64)
+	background(t, func() (err error) {
+		defer func() { err = errors.Join(err, server.Close()) }()
+		for {
+			kind, _, err := readIPC(server)
+			if err != nil {
+				return err
+			}
+			if kind != ipcGetTree {
+				return fmt.Errorf("unexpected request %d", kind)
+			}
+			idx := (count.Add(1) - 1) % int64(len(replies))
+			if err := writeIPC(server, kind, []byte(replies[idx])); err != nil {
+				return err
+			}
+		}
+	})
+	c := &ipc{socket: client}
+	closing(t, c.close)
+	return c, count
+}
+
+func TestTreeReusesOnlyIdenticalFreshReplies(t *testing.T) {
+	moved := strings.ReplaceAll(treeJSON, `"x":900`, `"x":901`)
+	large := treeJSON + strings.Repeat(" ", 64<<10)
+	replies := []string{"", treeJSON, treeJSON, moved, moved, "{", large, large, treeJSON}
+	c, requests := treeServer(t, replies...)
+	var previous node
+	for i, reply := range replies {
+		var want node
+		wantErr := json.Unmarshal([]byte(reply), &want)
+		got, err := c.tree(t.Context())
+		if requests.Load() != int64(i+1) {
+			t.Fatalf("lookup %d did not request its own tree", i+1)
+		}
+		if (err != nil) != (wantErr != nil) || !reflect.DeepEqual(got, want) {
+			t.Fatalf("lookup %d got %+v, %v, want %+v, %v", i+1, got, err, want, wantErr)
+		}
+		if len(previous.Nodes) > 0 && len(got.Nodes) > 0 {
+			reused := &previous.Nodes[0] == &got.Nodes[0]
+			if wantReuse := i == 2 || i == 4; reused != wantReuse {
+				t.Errorf("lookup %d reused decoded nodes = %t, want %t", i+1, reused, wantReuse)
+			}
+		}
+		previous = got
+	}
+	if err := c.close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.tree(t.Context()); !errors.Is(err, net.ErrClosed) {
+		t.Fatalf("lookup after close returned %v", err)
+	}
+}
+
+func BenchmarkSwayTree(b *testing.B) {
+	for _, tc := range []struct {
+		name    string
+		replies []string
+	}{
+		{"repeat", []string{treeJSON}},
+		{"move", []string{treeJSON, strings.ReplaceAll(treeJSON, `"x":900`, `"x":901`)}},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			c, _ := treeServer(b, tc.replies...)
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := c.tree(b.Context()); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }
