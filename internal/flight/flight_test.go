@@ -26,7 +26,7 @@ func solid(c color.RGBA, w, h int) *image.RGBA {
 }
 
 func TestRecorderKeepsAFrameOnlyWhenItChanged(t *testing.T) {
-	r := New()
+	r := New(nil)
 	red, blue := solid(color.RGBA{R: 255, A: 255}, 4, 4), solid(color.RGBA{B: 255, A: 255}, 4, 4)
 	for i, step := range []struct {
 		img  *image.RGBA
@@ -48,7 +48,7 @@ func TestFrameIDTracksVisibleLayoutChanges(t *testing.T) {
 	img := solid(color.RGBA{A: 255}, 3, 2)
 	img.Rect.Max.X = 2
 	img.Pix[12] = 255
-	r := New()
+	r := New(nil)
 	r.keep(img)
 	first := r.FrameID()
 	r.keep(img)
@@ -63,7 +63,7 @@ func TestFrameIDTracksVisibleLayoutChanges(t *testing.T) {
 }
 
 func TestRecorderDropsTheOldestFramesPastItsBound(t *testing.T) {
-	r := New()
+	r := New(nil)
 	side := 1024
 	var oldest weak.Pointer[image.RGBA]
 	for i := range 30 {
@@ -91,7 +91,7 @@ func TestRecorderDropsTheOldestFramesPastItsBound(t *testing.T) {
 }
 
 func TestRecorderDropsTheOldestEventsPastItsBound(t *testing.T) {
-	r := New()
+	r := New(nil)
 	for i := range maxEvents + 10 {
 		r.Note("n", map[string]any{"i": i})
 	}
@@ -101,7 +101,7 @@ func TestRecorderDropsTheOldestEventsPastItsBound(t *testing.T) {
 }
 
 func TestWriteKeepsTheWindowFromItsStart(t *testing.T) {
-	r := New()
+	r := New(nil)
 	r.Note("before", nil)
 	r.keep(solid(color.RGBA{R: 255, A: 255}, 4, 4))
 	from := time.Now()
@@ -169,7 +169,7 @@ func (c *encodeCount) Get() *png.EncoderBuffer {
 func (*encodeCount) Put(*png.EncoderBuffer) {}
 
 func TestOverlappingRecordingsReusePNG(t *testing.T) {
-	r := New()
+	r := New(nil)
 	count := &encodeCount{rec: r, t: t}
 	r.pngs.encoder.BufferPool = count
 	red, green, blue := color.RGBA{R: 255, A: 255}, color.RGBA{G: 255, A: 255}, color.RGBA{B: 255, A: 255}
@@ -269,7 +269,7 @@ func TestRecordingCacheByteLimit(t *testing.T) {
 		{"oversized", b, 3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := New()
+			r := New(nil)
 			count := &encodeCount{rec: r, t: t}
 			r.pngs.encoder.BufferPool = count
 			r.pngs.limit = limit
@@ -293,5 +293,26 @@ func TestRecordingCacheByteLimit(t *testing.T) {
 			// the oversized second frame needs encoding.
 			write(r.start, 4)
 		})
+	}
+}
+
+func TestFrameEvidenceDoesNotWaitForEventDelivery(t *testing.T) {
+	r := New(nil)
+	img := solid(color.RGBA{A: 255}, 2, 2)
+	r.keep(img)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	done := make(chan uint64, 1)
+	go func() {
+		r.keep(img)
+		done <- r.FrameID()
+	}()
+	select {
+	case id := <-done:
+		if id != 1 {
+			t.Fatalf("frame ID %d, want 1", id)
+		}
+	case <-time.After(time.Second):
+		t.Error("recording stale-frame evidence blocked on the event log")
 	}
 }

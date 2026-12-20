@@ -14,6 +14,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
@@ -304,7 +305,7 @@ func (s *session) watch(ctx context.Context) error {
 // sampleGap is the longest time between the starts of two samples that
 // still counts as watching the windows. A frame shown for less than the gap
 // can come and go between two samples, so a longer gap counts as a change,
-// to Changes and FrameChanges, and the engine starts its stable time again:
+// to Changes and the frame counter, and the engine starts its stable time again:
 // a test client animating every 30 ms showed the same frame to two samples
 // about 60 ms apart, and the engine took the animation for finished.
 const sampleGap = 50 * time.Millisecond
@@ -325,14 +326,14 @@ func (p *sampler) changed(sum uint64, started time.Time, gap time.Duration) bool
 	return changed
 }
 
-// FrameChanges counts the samples whose captured stack, the window the
+// FrameCounter counts the samples whose captured stack, the window the
 // last capture addressed and the shown windows above it that overlap it,
 // differed from the sample before, or followed it by more than sampleGap.
 // Before the first capture every shown window counts.
-func (s *session) FrameChanges() (uint64, bool) { return s.frameChanges.Load(), true }
+func (s *session) FrameCounter() *atomic.Uint64 { return &s.frameChanges }
 
 // sample hashes the application's shown windows, their frames and their
-// pixels, and apart the captured stack, as FrameChanges defines it. A
+// pixels, and apart the captured stack, as FrameCounter defines it. A
 // window without an image, hidden or closed since it was listed, counts by
 // its frame alone.
 func (s *session) sample(ctx context.Context) (all, framed uint64, err error) {

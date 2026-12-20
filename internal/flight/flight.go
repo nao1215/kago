@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -55,19 +56,22 @@ type frame struct {
 // for use by the engine and the driver's goroutines at once.
 type Recorder struct {
 	mu         sync.Mutex
+	framesMu   sync.Mutex
 	start      time.Time
 	events     []Event
 	frames     []frame
 	frameBytes int
-	serial     uint64
+	serial     atomic.Uint64
+	samples    *atomic.Uint64
 	pngs       pngCache
 }
 
-// New starts a recording.
-func New() *Recorder {
+// New starts a recording with the optional counter shared by the frame sampler.
+func New(samples *atomic.Uint64) *Recorder {
 	return &Recorder{
-		start: time.Now(),
-		pngs:  pngCache{encoder: png.Encoder{CompressionLevel: png.BestSpeed}, limit: maxPNGBytes},
+		start:   time.Now(),
+		samples: samples,
+		pngs:    pngCache{encoder: png.Encoder{CompressionLevel: png.BestSpeed}, limit: maxPNGBytes},
 	}
 }
 
@@ -97,8 +101,9 @@ func (r *Recorder) add(source, kind string, detail map[string]any) {
 // reports whether it did.
 func (r *Recorder) keep(img *image.RGBA) bool {
 	now := time.Now()
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	// Comparing full frames must leave driver notifications free to wake settling.
+	r.framesMu.Lock()
+	defer r.framesMu.Unlock()
 	if n := len(r.frames); n > 0 {
 		prev := r.frames[n-1].img
 		if prev.Rect == img.Rect && prev.Stride == img.Stride && bytes.Equal(prev.Pix, img.Pix) {
@@ -106,8 +111,7 @@ func (r *Recorder) keep(img *image.RGBA) bool {
 		}
 	}
 	clone := &image.RGBA{Pix: bytes.Clone(img.Pix), Stride: img.Stride, Rect: img.Rect}
-	r.serial++
-	r.frames = append(r.frames, frame{id: r.serial, at: now, img: clone})
+	r.frames = append(r.frames, frame{id: r.serial.Add(1), at: now, img: clone})
 	r.frameBytes += len(clone.Pix)
 	for r.frameBytes > maxFrameBytes && len(r.frames) > 1 {
 		r.frameBytes -= len(r.frames[0].img.Pix)
@@ -119,9 +123,15 @@ func (r *Recorder) keep(img *image.RGBA) bool {
 
 // FrameID identifies the last distinct capture, even after older frames expire.
 func (r *Recorder) FrameID() uint64 {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.serial
+	return r.serial.Load()
+}
+
+// SampledChanges reads the counter shared by a driver that samples frames.
+func (r *Recorder) SampledChanges() (uint64, bool) {
+	if r.samples == nil {
+		return 0, false
+	}
+	return r.samples.Load(), true
 }
 
 func millis(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
@@ -134,6 +144,8 @@ func (r *Recorder) Elapsed() float64 { return millis(time.Since(r.start)) }
 // shown at from on: a frame is kept only when it changed, so the screen at
 // from can be a frame kept before it.
 func (r *Recorder) window(from time.Time) ([]Event, []frame) {
+	r.framesMu.Lock()
+	defer r.framesMu.Unlock()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var events []Event

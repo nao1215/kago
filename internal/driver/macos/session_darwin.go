@@ -62,7 +62,7 @@ type session struct {
 	// lastSample and longestSample are the durations of the sampling's
 	// last and longest pass, which bound how soon Changes reports a change.
 	lastSample, longestSample atomic.Int64
-	// frameChanges is the count FrameChanges reports.
+	// frameChanges counts changes seen by the window sampler.
 	frameChanges atomic.Uint64
 	// input tells kago's input from a person's.
 	input inputSource

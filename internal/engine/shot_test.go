@@ -5,14 +5,18 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"image/draw"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/flight"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -579,4 +583,123 @@ func TestScreenWaitTimeoutSaysHowCloseItCame(t *testing.T) {
 			t.Errorf("error %q, want %q", r.Error, want)
 		}
 	}
+}
+
+// captureSchedule records when the engine asks for a frame or sends input.
+type captureSchedule struct {
+	flight.Device
+	start time.Time
+	calls []string
+}
+
+func (d *captureSchedule) note(call string) {
+	d.calls = append(d.calls, fmt.Sprintf("%s@%d", call, time.Since(d.start).Milliseconds()))
+}
+
+func (d *captureSchedule) Capture(ctx context.Context) (*image.RGBA, error) {
+	d.note("capture")
+	return d.Device.Capture(ctx)
+}
+
+func (d *captureSchedule) Input(ctx context.Context, in driver.Input) error {
+	d.note("input")
+	return d.Device.Input(ctx, in)
+}
+
+func (d *captureSchedule) FrameChanges() (uint64, bool) {
+	d.note("sample")
+	return d.Device.FrameChanges()
+}
+
+func TestStaleEvidencePreservesCaptureSchedule(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		suite, options := makeSpec(t)
+		rec := flight.New(nil)
+		fake := newFake()
+		defer close(fake.changes)
+		d := &captureSchedule{Device: flight.Wrap(fake, rec), start: time.Now()}
+		e := execution{suite: suite, app: suite.App, device: d, recording: stepRecording{Recorder: rec},
+			seen: map[string]bool{}, settling: suite.Settling.Settle(), artifacts: options.Artifacts,
+			screens: t.TempDir(), baselines: t.TempDir()}
+		for name, img := range map[string]*image.RGBA{"first": fake.frame, "next": painted(color.RGBA{R: 255, A: 255})} {
+			if err := savePNG(filepath.Join(e.baselines, name+".png"), img); err != nil {
+				t.Fatal(err)
+			}
+		}
+		steps := []spec.Step{{Shot: &spec.Shot{Name: "first"}}, {Key: new("left")}, {Shot: &spec.Shot{Name: "next"}}}
+		var result Result
+		if err := e.steps(t.Context(), steps, &result); err == nil || !strings.Contains(err.Error(), "KGO1001") {
+			t.Fatalf("expected a classified mismatch, got %v", err)
+		}
+		// Before, shot and after at each checkpoint. Settling polls at the first
+		// capture, the input damage notification and the quiet deadline.
+		want := []string{"capture@0", "capture@0", "capture@0",
+			"capture@0", "input@0", "capture@0", "sample@0", "capture@0", "sample@0", "capture@1", "sample@1", "capture@1",
+			"capture@1", "capture@1", "capture@1"}
+		if !slices.Equal(d.calls, want) {
+			t.Fatalf("driver calls %v, want %v", d.calls, want)
+		}
+	})
+}
+
+// openingDialog shows an intermediate painted layout for 55 ms after Ctrl-F.
+type openingDialog struct {
+	*fakeDriver
+	ready  time.Time
+	active bool
+	dialog *image.RGBA
+}
+
+func (d *openingDialog) SelectWindow(_ context.Context, w driver.Window) error {
+	d.active = w == driver.Active
+	return nil
+}
+
+func (d *openingDialog) Input(_ context.Context, in driver.Input) error {
+	if in.Text == "ctrl-f" {
+		d.ready = time.Now().Add(55 * time.Millisecond)
+	}
+	return nil
+}
+
+func (d *openingDialog) Capture(context.Context) (*image.RGBA, error) {
+	if d.active {
+		if time.Now().Before(d.ready) {
+			shifted := image.NewRGBA(d.dialog.Rect)
+			draw.Draw(shifted, shifted.Rect, d.dialog, image.Pt(-5, -25), draw.Src)
+			return shifted, nil
+		}
+		return d.dialog, nil
+	}
+	return d.frame, nil
+}
+
+func TestJEditShotWaitsForDialogLayout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		suite, err := spec.Load(filepath.Join("..", "..", "e2e", "thirdparty", "jedit.kago.yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, sc := range suite.Scenarios {
+			if sc.Name != "jedit-dialog" {
+				continue
+			}
+			opts := Options{Platform: "linux-x11", Artifacts: t.TempDir()}
+			base, _, _ := scenarioLayout(suite.Path, opts.Artifacts, opts.Platform, 0, suite.Resolve(sc).App.Size, sc.Name)
+			d := &openingDialog{fakeDriver: newFake()}
+			defer close(d.changes)
+			if d.dialog, err = loadPNG(filepath.Join(base, "dialog-open.png")); err != nil {
+				t.Fatal(err)
+			}
+			if d.frame, err = loadPNG(filepath.Join(base, "dialog-closed.png")); err != nil {
+				t.Fatal(err)
+			}
+			r := Run(t.Context(), suite, sc, func(context.Context, int, int) (driver.Driver, error) { return d, nil }, opts)
+			if r.Error != "" {
+				t.Fatal(r.Error)
+			}
+			return
+		}
+		t.Fatal("missing jedit-dialog scenario")
+	})
 }

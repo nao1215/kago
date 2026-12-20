@@ -47,17 +47,15 @@ func (e *execution) deviceSize() image.Point {
 type frameStamp struct {
 	frame   uint64
 	sampled uint64
-	watched bool
 }
 
-func (e *execution) frameStamp() frameStamp {
-	sampled, watched := e.device.FrameChanges()
-	return frameStamp{frame: e.recording.FrameID(), sampled: sampled, watched: watched}
+func (r *stepRecording) frameStamp() frameStamp {
+	sampled, _ := r.SampledChanges()
+	return frameStamp{frame: r.FrameID(), sampled: sampled}
 }
 
-func (e *execution) unchangedAfterInput() bool {
-	start := e.recording.lastShot
-	return e.recording.inputSinceShot && start.frame != 0 && start == e.frameStamp()
+func (r *stepRecording) unchangedAfterInput() bool {
+	return r.inputSinceShot && r.lastShot.frame != 0 && r.lastShot == r.frameStamp()
 }
 
 // shot checks a checkpoint against its baseline or approves it.
@@ -66,7 +64,10 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *Trace, subject boo
 	if err != nil {
 		return err
 	}
-	captured := e.frameStamp()
+	var captured frameStamp
+	if subject && !e.options.Update {
+		captured = e.recording.frameStamp()
+	}
 	if err := e.admissible(s, cur, t, subject); err != nil {
 		return err
 	}

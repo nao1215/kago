@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -284,7 +285,7 @@ type sampledDriver struct {
 	inputFrames
 	sent    bool
 	samples []frameSample
-	count   uint64
+	count   atomic.Uint64
 }
 
 func (d *sampledDriver) Input(context.Context, driver.Input) error {
@@ -297,7 +298,7 @@ func (d *sampledDriver) Capture(ctx context.Context) (*image.RGBA, error) {
 	if d.sent && len(d.samples) > 0 {
 		sample := d.samples[0]
 		d.samples = d.samples[1:]
-		d.count += sample.sampledChanges
+		d.count.Add(sample.sampledChanges)
 		if sample.missing {
 			return nil, driver.ErrWindowUnavailable
 		}
@@ -306,7 +307,7 @@ func (d *sampledDriver) Capture(ctx context.Context) (*image.RGBA, error) {
 	return img, err
 }
 
-func (d *sampledDriver) FrameChanges() (uint64, bool) { return d.count, true }
+func (d *sampledDriver) FrameCounter() *atomic.Uint64 { return &d.count }
 
 func TestStaleFrameRequiresUninterruptedEvidence(t *testing.T) {
 	for _, tc := range []struct {

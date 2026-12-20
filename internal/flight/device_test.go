@@ -5,6 +5,7 @@ import (
 	"errors"
 	"image"
 	"image/color"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -49,7 +50,7 @@ func eventsOf(r *Recorder) map[string]Event {
 func TestWrapRecordsTheCallsWithoutTypedText(t *testing.T) {
 	ctx := context.Background()
 	inner := &fake{changes: make(chan struct{}), frame: solid(color.RGBA{R: 9, A: 255}, 2, 2)}
-	r := New()
+	r := New(nil)
 	inner.Record(r.Event)
 	d := Wrap(inner, r)
 	inner.Event("sample", map[string]any{"ms": 3})
@@ -108,7 +109,7 @@ func TestWrapRecordsTheCallsWithoutTypedText(t *testing.T) {
 
 func TestWrapForwardsAndRecordsChanges(t *testing.T) {
 	inner := &fake{changes: make(chan struct{})}
-	r := New()
+	r := New(nil)
 	d := Wrap(inner, r)
 	changes := d.Changes()
 	inner.changes <- struct{}{}
@@ -127,7 +128,7 @@ func TestWrapForwardsAndRecordsChanges(t *testing.T) {
 type inspectless struct{ driver.Driver }
 
 func TestWrapInspectsNothingForADriverWithoutState(t *testing.T) {
-	inspector, ok := Wrap(inspectless{}, New()).(driver.Inspector)
+	inspector, ok := Wrap(inspectless{}, New(nil)).(driver.Inspector)
 	if !ok {
 		t.Fatal("the wrapped driver does not inspect")
 	}
@@ -140,23 +141,23 @@ func TestWrapInspectsNothingForADriverWithoutState(t *testing.T) {
 // counting is a driver that counts frame changes.
 type counting struct {
 	driver.Driver
-	n uint64
+	n atomic.Uint64
 }
 
-func (c counting) FrameChanges() (uint64, bool) { return c.n, true }
+func (c *counting) FrameCounter() *atomic.Uint64 { return &c.n }
 
 func TestWrapForwardsFrameChanges(t *testing.T) {
-	watcher, ok := Wrap(counting{n: 3}, New()).(driver.FrameWatcher)
-	if !ok {
-		t.Fatal("the wrapped driver does not count frame changes")
-	}
+	d := &counting{}
+	r := New(d.FrameCounter())
+	watcher := Wrap(d, r)
+	d.n.Add(3)
 	if n, ok := watcher.FrameChanges(); n != 3 || !ok {
 		t.Fatalf("FrameChanges = %d, %t", n, ok)
 	}
-	watcher, ok = Wrap(inspectless{}, New()).(driver.FrameWatcher)
-	if !ok {
-		t.Fatal("the wrapped driver without a count does not answer FrameChanges")
+	if n, ok := r.SampledChanges(); n != 3 || !ok {
+		t.Fatalf("SampledChanges = %d, %t", n, ok)
 	}
+	watcher = Wrap(inspectless{}, New(nil))
 	if n, ok := watcher.FrameChanges(); n != 0 || ok {
 		t.Fatalf("FrameChanges of a driver without a count = %d, %t", n, ok)
 	}
@@ -177,7 +178,7 @@ func (p *posting) Posted() (time.Time, bool) { return p.posted, !p.posted.IsZero
 
 func TestWrapForwardsAndRecordsPosting(t *testing.T) {
 	inner := &posting{}
-	r := New()
+	r := New(nil)
 	d := Wrap(inner, r)
 	if _, ok := d.Posted(); ok {
 		t.Fatal("a posting time before any input")
@@ -191,7 +192,7 @@ func TestWrapForwardsAndRecordsPosting(t *testing.T) {
 	if ms, ok := eventsOf(r)["engine input delivered"].Detail["posted_ms"].(float64); !ok || ms <= 0 {
 		t.Fatalf("input delivered: %v", eventsOf(r)["engine input delivered"].Detail)
 	}
-	if _, ok := Wrap(inspectless{}, New()).Posted(); ok {
+	if _, ok := Wrap(inspectless{}, New(nil)).Posted(); ok {
 		t.Fatal("a posting time from a driver that does not report one")
 	}
 }

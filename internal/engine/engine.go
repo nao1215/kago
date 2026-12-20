@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	"github.com/nao1215/kago/internal/spec"
@@ -110,7 +111,11 @@ func Run(ctx context.Context, suite *spec.Spec, scenario spec.Scenario, factory 
 	}
 	// The images of a scale other than 100% have a directory of their own.
 	e.baselines, e.screens, e.artifacts = scenarioLayout(e.suite.Path, e.options.Artifacts, e.options.Platform, e.scale, e.app.Size, e.scenario.Name)
-	e.recording.Recorder = flight.New()
+	var samples *atomic.Uint64
+	if watcher, ok := device.(driver.FrameWatcher); ok {
+		samples = watcher.FrameCounter()
+	}
+	e.recording.Recorder = flight.New(samples)
 	if recordable, ok := device.(driver.Recordable); ok {
 		recordable.Record(e.recording.Event)
 	}
@@ -251,7 +256,7 @@ func (e *execution) step(ctx context.Context, index int, s spec.Step) (trace Tra
 		}
 		return trace, fmt.Errorf("trace capture: %w", captureErr)
 	}
-	if trace.ChangedPercent != nil && e.unchangedAfterInput() {
+	if trace.ChangedPercent != nil && e.recording.unchangedAfterInput() {
 		err = diag.StaleFrame.Errorf("%w (no visible change after input)", err)
 	}
 	if err == nil && s.Window == driver.Active {
