@@ -64,10 +64,7 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *Trace, subject boo
 	if err != nil {
 		return err
 	}
-	var captured frameStamp
-	if subject && !e.options.Update {
-		captured = e.recording.frameStamp()
-	}
+	captured := e.recording.frameStamp()
 	if err := e.admissible(s, cur, t, subject); err != nil {
 		return err
 	}
