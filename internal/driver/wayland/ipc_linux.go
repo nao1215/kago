@@ -3,6 +3,7 @@
 package wayland
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -27,6 +28,8 @@ const (
 	// ipcMaxPayload bounds one reply; a tree of a few hundred windows is
 	// well under a megabyte.
 	ipcMaxPayload = 64 << 20
+	// Retain at most one small GET_TREE reply per connection.
+	maxCachedTreeBytes = 64 << 10
 
 	ipcRunCommand = 0
 	ipcSubscribe  = 2
@@ -46,6 +49,9 @@ type ipc struct {
 	mu     sync.Mutex
 	socket net.Conn
 	closed bool
+	// Tree requests are serialized. Callers only read the cached nodes.
+	treeReply []byte
+	treeRoot  node
 }
 
 func dialIPC(path string) (*ipc, error) {
@@ -272,9 +278,15 @@ func (c *ipc) tree(ctx context.Context) (node, error) {
 	if err != nil {
 		return node{}, err
 	}
+	if c.treeReply != nil && bytes.Equal(reply, c.treeReply) {
+		return c.treeRoot, nil
+	}
 	var root node
 	if err := json.Unmarshal(reply, &root); err != nil {
 		return node{}, fmt.Errorf("sway tree reply: %w", err)
+	}
+	if len(reply) <= maxCachedTreeBytes {
+		c.treeReply, c.treeRoot = reply, root
 	}
 	return root, nil
 }
