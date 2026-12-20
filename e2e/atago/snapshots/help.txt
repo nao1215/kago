@@ -18,9 +18,9 @@ Run options: --parallel N (default: half the CPU count, at most 4) --keep-shots 
                the layout of approved images; a Windows or macOS display not
                at 100% adds @<scale> to the directory, such as @125 or @200)
              --metrics-out FILE (himorime-metrics/1; forces serial execution)
-             --retry-failed N (run a failed scenario up to N more times; one that
-               then passes is flaky, and each earlier run's trace stays in
-               <scenario>.attempt-N)
+             --retry-failed N|stale-frame (retry any failure up to N times, or use
+               stale-frame to retry only KGO1001 once. A recovery is flaky.
+               Earlier traces stay in <scenario>.attempt-N.)
              --repeat N (run every scenario N times; one that both fails and passes
                is flaky)
              --allow-flaky (a flaky scenario does not fail the run)

@@ -46,9 +46,9 @@ Run options: --parallel N (default: half the CPU count, at most 4) --keep-shots 
                the layout of approved images; a Windows or macOS display not
                at 100% adds @<scale> to the directory, such as @125 or @200)
              --metrics-out FILE (himorime-metrics/1; forces serial execution)
-             --retry-failed N (run a failed scenario up to N more times; one that
-               then passes is flaky, and each earlier run's trace stays in
-               <scenario>.attempt-N)
+             --retry-failed N|stale-frame (retry any failure up to N times, or use
+               stale-frame to retry only KGO1001 once. A recovery is flaky.
+               Earlier traces stay in <scenario>.attempt-N.)
              --repeat N (run every scenario N times; one that both fails and passes
                is flaky)
              --allow-flaky (a flaky scenario does not fail the run)
@@ -205,9 +205,10 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	report := flags.String("report", string(formatConsole), "report format written to stdout")
 	display := flags.String("display", displayX11, "Linux display server: x11 or wayland")
 	block := flags.Bool("block-input", false, "block the keyboard and mouse while scenarios run (Windows, elevated)")
-	retries := flags.Int("retry-failed", 0, "run a failed scenario up to N more times; one that then passes is flaky")
+	var p policy
+	flags.Func("retry-failed", "retry any failure N times or one possible stale frame once", p.setRetries)
 	allowFlaky := flags.Bool("allow-flaky", false, "pass the run when scenarios are flaky")
-	repeat := flags.Int("repeat", 1, "run every scenario N times to find flaky ones")
+	flags.IntVar(&p.repeat, "repeat", 1, "run every scenario N times to find flaky ones")
 	only := flags.String("run", "", "run only the scenarios whose names match this regular expression")
 	paths, err := parseAnywhere(flags, args)
 	if err != nil {
@@ -220,10 +221,13 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	if *parallel < 1 {
 		return emit(stderr, diag.Invocation.Errorf("--parallel must be positive"))
 	}
-	if *retries < 0 || *repeat < 1 {
-		return emit(stderr, diag.Invocation.Errorf("--retry-failed must be 0 or more and --repeat 1 or more"))
+	if p.retries < 0 || p.repeat < 1 {
+		return emit(stderr, diag.Invocation.Errorf("--retry-failed takes a nonnegative count or stale-frame. --repeat must be at least 1"))
 	}
-	if update && (*retries > 0 || *repeat > 1) {
+	if p.staleOnly && p.repeat > 1 {
+		return emit(stderr, diag.Invocation.Errorf("--retry-failed stale-frame cannot be combined with --repeat above 1"))
+	}
+	if update && (p.retries > 0 || p.repeat > 1) {
 		return emit(stderr, diag.Invocation.Errorf("--retry-failed and --repeat apply to kago run; kago snapshot update approves what one run captures"))
 	}
 	format, err := parseFormat(*report)
@@ -262,7 +266,7 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 		progress = newProgress(out)
 	}
 	start := time.Now()
-	results := execute(ctx, jobs, *parallel, selected.factory, engine.Options{Platform: selected.name, Update: update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir}, policy{retries: *retries, repeat: *repeat}, progress.scenario)
+	results := execute(ctx, jobs, *parallel, selected.factory, engine.Options{Platform: selected.name, Update: update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir}, p, progress.scenario)
 	elapsed := time.Since(start)
 	progress.done()
 	if err := engine.WriteReport(dir, results); err != nil {
