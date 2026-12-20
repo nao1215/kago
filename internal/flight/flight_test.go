@@ -43,6 +43,25 @@ func TestRecorderKeepsAFrameOnlyWhenItChanged(t *testing.T) {
 	}
 }
 
+// A different stride can show different pixels from the same byte slice.
+func TestFrameIDTracksVisibleLayoutChanges(t *testing.T) {
+	img := solid(color.RGBA{A: 255}, 3, 2)
+	img.Rect.Max.X = 2
+	img.Pix[12] = 255
+	r := New()
+	r.keep(img)
+	first := r.FrameID()
+	r.keep(img)
+	if first == 0 || r.FrameID() != first {
+		t.Fatal("a repeated capture needs the same nonzero ID")
+	}
+	img.Stride = 8
+	r.keep(img)
+	if r.FrameID() == first {
+		t.Fatal("a new second row kept the old frame ID")
+	}
+}
+
 func TestRecorderDropsTheOldestFramesPastItsBound(t *testing.T) {
 	r := New()
 	side := 1024

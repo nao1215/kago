@@ -10,7 +10,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"hash/maphash"
 	"html/template"
 	"image"
 	"image/png"
@@ -57,11 +56,9 @@ type frame struct {
 type Recorder struct {
 	mu         sync.Mutex
 	start      time.Time
-	seed       maphash.Seed
 	events     []Event
 	frames     []frame
 	frameBytes int
-	last       uint64
 	serial     uint64
 	pngs       pngCache
 }
@@ -69,8 +66,8 @@ type Recorder struct {
 // New starts a recording.
 func New() *Recorder {
 	return &Recorder{
-		start: time.Now(), seed: maphash.MakeSeed(),
-		pngs: pngCache{encoder: png.Encoder{CompressionLevel: png.BestSpeed}, limit: maxPNGBytes},
+		start: time.Now(),
+		pngs:  pngCache{encoder: png.Encoder{CompressionLevel: png.BestSpeed}, limit: maxPNGBytes},
 	}
 }
 
@@ -99,15 +96,15 @@ func (r *Recorder) add(source, kind string, detail map[string]any) {
 // keep stores a copy of img when it differs from the frame kept last, and
 // reports whether it did.
 func (r *Recorder) keep(img *image.RGBA) bool {
-	// #nosec G115 -- A frame's sides are positive and far inside 32 bits.
-	sum := maphash.Bytes(r.seed, img.Pix) ^ uint64(img.Rect.Dx())<<32 ^ uint64(img.Rect.Dy())
 	now := time.Now()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if len(r.frames) > 0 && sum == r.last {
-		return false
+	if n := len(r.frames); n > 0 {
+		prev := r.frames[n-1].img
+		if prev.Rect == img.Rect && prev.Stride == img.Stride && bytes.Equal(prev.Pix, img.Pix) {
+			return false
+		}
 	}
-	r.last = sum
 	clone := &image.RGBA{Pix: bytes.Clone(img.Pix), Stride: img.Stride, Rect: img.Rect}
 	r.serial++
 	r.frames = append(r.frames, frame{id: r.serial, at: now, img: clone})
@@ -118,6 +115,13 @@ func (r *Recorder) keep(img *image.RGBA) bool {
 		r.frames = r.frames[1:]
 	}
 	return true
+}
+
+// FrameID identifies the last distinct capture, even after older frames expire.
+func (r *Recorder) FrameID() uint64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.serial
 }
 
 func millis(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }

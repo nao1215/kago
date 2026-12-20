@@ -102,7 +102,12 @@ func (e *execution) launch(ctx context.Context) error {
 			return err
 		}
 	}
-	return e.stable(ctx, e.settling)
+	if err := e.stable(ctx, e.settling); err != nil {
+		return err
+	}
+	e.recording.lastShot = e.frameStamp()
+	e.recording.inputSinceShot = false
+	return nil
 }
 
 // stop ends the application before the driver closes. With app.quit it

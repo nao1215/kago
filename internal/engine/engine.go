@@ -57,19 +57,25 @@ type execution struct {
 	// read its input, whether or not settling followed the input.
 	unread bool
 	// updated counts the approved images this scenario wrote.
-	updated int
-	// recording keeps the driver calls, change notifications and frames
-	// written next to the report for a failed step.
-	recording *flight.Recorder
-	// stepStart is when the previous step started; a failed step's
-	// recording starts there.
-	stepStart time.Time
+	updated   int
+	recording stepRecording
 	// marks are where each step started in the application's output.
 	marks []outputMark
 	// scale is the display scale the driver captures at, driver.Unscaled
 	// for a driver that is not driver.Scaled. Other scales keep approved
 	// images of their own, and masks and the subject's size convert to it.
 	scale driver.Scale
+}
+
+// stepRecording tracks the evidence for a failed step and its shot comparison.
+type stepRecording struct {
+	*flight.Recorder
+	// stepStart marks the start of the preceding step in the flight recording.
+	stepStart time.Time
+	// lastShot identifies the settled launch frame or last matching subject shot.
+	lastShot frameStamp
+	// inputSinceShot records input delivered since that frame.
+	inputSinceShot bool
 }
 
 // Run executes one isolated scenario and always closes its driver.
@@ -104,11 +110,11 @@ func Run(ctx context.Context, suite *spec.Spec, scenario spec.Scenario, factory 
 	}
 	// The images of a scale other than 100% have a directory of their own.
 	e.baselines, e.screens, e.artifacts = scenarioLayout(e.suite.Path, e.options.Artifacts, e.options.Platform, e.scale, e.app.Size, e.scenario.Name)
-	e.recording = flight.New()
+	e.recording.Recorder = flight.New()
 	if recordable, ok := device.(driver.Recordable); ok {
 		recordable.Record(e.recording.Event)
 	}
-	e.device = flight.Wrap(device, e.recording)
+	e.device = flight.Wrap(device, e.recording.Recorder)
 	defer func() { out.cleanup(device.Close()) }()
 	if err := e.launch(ctx); err != nil {
 		out.fail(err)
@@ -199,11 +205,11 @@ func (e *execution) steps(ctx context.Context, steps []spec.Step, result *Result
 
 func (e *execution) step(ctx context.Context, index int, s spec.Step) (trace Trace, err error) {
 	start := time.Now()
-	from := e.stepStart
+	from := e.recording.stepStart
 	if from.IsZero() {
 		from = start
 	}
-	e.stepStart = start
+	e.recording.stepStart = start
 	trace.Step = s
 	e.recording.Note("step", map[string]any{"step": index + 1, "action": s})
 	output, _ := e.device.Output()
@@ -220,6 +226,9 @@ func (e *execution) step(ctx context.Context, index int, s spec.Step) (trace Tra
 		e.recording.Note("step end", map[string]any{"step": index + 1, "reason": trace.Reason, "wait_ms": float64(trace.WaitDuration.Microseconds()) / 1000, "error": trace.Error})
 		err = errors.Join(err, e.writeFlight(ctx, index, from, &trace))
 	}()
+	if s.Window == driver.Active {
+		e.recording.lastShot = frameStamp{}
+	}
 	if err := e.device.SelectWindow(ctx, s.Window); err != nil {
 		return trace, err
 	}
@@ -241,6 +250,9 @@ func (e *execution) step(ctx context.Context, index int, s spec.Step) (trace Tra
 			return trace, fmt.Errorf("trace capture: %w (step error: %w)", captureErr, err)
 		}
 		return trace, fmt.Errorf("trace capture: %w", captureErr)
+	}
+	if trace.ChangedPercent != nil && e.unchangedAfterInput() {
+		err = diag.StaleFrame.Errorf("%w (no visible change after input)", err)
 	}
 	if err == nil && s.Window == driver.Active {
 		// Selection is step-local: later memory samples and traces use the subject again.
@@ -332,6 +344,9 @@ func (e *execution) deliver(ctx context.Context, s spec.Step, t *Trace) (time.Ti
 	start := time.Now()
 	e.unread = true
 	err := e.device.Input(ctx, in)
+	if err == nil {
+		e.recording.inputSinceShot = true
+	}
 	t.InputDuration = time.Since(start)
 	if posted, ok := e.device.Posted(); ok && posted.After(start) {
 		start = posted
@@ -358,8 +373,10 @@ func setFailure(result *Result, err error) {
 	result.Execution = !errors.As(err, &fail)
 	if result.Execution {
 		err = executionError(err)
-		code, _ := diag.Of(err)
-		result.Output = code == diag.Output
+	}
+	if code, ok := diag.Of(err); ok {
+		result.Code = code.String()
+		result.Output = result.Execution && code == diag.Output
 	}
 	result.Error = err.Error()
 }

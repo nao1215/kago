@@ -65,6 +65,10 @@ type Result struct {
 	Steps []Trace `json:"steps"`
 	// Error is empty on success.
 	Error string `json:"error,omitempty"`
+	// Code identifies the diagnostic of the scenario's primary failure.
+	Code string `json:"code,omitempty"`
+	// EarlierCodes maps earlier attempt numbers to their reported diagnostics.
+	EarlierCodes map[int]string `json:"earlier_codes,omitempty"`
 	// Execution distinguishes infrastructure errors from assertion failures.
 	Execution bool `json:"execution_error,omitempty"`
 	// Output marks an execution error of kago writing a screenshot or other
@@ -172,10 +176,11 @@ func (e *execution) traceFrame(ctx context.Context, index int, phase string, t *
 	start := time.Now()
 	defer func() { t.CaptureDuration += time.Since(start) }()
 	frame, err := e.device.Capture(driver.WithoutWindowWait(ctx))
-	if errors.Is(err, driver.ErrWindowUnavailable) {
-		return nil
-	}
 	if err != nil {
+		e.recording.lastShot = frameStamp{}
+		if errors.Is(err, driver.ErrWindowUnavailable) {
+			return nil
+		}
 		return err
 	}
 	name, err := e.thumbnail(index, phase, frame)

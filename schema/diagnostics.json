@@ -1,5 +1,12 @@
 [
   {
+    "code": "KGO1001",
+    "exit_code": 1,
+    "summary": "Possible stale frame after input",
+    "detail": "The shot differs from its approved image. Kago sent input and observed no visible change since launch or the previous shot. Lost input, a delayed frame and an application that ignores input can look the same.",
+    "fix": "Inspect the actual image and the flight recording. Use --retry-failed stale-frame for one fresh attempt."
+  },
+  {
     "code": "KGO2001",
     "exit_code": 2,
     "summary": "Invalid YAML document",
