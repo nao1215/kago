@@ -92,6 +92,8 @@ kago run --repeat 20 calc.kago.yaml
 
 `--retry-failed N` runs a failed scenario up to N more times and reports one that then passes as flaky. A flaky scenario still fails the run unless `--allow-flaky` is given. Fix the wait instead.
 
+Use `--retry-failed stale-frame` for one retry of KGO1001. Kago saw input and a shot mismatch, but every captured frame stayed the same. An application that ignored the input can look the same as a lost input.
+
 ## In CI
 
 Screenshots depend on fonts, the Mesa version and the toolkit version, so approve them where they are compared. kago writes every captured screenshot to `.kago/__screens__/` in the same layout as the approved images. Upload `.kago` as an artifact, copy its `__screens__` over the approved ones, and review the diff. Details: https://nao1215.github.io/kago/ci/.

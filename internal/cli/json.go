@@ -71,7 +71,7 @@ type jsonFailure struct {
 	Index *int `json:"index,omitempty"`
 	// Error is the failure message.
 	Error string `json:"error,omitempty"`
-	// Code is the diagnostic code of an execution error.
+	// Code identifies a failure with a registered diagnostic.
 	Code string `json:"code,omitempty"`
 	// Artifacts lists the shot evidence of the failing step.
 	Artifacts []jsonArtifact `json:"artifacts,omitempty"`
@@ -118,11 +118,11 @@ func stepTimings(r engine.Result) []jsonStep {
 // failureOf describes a failed or errored scenario by its failing step; a
 // scenario-level assertion such as assert.rss_growth has none and is named "scenario".
 func failureOf(r engine.Result) jsonFailure {
-	f := jsonFailure{Scenario: r.Name, Step: "scenario", Error: r.Error}
+	f := jsonFailure{Scenario: r.Name, Step: "scenario", Error: r.Error, Code: r.Code}
 	if statusOf(r) == flaky && r.Error == "" {
 		f.Error = "flaky: " + flakyMessage(r, false)
 	}
-	if statusOf(r) == errored {
+	if f.Code == "" && statusOf(r) == errored {
 		f.Code = diagCode.FindString(r.Error)
 	}
 	step, index := failingStep(r)

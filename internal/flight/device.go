@@ -25,7 +25,8 @@ type device struct {
 // is known and the state is nil.
 type Device interface {
 	driver.Driver
-	driver.FrameWatcher
+	// FrameChanges reads the sampler count used by settling.
+	FrameChanges() (uint64, bool)
 	driver.Poster
 	driver.Inspector
 }
@@ -148,10 +149,7 @@ func (d *device) Stop(ctx context.Context, quit time.Duration) (driver.Exit, err
 
 // FrameChanges returns the driver's count of frame changes when it keeps one.
 func (d *device) FrameChanges() (uint64, bool) {
-	if w, ok := d.Driver.(driver.FrameWatcher); ok {
-		return w.FrameChanges()
-	}
-	return 0, false
+	return d.rec.SampledChanges()
 }
 
 // Posted returns when the driver began posting the last input, when it

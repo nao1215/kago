@@ -58,7 +58,7 @@ type Entry struct {
 var registry = map[int]Entry{}
 
 func register(number int, summary, detail, fix string) Code {
-	if number < 2000 || number > 5999 || summary == "" || detail == "" || fix == "" {
+	if number < 1000 || number > 5999 || summary == "" || detail == "" || fix == "" {
 		panic("invalid diagnostic registration")
 	}
 	if _, ok := registry[number]; ok {
@@ -68,6 +68,9 @@ func register(number int, summary, detail, fix string) Code {
 	registry[number] = Entry{Code: code, Summary: summary, Detail: detail, Fix: fix}
 	return code
 }
+
+// StaleFrame identifies a shot mismatch with no observed change after input.
+var StaleFrame = register(1001, "Possible stale frame after input", "The shot differs from its approved image. Kago sent input and observed no visible change since launch or the previous shot. Lost input, a delayed frame and an application that ignores input can look the same.", "Inspect the actual image and the flight recording. Use --retry-failed stale-frame for one fresh attempt.")
 
 // Syntax identifies malformed YAML or multiple documents.
 var Syntax = register(2001, "Invalid YAML document", "A spec must be one well-formed YAML document.", "Correct the YAML at the reported file and line.")

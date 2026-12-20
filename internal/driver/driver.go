@@ -328,13 +328,10 @@ type Scaled interface {
 // between two frames looks still to captures one period apart. The count
 // tells the engine that its samples saw the frame change in between.
 type FrameWatcher interface {
-	// FrameChanges returns how many times the driver's samples saw the
-	// addressed window, or the windows above it, change, and whether it
-	// counts them: false makes the count meaningless. Only differing
-	// pixels or frames, or a gap between samples long enough for a frame to
-	// come and go unseen, count; a sample that redraws the same pixels does
-	// not.
-	FrameChanges() (uint64, bool)
+	// FrameCounter exposes the cumulative sample count for this session.
+	// The driver increments it for differing pixels, window geometry or a
+	// sampling gap. Observers only load it. Nil means there is no counter.
+	FrameCounter() *atomic.Uint64
 }
 
 // Poster is a driver whose Input prepares before it sends the action, such

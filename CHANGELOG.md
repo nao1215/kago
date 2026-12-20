@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `kago run --retry-failed stale-frame` retries a scenario once for KGO1001, a shot mismatch with no visible change after input. The report keeps the diagnostic if the retry passes.
+
 ### Changed
 
 - Comparing two equal screenshots takes about 0.1 ms instead of 5 ms for a 1280 × 800 frame, with or without masks. On Wayland, a sway window tree that has not changed since the last lookup is no longer parsed again. Trace thumbnails are written with far fewer allocations. The same pixels are judged as before.

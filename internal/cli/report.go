@@ -19,7 +19,7 @@ import (
 //   - one suite is one spec file and its duration is the sum of its scenarios,
 //     because kago runs scenarios, not suites, on its workers;
 //   - a kago assertion is one message, not atago's expected and actual pair,
-//     so a failure carries it in error, and code stays empty for it as in atago;
+//     so a failure carries it in error, with code for a registered diagnostic;
 //   - failures add index, the failing step's position in steps, and a failed
 //     shot adds changed_percent and threshold_percent, because a shot compares
 //     pixels and those numbers are its expected and actual values;

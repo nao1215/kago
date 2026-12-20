@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/engine"
 	"github.com/nao1215/kago/internal/spec"
 )
@@ -276,6 +277,12 @@ func indent(s string) string {
 // the run.
 func flakyMessage(r engine.Result, allowFlaky bool) string {
 	message := fmt.Sprintf("passed %d of %d runs", r.Passes, r.Attempts)
+	for _, code := range r.EarlierCodes {
+		if code == diag.StaleFrame.String() {
+			message += " (an earlier shot reported " + code + ", no visible change after input)"
+			break
+		}
+	}
 	if !allowFlaky {
 		message += "; a flaky scenario fails the run unless --allow-flaky"
 	}

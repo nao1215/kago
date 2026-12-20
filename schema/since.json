@@ -99,6 +99,7 @@
     "Wait.timeout": "v0.1.0"
   },
   "diagnostics": {
+    "KGO1001": "unreleased",
     "KGO2001": "v0.1.0",
     "KGO2002": "v0.1.0",
     "KGO3001": "v0.1.0",

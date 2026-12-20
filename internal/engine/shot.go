@@ -43,12 +43,28 @@ func (e *execution) deviceSize() image.Point {
 	return image.Pt(e.scale.Length(e.app.Size[0]), e.scale.Length(e.app.Size[1]))
 }
 
+// frameStamp tracks both captured frames and changes sampled between captures.
+type frameStamp struct {
+	frame   uint64
+	sampled uint64
+}
+
+func (r *stepRecording) frameStamp() frameStamp {
+	sampled, _ := r.SampledChanges()
+	return frameStamp{frame: r.FrameID(), sampled: sampled}
+}
+
+func (r *stepRecording) unchangedAfterInput() bool {
+	return r.inputSinceShot && r.lastShot.frame != 0 && r.lastShot == r.frameStamp()
+}
+
 // shot checks a checkpoint against its baseline or approves it.
 func (e *execution) shot(ctx context.Context, s spec.Shot, t *Trace, subject bool) error {
 	cur, err := e.device.Capture(ctx)
 	if err != nil {
 		return err
 	}
+	captured := e.recording.frameStamp()
 	if err := e.admissible(s, cur, t, subject); err != nil {
 		return err
 	}
@@ -85,6 +101,10 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *Trace, subject boo
 		comparison, compareErr = compare(old, cur, e.scale.Rectangles(s.Masks.Ints()), channel, percent)
 	}
 	if loadErr == nil && compareErr == nil && comparison.Match {
+		if subject {
+			e.recording.lastShot = captured
+			e.recording.inputSinceShot = false
+		}
 		if e.options.KeepShots {
 			return e.artifact(s.Name+"-actual.png", cur, &t.Actual)
 		}

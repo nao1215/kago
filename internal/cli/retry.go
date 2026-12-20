@@ -7,8 +7,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
+	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/engine"
 )
@@ -17,16 +19,30 @@ import (
 // scenario up to that many more times, and repeat runs every scenario that
 // many times.
 type policy struct {
-	retries int
-	repeat  int
+	retries   int
+	repeat    int
+	staleOnly bool
 }
 
-// runs returns how many times a scenario runs at most.
-func (p policy) runs() int {
-	if p.repeat > 1 {
-		return p.repeat
+// setRetries accepts the numeric flag's original syntax or one selective retry.
+func (p *policy) setRetries(value string) error {
+	if value == "stale-frame" {
+		p.retries, p.staleOnly = 1, true
+		return nil
 	}
-	return 1 + p.retries
+	n, err := strconv.ParseInt(value, 0, strconv.IntSize)
+	if err != nil {
+		return fmt.Errorf("want a nonnegative retry count or stale-frame")
+	}
+	p.retries, p.staleOnly = int(n), false
+	return nil
+}
+
+func (p policy) again(r engine.Result, attempt int) bool {
+	if p.repeat > 1 {
+		return attempt < p.repeat
+	}
+	return attempt <= p.retries && r.Error != "" && (!p.staleOnly || r.Code == diag.StaleFrame.String())
 }
 
 // runScenario runs j once, or again as p asks: with repeat every run, with
@@ -39,6 +55,7 @@ func runScenario(ctx context.Context, j job, factory driver.Factory, options eng
 	var folded engine.Result
 	var total, passes int
 	var earlier []string
+	var codes map[int]string
 	var duration time.Duration
 	for {
 		r := engine.Run(ctx, j.suite, j.scenario, factory, options)
@@ -47,8 +64,7 @@ func runScenario(ctx context.Context, j job, factory driver.Factory, options eng
 		if r.Error == "" {
 			passes++
 		}
-		again := total < p.runs() && ctx.Err() == nil && (p.repeat > 1 || r.Error != "")
-		if !again {
+		if ctx.Err() != nil || !p.again(r, total) {
 			folded = r
 			break
 		}
@@ -59,12 +75,19 @@ func runScenario(ctx context.Context, j job, factory driver.Factory, options eng
 			folded = r
 			break
 		}
+		if r.Code != "" {
+			if codes == nil {
+				codes = make(map[int]string)
+			}
+			codes[total] = r.Code
+		}
 		if dir != "" {
 			earlier = append(earlier, dir)
 		}
 	}
 	if total > 1 {
 		folded.Attempts, folded.Passes, folded.EarlierRuns, folded.Duration = total, passes, earlier, duration
+		folded.EarlierCodes = codes
 		folded.Flaky = passes > 0 && passes < total
 	}
 	return folded

@@ -70,6 +70,12 @@ kago run --retry-failed 2 --allow-flaky tests/screens   # ...and keep CI green w
 kago run --repeat 20 tests/screens/library.kago.yaml    # flake detection
 ```
 
+Use `kago run --retry-failed stale-frame tests/screens` for one retry of a possible stale frame. KGO1001 means a subject shot exceeded its threshold after input, yet every capture since the previous shot or settled launch showed the same pixels. One differing pixel anywhere rules out the retry, even inside a mask or in a frame that later reverted. A change or sampling gap reported by the driver's frame counter also rules it out. Kago needs a complete set of step boundary captures of the subject window.
+
+An app that ignores a key can produce the same evidence as lost input. A brief change can also escape every sample. Inspect the flight recording if the failure persists. The retry starts the whole scenario again. A second failure stays failed, including with `--allow-flaky`. A recovery follows the usual flaky rules. Selective retries cannot be combined with `--repeat` above one.
+
+In `.kago/report.json`, a classified failure has `"code": "KGO1001"` on the scenario. The step error includes the code and the usual mismatch percentages. If the retry passes, `earlier_codes` still records the diagnostic under attempt `"1"`. With `--report json`, a final classified failure also has `code` in its failure entry. [KGO1001](/diagnostics/#kgo1001)
+
 Every run but the last keeps its trace in `.kago/<scenario>.attempt-N`, so the failure a retry recovered from keeps its frames and flight recording. A failed step leaves a flight recording in `.kago/<scenario>/NNN-flight/`: the driver calls, the changes the driver reported and every changed frame at full size, from the start of the step before, listed in time order in its `index.html`.
 
 ## Parallel runs
