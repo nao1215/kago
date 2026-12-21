@@ -3,6 +3,7 @@ package spec
 import (
 	"fmt"
 	"iter"
+	"slices"
 
 	"github.com/nao1215/kago/internal/driver"
 )
@@ -57,6 +58,10 @@ type Burst Step
 // Input is the driver input the step sends; its Kind is empty for a wait or shot.
 func (s Step) Input() driver.Input {
 	in := driver.Input{Modifiers: s.Mods, Button: s.Button, Count: s.Times}
+	if i := slices.Index(s.Mods, driver.CmdOrCtrl); i >= 0 {
+		in.Modifiers = slices.Clone(s.Mods)
+		in.Modifiers[i] = driver.CmdOrCtrl.Resolve(thisHost.goos)
+	}
 	if s.Key != nil {
 		in.Kind = driver.Key
 		in.Text = *s.Key

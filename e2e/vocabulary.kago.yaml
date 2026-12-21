@@ -49,7 +49,7 @@ scenarios:
           - click: [80, 80]
             button: right
             times: 1
-            mods: [ctrl]
+            mods: [cmdorctrl]
           - move: [30, 80]
           - drag: [30, 80, 120, 100]
           - wheel: [80, 80, -1]

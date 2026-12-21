@@ -1,6 +1,7 @@
 package driver
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -27,9 +28,28 @@ func TestInputKindPointer(t *testing.T) {
 	}
 }
 
+func TestModifierResolve(t *testing.T) {
+	for goos, want := range map[string]Modifier{"darwin": Super, "windows": Ctrl, "linux": Ctrl} {
+		if got := Modifier("cmdorctrl").Resolve(goos); got != want {
+			t.Errorf("cmdorctrl on %s = %q, want %q", goos, got, want)
+		}
+		for _, mod := range []Modifier{Ctrl, Alt, Shift, Super} {
+			if got := mod.Resolve(goos); got != mod {
+				t.Errorf("%s on %s = %q", mod, goos, got)
+			}
+		}
+	}
+}
+
 func TestParseChord(t *testing.T) {
+	shortcut, other := "ctrl", "super"
+	if runtime.GOOS == "darwin" {
+		shortcut, other = "super", "ctrl"
+	}
 	for text, want := range map[string]string{
-		"ctrl-a": "ctrl a", "Ctrl-Shift-N": "ctrl shift N", "-": "minus", "ctrl-minus": "ctrl minus",
+		"cmdorctrl-3": shortcut + " 3", "cmdorctrl-shift-n": shortcut + " shift n",
+		"cmdorctrl-" + other + "-a": shortcut + " " + other + " a",
+		"ctrl-a":                    "ctrl a", "Ctrl-Shift-N": "ctrl shift N", "-": "minus", "ctrl-minus": "ctrl minus",
 		"+": "+", "ctrl-+": "ctrl +", "A": "A", "F10": "f10", "esc": "esc", "backtab": "shift tab",
 		"ctrl-@": "ctrl @", "ctrl-\\": "ctrl \\", "é": "é", "alt-enter": "alt enter",
 	} {
@@ -39,6 +59,9 @@ func TestParseChord(t *testing.T) {
 		}
 	}
 	for text, want := range map[string]string{
+		"cmdorctrl-" + shortcut + "-a": "duplicate modifier", shortcut + "-cmdorctrl-a": "duplicate modifier",
+		"cmdorctrl-cmdorctrl-a": "duplicate modifier", "ctrl-Ctrl-a": "duplicate modifier",
+		"cmd-a": "unknown key", "commandorcontrol-a": "unknown key",
 		"ctrl+a": "join them with '-'", "ctrl-": "empty key", "": "empty key", "a--b": "empty key",
 		"Escape": "unknown key", "return": "unknown key", "ctrl-foo": "unknown key",
 	} {

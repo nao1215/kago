@@ -35,7 +35,7 @@ repeat | Step | Repeat | required:  | choice: Step | Repeated action sequence.
 assert | Scenario | Assert | required:  | choice:  | Machine-independent assertions checked after the steps.
 rss_growth | Assert | RSSGrowth | required: Assert | choice:  | Relative resident memory growth between the first and last samples of one record.
 lte | RSSGrowth | ratio | required: RSSGrowth | choice:  | Largest last-to-first resident memory ratio accepted, inclusive.
-key | Burst, Step | chord | required:  | choice: Step, Burst | Named key or chord to send, keys joined with '-' (ctrl-a, ctrl-shift-n, f10).
+key | Burst, Step | chord | required:  | choice: Step, Burst | Send a key such as f10 or join keys with '-' as in cmdorctrl-shift-n. Use cmdorctrl for Command on macOS and Control on Windows and Linux.
 type | Burst, Step | string | required:  | choice: Step, Burst | Literal text to type. ${name} references expand.
 click | Burst, Step | point | required:  | choice: Step, Burst | Client position to click.
 button | Burst, Step | button | required:  | choice:  | Click button: left, right or middle.
@@ -44,7 +44,7 @@ count | Repeat | iterations | required: Repeat | choice:  | Number of times the 
 move | Burst, Step | point | required:  | choice: Step, Burst | Client position to move the pointer to.
 drag | Burst, Step | drag | required:  | choice: Step, Burst | Client start and end coordinates [x1,y1,x2,y2].
 wheel | Burst, Step | wheel | required:  | choice: Step, Burst | Client coordinates and signed wheel notches [x,y,notches].
-mods | Burst, Step | modifiers | required:  | choice:  | Modifier keys held during a click, move, drag or wheel: ctrl, alt, shift or super. A key holds its modifiers in its chord.
+mods | Burst, Step | modifiers | required:  | choice:  | Hold ctrl, alt, shift, super or cmdorctrl during a click, move, drag or wheel. Use cmdorctrl for Command on macOS and Control on Windows and Linux. Write key modifiers in the chord.
 wait | Step | Wait | required:  | choice: Step | One waiting condition: delay, pixels, screen, file or output; all but delay take timeout, and pixels, screen and file also stable_for.
 allow_blank | Shot | boolean | required:  | choice:  | Explicitly permit a uniform checkpoint or an entirely transparent approved image; ignores masks when checking for blank frames.
 exec | Step | Exec | required:  | choice: Step | Runs one command on the host while the application keeps running, in the scenario workdir with the application's environment, so a scenario can test what the application does when files change underneath it: a file removed, moved, touched or made unreadable. A command that exits with a non-zero status or outlives its timeout fails the step. The step does not settle; wait for the application's reaction with a later wait or shot. Write the command alone, or {command, shell, timeout}.

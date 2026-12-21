@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -77,14 +79,25 @@ const (
 	Shift Modifier = "shift"
 	// Super is the super (logo) key.
 	Super Modifier = "super"
+	// CmdOrCtrl is Command on macOS and Control on Linux and Windows.
+	CmdOrCtrl Modifier = "cmdorctrl"
 )
 
 // Modifiers lists the accepted modifier names.
-var Modifiers = []Modifier{Ctrl, Alt, Shift, Super}
+var Modifiers = []Modifier{Ctrl, Alt, Shift, Super, CmdOrCtrl}
 
-// NamedKeys lists the key names a chord accepts besides single characters,
-// matched without regard to case. They are the modifiers, atago's send key
-// names, and names for characters that are awkward in YAML or chords.
+// Resolve returns the physical modifier for the given Go operating system.
+func (m Modifier) Resolve(goos string) Modifier {
+	if m != CmdOrCtrl {
+		return m
+	}
+	if goos == "darwin" {
+		return Super
+	}
+	return Ctrl
+}
+
+// NamedKeys lists the named keys drivers accept after chord resolution.
 var NamedKeys = append([]string{string(Ctrl), string(Alt), string(Shift), string(Super)},
 	"enter", "tab", "esc", "space", "backspace", "delete", "insert",
 	"up", "down", "left", "right", "home", "end", "pageup", "pagedown",
@@ -108,16 +121,23 @@ func ParseChord(text string) ([]string, error) {
 	}
 	parts := strings.Split(text, "-")
 	for i, part := range parts {
+		mod := Modifier(strings.ToLower(part))
 		switch {
 		case part == "":
 			return nil, fmt.Errorf("key %q has an empty key; join keys with '-' as in ctrl-a, and write minus for the - key", text)
 		case utf8.RuneCountInString(part) == 1:
+		case slices.Contains(Modifiers, mod):
+			key := string(mod.Resolve(runtime.GOOS))
+			if slices.Contains(parts[:i], key) {
+				return nil, fmt.Errorf("key %q has duplicate modifier %q", text, key)
+			}
+			parts[i] = key
 		case namedKey(part):
 			parts[i] = strings.ToLower(part)
 		case strings.Contains(part, "+"):
 			return nil, fmt.Errorf("key %q joins keys with '+'; join them with '-' as atago does, e.g. ctrl-a", text)
 		default:
-			return nil, fmt.Errorf("key %q has unknown key %q; use a single character or one of %s", text, part, strings.Join(NamedKeys, ", "))
+			return nil, fmt.Errorf("key %q has unknown key %q. Use a single character or one of %s, %s", text, part, strings.Join(NamedKeys, ", "), CmdOrCtrl)
 		}
 	}
 	return parts, nil

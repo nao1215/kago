@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `cmdorctrl` holds Command on macOS and Control on Windows and Linux. Use it in key chords and in `mods` for pointer actions.
+
 ## [0.15.0] - 2026-12-20
 
 ### Added
