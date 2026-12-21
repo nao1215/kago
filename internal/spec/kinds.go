@@ -141,13 +141,17 @@ func modifiers(samples ...string) kind {
 	}
 	schema := shape(map[string]any{"type": "array", "minItems": 1, "uniqueItems": true, "items": map[string]any{"enum": names}})
 	return kind{goType: reflect.TypeFor[[]driver.Modifier](), schema: schema, check: func(v reflect.Value) error {
-		seen := map[string]bool{}
+		seen := map[driver.Modifier]bool{}
 		for i := range v.Len() {
 			name := v.Index(i).String()
-			if !in(names, name) || seen[name] {
-				return fmt.Errorf("expected distinct modifiers from %s", strings.Join(names, ", "))
+			if !in(names, name) {
+				return fmt.Errorf("expected a modifier from %s", strings.Join(names, ", "))
 			}
-			seen[name] = true
+			mod := driver.Modifier(name).Resolve(thisHost.goos)
+			if seen[mod] {
+				return fmt.Errorf("duplicate modifier %q", mod)
+			}
+			seen[mod] = true
 		}
 		return nonempty(v)
 	}, samples: samples}
@@ -204,8 +208,8 @@ var kinds = map[string]kind{
 	"chord": {stringType, shape(map[string]any{"type": "string"}), func(v reflect.Value) error {
 		_, err := driver.ParseChord(v.String())
 		return err
-	}, []string{`ctrl-a`, `'-'`, `enter`, `A`, `ctrl+a`, `ctrl-`, `Escape`, `''`}},
-	"modifiers":    modifiers(`[ctrl]`, `[ctrl, shift, alt, super]`, `[banana]`, `[Ctrl]`, `[]`, `[ctrl, ctrl]`, `[1]`, `ctrl`),
+	}, []string{`ctrl-a`, `cmdorctrl-shift-n`, `'-'`, `enter`, `A`, `ctrl+a`, `ctrl-`, `Escape`, `''`}},
+	"modifiers":    modifiers(`[ctrl]`, `[cmdorctrl, shift]`, `[ctrl, shift, alt, super]`, `[banana]`, `[Ctrl]`, `[]`, `[ctrl, ctrl]`, `[1]`, `ctrl`),
 	"strings":      {stringsType, shape(map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}), nil, []string{`{A: b}`, `{}`, `{A: 1}`, `[a]`}},
 	"workdir_file": {stringType, shape(map[string]any{"type": "string"}), checkPath("workdir_file"), []string{`a.txt`, `'${workdir}/a'`, `../a`, `/abs`, `a/../../b`, `'${workdir}/../a'`, `'$${workdir}/a'`}},
 	"spec_file":    {stringType, shape(map[string]any{"type": "string"}), nil, []string{`setup.txt`, `/abs`, `../a`}},

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/process"
 	"pgregory.net/rapid"
 )
@@ -55,6 +56,35 @@ func TestStrictSpec(t *testing.T) {
 		})
 	}
 }
+
+func TestCmdOrCtrlInput(t *testing.T) {
+	want := driver.Ctrl
+	if thisHost.goos == "darwin" {
+		want = driver.Super
+	}
+	for _, action := range []string{"click: [1, 1]", "move: [1, 1]", "drag: [1, 1, 2, 2]", "wheel: [1, 1, -1]"} {
+		source := strings.Replace(minimalSpec, "shot: initial", "{"+action+", mods: [cmdorctrl, shift]}", 1)
+		suite, err := Parse("mods.kago.yaml", []byte(source))
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		step := suite.Scenarios[0].Steps[0]
+		if got := step.Input().Modifiers; !slices.Equal(got, []driver.Modifier{want, driver.Shift}) {
+			t.Errorf("%s modifiers = %v, want [%s shift]", action, got, want)
+		}
+		if step.Mods[0] != "cmdorctrl" {
+			t.Errorf("%s changed the written modifier to %q", action, step.Mods[0])
+		}
+	}
+	for _, action := range []string{"key: cmdorctrl-" + string(want) + "-a", "{click: [0, 0], mods: [" + string(want) + ", cmdorctrl]}"} {
+		source := strings.Replace(minimalSpec, "shot: initial", action, 1)
+		if _, err := Parse("duplicate.kago.yaml", []byte(source)); err == nil || !strings.Contains(err.Error(), "duplicate modifier") {
+			t.Errorf("%s error = %v, want duplicate modifier", action, err)
+		}
+	}
+}
+
 func TestSpecProperties(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		name := rapid.StringMatching(`[a-z][a-z0-9]{0,20}`).Draw(t, "name")

@@ -26,7 +26,7 @@ scenarios:
 <!-- verify: part -->
 ```yaml
 steps:
-  - key: ctrl-a             # a key or a chord, keys joined with -
+  - key: cmdorctrl-a        # select all
   - type: "hello"           # literal text
   - click: [120, 40]        # a position inside the window
   - click: [120, 40]
@@ -34,7 +34,7 @@ steps:
   - click: [120, 40]
     times: 2                # a double click
   - click: [120, 40]
-    mods: [ctrl]            # held while clicking
+    mods: [cmdorctrl]       # held while clicking
   - drag: [10, 10, 200, 10] # from x1,y1 to x2,y2
   - wheel: [300, 200, -3]   # x, y and signed wheel notches
   - move: [640, 400]
@@ -43,6 +43,8 @@ steps:
       steps:
         - key: down
 ```
+
+Use `cmdorctrl` for Command (`super`) on macOS and Control (`ctrl`) on Windows and Linux. Join modifiers to a key with `-`, as in `cmdorctrl-shift-n`. For a click, move, drag or wheel, put them in `mods`. Each physical modifier can appear only once.
 
 kago settles after every input. To send inputs faster than the application draws, as a held key does, put them in a `burst`: kago waits for `app.idle` once, sends them back to back, and settles once after the last. A burst holds only `key`, `type`, `click`, `move`, `drag` and `wheel` inputs.
 
