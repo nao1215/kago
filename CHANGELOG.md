@@ -7,6 +7,18 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- On Linux, an `exec` step runs with the environment of the application, as documented. It had the display, D-Bus session, locale and time zone of the desktop kago was started from. A command that relied on those now sees kago's private display, `LANG=C.UTF-8` and `TZ=UTC`.
+- An `exec` step that exceeds its timeout ends every process the command started. Before, only the command itself was stopped.
+- An unset `${env:NAME}` in an `exec` command fails with KGO3004 before the first scenario. The command used to receive the literal text.
+- Interrupting kago during an `exec` step is reported as an error of the run, not as a failed command.
+- Reports name `exec` and `restart` steps instead of calling them `step`.
+- Spec directories with `[`, `]`, `*` or `?` in their path work. `app[wip` stopped the run with a pattern error, and under `[id]` leftover approved images and duplicate scenario names went unnoticed.
+- `kago run` finds the specs in a directory given as a symbolic link.
+- A `--metrics-out` file that kago would refuse to overwrite is rejected before the scenarios run, not after them.
+- Spec and vars files may start with a UTF-8 byte order mark, which Windows PowerShell 5 writes.
+
 ## [0.16.0] - 2026-12-21
 
 ### Added

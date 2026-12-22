@@ -265,7 +265,8 @@ func Run(ctx context.Context, dir string, env []string, name string, args ...str
 	return RunWith(ctx, dir, env, Options{}, name, args...)
 }
 
-// RunWith is Run with the options Start takes, such as Verbatim.
+// RunWith is Run with the options Start takes, such as Verbatim. When ctx
+// ends the command, RunWith returns once the owned tree has been stopped.
 func RunWith(ctx context.Context, dir string, env []string, options Options, name string, args ...string) ([]byte, error) {
 	var out bytes.Buffer
 	c, err := Start(ctx, name, args, env, dir, &out, options)
@@ -273,7 +274,13 @@ func RunWith(ctx context.Context, dir string, env []string, options Options, nam
 		return nil, err
 	}
 	err = c.Wait()
-	return out.Bytes(), errors.Join(err, ctx.Err())
+	if ctx.Err() != nil {
+		// The command can end before the processes it started: Stop returns
+		// once those got their grace and were killed.
+		_, _, stopErr := c.Stop()
+		err = errors.Join(err, ctx.Err(), stopErr)
+	}
+	return out.Bytes(), err
 }
 
 // Log stores bounded process output and coalesces change notifications.

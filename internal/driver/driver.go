@@ -259,6 +259,11 @@ type Input struct {
 type Driver interface {
 	// Launch starts the application and discovers its window.
 	Launch(context.Context, App) error
+	// Exec runs a command beside the application, with the environment
+	// Launch gives an application and without looking for a window, and
+	// returns its combined output once it exited. When the context ends
+	// first, Exec stops the command and the processes it started.
+	Exec(context.Context, App) ([]byte, error)
 	// Input delivers one action to the discovered window.
 	Input(context.Context, Input) error
 	// AwaitInputRead returns once the application has read every input event

@@ -44,6 +44,11 @@ func (f *fakeDriver) Launch(_ context.Context, a driver.App) error {
 	}
 	return f.launchErr
 }
+
+// Exec runs the command on the host with a's environment over the test's.
+func (f *fakeDriver) Exec(ctx context.Context, a driver.App) ([]byte, error) {
+	return process.RunWith(ctx, a.Dir, process.Environment(os.Environ(), a.Env), process.Options{Verbatim: a.Verbatim}, a.Command, a.Args...)
+}
 func (f *fakeDriver) Input(_ context.Context, in driver.Input) error {
 	if in.Text == "red" {
 		f.frame = painted(color.RGBA{R: 255, A: 255})

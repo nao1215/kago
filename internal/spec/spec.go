@@ -2,6 +2,7 @@
 package spec
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/goccy/go-yaml/ast"
 	"github.com/goccy/go-yaml/parser"
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
@@ -246,7 +248,7 @@ func Parse(path string, data []byte) (*Spec, error) {
 // parse decodes and validates one spec and returns the source line of every object.
 func parse(path string, data []byte) (*Spec, decoder, error) {
 	var spec Spec
-	tree, err := parser.ParseBytes(data, 0)
+	tree, err := parseYAML(data)
 	if err != nil {
 		return nil, decoder{}, diag.Syntax.Errorf("%w", sourceError(path, err))
 	}
@@ -266,6 +268,17 @@ func parse(path string, data []byte) (*Spec, decoder, error) {
 		return nil, decoder{}, diag.Spec.Errorf("%s:%d: %w", path, lines.line(err), err)
 	}
 	return &spec, lines, nil
+}
+
+// byteOrderMark is the UTF-8 mark Windows PowerShell 5 and some editors
+// write at the start of a file.
+var byteOrderMark = []byte("\ufeff")
+
+// parseYAML parses the source of a spec or vars file. YAML allows a byte
+// order mark before a document, which the parser would take for a part of
+// the first key.
+func parseYAML(data []byte) (*ast.File, error) {
+	return parser.ParseBytes(bytes.TrimPrefix(data, byteOrderMark), 0)
 }
 
 // Load reads and parses one spec and checks that every fixture source beside it can be read.

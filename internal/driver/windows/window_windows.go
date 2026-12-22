@@ -200,6 +200,20 @@ func (s *session) addressed() win.HWND {
 // clientOrigin is where kago places the subject's client area on the screen.
 var clientOrigin = image.Pt(40, 40)
 
+// Exec runs a command with the application's environment in a job of its
+// own, so ending the command leaves the application running. A process the
+// command left behind keeps running, as on the other systems.
+func (s *session) Exec(ctx context.Context, app driver.App) (output []byte, err error) {
+	j, err := createJob()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, j.close()) }()
+	owned := j.owned()
+	owned.Verbatim = app.Verbatim
+	return process.RunWith(ctx, app.Dir, process.Environment(os.Environ(), app.Env), owned, app.Command, app.Args...)
+}
+
 // Launch starts the application in the job and waits for its first window,
 // which it places at clientOrigin, sizes and brings to the foreground.
 func (s *session) Launch(ctx context.Context, app driver.App) error {

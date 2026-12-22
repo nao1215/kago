@@ -269,7 +269,7 @@ func (e *execution) artifact(name string, img *image.RGBA, target *string) error
 }
 
 func (e *execution) extraBaselines() error {
-	paths, err := filepath.Glob(filepath.Join(e.baselines, "*.png"))
+	paths, err := filesNamed(e.baselines, ".png")
 	if err != nil {
 		return err
 	}

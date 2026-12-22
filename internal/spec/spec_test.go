@@ -177,3 +177,24 @@ func TestLoadRejectsFIFOFixture(t *testing.T) {
 		t.Fatal("Load blocked on a FIFO fixture source")
 	}
 }
+
+// TestByteOrderMark reads a spec and a vars file that start with a UTF-8 byte
+// order mark, as Windows PowerShell 5 writes them.
+func TestByteOrderMark(t *testing.T) {
+	const mark = "\ufeff"
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "vars.yaml"), []byte(mark+"left: 3\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	source := mark + "scenarios: [{name: one, steps: [{click: ['${left}', 1]}]}]\nversion: '1'\nvars_from: vars.yaml\napp: {command: app, size: [8, 8]}\n"
+	path := filepath.Join(dir, "bom.kago.yaml")
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(path); err != nil {
+		t.Fatal(err)
+	}
+	if names := ScenarioNames([]byte(source)); len(names) != 1 || names[0].Name != "one" {
+		t.Fatal(names)
+	}
+}

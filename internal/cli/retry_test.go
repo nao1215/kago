@@ -21,6 +21,9 @@ import (
 // never changes.
 type stillDriver struct{ changes chan struct{} }
 
+// Exec runs nothing.
+func (*stillDriver) Exec(context.Context, driver.App) ([]byte, error) { return nil, nil }
+
 func (d *stillDriver) Launch(context.Context, driver.App) error          { return nil }
 func (d *stillDriver) Input(context.Context, driver.Input) error         { return nil }
 func (d *stillDriver) AwaitInputRead(context.Context) error              { return nil }

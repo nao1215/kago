@@ -152,6 +152,13 @@ func WriteMetrics(path string, results []Result) error {
 	return writeBytes(path, append(data, '\n'))
 }
 
+// CheckMetrics rejects a metrics output WriteMetrics would refuse, so a run
+// can fail before its scenarios instead of after them.
+func CheckMetrics(path string) error {
+	_, err := checkMetricsOutput(path)
+	return err
+}
+
 // maxMetricsOutput bounds how much of an existing output is read to recognize it.
 const maxMetricsOutput = 16 << 20
 

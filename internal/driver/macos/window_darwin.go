@@ -178,6 +178,12 @@ func (s *session) addressed() uint32 {
 	return s.sel.subject
 }
 
+// Exec runs a command with the application's environment in a process group
+// of its own.
+func (s *session) Exec(ctx context.Context, app driver.App) ([]byte, error) {
+	return process.RunWith(ctx, app.Dir, process.Environment(os.Environ(), app.Env), ownedProcess(), app.Command, app.Args...)
+}
+
 // Launch starts the application in its own process group and waits for its
 // first window, which it places, sizes and brings to the front.
 func (s *session) Launch(ctx context.Context, app driver.App) error {

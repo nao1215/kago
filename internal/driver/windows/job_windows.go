@@ -25,15 +25,24 @@ type job struct {
 }
 
 func newJob() (*job, error) {
-	h, err := win.CreateJobObject(nil, nil)
+	j, err := createJob()
 	if err != nil {
-		return nil, fmt.Errorf("CreateJobObject: %w", err)
+		return nil, err
 	}
 	var limits win.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
 	limits.BasicLimitInformation.LimitFlags = win.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
 	// #nosec G103 G115 -- SetInformationJobObject reads the structure it is given; its size is a small constant.
-	if _, err := win.SetInformationJobObject(h, win.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits))); err != nil {
-		return nil, errors.Join(fmt.Errorf("SetInformationJobObject: %w", err), win.CloseHandle(h))
+	if _, err := win.SetInformationJobObject(j.handle, win.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits))); err != nil {
+		return nil, errors.Join(fmt.Errorf("SetInformationJobObject: %w", err), j.close())
+	}
+	return j, nil
+}
+
+// createJob is a job whose processes outlive it: closing it ends nothing.
+func createJob() (*job, error) {
+	h, err := win.CreateJobObject(nil, nil)
+	if err != nil {
+		return nil, fmt.Errorf("CreateJobObject: %w", err)
 	}
 	return &job{handle: h}, nil
 }

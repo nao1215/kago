@@ -258,6 +258,19 @@ func (s *session) decorate() error {
 	return xproto.ChangePropertyChecked(s.conn, xproto.PropModeAppend, s.root, supported, xproto.AtomAtom, 32, 1, data).Check()
 }
 
+// applicationEnvironment is the session environment with the application's
+// entries over it; display routing cannot be overridden by them.
+func (s *session) applicationEnvironment(entries map[string]string) []string {
+	env := process.Environment(s.Env, entries)
+	return process.Environment(env, map[string]string{"DISPLAY": s.Display, "WAYLAND_DISPLAY": "", "XDG_RUNTIME_DIR": s.Runtime, "VK_ICD_FILENAMES": s.icd, "GDK_BACKEND": "x11", "QT_QPA_PLATFORM": "xcb"})
+}
+
+// Exec runs a command with the application's environment in a process group
+// of its own.
+func (s *session) Exec(ctx context.Context, app driver.App) ([]byte, error) {
+	return process.RunWith(ctx, app.Dir, s.applicationEnvironment(app.Env), linuxhost.OwnedProcess(), app.Command, app.Args...)
+}
+
 // Launch discovers new client windows on the exclusively owned display.
 func (s *session) Launch(ctx context.Context, app driver.App) error {
 	return s.bounded(ctx, func(timeout context.Context) error { return s.launch(ctx, timeout, app) })
@@ -273,9 +286,6 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 	if app.WindowTitle != "" {
 		s.sel.title = pattern
 	}
-	env := process.Environment(s.Env, app.Env)
-	// Display routing cannot be overridden by application environment entries.
-	env = process.Environment(env, map[string]string{"DISPLAY": s.Display, "WAYLAND_DISPLAY": "", "XDG_RUNTIME_DIR": s.Runtime, "VK_ICD_FILENAMES": s.icd, "GDK_BACKEND": "x11", "QT_QPA_PLATFORM": "xcb"})
 	s.windows.preexisting = map[xproto.Window]bool{}
 	if err := s.excludeExisting(s.root); err != nil {
 		return err
@@ -283,7 +293,7 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 	s.sel.sized = map[xproto.Window]bool{}
 	s.windows.remapped = map[xproto.Window]bool{}
 	s.windows.abandoned = map[xproto.Window]bool{}
-	child, err := process.Start(ctx, app.Command, app.Args, env, app.Dir, s.AppLog, linuxhost.OwnedProcess())
+	child, err := process.Start(ctx, app.Command, app.Args, s.applicationEnvironment(app.Env), app.Dir, s.AppLog, linuxhost.OwnedProcess())
 	if err != nil {
 		return err
 	}

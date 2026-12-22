@@ -697,3 +697,61 @@ func TestHeadlessStop(t *testing.T) {
 		})
 	}
 }
+
+// TestHeadlessExec runs exec steps beside the application: the command gets
+// the application's environment, not the desktop kago was started from, and
+// one that outlives its timeout ends with every process it started.
+func TestHeadlessExec(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	run := func(t *testing.T, exec string) (string, engine.Result) {
+		t.Helper()
+		dir := t.TempDir()
+		retainFailure(t, dir)
+		path := filepath.Join(dir, "exec.kago.yaml")
+		source := fmt.Sprintf("version: '1'\napp: {command: '%s', size: [320, 240]}\nsettling: {timeout: 15s}\nscenarios: [{name: exec, steps: [{exec: %s}]}]\n", app, exec)
+		// #nosec G703 -- The fixture is written inside the test-owned temporary directory.
+		if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+		artifacts := filepath.Join(dir, "trace")
+		invoke(t, path, artifacts)
+		// #nosec G304 -- The report lies in the test-owned temporary directory.
+		data, err := os.ReadFile(filepath.Join(artifacts, "report.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var results []engine.Result
+		if err := json.Unmarshal(data, &results); err != nil {
+			t.Fatal(err)
+		}
+		return dir, results[0]
+	}
+	t.Run("environment", func(t *testing.T) {
+		skipOn(t, "windows", "the application runs on the desktop kago runs on")
+		skipOn(t, "macos", "the application runs on the desktop kago runs on")
+		for _, name := range []string{"DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "LC_ALL", "TZ"} {
+			t.Setenv(name, "kago-host")
+		}
+		if _, r := run(t, `{command: 'env | grep kago-host && exit 1; test "$LANG$TZ" = C.UTF-8UTC && test -n "$DISPLAY$WAYLAND_DISPLAY"', shell: true}`); r.Error != "" {
+			t.Fatal(r.Error)
+		}
+	})
+	t.Run("timeout", func(t *testing.T) {
+		command := `sh -c "sleep 3; echo late > ${specdir}/late"; true`
+		if display == "windows" {
+			command = `cmd /c "ping -n 4 127.0.0.1 >NUL & echo late> ${specdir}\late" & ver`
+		}
+		dir, r := run(t, fmt.Sprintf("{command: '%s', shell: true, timeout: 500ms}", command))
+		if r.Execution || !strings.Contains(r.Error, "did not finish within 500ms") {
+			t.Fatal(r)
+		}
+		// Longer than the child of the shell needs to write the file.
+		<-time.After(4 * time.Second)
+		if _, err := os.Stat(filepath.Join(dir, "late")); !os.IsNotExist(err) {
+			t.Fatal("a process the command started outlived its timeout:", err)
+		}
+	})
+}

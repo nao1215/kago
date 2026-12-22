@@ -12,6 +12,8 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"syscall"
 
 	"github.com/nao1215/kago/internal/diag"
@@ -158,6 +160,27 @@ func readLimited(file *os.File, path string, limit int64) (data []byte, err erro
 		err = fmt.Errorf("%s: larger than %d bytes", path, limit)
 	}
 	return data, err
+}
+
+// filesNamed lists the entries of dir whose names end in one of suffixes,
+// sorted by name; a dir that does not exist has none. It reads dir instead
+// of globbing it, because dir can hold the characters of a pattern, such as
+// a route directory named [id].
+func filesNamed(dir string, suffixes ...string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, entry := range entries {
+		if slices.ContainsFunc(suffixes, func(suffix string) bool { return strings.HasSuffix(entry.Name(), suffix) }) {
+			paths = append(paths, filepath.Join(dir, entry.Name()))
+		}
+	}
+	return paths, nil
 }
 
 // kind names the type of a file that is not a regular file, for messages.
