@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-22
+
 ### Fixed
 
 - On Linux, an `exec` step runs with the environment of the application, as documented. It had the display, D-Bus session, locale and time zone of the desktop kago was started from. A command that relied on those now sees kago's private display, `LANG=C.UTF-8` and `TZ=UTC`.
@@ -366,7 +368,8 @@ Initial release.
 - Runs on Linux only: X11 applications under a headless labwc and Xwayland. kago builds on macOS and Windows, but `kago run` stops there with KGO3003.
 - Release archives for Linux amd64 and arm64 and a .deb package, with a cosign-signed `checksums.txt`, an SPDX SBOM per archive and SLSA build provenance.
 
-[Unreleased]: https://github.com/nao1215/kago/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/nao1215/kago/compare/v0.16.1...HEAD
+[0.16.1]: https://github.com/nao1215/kago/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/nao1215/kago/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/nao1215/kago/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/nao1215/kago/compare/v0.13.0...v0.14.0
