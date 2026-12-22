@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/goccy/go-yaml/ast"
-	"github.com/goccy/go-yaml/parser"
 	"github.com/nao1215/kago/internal/driver"
 )
 
@@ -338,8 +337,8 @@ func (s Step) overridesQuiet() bool { return !s.StableFor.IsZero() }
 
 // CheckEnvironment checks the ${env:NAME} references of the guarded fields
 // of one scenario: app.command, whether or not it runs through the shell,
-// app.cwd and every type step. It reads the environment, so a run checks it
-// once before its first scenario.
+// app.cwd, every type step and every exec step's command. It reads the
+// environment, so a run checks it once before its first scenario.
 func (s *Spec) CheckEnvironment(scenario Scenario) error {
 	app := s.Resolve(scenario).App
 	if err := requireEnvironment("app.command", app.Cmd()); err != nil {
@@ -349,11 +348,15 @@ func (s *Spec) CheckEnvironment(scenario Scenario) error {
 		return err
 	}
 	for step := range EachStep(scenario.Steps) {
-		if step.Type == nil {
-			continue
+		if step.Type != nil {
+			if err := requireEnvironment("type", *step.Type); err != nil {
+				return err
+			}
 		}
-		if err := requireEnvironment("type", *step.Type); err != nil {
-			return err
+		if step.Exec != nil {
+			if err := requireEnvironment("exec.command", step.Exec.Command); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -372,7 +375,7 @@ type ScenarioName struct {
 // decoded by the rules a spec's string values follow, so every name the
 // spec decoder accepts is found, block scalars included.
 func ScenarioNames(data []byte) []ScenarioName {
-	tree, err := parser.ParseBytes(data, 0)
+	tree, err := parseYAML(data)
 	if err != nil || len(tree.Docs) != 1 {
 		return nil
 	}

@@ -119,6 +119,12 @@ func (s *session) applicationEnvironment(entries map[string]string) []string {
 	})
 }
 
+// Exec runs a command with the application's environment in a process group
+// of its own.
+func (s *session) Exec(ctx context.Context, app driver.App) ([]byte, error) {
+	return process.RunWith(ctx, app.Dir, s.applicationEnvironment(app.Env), linuxhost.OwnedProcess(), app.Command, app.Args...)
+}
+
 // Launch starts the application and waits for its first window, which it
 // moves to the output's origin and sizes to the output.
 func (s *session) Launch(ctx context.Context, app driver.App) error {

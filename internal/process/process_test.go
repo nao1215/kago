@@ -327,3 +327,34 @@ func BenchmarkLogWrite(b *testing.B) {
 		}
 	}
 }
+
+// TestRunStopsTheOwnedTreeBeforeItReturns ends a command whose context
+// expired together with the process it started, even one that ignores the
+// first signal, before RunWith returns.
+func TestRunStopsTheOwnedTreeBeforeItReturns(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	var group int
+	owned := Options{
+		Attributes: &syscall.SysProcAttr{Setpgid: true},
+		Started:    func(pid int) error { group = pid; return nil },
+		Stop: func(pid int, force bool) error {
+			sig := syscall.SIGTERM
+			if force {
+				sig = syscall.SIGKILL
+			}
+			if err := syscall.Kill(-pid, sig); err != nil && !errors.Is(err, syscall.ESRCH) && !errors.Is(err, syscall.EPERM) {
+				return err
+			}
+			return nil
+		},
+		Alive: func(pid int) bool { return syscall.Kill(-pid, 0) == nil },
+	}
+	_, err := RunWith(ctx, t.TempDir(), os.Environ(), owned, "sh", "-c", "(trap '' TERM; while :; do sleep 0.05; done) & wait")
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+	if err := syscall.Kill(-group, 0); err == nil {
+		t.Fatal("the process the command started outlived RunWith")
+	}
+}

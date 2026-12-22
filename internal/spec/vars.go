@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/goccy/go-yaml/ast"
-	"github.com/goccy/go-yaml/parser"
 	"github.com/nao1215/kago/internal/driver"
 )
 
@@ -172,7 +171,7 @@ func readVars(path, from string) (map[string]Var, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", from, err)
 	}
-	tree, err := parser.ParseBytes(data, 0)
+	tree, err := parseYAML(data)
 	if err != nil {
 		return nil, sourceError(from, err)
 	}

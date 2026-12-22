@@ -62,6 +62,15 @@ func TestCheckRunUnsetEnvironment(t *testing.T) {
 	if code, _ := diag.Of(CheckRun([]*spec.Spec{suite})); code != diag.UnsetEnvironment {
 		t.Fatal("type step with an unset variable accepted")
 	}
+	for _, exec := range []string{"'touch ${env:KAGO_TEST_UNSET_RUN}'", "{command: 'touch ${env:KAGO_TEST_UNSET_RUN}', shell: true}"} {
+		suite, err := spec.Parse("env.kago.yaml", []byte(strings.Replace(minimalSpec, "shot: initial", "exec: "+exec, 1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if code, _ := diag.Of(CheckRun([]*spec.Spec{suite})); code != diag.UnsetEnvironment {
+			t.Errorf("exec: %s with an unset variable accepted", exec)
+		}
+	}
 }
 
 // TestCheckDirectories rejects a scenario name that two spec files of one
@@ -160,5 +169,34 @@ func TestCheckDirectoriesDecodesNamesAsSpecsDo(t *testing.T) {
 	err := checkDirectories([]string{custom})
 	if code, _ := diag.Of(err); code != diag.Spec || !strings.Contains(err.Error(), "custom.yaml") {
 		t.Fatalf("an explicitly selected spec file escaped the collision check: %v", err)
+	}
+}
+
+// TestDirectoriesNamedLikePatterns reads a spec directory whose name holds
+// the characters of a file name pattern, such as a web framework's [id]
+// route: sibling specs and extra approved images are found there, and an
+// unclosed bracket fails nothing.
+func TestDirectoriesNamedLikePatterns(t *testing.T) {
+	for _, name := range []string{"[id]", "wip[", "a*b"} {
+		dir := filepath.Join(t.TempDir(), name)
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			continue // Windows has no such name.
+		}
+		selected := filepath.Join(dir, "one.kago.yaml")
+		for _, path := range []string{selected, filepath.Join(dir, "two.kago.yaml")} {
+			if err := os.WriteFile(path, []byte(minimalSpec), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := checkDirectories([]string{selected}); err == nil || !strings.Contains(err.Error(), "is also defined at") {
+			t.Errorf("%s: sibling collision: %v", name, err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "stale.png"), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		e := execution{baselines: dir}
+		if err := e.extraBaselines(); err == nil || !strings.Contains(err.Error(), "extra baseline: "+filepath.Join(dir, "stale.png")) {
+			t.Errorf("%s: extra baseline: %v", name, err)
+		}
 	}
 }

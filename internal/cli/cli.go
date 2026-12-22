@@ -260,6 +260,11 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	if err := engine.CheckArtifacts(suites(jobs), dir); err != nil {
 		return emit(stderr, diag.Ensure(err, diag.Invocation))
 	}
+	if *metrics != "" {
+		if err := engine.CheckMetrics(*metrics); err != nil {
+			return emit(stderr, diag.Output.Errorf("metrics: %w", err))
+		}
+	}
 	// Only the console report streams markers; a machine report keeps stdout its own.
 	progress := newProgress(&output{w: io.Discard})
 	if format == formatConsole {
@@ -406,9 +411,11 @@ func collectSpecFiles(targets []string) ([]string, error) {
 	return out, nil
 }
 
-// walkSpecDir collects every spec file under dir.
+// walkSpecDir collects every spec file under dir. The separator after dir
+// makes the walk enter a dir that is a symbolic link; without it WalkDir
+// takes the link for a file and finds nothing.
 func walkSpecDir(dir string, add func(string)) error {
-	return filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+	return filepath.WalkDir(dir+string(filepath.Separator), func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return fmt.Errorf("cannot search %q for spec files: %w", dir, err)
 		}

@@ -101,7 +101,7 @@ e2e-cli-core: build
 WAYLAND_ARTIFACTS ?= $(CURDIR)/plan/verify/wayland-artifacts
 # "snapshot update" approves instead of comparing.
 WAYLAND_RUN ?= run
-WAYLAND_E2E = ^(TestWayland.*|TestHeadless(Contracts|AnimationAfterInput|ApplicationExit|BusyApplicationReadsInputLate|Stop|DoubleClickGap|Measurements|ActiveWhileSubjectHidden|InputThatHidesTheSubject|FenceReachesTheFocusedHelper|WindowLifecycle))$$
+WAYLAND_E2E = ^(TestWayland.*|TestHeadless(Contracts|AnimationAfterInput|ApplicationExit|Exec|BusyApplicationReadsInputLate|Stop|DoubleClickGap|Measurements|ActiveWhileSubjectHidden|InputThatHidesTheSubject|FenceReachesTheFocusedHelper|WindowLifecycle))$$
 e2e-wayland: build
 	$(GO) build -o bin/kago-testapp ./internal/dev/testapp
 	bin/kago $(WAYLAND_RUN) --display wayland --debug-steps --artifacts-dir $(WAYLAND_ARTIFACTS) e2e/wayland/foot.kago.yaml
@@ -118,7 +118,7 @@ e2e-wayland: build
 # run verbose, so the log shows which ran and which skipped.
 WINDOWS_ROOT ?= $(shell cygpath -m '$(CURDIR)' 2>/dev/null || echo '$(CURDIR)')
 WINDOWS_ARTIFACTS ?= $(WINDOWS_ROOT)/plan/verify/windows-artifacts
-WINDOWS_E2E = ^(TestWindows.*|TestHeadless(Contracts|AnimationAfterInput|ApplicationExit|Stop|DoubleClickGap|Measurements|MeasuredAnimation|NoVisibleChangeMeasurement|BusyApplicationReadsInputLate|WindowLifecycle|SubjectWindow|ActiveWhileSubjectHidden|InputThatHidesTheSubject))$$
+WINDOWS_E2E = ^(TestWindows.*|TestHeadless(Contracts|AnimationAfterInput|ApplicationExit|Exec|Stop|DoubleClickGap|Measurements|MeasuredAnimation|NoVisibleChangeMeasurement|BusyApplicationReadsInputLate|WindowLifecycle|SubjectWindow|ActiveWhileSubjectHidden|InputThatHidesTheSubject))$$
 e2e-windows:
 	$(GO) build $(BUILD_FLAGS) -o bin/kago.exe ./cmd/kago
 	$(GO) build -ldflags=-H=windowsgui -o bin/kago-testapp.exe ./internal/dev/testapp
@@ -141,7 +141,7 @@ e2e-windows:
 # real input did. The tests run verbose, so the log shows which ran and
 # which skipped.
 MACOS_ARTIFACTS ?= $(CURDIR)/plan/verify/macos-artifacts
-MACOS_E2E = ^(TestMacOS.*|TestHeadless(Contracts|AnimationAfterInput|ApplicationExit|Stop|DoubleClickGap|Measurements|MeasuredAnimation|NoVisibleChangeMeasurement|BusyApplicationReadsInputLate|WindowLifecycle|SubjectWindow|ActiveWhileSubjectHidden|InputThatHidesTheSubject))$$
+MACOS_E2E = ^(TestMacOS.*|TestHeadless(Contracts|AnimationAfterInput|ApplicationExit|Exec|Stop|DoubleClickGap|Measurements|MeasuredAnimation|NoVisibleChangeMeasurement|BusyApplicationReadsInputLate|WindowLifecycle|SubjectWindow|ActiveWhileSubjectHidden|InputThatHidesTheSubject))$$
 e2e-macos:
 	$(GO) build $(BUILD_FLAGS) -o bin/kago ./cmd/kago
 	$(GO) build -o bin/kago-testapp ./internal/dev/testapp

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/engine"
 	"github.com/nao1215/kago/internal/spec"
 )
@@ -328,5 +329,45 @@ func TestDefaultParallel(t *testing.T) {
 		if got := defaultParallel(cpus); got != want {
 			t.Errorf("defaultParallel(%d) = %d, want %d", cpus, got, want)
 		}
+	}
+}
+
+// TestDiscoveryFollowsALinkedDirectory searches a directory given through a
+// symbolic link, as a file given through one is run.
+func TestDiscoveryFollowsALinkedDirectory(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "specs", "nested"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "specs", "nested", "a.kago.yaml"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(filepath.Join(dir, "specs"), link); err != nil {
+		t.Skip("symbolic links are unavailable:", err)
+	}
+	want := []string{filepath.Join(link, "nested", "a.kago.yaml")}
+	if got, err := collectSpecFiles([]string{link}); err != nil || !slices.Equal(got, want) {
+		t.Fatalf("collectSpecFiles = %q, %v, want %q", got, err, want)
+	}
+}
+
+// TestMetricsOutputCheckedBeforeTheRun refuses a metrics path that cannot be
+// written before a scenario runs, not after every one of them did.
+func TestMetricsOutputCheckedBeforeTheRun(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "a.kago.yaml")
+	source := "version: '1'\napp: {command: kago-no-such-program, size: [8, 8]}\nscenarios: [{name: one, steps: [{key: x}]}]\n"
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	artifacts := filepath.Join(dir, "artifacts")
+	var out, stderr bytes.Buffer
+	code := Run(context.Background(), []string{"run", "--artifacts-dir", artifacts, "--metrics-out", path, path}, &out, &stderr)
+	if code != diag.Output.ExitCode() || !strings.Contains(stderr.String(), "is not a himorime-metrics/1 file") || out.Len() != 0 {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, out.String(), stderr.String())
+	}
+	if _, err := os.Stat(artifacts); !os.IsNotExist(err) {
+		t.Fatal("a scenario ran before the metrics output was refused:", err)
 	}
 }

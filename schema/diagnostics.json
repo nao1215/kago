@@ -45,7 +45,7 @@
     "code": "KGO3004",
     "exit_code": 3,
     "summary": "Unset environment variable",
-    "detail": "app.command, app.cwd or a type step references ${env:NAME}, and NAME is not set in kago's environment. kago refuses to hand the literal text to the application, and checks this before any scenario starts.",
+    "detail": "app.command, app.cwd, a type step or an exec command references ${env:NAME}, and NAME is not set in kago's environment. kago refuses to pass the literal text on, and checks this before any scenario starts.",
     "fix": "Set the variable before running kago, or write $${env:NAME} for the literal text."
   },
   {

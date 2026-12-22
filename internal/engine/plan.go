@@ -1,7 +1,9 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"slices"
 
@@ -123,13 +125,10 @@ func checkDirectories(paths []string) error {
 		}
 	}
 	for _, dir := range dirs {
-		var files []string
-		for _, pattern := range []string{"*.kago.yaml", "*.kago.yml"} {
-			matches, err := filepath.Glob(filepath.Join(dir, pattern))
-			if err != nil {
-				return err
-			}
-			files = append(files, matches...)
+		files, err := filesNamed(dir, ".kago.yaml", ".kago.yml")
+		if err != nil && !errors.Is(err, fs.ErrPermission) {
+			// The selected files of a directory kago may not list still count.
+			return err
 		}
 		for _, path := range paths {
 			if filepath.Dir(path) == dir && !slices.Contains(files, filepath.Join(dir, filepath.Base(path))) {

@@ -5,9 +5,13 @@ package engine
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/process"
 	"github.com/nao1215/kago/internal/spec"
 )
@@ -66,5 +70,27 @@ func TestShellMissing(t *testing.T) {
 	other := errors.New("exit status 2")
 	if err := shellMissing(other, true, "sh"); !errors.Is(err, other) || strings.Contains(err.Error(), "KAGO_SHELL") {
 		t.Fatalf("other failure: %v", err)
+	}
+}
+
+// TestExecInterrupted reports a run canceled during an exec step as an
+// execution error, not as a command that failed.
+func TestExecInterrupted(t *testing.T) {
+	suite, options := makeSpec(t)
+	suite.Scenarios[0].Steps = []spec.Step{{Exec: &spec.Exec{Command: "touch ${specdir}/started; sleep 5", Shell: true}}}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		defer cancel()
+		for range 500 {
+			if _, err := os.Stat(filepath.Join(filepath.Dir(suite.Path), "started")); err == nil {
+				return
+			}
+			<-time.After(10 * time.Millisecond)
+		}
+	}()
+	r := Run(ctx, suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return newFake(), nil }, options)
+	if !r.Execution || !strings.Contains(r.Error, "context canceled") {
+		t.Fatalf("error %q (execution %t), want an interrupted execution", r.Error, r.Execution)
 	}
 }
