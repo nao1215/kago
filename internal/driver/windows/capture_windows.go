@@ -49,53 +49,77 @@ func (s *session) Capture(ctx context.Context) (frame *image.RGBA, err error) {
 	return frame, err
 }
 
-// captureTries bounds the renders of one capture of a window that keeps
-// changing: no render of it agrees with the screen or with the one before.
-const captureTries = 4
+// captureTries bounds the renders of one capture, and equalRenders is how
+// many in a row count without the screen.
+const (
+	captureTries = 5
+	equalRenders = 3
+)
 
 // witnessed returns a render of a window that the screen vouches for.
 // PrintWindow now and then returns a frame that is white from the top to
 // some pixel, while the screen shows the whole window: 83 of 19,400 captures
-// of a gpui window on windows-2025 (2026-12-24), at times two in a row. So a
-// render counts when the screen shows the same. When the screen cannot tell,
-// as with another program's window or the frame of a dialog over it, two
-// equal renders in a row count.
+// of a gpui window on windows-2025 (2026-12-24). So a render counts when the
+// screen shows the same. When the screen cannot tell, as with another
+// program's window or the frame of a dialog over it, equalRenders equal
+// renders in a row count; two are too few, as 1 of 82 white frames was
+// followed by one white to the same pixel. A window that keeps changing
+// meets neither, and its render nearest to the screen is returned, which a
+// white one is not.
 func witnessed(render, screen func() (*image.RGBA, error)) (*image.RGBA, error) {
-	var last *image.RGBA
+	var last, nearest *image.RGBA
+	equal, fewest := 0, 0
 	for range captureTries {
 		frame, err := render()
 		if err != nil {
 			return nil, err
 		}
 		// A screen that cannot be read vouches for nothing.
-		if shown, err := screen(); err == nil && sameInside(frame, shown) {
+		differing := frame.Rect.Dx() * frame.Rect.Dy()
+		if shown, err := screen(); err == nil {
+			differing = differingInside(frame, shown)
+		}
+		if differing == 0 {
 			return frame, nil
 		}
 		if last != nil && last.Rect == frame.Rect && bytes.Equal(last.Pix, frame.Pix) {
+			equal++
+		} else {
+			equal = 1
+		}
+		if equal == equalRenders {
 			return frame, nil
+		}
+		if nearest == nil || differing <= fewest {
+			nearest, fewest = frame, differing
 		}
 		last = frame
 	}
-	return last, nil
+	return nearest, nil
 }
 
-// sameInside reports whether a and b hold the same pixels, the outermost ones
-// aside: the desktop draws the window's border over them.
-func sameInside(a, b *image.RGBA) bool {
-	if a.Rect.Size() != b.Rect.Size() {
-		return false
-	}
+// differingInside counts the pixels in which a and b differ, the outermost
+// ones aside, as the desktop draws the window's border over them. Images of
+// different sizes, or with no pixel inside, differ in all of a.
+func differingInside(a, b *image.RGBA) int {
 	w, h := a.Rect.Dx(), a.Rect.Dy()
-	if w <= 2 || h <= 2 {
-		return false
+	if a.Rect.Size() != b.Rect.Size() || w <= 2 || h <= 2 {
+		return w * h
 	}
+	count := 0
 	for y := 1; y < h-1; y++ {
 		i, j := y*a.Stride+4, y*b.Stride+4
-		if !bytes.Equal(a.Pix[i:i+(w-2)*4], b.Pix[j:j+(w-2)*4]) {
-			return false
+		rowA, rowB := a.Pix[i:i+(w-2)*4], b.Pix[j:j+(w-2)*4]
+		if bytes.Equal(rowA, rowB) {
+			continue
+		}
+		for x := 0; x < len(rowA); x += 4 {
+			if !bytes.Equal(rowA[x:x+4], rowB[x:x+4]) {
+				count++
+			}
 		}
 	}
-	return true
+	return count
 }
 
 // composite renders target and then, bottom to top, the shown windows above

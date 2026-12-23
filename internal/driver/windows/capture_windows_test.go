@@ -92,6 +92,14 @@ func TestWitnessedCapture(t *testing.T) {
 		bordered.SetRGBA(x, 0, red)
 	}
 	covered := paint(red, 0)
+	// clock is the window with n pixels of a clock the screen has drawn on.
+	clock := func(n int) *image.RGBA {
+		img := paint(blue, 0)
+		for x := range n {
+			img.SetRGBA(x+5, 20, red)
+		}
+		return img
+	}
 	for name, test := range map[string]struct {
 		renders []*image.RGBA
 		screen  *image.RGBA
@@ -101,11 +109,11 @@ func TestWitnessedCapture(t *testing.T) {
 		"whole":                {[]*image.RGBA{whole}, whole, whole, 1},
 		"the border differs":   {[]*image.RGBA{whole}, bordered, whole, 1},
 		"torn once":            {[]*image.RGBA{paint(blue, 10), whole}, bordered, whole, 2},
-		"torn twice":           {[]*image.RGBA{paint(blue, 10), paint(blue, 6), whole}, bordered, whole, 3},
-		"covered":              {[]*image.RGBA{whole, whole}, covered, whole, 2},
-		"torn while covered":   {[]*image.RGBA{paint(blue, 10), whole, whole}, covered, whole, 3},
-		"screen not readable":  {[]*image.RGBA{paint(blue, 10), whole, whole}, nil, whole, 3},
-		"changing all through": {[]*image.RGBA{paint(blue, 1), paint(blue, 2), paint(blue, 3), paint(blue, 4)}, covered, paint(blue, 4), 4},
+		"torn alike twice":     {[]*image.RGBA{paint(blue, 10), paint(blue, 10), whole}, bordered, whole, 3},
+		"covered":              {[]*image.RGBA{whole, whole, whole}, covered, whole, 3},
+		"torn while covered":   {[]*image.RGBA{paint(blue, 10), whole, whole, whole}, covered, whole, 4},
+		"screen not readable":  {[]*image.RGBA{paint(blue, 10), whole, whole, whole}, nil, whole, 4},
+		"changing all through": {[]*image.RGBA{clock(1), clock(2), clock(3), clock(4), paint(blue, 10)}, whole, clock(1), 5},
 	} {
 		t.Run(name, func(t *testing.T) {
 			calls := 0
