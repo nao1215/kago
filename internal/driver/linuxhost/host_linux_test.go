@@ -17,6 +17,7 @@ import (
 
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/process"
+	"golang.org/x/sys/unix"
 )
 
 // TestSessionLeavesHostBus starts the display session without the host's
@@ -229,5 +230,42 @@ func TestICDListKeepsEveryManifest(t *testing.T) {
 	}
 	if got, err := icdList(filepath.Join(t.TempDir(), "lvp_icd*.json")); err != nil || got != "" {
 		t.Fatalf("no manifest gave %q, %v", got, err)
+	}
+}
+
+// TestGroupAliveWithoutInit proves that a process nobody reaps does not keep
+// its group alive. In a container whose first process does not reap orphans,
+// the child of a launcher stays a zombie after it exited, and every scenario
+// waited for it and was reported as stopped by force.
+func TestGroupAliveWithoutInit(t *testing.T) {
+	// The test process takes orphans over, as such a first process does.
+	if err := unix.Prctl(unix.PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := unix.Prctl(unix.PR_SET_CHILD_SUBREAPER, 0, 0, 0, 0); err != nil {
+			t.Error(err)
+		}
+	})
+	child, err := process.Start(context.Background(), "sh", []string{"-c", "sleep 0.3 & exit 0"}, os.Environ(), "", process.NewLog(), OwnedProcess())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !child.Running() {
+		t.Error("the group is not running while the launcher's child is")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if !child.AwaitExit(ctx) {
+		t.Error("the group still runs after its last process exited")
+	}
+	_, killed, err := child.Stop()
+	if err != nil || killed {
+		t.Errorf("stop: killed=%t err=%v", killed, err)
+	}
+	// Reap the orphan.
+	var status syscall.WaitStatus
+	if _, err := syscall.Wait4(-child.PID(), &status, 0, nil); err != nil {
+		t.Errorf("no orphan was left to reap: %v", err)
 	}
 }

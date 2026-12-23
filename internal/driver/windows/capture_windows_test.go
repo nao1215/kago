@@ -3,7 +3,10 @@
 package windows
 
 import (
+	"bytes"
+	"errors"
 	"image"
+	"image/color"
 	"slices"
 	"testing"
 
@@ -65,4 +68,62 @@ func TestStretch(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestWitnessedCapture proves which render of a window a capture returns:
+// never one torn by PrintWindow while another is to be had.
+func TestWitnessedCapture(t *testing.T) {
+	paint := func(c color.RGBA, white int) *image.RGBA {
+		img := image.NewRGBA(image.Rect(0, 0, 40, 30))
+		for y := range 30 {
+			for x := range 40 {
+				img.SetRGBA(x, y, c)
+				if y < white {
+					img.SetRGBA(x, y, color.RGBA{255, 255, 255, 255})
+				}
+			}
+		}
+		return img
+	}
+	blue, red := color.RGBA{0, 0, 200, 255}, color.RGBA{200, 0, 0, 255}
+	whole := paint(blue, 0)
+	bordered := paint(blue, 0)
+	for x := range 40 {
+		bordered.SetRGBA(x, 0, red)
+	}
+	covered := paint(red, 0)
+	for name, test := range map[string]struct {
+		renders []*image.RGBA
+		screen  *image.RGBA
+		want    *image.RGBA
+		calls   int
+	}{
+		"whole":                {[]*image.RGBA{whole}, whole, whole, 1},
+		"the border differs":   {[]*image.RGBA{whole}, bordered, whole, 1},
+		"torn once":            {[]*image.RGBA{paint(blue, 10), whole}, bordered, whole, 2},
+		"torn twice":           {[]*image.RGBA{paint(blue, 10), paint(blue, 6), whole}, bordered, whole, 3},
+		"covered":              {[]*image.RGBA{whole, whole}, covered, whole, 2},
+		"torn while covered":   {[]*image.RGBA{paint(blue, 10), whole, whole}, covered, whole, 3},
+		"screen not readable":  {[]*image.RGBA{paint(blue, 10), whole, whole}, nil, whole, 3},
+		"changing all through": {[]*image.RGBA{paint(blue, 1), paint(blue, 2), paint(blue, 3), paint(blue, 4)}, covered, paint(blue, 4), 4},
+	} {
+		t.Run(name, func(t *testing.T) {
+			calls := 0
+			got, err := witnessed(func() (*image.RGBA, error) {
+				calls++
+				return test.renders[calls-1], nil
+			}, func() (*image.RGBA, error) {
+				if test.screen == nil {
+					return nil, errors.New("no screen")
+				}
+				return test.screen, nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(got.Pix, test.want.Pix) || calls != test.calls {
+				t.Errorf("the wrong render after %d calls, want %d", calls, test.calls)
+			}
+		})
+	}
 }

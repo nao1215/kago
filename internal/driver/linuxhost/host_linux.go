@@ -91,8 +91,10 @@ func (h *Host) Shutdown(teardown func() []error) error {
 
 // OwnedProcess starts a child in its own process group and owns the group:
 // Stop signals it and Alive reports a process left in it, such as the
-// application a launcher script started before it exited. A descendant that
-// calls setsid or setpgid leaves the group, so kago neither waits for nor
+// application a launcher script started before it exited. A process that
+// exited and was not reaped does not count: in a container whose first
+// process does not reap orphans it stays for good. A descendant that calls
+// setsid or setpgid leaves the group, so kago neither waits for nor
 // signals it.
 func OwnedProcess() process.Options {
 	return process.Options{Attributes: &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}, Stop: func(pid int, force bool) error {
@@ -106,7 +108,12 @@ func OwnedProcess() process.Options {
 		}
 		return err
 	}, Alive: func(pid int) bool {
-		return syscall.Kill(-pid, 0) != syscall.ESRCH
+		if syscall.Kill(-pid, 0) == syscall.ESRCH {
+			return false
+		}
+		// The signal also reaches a zombie.
+		runs, err := groupRuns(context.Background(), "/proc", pid)
+		return err != nil || runs
 	}}
 }
 
