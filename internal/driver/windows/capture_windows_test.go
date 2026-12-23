@@ -3,7 +3,10 @@
 package windows
 
 import (
+	"bytes"
+	"errors"
 	"image"
+	"image/color"
 	"slices"
 	"testing"
 
@@ -65,4 +68,70 @@ func TestStretch(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestWitnessedCapture proves which render of a window a capture returns:
+// never one torn by PrintWindow while another is to be had.
+func TestWitnessedCapture(t *testing.T) {
+	paint := func(c color.RGBA, white int) *image.RGBA {
+		img := image.NewRGBA(image.Rect(0, 0, 40, 30))
+		for y := range 30 {
+			for x := range 40 {
+				img.SetRGBA(x, y, c)
+				if y < white {
+					img.SetRGBA(x, y, color.RGBA{255, 255, 255, 255})
+				}
+			}
+		}
+		return img
+	}
+	blue, red := color.RGBA{0, 0, 200, 255}, color.RGBA{200, 0, 0, 255}
+	whole := paint(blue, 0)
+	bordered := paint(blue, 0)
+	for x := range 40 {
+		bordered.SetRGBA(x, 0, red)
+	}
+	covered := paint(red, 0)
+	// clock is the window with n pixels of a clock the screen has drawn on.
+	clock := func(n int) *image.RGBA {
+		img := paint(blue, 0)
+		for x := range n {
+			img.SetRGBA(x+5, 20, red)
+		}
+		return img
+	}
+	for name, test := range map[string]struct {
+		renders []*image.RGBA
+		screen  *image.RGBA
+		want    *image.RGBA
+		calls   int
+	}{
+		"whole":                {[]*image.RGBA{whole}, whole, whole, 1},
+		"the border differs":   {[]*image.RGBA{whole}, bordered, whole, 1},
+		"torn once":            {[]*image.RGBA{paint(blue, 10), whole}, bordered, whole, 2},
+		"torn alike twice":     {[]*image.RGBA{paint(blue, 10), paint(blue, 10), whole}, bordered, whole, 3},
+		"covered":              {[]*image.RGBA{whole, whole, whole}, covered, whole, 3},
+		"torn while covered":   {[]*image.RGBA{paint(blue, 10), whole, whole, whole}, covered, whole, 4},
+		"screen not readable":  {[]*image.RGBA{paint(blue, 10), whole, whole, whole}, nil, whole, 4},
+		"changing all through": {[]*image.RGBA{clock(1), clock(2), clock(3), clock(4), paint(blue, 10)}, whole, clock(1), 5},
+	} {
+		t.Run(name, func(t *testing.T) {
+			calls := 0
+			got, err := witnessed(func() (*image.RGBA, error) {
+				calls++
+				return test.renders[calls-1], nil
+			}, func() (*image.RGBA, error) {
+				if test.screen == nil {
+					return nil, errors.New("no screen")
+				}
+				return test.screen, nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(got.Pix, test.want.Pix) || calls != test.calls {
+				t.Errorf("the wrong render after %d calls, want %d", calls, test.calls)
+			}
+		})
+	}
 }

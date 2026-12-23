@@ -162,7 +162,7 @@ func typeEvents(text string) []input {
 // returns, also when it fails or human input stopped the session.
 func (s *session) Input(ctx context.Context, in driver.Input) error {
 	return s.bounded(ctx, func(ctx context.Context) (err error) {
-		defer func() { err = errors.Join(err, s.input.do(s.input.releaseAll)) }()
+		defer func() { err = errors.Join(err, s.input.do(ctx, s.input.releaseAll)) }()
 		w, err := s.target(ctx)
 		if err != nil {
 			return err
@@ -176,7 +176,7 @@ func (s *session) Input(ctx context.Context, in driver.Input) error {
 		if err != nil {
 			return err
 		}
-		if err := s.input.do(func() error { return s.input.attach(thread) }); err != nil {
+		if err := s.input.do(ctx, func() error { return s.input.attach(thread) }); err != nil {
 			return err
 		}
 		var held []input
@@ -187,7 +187,7 @@ func (s *session) Input(ctx context.Context, in driver.Input) error {
 			}
 			held = append(held, press(k))
 		}
-		if err := s.inject(held); err != nil {
+		if err := s.inject(ctx, held); err != nil {
 			return err
 		}
 		switch in.Kind {
@@ -196,9 +196,9 @@ func (s *session) Input(ctx context.Context, in driver.Input) error {
 			if err != nil {
 				return err
 			}
-			return s.inject(events)
+			return s.inject(ctx, events)
 		case driver.Type:
-			return s.inject(typeEvents(in.Text))
+			return s.inject(ctx, typeEvents(in.Text))
 		default:
 			return s.pointer(ctx, w, in)
 		}
@@ -206,11 +206,11 @@ func (s *session) Input(ctx context.Context, in driver.Input) error {
 }
 
 // inject sends events on the input thread, unless human input stopped the session.
-func (s *session) inject(events []input) error {
+func (s *session) inject(ctx context.Context, events []input) error {
 	if err := s.monitor.interrupted(); err != nil {
 		return err
 	}
-	return s.input.do(func() error { return s.input.send(events) })
+	return s.input.do(ctx, func() error { return s.input.send(events) })
 }
 
 // pointer moves to the first point in the client area of w and clicks,
@@ -234,20 +234,20 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input) err
 		if len(p) != 4 {
 			return fmt.Errorf("drag needs four coordinates")
 		}
-		if err := s.inject([]input{button(mouseLeftDown, 0)}); err != nil {
+		if err := s.inject(ctx, []input{button(mouseLeftDown, 0)}); err != nil {
 			return err
 		}
-		s.pointerEvent("drag press")
+		s.pointerEvent(ctx, "drag press")
 		release := func() error {
-			err := s.inject([]input{button(mouseLeftUp, 0)})
-			s.pointerEvent("drag release")
+			err := s.inject(ctx, []input{button(mouseLeftUp, 0)})
+			s.pointerEvent(ctx, "drag release")
 			return err
 		}
 		for i, q := range driver.DragPath(p) {
 			if err := s.moveTo(ctx, at(q.X, q.Y)); err != nil {
 				return errors.Join(err, release())
 			}
-			s.pointerEvent(fmt.Sprintf("drag move %d", i+1))
+			s.pointerEvent(ctx, fmt.Sprintf("drag move %d", i+1))
 		}
 		// The press and the moves go through the attachment Input made,
 		// with no fence between them. A fence detaches the input thread,
@@ -268,7 +268,7 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input) err
 		if err := driver.Pause(ctx, releaseGap); err != nil {
 			return errors.Join(err, release())
 		}
-		err := s.input.do(s.input.detach)
+		err := s.input.do(ctx, s.input.detach)
 		if err == nil {
 			err = s.fence(ctx)
 		}
@@ -280,10 +280,10 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input) err
 		if len(p) != 3 {
 			return fmt.Errorf("wheel needs three values")
 		}
-		return s.inject(wheelEvents(p[2]))
+		return s.inject(ctx, wheelEvents(p[2]))
 	case driver.Click:
-		err := s.inject(clickEvents(in.Button, in.Count, tickCount()))
-		s.pointerEvent("click")
+		err := s.inject(ctx, clickEvents(in.Button, in.Count, tickCount()))
+		s.pointerEvent(ctx, "click")
 		return err
 	default:
 		return fmt.Errorf("unknown input %q", in.Kind)
@@ -353,7 +353,7 @@ func (s *session) moveTo(ctx context.Context, to image.Point) error {
 		return int32(((v-origin)*65535 + (size-1)/2) / (size - 1))
 	}
 	move := input{kind: inputMouse, mouse: mouseInput{dx: normal(to.X, x, width), dy: normal(to.Y, y, height), flags: mouseMove | mouseAbsolute | mouseVirtual}}
-	if err := s.inject([]input{move}); err != nil {
+	if err := s.inject(ctx, []input{move}); err != nil {
 		return err
 	}
 	var at point
@@ -407,7 +407,7 @@ func (s *session) fence(ctx context.Context) error {
 	if err != nil || !inJob(ids, pid) {
 		return err
 	}
-	return s.input.do(func() (err error) {
+	return s.input.do(ctx, func() (err error) {
 		// A no-op after Input sent to this thread: attaching now would
 		// reset the key state under the input left to read.
 		if err := s.input.attach(thread); err != nil {
@@ -455,14 +455,14 @@ const virtualLeftButton = 0x01
 // application thread's. The two can differ while the application has not
 // read the input yet, or after an attachment changed; a drag that selects
 // nothing in one application but not another needs both to tell why.
-func (s *session) pointerEvent(part string) {
+func (s *session) pointerEvent(ctx context.Context, part string) {
 	var at point
 	// #nosec G103 -- GetCursorPos writes the POINT it is given.
 	cursor := check(procGetCursorPos, uintptr(unsafe.Pointer(&at))) == nil
 	system := value(procGetAsyncKeyState, virtualLeftButton)&0x8000 != 0
 	var thread bool
 	var attached uint32
-	if err := s.input.do(func() error {
+	if err := s.input.do(ctx, func() error {
 		thread = value(procGetKeyState, virtualLeftButton)&0x8000 != 0
 		attached = s.input.attached
 		return nil

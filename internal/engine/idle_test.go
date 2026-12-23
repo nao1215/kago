@@ -7,11 +7,13 @@ import (
 	"image/color"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/fsnotify/fsnotify"
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/process"
 	"github.com/nao1215/kago/internal/spec"
@@ -631,6 +633,117 @@ func TestEmptyEqualsWaitsForAnEmptyFile(t *testing.T) {
 		}
 		if _, err := waitFile(context.Background(), testWorkdir(t, path), probe); err != nil {
 			t.Fatalf("%s: equals '' rejected the empty file: %v", name, err)
+		}
+	}
+}
+
+// TestObserveAddsNoWatchForItsOwnFile proves that a write to the probe file
+// does not add its directory to the watcher again.
+// On Windows the add waits, without a deadline, for the goroutine that hands
+// out the events, and that goroutine waits for the event loop calling it.
+func TestObserveAddsNoWatchForItsOwnFile(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "busy")
+	if err := os.WriteFile(path, []byte("idle"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	idle := "idle"
+	w, err := newFileWait(testWorkdir(t, dir), spec.Probe{Scope: "app.idle", Path: path, Equals: &idle, Hold: time.Second, Timeout: time.Second}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Adding to a closed watcher fails, so an add shows as an error.
+	if err := w.close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.observe(context.Background(), fsnotify.Event{Name: path, Op: fsnotify.Write}); err != nil {
+		t.Errorf("a write to the probe file: %v", err)
+	}
+	if err := w.observe(context.Background(), fsnotify.Event{Name: dir, Op: fsnotify.Remove}); !errors.Is(err, fsnotify.ErrClosed) {
+		t.Errorf("a replaced parent is watched: got %v, want %v", err, fsnotify.ErrClosed)
+	}
+}
+
+// TestRewatchAddsADirectoryOnce proves that a parent created and removed
+// again before its event arrives does not add the directory above it a second
+// time, and that a watched directory replaced by another is added again.
+func TestRewatchAddsADirectoryOnce(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "state", "busy")
+	w, err := newFileWait(testWorkdir(t, dir), spec.Probe{Scope: "app.idle", Path: path, Hold: time.Second, Timeout: time.Second}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !w.watched[dir] {
+		t.Fatalf("watched %v, want %q", w.watched, dir)
+	}
+	// Adding to a closed watcher fails, so an add shows as an error. A
+	// missing directory fails the same way, so it is there for the second.
+	if err := w.close(); err != nil {
+		t.Fatal(err)
+	}
+	w.state.probe.Path = filepath.Join(dir, "busy")
+	if err := w.watch(); err != nil {
+		t.Errorf("a watched directory was added again: %v", err)
+	}
+	if err := w.observe(context.Background(), fsnotify.Event{Name: dir, Op: fsnotify.Create}); err != nil {
+		t.Errorf("the event of a directory already added again: %v", err)
+	}
+	if err := w.observe(context.Background(), fsnotify.Event{Name: dir, Op: fsnotify.Remove}); !errors.Is(err, fsnotify.ErrClosed) {
+		t.Errorf("a replaced directory is watched again: got %v, want %v", err, fsnotify.ErrClosed)
+	}
+}
+
+// TestFileWaitKeepsItsTimeoutUnderWrites proves that the wait keeps its
+// timeout while the application writes the probe file and
+// others beside it as fast as it can. On Windows it once never returned.
+func TestFileWaitKeepsItsTimeoutUnderWrites(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "busy")
+	if err := os.WriteFile(path, []byte("busy"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stop := make(chan struct{})
+	var writers sync.WaitGroup
+	for i := range 4 {
+		writers.Go(func() {
+			for n := 0; ; n++ {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				name := path
+				if i > 0 {
+					name = filepath.Join(dir, "other"+strconv.Itoa(i)+"-"+strconv.Itoa(n%50))
+				}
+				// A write that meets another open of the file fails on
+				// Windows; the next one follows at once.
+				_ = os.WriteFile(name, []byte("busy"), 0o600) //nolint:errcheck // see above
+			}
+		})
+	}
+	defer writers.Wait()
+	defer close(stop)
+	idle := "idle"
+	work := testWorkdir(t, dir)
+	for range 5 {
+		done := make(chan error, 1)
+		go func() {
+			_, err := waitFile(context.Background(), work, spec.Probe{Scope: "app.idle", Path: path, Equals: &idle, Hold: 50 * time.Millisecond, Timeout: 300 * time.Millisecond})
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			if err == nil {
+				t.Fatal("the wait accepted a file that never held")
+			}
+			t.Log(err)
+		case <-time.After(20 * time.Second):
+			t.Fatal("the wait outlived its 300ms timeout by 20s")
 		}
 	}
 }

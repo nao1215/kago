@@ -43,7 +43,7 @@ func TestHumanInputStopsTheSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	shift := namedKeys["shift"]
-	if err := s.inject([]input{press(shift)}); err != nil {
+	if err := s.inject(t.Context(), []input{press(shift)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := poll(ctx, func() (bool, error) { return s.monitor.injected.Load() > 0 && keyDown(shift.code), nil }, nil); err != nil {

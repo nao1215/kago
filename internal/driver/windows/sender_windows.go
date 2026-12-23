@@ -3,12 +3,16 @@
 package windows
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"runtime"
 	"slices"
+	"sync/atomic"
+	"time"
 	"unsafe"
 
+	"github.com/nao1215/kago/internal/driver"
 	win "golang.org/x/sys/windows"
 )
 
@@ -19,10 +23,15 @@ import (
 // the keys and buttons it holds down, so every exit path can release them.
 type sender struct {
 	// thread is the input thread's ID.
-	thread   uint32
-	work     chan func()
+	thread uint32
+	work   chan func()
+	// quit ends the thread. work stays open, as human input can ask for a
+	// release while the session closes.
+	quit     chan struct{}
 	done     chan struct{}
 	blocking bool
+	// stuck is set from a call given up until the thread finishes one.
+	stuck atomic.Bool
 	// held lists the virtual keys and button masks pressed and not
 	// released; only the sender's thread touches it.
 	held []heldInput
@@ -44,7 +53,7 @@ type heldInput struct {
 // startSender starts the input thread and returns once it runs, with input
 // blocked when blocking is set.
 func startSender(blocking bool) (*sender, error) {
-	s := &sender{work: make(chan func()), done: make(chan struct{}), blocking: blocking}
+	s := &sender{work: make(chan func()), quit: make(chan struct{}), done: make(chan struct{}), blocking: blocking}
 	ready := make(chan error, 1)
 	go s.run(ready)
 	if err := <-ready; err != nil {
@@ -67,8 +76,13 @@ func (s *sender) run(ready chan<- error) {
 		}
 	}
 	ready <- nil
-	for f := range s.work {
-		f()
+	for running := true; running; {
+		select {
+		case f := <-s.work:
+			f()
+		case <-s.quit:
+			running = false
+		}
 	}
 	// What is left held is released whatever the result; nobody waits for it.
 	if errors.Join(s.detach(), s.releaseAll()) != nil || s.blocking {
@@ -76,21 +90,73 @@ func (s *sender) run(ready chan<- error) {
 	}
 }
 
-// do runs f on the input thread and returns its error.
-func (s *sender) do(f func() error) error {
+// answerGrace is how long past its deadline a call on the input thread is
+// waited for: one that watches the deadline itself, as a fence does, then
+// says what it waited for, and held keys are released after a step that ran
+// out of time.
+const answerGrace = 2 * time.Second
+
+// do runs f on the input thread and returns its error, or
+// driver.ErrNoAnswer once answerGrace passed after the end of ctx. A window
+// whose thread reads no messages holds up SetForegroundWindow for as long:
+// one that slept for 20 s kept kago for 18.5 s (windows-2025, 2026-12-24),
+// and one that hangs would keep it for good. An abandoned f still runs to
+// its end, so it must not write to what its caller reads after an error.
+// While the thread is stuck in one, later calls past their deadline get no
+// grace, so what a step does to clean up adds nothing to its time; stop
+// releases what is still held.
+func (s *sender) do(ctx context.Context, f func() error) error {
 	result := make(chan error, 1)
-	select {
-	case s.work <- func() { result <- f() }:
-	case <-s.done:
-		return errors.New("the input thread ended")
+	work, expired := s.work, ctx.Done()
+	var late <-chan struct{}
+	giveUp := func() error {
+		s.stuck.Store(true)
+		return fmt.Errorf("%w: a window that reads no messages holds up kago's input thread: %w", driver.ErrNoAnswer, ctx.Err())
 	}
-	return <-result
+	for {
+		select {
+		case work <- func() {
+			err := f()
+			s.stuck.Store(false)
+			result <- err
+		}:
+			work = nil
+		case err := <-result:
+			return err
+		case <-s.done:
+			// The thread ends only between two calls.
+			select {
+			case err := <-result:
+				return err
+			default:
+				return errors.New("the input thread ended")
+			}
+		case <-expired:
+			if s.stuck.Load() {
+				return giveUp()
+			}
+			expired = nil
+			grace, cancel := context.WithTimeout(context.WithoutCancel(ctx), answerGrace)
+			defer cancel()
+			late = grace.Done()
+		case <-late:
+			return giveUp()
+		}
+	}
 }
 
-// stop releases every held key and button, lifts a block and ends the thread.
+// stop releases every held key and button, lifts a block and ends the
+// thread. The session stopped the application before, which frees a call
+// that waited for its window; a thread another program's window still holds
+// up is given up.
 func (s *sender) stop() {
-	close(s.work)
-	<-s.done
+	close(s.quit)
+	ctx, cancel := context.WithTimeout(context.Background(), answerGrace)
+	defer cancel()
+	select {
+	case <-s.done:
+	case <-ctx.Done():
+	}
 }
 
 // send injects events in one SendInput call, so no other input interleaves

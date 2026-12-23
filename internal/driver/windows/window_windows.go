@@ -369,7 +369,7 @@ func (s *session) foreground(ctx context.Context, h win.HWND) error {
 			return true, nil
 		}
 		var err error
-		if refused, err = s.raise(h, attempts > 0 && s.ActiveClient() == 0); err != nil {
+		if refused, err = s.raise(ctx, h, attempts > 0 && s.ActiveClient() == 0); err != nil {
 			return false, err
 		}
 		attempts++
@@ -415,8 +415,9 @@ func ownedBy(w, target win.HWND, owner func(win.HWND) win.HWND) bool {
 // the key state of an application thread with input left to read. Windows
 // may grant the request without the attachment, so a failed attach is
 // returned as refused, for the diagnostic, and not as an error.
-func (s *session) raise(h win.HWND, tap bool) (refused, err error) {
-	err = s.input.do(func() error {
+func (s *session) raise(ctx context.Context, h win.HWND, tap bool) (refused, err error) {
+	var attached error
+	err = s.input.do(ctx, func() error {
 		if tap {
 			alt := namedKeys["alt"]
 			if err := s.input.send([]input{press(alt), release(alt)}); err != nil {
@@ -426,11 +427,14 @@ func (s *session) raise(h win.HWND, tap bool) (refused, err error) {
 		var pid uint32
 		thread, err := win.GetWindowThreadProcessId(win.GetForegroundWindow(), &pid)
 		if err == nil {
-			refused = s.input.attach(thread)
+			attached = s.input.attach(thread)
 		}
 		value(procBringWindowToTop, uintptr(h))
 		value(procSetForegroundWindow, uintptr(h))
 		return nil
 	})
-	return refused, err
+	if err != nil {
+		return nil, err
+	}
+	return attached, nil
 }

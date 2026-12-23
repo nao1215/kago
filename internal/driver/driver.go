@@ -470,19 +470,3 @@ func (e exitedError) Error() string {
 
 // Unwrap makes the error ErrExited and the exit status.
 func (e exitedError) Unwrap() []error { return []error{ErrExited, e.exit} }
-
-type noWindowWaitKey struct{}
-
-// WithoutWindowWait makes Capture report ErrWindowUnavailable instead of
-// waiting for the selected client to map. A trace frame uses it: it records
-// the step and must not hold the scenario for a window the step hid.
-func WithoutWindowWait(ctx context.Context) context.Context {
-	return context.WithValue(ctx, noWindowWaitKey{}, true)
-}
-
-// WaitsForWindow reports whether Capture may wait for the selected client to
-// map: false under WithoutWindowWait.
-func WaitsForWindow(ctx context.Context) bool {
-	skip, ok := ctx.Value(noWindowWaitKey{}).(bool)
-	return !ok || !skip
-}

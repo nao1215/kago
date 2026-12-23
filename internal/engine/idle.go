@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,6 +36,8 @@ func waitFile(ctx context.Context, work *workdir, p spec.Probe) (_ time.Time, er
 // the timeout names it.
 type fileWait struct {
 	watcher *fsnotify.Watcher
+	// watched holds the directories in the watcher, less those that may be gone.
+	watched map[string]bool
 	state   fileHold
 }
 
@@ -45,22 +48,118 @@ func newFileWait(work *workdir, p spec.Probe, requireChange bool) (*fileWait, er
 	}
 	timer := time.NewTimer(p.Hold)
 	timer.Stop()
-	w := &fileWait{watcher: watcher, state: fileHold{work: work, probe: p, timer: timer, requireChange: requireChange}}
+	w := &fileWait{watcher: watcher, watched: map[string]bool{}, state: fileHold{work: work, probe: p, timer: timer, requireChange: requireChange}}
 	if err := w.watch(); err != nil {
 		return nil, errors.Join(fmt.Errorf("%s.file directory: %w", p.Scope, err), w.close())
 	}
 	return w, nil
 }
 
-// watch watches the nearest existing directory above the probe file.
+// watch watches the nearest existing directory above the probe file, unless
+// the watcher already does: adding a directory twice made fsnotify start a
+// second read into the buffer of the first on Windows, which it reported as
+// missed events ("assumed buffer larger than it is").
 func (r *fileWait) watch() error {
-	return watchParent(r.watcher, r.state.probe.Path)
+	dir := filepath.Dir(r.state.probe.Path)
+	for !r.watched[dir] {
+		err := r.watcher.Add(dir)
+		if err == nil {
+			r.watched[dir] = true
+			return nil
+		}
+		if !os.IsNotExist(err) {
+			return err
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return err
+		}
+		dir = parent
+	}
+	return nil
 }
 
-// close stops the hold timer and the watcher.
+// closeLimit bounds the end of a watcher.
+const closeLimit = 2 * time.Second
+
+// close stops the hold timer and the watcher. On Windows, a watcher that
+// reports an error at that moment never answers its Close: the error takes
+// the message meant for it (fsnotify v1.10.1, sendError). The wait has its
+// result by then, so close gives such a watcher up instead of hanging.
 func (r *fileWait) close() error {
 	r.state.timer.Stop()
-	return r.watcher.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), closeLimit)
+	defer cancel()
+	err := r.apart(ctx, r.watcher.Close, func(fsnotify.Event) {}, func(error) {})
+	if ctx.Err() != nil {
+		return nil
+	}
+	return err
+}
+
+// apart runs call, which adds to the watcher or closes it, and passes on
+// what the watcher sends until call returns or ctx ends. On Windows, one
+// goroutine of the watcher both sends events and errors and answers such
+// calls, so a caller that only waited for the answer while a send waited for
+// the caller hung for good, past every timeout.
+func (r *fileWait) apart(ctx context.Context, call func() error, event func(fsnotify.Event), failure func(error)) error {
+	done := make(chan error, 1)
+	go func() { done <- call() }()
+	events, failures := r.watcher.Events, r.watcher.Errors
+	for {
+		select {
+		case err := <-done:
+			return err
+		case <-ctx.Done():
+			return ctx.Err()
+		case e, ok := <-events:
+			if !ok {
+				events = nil
+				continue
+			}
+			event(e)
+		case err, ok := <-failures:
+			if !ok {
+				failures = nil
+				continue
+			}
+			failure(err)
+		}
+	}
+}
+
+// rewatch watches the nearest existing directory above the probe file after
+// event named one of its parents, and again when another such event came
+// meanwhile.
+func (r *fileWait) rewatch(ctx context.Context, event fsnotify.Event) error {
+	for pending := []fsnotify.Event{event}; len(pending) > 0; {
+		for _, e := range pending {
+			// The event can be the end of a watched directory or of one above
+			// it; one created there again needs a watch of its own.
+			if e.Has(fsnotify.Remove | fsnotify.Rename) {
+				maps.DeleteFunc(r.watched, func(dir string, _ bool) bool { return fileEvent(e.Name, dir) })
+			}
+		}
+		pending = nil
+		var failed error
+		err := r.apart(ctx, r.watch, func(e fsnotify.Event) {
+			if r.parentEvent(e) {
+				pending = append(pending, e)
+			}
+		}, func(err error) {
+			failed = errors.Join(failed, err)
+		})
+		if err := errors.Join(err, failed); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// parentEvent reports whether the event names a directory above the probe file.
+func (r *fileWait) parentEvent(event fsnotify.Event) bool {
+	path := r.state.probe.Path
+	return fileEvent(event.Name, path) && filepath.Clean(event.Name) != filepath.Clean(path)
 }
 
 func (r *fileWait) wait(ctx context.Context) (time.Time, error) {
@@ -73,10 +172,7 @@ func (r *fileWait) wait(ctx context.Context) (time.Time, error) {
 	for {
 		select {
 		case <-ctx.Done():
-			if r.state.requireChange && !r.state.changed {
-				return time.Time{}, fmt.Errorf("%s.file %s: the file did not change after the input: %w", p.Scope, p.Path, ctx.Err())
-			}
-			return time.Time{}, fmt.Errorf("%s.file %s: %w (last observed value: %s)", p.Scope, p.Path, ctx.Err(), r.state.observed)
+			return time.Time{}, r.expired(ctx.Err())
 		case err, ok := <-r.watcher.Errors:
 			if !ok {
 				return time.Time{}, fmt.Errorf("%s.file watcher closed", p.Scope)
@@ -86,7 +182,11 @@ func (r *fileWait) wait(ctx context.Context) (time.Time, error) {
 			if !ok {
 				return time.Time{}, fmt.Errorf("%s.file watcher closed", p.Scope)
 			}
-			if err := r.observe(event); err != nil {
+			if err := r.observe(ctx, event); err != nil {
+				if ctx.Err() != nil {
+					// An add given up may still run, so no other event is handled.
+					return time.Time{}, r.expired(ctx.Err())
+				}
 				return time.Time{}, err
 			}
 		case <-r.state.clock:
@@ -100,13 +200,25 @@ func (r *fileWait) wait(ctx context.Context) (time.Time, error) {
 	}
 }
 
-func (r *fileWait) observe(event fsnotify.Event) error {
+// expired says what the wait saw when it ran out of time.
+func (r *fileWait) expired(err error) error {
+	p := r.state.probe
+	if r.state.requireChange && !r.state.changed {
+		return fmt.Errorf("%s.file %s: the file did not change after the input: %w", p.Scope, p.Path, err)
+	}
+	return fmt.Errorf("%s.file %s: %w (last observed value: %s)", p.Scope, p.Path, err, r.state.observed)
+}
+
+func (r *fileWait) observe(ctx context.Context, event fsnotify.Event) error {
 	if !fileEvent(event.Name, r.state.probe.Path) {
 		return nil
 	}
-	// The event can have created a parent.
-	if err := r.watch(); err != nil {
-		return err
+	// The event can have created a parent. An event of the file itself shows
+	// that its directory is watched.
+	if r.parentEvent(event) {
+		if err := r.rewatch(ctx, event); err != nil {
+			return err
+		}
 	}
 	// Any intervening write invalidates continuity even if the final text agrees.
 	r.state.changed = true
@@ -189,25 +301,6 @@ func fileEvent(event, path string) bool {
 	event = filepath.Clean(event)
 	path = filepath.Clean(path)
 	return event == path || strings.HasPrefix(path, event+string(filepath.Separator))
-}
-
-// watchParent watches the nearest existing directory above path.
-func watchParent(watcher *fsnotify.Watcher, path string) error {
-	dir := filepath.Dir(path)
-	for {
-		err := watcher.Add(dir)
-		if err == nil {
-			return nil
-		}
-		if !os.IsNotExist(err) {
-			return err
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return err
-		}
-		dir = parent
-	}
 }
 
 // awaitIdle holds a shot until app.idle holds again, so an application that

@@ -122,7 +122,7 @@ func (s *session) interrupt() {
 	go func() {
 		// A failed release leaves keys down, which only a person can see; the
 		// run already stops with the human input error.
-		if err := s.input.do(s.input.releaseAll); err != nil {
+		if err := s.input.do(context.Background(), s.input.releaseAll); err != nil {
 			s.sampling.Notify()
 		}
 	}()

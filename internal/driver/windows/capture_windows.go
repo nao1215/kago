@@ -3,6 +3,7 @@
 package windows
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -23,6 +24,8 @@ import (
 // renders DirectComposition content. Other windows contribute their client
 // areas, not their frames. A window that reports another DPI than the
 // monitor's is rendered at its own scale and stretched to its client area.
+// Under driver.WithWitness the screen is compared with the frame, as
+// witnessed describes; it is never what Capture returns.
 func (s *session) Capture(ctx context.Context) (frame *image.RGBA, err error) {
 	err = s.bounded(ctx, func(ctx context.Context) error {
 		w, err := s.target(ctx)
@@ -37,10 +40,95 @@ func (s *session) Capture(ctx context.Context) (frame *image.RGBA, err error) {
 		if err := s.checkDPI(); err != nil {
 			return err
 		}
-		frame, err = composite(ctx, w, windows, s.dpi)
+		render := func() (*image.RGBA, error) {
+			return composite(ctx, w, windows, s.dpi)
+		}
+		if !driver.WantsWitness(ctx) {
+			frame, err = render()
+			return err
+		}
+		frame, err = witnessed(render, func() (*image.RGBA, error) {
+			return screenRegion(w.client)
+		})
 		return err
 	})
 	return frame, err
+}
+
+// captureTries bounds the renders of one capture, and equalRenders is how
+// many in a row count without the screen.
+const (
+	captureTries = 5
+	equalRenders = 3
+)
+
+// witnessed returns a render of a window that the screen vouches for.
+// PrintWindow now and then returns a frame that is white from the top to
+// some pixel, while the screen shows the whole window: 83 of 19,400 captures
+// of a gpui window on windows-2025 (2026-12-24). So a render counts when the
+// screen shows the same. When the screen cannot tell, as with another
+// program's window or the frame of a dialog over it, equalRenders equal
+// renders in a row count; two are too few, as 1 of 82 white frames was
+// followed by one white to the same pixel. A window that keeps changing
+// meets neither, and its render nearest to the screen is returned. That one
+// can still be white, as 1 of 15 such captures was, but a shot follows
+// settling. The look at the screen takes about as long as the render, so only
+// captures that ask for it get one: with it, captures of an animation came
+// so late that a measured 251 ms read 566 ms.
+func witnessed(render, screen func() (*image.RGBA, error)) (*image.RGBA, error) {
+	var last, nearest *image.RGBA
+	equal, fewest := 0, 0
+	for range captureTries {
+		frame, err := render()
+		if err != nil {
+			return nil, err
+		}
+		// A screen that cannot be read vouches for nothing.
+		differing := frame.Rect.Dx() * frame.Rect.Dy()
+		if shown, err := screen(); err == nil {
+			differing = differingInside(frame, shown)
+		}
+		if differing == 0 {
+			return frame, nil
+		}
+		if last != nil && last.Rect == frame.Rect && bytes.Equal(last.Pix, frame.Pix) {
+			equal++
+		} else {
+			equal = 1
+		}
+		if equal == equalRenders {
+			return frame, nil
+		}
+		if nearest == nil || differing <= fewest {
+			nearest, fewest = frame, differing
+		}
+		last = frame
+	}
+	return nearest, nil
+}
+
+// differingInside counts the pixels in which a and b differ, the outermost
+// ones aside, as the desktop draws the window's border over them. Images of
+// different sizes, or with no pixel inside, differ in all of a.
+func differingInside(a, b *image.RGBA) int {
+	w, h := a.Rect.Dx(), a.Rect.Dy()
+	if a.Rect.Size() != b.Rect.Size() || w <= 2 || h <= 2 {
+		return w * h
+	}
+	count := 0
+	for y := 1; y < h-1; y++ {
+		i, j := y*a.Stride+4, y*b.Stride+4
+		rowA, rowB := a.Pix[i:i+(w-2)*4], b.Pix[j:j+(w-2)*4]
+		if bytes.Equal(rowA, rowB) {
+			continue
+		}
+		for x := 0; x < len(rowA); x += 4 {
+			if !bytes.Equal(rowA[x:x+4], rowB[x:x+4]) {
+				count++
+			}
+		}
+	}
+	return count
 }
 
 // composite renders target and then, bottom to top, the shown windows above

@@ -17,6 +17,8 @@ import (
 )
 
 type residentProcess struct {
+	// zombie is a process that exited and was not reaped yet.
+	zombie  bool
 	parent  int
 	group   int
 	pages   uint64
@@ -90,6 +92,29 @@ func GroupMembers(ctx context.Context, root string, pid int) ([]int, error) {
 		return nil, err
 	}
 	return tree(processes, pid), nil
+}
+
+// groupRuns reports whether a process of the process group is left in the proc
+// filesystem at root, zombies left out. The leader answers for the group while
+// it runs; every process is read only once it is gone. One look can miss a
+// process that a launcher started after the listing and before it exited, so
+// only a second look that finds none either says that the group ended.
+func groupRuns(ctx context.Context, root string, group int) (bool, error) {
+	if leader, err := readResident(filepath.Join(root, strconv.Itoa(group), "stat")); err == nil && leader.group == group && !leader.zombie {
+		return true, nil
+	}
+	for range 2 {
+		processes, err := snapshot(ctx, root)
+		if err != nil {
+			return false, err
+		}
+		for _, p := range processes {
+			if p.group == group && !p.zombie {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 // residentTree sums the resident pages of pid, the processes of its process
@@ -171,5 +196,5 @@ func readResident(path string) (residentProcess, error) {
 	if err != nil {
 		return residentProcess{}, err
 	}
-	return residentProcess{parent: parent, group: group, pages: pages, started: fields[19]}, nil
+	return residentProcess{zombie: fields[0] == "Z", parent: parent, group: group, pages: pages, started: fields[19]}, nil
 }
