@@ -10,7 +10,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - On Windows, a wait for a file (`app.idle`, `wait: {file}`, `record.until.file`) keeps its timeout while the application writes files. It could hang for good, or fail with "Windows system assumed buffer larger than it is".
-- On Windows, a shot no longer fails because the system returned a frame that is white at the top. kago compares each capture with the screen and takes it again when they differ.
+- On Windows, a shot no longer fails because the system returned a frame that is white at the top. kago compares each shot with the screen and takes it again when they differ.
 - On Windows, a step fails when the application's window has stopped responding. kago waited until the window answered.
 - On Windows, using your mouse or keyboard at the moment a scenario ends no longer crashes kago.
 - On Linux, an application that quits in a container without an init process counts as stopped. The scenario took up to 3 seconds longer and was reported as a forced stop, or failed when it set `app.quit`.

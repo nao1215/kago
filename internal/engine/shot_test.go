@@ -703,3 +703,33 @@ func TestJEditShotWaitsForDialogLayout(t *testing.T) {
 		t.Fatal("missing jedit-dialog scenario")
 	})
 }
+
+// witnessDriver counts the captures that ask to be checked against the screen.
+type witnessDriver struct {
+	*fakeDriver
+	checked, plain int
+}
+
+func (w *witnessDriver) Capture(ctx context.Context) (*image.RGBA, error) {
+	if driver.WantsWitness(ctx) {
+		w.checked++
+	} else {
+		w.plain++
+	}
+	return w.fakeDriver.Capture(ctx)
+}
+
+// TestOnlyShotsAskForAWitness proves that the frame a shot compares or
+// approves is checked against the screen, and that settling's captures are
+// not, as the check would make them late.
+func TestOnlyShotsAskForAWitness(t *testing.T) {
+	for _, update := range []bool{true, false} {
+		suite, options := makeSpec(t)
+		options.Update = update
+		d := &witnessDriver{fakeDriver: newFake()}
+		Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
+		if d.checked != 1 || d.plain == 0 {
+			t.Errorf("update %t: %d captures checked and %d plain, want 1 checked", update, d.checked, d.plain)
+		}
+	}
+}

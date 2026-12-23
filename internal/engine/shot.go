@@ -60,7 +60,7 @@ func (r *stepRecording) unchangedAfterInput() bool {
 
 // shot checks a checkpoint against its baseline or approves it.
 func (e *execution) shot(ctx context.Context, s spec.Shot, t *Trace, subject bool) error {
-	cur, err := e.device.Capture(ctx)
+	cur, err := e.device.Capture(driver.WithWitness(ctx))
 	if err != nil {
 		return err
 	}
