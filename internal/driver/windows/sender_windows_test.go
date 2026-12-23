@@ -72,7 +72,16 @@ func TestRaiseGivesUpAHungWindow(t *testing.T) {
 	const title = "kago hung window"
 	// The window takes its title immediately before its thread sleeps.
 	script := `Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Add_Shown({ $f.Text = '` + title + `'; [Threading.Thread]::Sleep(60000) }); [void]$f.ShowDialog()`
-	app, err := process.Start(t.Context(), "powershell", []string{"-NoProfile", "-Command", script}, os.Environ(), "", process.NewLog())
+	owner, err := newJob()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := owner.close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	app, err := process.Start(t.Context(), "powershell", []string{"-NoProfile", "-Command", script}, os.Environ(), "", process.NewLog(), owner.owned())
 	if err != nil {
 		t.Fatal(err)
 	}
