@@ -83,8 +83,9 @@ func (w *witness) vouch(frame *image.RGBA) *image.RGBA {
 // program's window or the frame of a dialog over it, equalRenders equal
 // renders in a row count; two are too few, as 1 of 82 white frames was
 // followed by one white to the same pixel. A window that keeps changing
-// meets neither, and its render nearest to the screen is returned, which a
-// white one is not.
+// meets neither, and its render nearest to the screen is returned. That one
+// can still be white, as 1 of 15 such captures was; settling sees it as one
+// more change, and a shot follows settling.
 func (w *witness) witnessed(render, screen func() (*image.RGBA, error)) (*image.RGBA, error) {
 	var last, nearest *image.RGBA
 	equal, fewest := 0, 0
