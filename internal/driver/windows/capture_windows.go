@@ -39,7 +39,7 @@ func (s *session) Capture(ctx context.Context) (frame *image.RGBA, err error) {
 		if err := s.checkDPI(); err != nil {
 			return err
 		}
-		frame, err = witnessed(func() (*image.RGBA, error) {
+		frame, err = s.seen.witnessed(func() (*image.RGBA, error) {
 			return composite(ctx, w, windows, s.dpi)
 		}, func() (*image.RGBA, error) {
 			return screenRegion(w.client)
@@ -56,6 +56,25 @@ const (
 	equalRenders = 3
 )
 
+// witness remembers the last frame it vouched for: a render equal to it needs
+// no look at the screen, which takes longer than the render. Most captures of
+// a settling window are.
+type witness struct {
+	size image.Point
+	pix  []byte
+}
+
+// knows reports whether frame is the last one vouched for.
+func (w *witness) knows(frame *image.RGBA) bool {
+	return w.pix != nil && w.size == frame.Rect.Size() && bytes.Equal(w.pix, frame.Pix)
+}
+
+// vouch remembers a copy of frame, which belongs to the caller, and returns frame.
+func (w *witness) vouch(frame *image.RGBA) *image.RGBA {
+	w.size, w.pix = frame.Rect.Size(), append(w.pix[:0], frame.Pix...)
+	return frame
+}
+
 // witnessed returns a render of a window that the screen vouches for.
 // PrintWindow now and then returns a frame that is white from the top to
 // some pixel, while the screen shows the whole window: 83 of 19,400 captures
@@ -66,7 +85,7 @@ const (
 // followed by one white to the same pixel. A window that keeps changing
 // meets neither, and its render nearest to the screen is returned, which a
 // white one is not.
-func witnessed(render, screen func() (*image.RGBA, error)) (*image.RGBA, error) {
+func (w *witness) witnessed(render, screen func() (*image.RGBA, error)) (*image.RGBA, error) {
 	var last, nearest *image.RGBA
 	equal, fewest := 0, 0
 	for range captureTries {
@@ -74,13 +93,16 @@ func witnessed(render, screen func() (*image.RGBA, error)) (*image.RGBA, error) 
 		if err != nil {
 			return nil, err
 		}
+		if w.knows(frame) {
+			return frame, nil
+		}
 		// A screen that cannot be read vouches for nothing.
 		differing := frame.Rect.Dx() * frame.Rect.Dy()
 		if shown, err := screen(); err == nil {
 			differing = differingInside(frame, shown)
 		}
 		if differing == 0 {
-			return frame, nil
+			return w.vouch(frame), nil
 		}
 		if last != nil && last.Rect == frame.Rect && bytes.Equal(last.Pix, frame.Pix) {
 			equal++
@@ -88,7 +110,7 @@ func witnessed(render, screen func() (*image.RGBA, error)) (*image.RGBA, error) 
 			equal = 1
 		}
 		if equal == equalRenders {
-			return frame, nil
+			return w.vouch(frame), nil
 		}
 		if nearest == nil || differing <= fewest {
 			nearest, fewest = frame, differing

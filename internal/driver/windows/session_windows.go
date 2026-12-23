@@ -80,6 +80,8 @@ type session struct {
 	app     *process.Child
 	appLog  *process.Log
 	sel     selection
+	// seen is the last capture the screen vouched for.
+	seen witness
 	// sampling runs watch, which signals Changes, as the monitor's window
 	// events and interrupt do.
 	sampling driver.Watch

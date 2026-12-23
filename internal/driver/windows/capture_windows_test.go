@@ -117,7 +117,8 @@ func TestWitnessedCapture(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			calls := 0
-			got, err := witnessed(func() (*image.RGBA, error) {
+			var seen witness
+			got, err := seen.witnessed(func() (*image.RGBA, error) {
 				calls++
 				return test.renders[calls-1], nil
 			}, func() (*image.RGBA, error) {
@@ -133,5 +134,46 @@ func TestWitnessedCapture(t *testing.T) {
 				t.Errorf("the wrong render after %d calls, want %d", calls, test.calls)
 			}
 		})
+	}
+}
+
+// TestWitnessKnowsItsFrame proves that a capture equal to the last one
+// vouched for does not read the screen, also after the caller changed that
+// frame, and that a white one never passes for it.
+func TestWitnessKnowsItsFrame(t *testing.T) {
+	paint := func(white int) *image.RGBA {
+		img := image.NewRGBA(image.Rect(0, 0, 20, 20))
+		for i := range img.Pix {
+			img.Pix[i] = 100
+			if i < white*img.Stride {
+				img.Pix[i] = 255
+			}
+		}
+		return img
+	}
+	var seen witness
+	looks := 0
+	capture := func(renders ...*image.RGBA) *image.RGBA {
+		t.Helper()
+		got, err := seen.witnessed(func() (*image.RGBA, error) {
+			next := renders[0]
+			renders = renders[1:]
+			return next, nil
+		}, func() (*image.RGBA, error) {
+			looks++
+			return paint(0), nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	first := capture(paint(0))
+	first.Pix[0] = 1
+	if got := capture(paint(0)); looks != 1 || !bytes.Equal(got.Pix, paint(0).Pix) {
+		t.Errorf("the same frame again: %d looks at the screen, want 1", looks)
+	}
+	if got := capture(paint(5), paint(0)); looks != 2 || !bytes.Equal(got.Pix, paint(0).Pix) {
+		t.Errorf("a white frame, then the same: %d looks at the screen, want 2", looks)
 	}
 }
