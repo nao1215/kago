@@ -99,7 +99,7 @@ func newSelection(ctx context.Context, runtime, display string, c driver.Clipboa
 	conn.KeepFDs()
 	stopped, stop := context.WithCancel(context.Background())
 	s := &selection{w: wlwire.NewClient(conn), offers: offers(c), stopped: stopped, stop: stop, done: make(chan struct{})}
-	// A cancelled run does not wait for a compositor that does not answer.
+	// A canceled run does not wait for a compositor that does not answer.
 	interrupt := context.AfterFunc(ctx, func() { s.interrupt() })
 	err = s.set(ctx)
 	interrupt()
