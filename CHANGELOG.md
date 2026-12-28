@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-29
+
 ### Added
 
 - A `clipboard` step puts text, a PNG picture or files on the clipboard, so a spec can test what the application does with a paste. It works on Linux X11 and Wayland, Windows and macOS. On Windows and macOS it replaces what your desktop's clipboard holds.
@@ -382,7 +384,8 @@ Initial release.
 - Runs on Linux only: X11 applications under a headless labwc and Xwayland. kago builds on macOS and Windows, but `kago run` stops there with KGO3003.
 - Release archives for Linux amd64 and arm64 and a .deb package, with a cosign-signed `checksums.txt`, an SPDX SBOM per archive and SLSA build provenance.
 
-[Unreleased]: https://github.com/nao1215/kago/compare/v0.16.2...HEAD
+[Unreleased]: https://github.com/nao1215/kago/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/nao1215/kago/compare/v0.16.2...v0.17.0
 [0.16.2]: https://github.com/nao1215/kago/compare/v0.16.1...v0.16.2
 [0.16.1]: https://github.com/nao1215/kago/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/nao1215/kago/compare/v0.15.0...v0.16.0
