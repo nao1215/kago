@@ -4,6 +4,9 @@ burst-shot.kago.yaml KGO2002: burst-shot.kago.yaml:8: unknown key "shot" in Burs
 burst-window.kago.yaml KGO2002: burst-window.kago.yaml:6: s: burst takes no window; its inputs go to the launch subject and settle once after the last
 button-without-click.kago.yaml KGO2002: button-without-click.kago.yaml:6: s: button and times require click
 channel-range.kago.yaml KGO2002: channel-range.kago.yaml:6: channel: must be in 0..255
+clipboard-image-missing.kago.yaml KGO2002: clipboard-image-missing.kago.yaml:6: s: clipboard.image "missing.png" beside the spec: no such file or directory
+clipboard-no-files.kago.yaml KGO2002: clipboard-no-files.kago.yaml:6: files: must name at least one file
+clipboard-two-kinds.kago.yaml KGO2002: clipboard-two-kinds.kago.yaml:6: Clipboard requires exactly one action or condition, found text and image; split them into steps of their own
 command-metacharacter.kago.yaml KGO2002: command-metacharacter.kago.yaml:2: s: app.command contains the shell metacharacter "|" but shell is not enabled; set shell: true to run it through a shell
 command-missing.kago.yaml KGO2002: command-missing.kago.yaml:2: s: app.command is required
 coordinate-outside.kago.yaml KGO2002: coordinate-outside.kago.yaml:6: s: input coordinate outside client area: x 320 is not below app.size [320, 240]

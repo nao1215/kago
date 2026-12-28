@@ -289,6 +289,9 @@ func (e *execution) action(ctx context.Context, s spec.Step, t *Trace) error {
 	case s.Exec != nil:
 		t.Reason = "exec"
 		return timed(t, func() error { return e.exec(ctx, *s.Exec) })
+	case s.Clipboard != nil:
+		t.Reason = "clipboard"
+		return timed(t, func() error { return e.copy(ctx, *s.Clipboard) })
 	case s.Wait != nil:
 		return timed(t, func() error { return e.wait(ctx, *s.Wait, t) })
 	case s.Shot != nil:

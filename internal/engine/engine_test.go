@@ -28,6 +28,7 @@ type fakeDriver struct {
 	launchErr  error
 	captureErr error
 	launched   driver.App
+	copied     []driver.Clipboard
 	launchHook func(driver.App)
 	// output is what the application wrote.
 	output *process.Log
@@ -48,6 +49,10 @@ func (f *fakeDriver) Launch(_ context.Context, a driver.App) error {
 // Exec runs the command on the host with a's environment over the test's.
 func (f *fakeDriver) Exec(ctx context.Context, a driver.App) ([]byte, error) {
 	return process.RunWith(ctx, a.Dir, process.Environment(os.Environ(), a.Env), process.Options{Verbatim: a.Verbatim}, a.Command, a.Args...)
+}
+func (f *fakeDriver) SetClipboard(_ context.Context, c driver.Clipboard) error {
+	f.copied = append(f.copied, c)
+	return nil
 }
 func (f *fakeDriver) Input(_ context.Context, in driver.Input) error {
 	if in.Text == "red" {

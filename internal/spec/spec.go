@@ -313,24 +313,39 @@ func LoadLines(path string, display driver.Display) (*Spec, []int, error) {
 	return spec, located, nil
 }
 
-// checkSources rejects a fixture whose from cannot be read, resolved beside the spec.
+// checkSources rejects a fixture whose from, and a clipboard step whose
+// image, cannot be read, resolved beside the spec.
 func (s *Spec) checkSources() error {
 	specdir := NewVariables("", s.Path, "")[builtinSpecdir]
 	for _, scenario := range s.Scenarios {
 		vars := Variables{builtinSpecdir: specdir, builtinScenario: scenario.Name}
+		source := func(path string) error {
+			if path == "" || len(vars.unresolved(path)) > 0 {
+				return nil
+			}
+			from, err := resolvers["spec_file"](specdir, vars.Expand(path))
+			if err != nil {
+				return err
+			}
+			return readable(from)
+		}
 		app := s.Resolve(scenario).App
 		for i := range app.Fixtures {
 			f := &app.Fixtures[i]
-			if f.From == "" || len(vars.unresolved(f.From)) > 0 {
-				continue
-			}
-			from, err := resolvers["spec_file"](specdir, vars.Expand(f.From))
-			if err == nil {
-				err = readable(from)
-			}
-			if err != nil {
+			if err := source(f.From); err != nil {
 				return at(f, fmt.Errorf("%s: fixtures[].from %q beside the spec: %w", scenario.Name, f.From, err))
 			}
+		}
+		if err := walkSteps(scenario.Steps, func(step *Step, _ int) error {
+			if step.Clipboard == nil {
+				return nil
+			}
+			if err := source(step.Clipboard.Image); err != nil {
+				return at(step.Clipboard, fmt.Errorf("%s: clipboard.image %q beside the spec: %w", scenario.Name, step.Clipboard.Image, err))
+			}
+			return nil
+		}); err != nil {
+			return err
 		}
 	}
 	return nil

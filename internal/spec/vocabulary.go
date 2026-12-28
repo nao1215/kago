@@ -19,7 +19,7 @@ type Word struct {
 	Expands bool
 }
 
-var step, input, wait, condition = []string{"Step"}, []string{"Step", "Burst"}, []string{"Wait"}, []string{"Wait", "Until"}
+var step, input, wait, condition, copied = []string{"Step"}, []string{"Step", "Burst"}, []string{"Wait"}, []string{"Wait", "Until"}, []string{"Clipboard"}
 
 var vocabulary = []Word{
 	{"version", map[string]string{"Spec": "Version"}, "version", "Schema version, currently 1.", []string{"Spec"}, nil, false},
@@ -72,6 +72,10 @@ var vocabulary = []Word{
 	{"wait", map[string]string{"Step": "Wait"}, "Wait", "One waiting condition: delay, pixels, screen, file or output; all but delay take timeout, and pixels, screen and file also stable_for.", nil, step, false},
 	{"allow_blank", map[string]string{"Shot": "AllowBlank"}, "boolean", "Explicitly permit a uniform checkpoint or an entirely transparent approved image; ignores masks when checking for blank frames.", nil, nil, false},
 	{"exec", map[string]string{"Step": "Exec"}, "Exec", "Runs one command on the host while the application keeps running, in the scenario workdir with the application's environment, so a scenario can test what the application does when files change underneath it: a file removed, moved, touched or made unreadable. A command that exits with a non-zero status or outlives its timeout fails the step. The step does not settle; wait for the application's reaction with a later wait or shot. Write the command alone, or {command, shell, timeout}.", nil, step, false},
+	{"clipboard", map[string]string{"Step": "Clipboard"}, "Clipboard", "Replaces what the clipboard holds, as a copy in another application does, so a scenario can test what the application does with a paste: write text, image or files. A later key such as cmdorctrl-v pastes it. It stays across a restart, until a later clipboard step or a copy in the application. The step does not settle. On Windows and macOS it is the clipboard of the desktop kago runs on, whose content is lost.", nil, step, false},
+	{"text", map[string]string{"Clipboard": "Text"}, "string", "Text to copy.", nil, copied, true},
+	{"image", map[string]string{"Clipboard": "Image"}, "spec_file", "PNG file to copy as a picture, as an image copied in a browser is, resolved relative to the spec file's directory unless absolute.", nil, copied, true},
+	{"files", map[string]string{"Clipboard": "Files"}, "workdir_files", "Files or folders in the scenario workdir to copy as a file manager does. They must exist when the step runs.", nil, copied, true},
 	{"restart", map[string]string{"Step": "Restart"}, "Restart", "Ends the application as kago does when the scenario ends, through app.quit or the close request, and starts it again in the same workdir, so a scenario can check what the application keeps across a restart: its saved state, its session, its database. kago removes the files of app.quit and app.idle first and waits for the restarted application as for the first launch. Write restart: {}.", nil, step, false},
 	{"burst", map[string]string{"Step": "Burst"}, "Burst[]", "Inputs sent back to back, for what an application does when input arrives faster than it draws: kago waits for app.idle once before the first input, settles once after the last, and sends the others without waiting between them. Each input is key, type, click, move, drag or wheel, with its button, times and mods; a wait, shot, exec, restart, repeat or another burst does not belong in one.", nil, step, false},
 	{"shot", map[string]string{"Step": "Shot"}, "Shot", "Approved image comparison or update. With app.idle, the capture waits for the idle file to hold, and settles the screen again after a busy period.", nil, step, false},

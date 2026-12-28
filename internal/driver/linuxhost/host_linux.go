@@ -48,7 +48,9 @@ type Host struct {
 	// Compositor is the owned compositor, nil before it starts.
 	Compositor *process.Child
 	// App is the owned application, nil before it starts.
-	App       *process.Child
+	App *process.Child
+	// selection is what the last clipboard step copied, nil before one.
+	selection *selection
 	closeOnce sync.Once
 	closeErr  error
 }
@@ -83,6 +85,7 @@ func (h *Host) Shutdown(teardown func() []error) error {
 			_, _, err := h.App.Stop()
 			failures = append(failures, err)
 		}
+		failures = append(failures, h.selection.release())
 		failures = append(failures, teardown()...)
 		h.closeErr = errors.Join(append(failures, os.RemoveAll(h.Runtime))...)
 	})

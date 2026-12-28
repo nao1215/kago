@@ -188,10 +188,16 @@ func checkExpansions(scope string, dst reflect.Value, values map[string]ast.Node
 			field = field.Elem()
 		}
 		texts := []string{field.String()}
-		if field.Kind() == reflect.Map {
+		switch field.Kind() {
+		case reflect.Map:
 			texts = texts[:0]
 			for _, k := range field.MapKeys() {
 				texts = append(texts, field.MapIndex(k).String())
+			}
+		case reflect.Slice:
+			texts = texts[:0]
+			for i := range field.Len() {
+				texts = append(texts, field.Index(i).String())
 			}
 		}
 		for _, text := range texts {

@@ -220,6 +220,9 @@ var atagoCounterparts = map[string]string{
 var atagoExceptions = map[string]string{
 	"size":   "atago's size is a file length in bytes; kago's size is the window's client [width, height]",
 	"window": "atago's window is the observation period of an images assertion; kago's window selects the subject or the active client for one step",
+	"text":   "atago's text is the content an assertion or a matcher reads; kago's text is what a clipboard step copies before the application pastes it",
+	"image":  "atago's image is a picture an assertion inspects or the container a service runs; kago's image is a PNG file a clipboard step copies, as a browser's copied picture is",
+	"files":  "atago's files are the parts of an HTTP form upload; kago's files are what a clipboard step copies as a file manager does, for the application to paste",
 	"exec":   "atago's exec in a pty session and kago's exec step run one host command while the program keeps running, with command, shell and timeout and a 10s default; kago's runs in the scenario workdir with the application's environment, and its string form is the short form of the object, which kago's kind table classes as an object",
 	"record": "atago's record is a string labelling the timing of one expect_screen wait, which its own condition completes; a GUI input has no output that completes it, so kago's record is also an object whose until names the completing condition, and the string form is its short form that measures through the input's automatic settling",
 	"type":   "atago's type selects a runner or generator kind; kago's type types literal text, which atago writes with send (send also carries keys, pastes and mouse events that kago keeps as separate actions)",
@@ -243,6 +246,7 @@ var kagoOnly = map[string]string{
 	"channel":      "the largest RGB channel difference still read as equal, for anti-aliasing and GPU rounding that exact text comparison never meets",
 	"percent":      "the share of pixels that may differ beyond channel while a checkpoint still matches, for small rendering differences between runs",
 	"output":       "atago matches the output of a command that ran to its end with stdout and stderr assertions; a GUI application keeps running, so kago waits for its output so far to match, as a file wait waits for a file",
+	"clipboard":    "a terminal program receives a paste as input, which atago sends; a GUI application reads the clipboard itself, in one of several formats, so a scenario needs a step that puts text, a picture or files there",
 	"restart":      "atago runs a command once per step and starts it again with the next run step; a GUI application keeps running through a scenario, so checking what it saves and restores needs a step that ends it and starts it again in the same workdir",
 	"rss_growth":   "atago's max_rss bounds one process's absolute peak memory; a long-running GUI viewer can leak memory across repeated actions, which the ratio of the last to the first resident memory sample of one record shows on any machine",
 	"idle":         "atago's service.ready gates only the start of the run steps; a GUI that reports being busy keeps working after input (rosier loads and decodes a picture off the event loop), so the probe also holds every input, which a busy application may drop or apply to the wrong state, and every shot, which must not capture a busy screen; it gates the whole run, so it is not named ready",
