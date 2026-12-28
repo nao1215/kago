@@ -46,6 +46,21 @@ steps:
 
 Use `cmdorctrl` for Command (`super`) on macOS and Control (`ctrl`) on Windows and Linux. Join modifiers to a key with `-`, as in `cmdorctrl-shift-n`. For a click, move, drag or wheel, put them in `mods`. Each physical modifier can appear only once.
 
+A `clipboard` step puts something on the clipboard, as a copy in another application does. A later key pastes it:
+
+<!-- verify: none: the picture is an example and not in the repository -->
+```yaml
+steps:
+  - clipboard: {image: owl.png} # a PNG beside the spec, as "Copy image" in a browser
+  - key: cmdorctrl-v
+  - clipboard: {files: [photos/owl.png]} # files in the workdir, as copied in a file manager
+  - key: cmdorctrl-v
+  - clipboard: {text: hello}
+  - key: cmdorctrl-v
+```
+
+On Linux each scenario has its own clipboard. On Windows and macOS it is the clipboard of your desktop, and what it held is lost.
+
 kago settles after every input. To send inputs faster than the application draws, as a held key does, put them in a `burst`: kago waits for `app.idle` once, sends them back to back, and settles once after the last. A burst holds only `key`, `type`, `click`, `move`, `drag` and `wheel` inputs.
 
 <!-- verify: part -->

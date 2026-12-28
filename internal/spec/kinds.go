@@ -186,6 +186,7 @@ var (
 	intsType    = reflect.TypeFor[[]int]()
 	pointsType  = reflect.TypeFor[[]Coordinate]()
 	stringsType = reflect.TypeFor[map[string]string]()
+	pathsType   = reflect.TypeFor[[]string]()
 	boolType    = reflect.TypeFor[bool]()
 )
 
@@ -209,15 +210,16 @@ var kinds = map[string]kind{
 		_, err := driver.ParseChord(v.String())
 		return err
 	}, []string{`ctrl-a`, `cmdorctrl-shift-n`, `'-'`, `enter`, `A`, `ctrl+a`, `ctrl-`, `Escape`, `''`}},
-	"modifiers":    modifiers(`[ctrl]`, `[cmdorctrl, shift]`, `[ctrl, shift, alt, super]`, `[banana]`, `[Ctrl]`, `[]`, `[ctrl, ctrl]`, `[1]`, `ctrl`),
-	"strings":      {stringsType, shape(map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}), nil, []string{`{A: b}`, `{}`, `{A: 1}`, `[a]`}},
-	"workdir_file": {stringType, shape(map[string]any{"type": "string"}), checkPath("workdir_file"), []string{`a.txt`, `'${workdir}/a'`, `../a`, `/abs`, `a/../../b`, `'${workdir}/../a'`, `'$${workdir}/a'`}},
-	"spec_file":    {stringType, shape(map[string]any{"type": "string"}), nil, []string{`setup.txt`, `/abs`, `../a`}},
-	"dir":          {stringType, shape(map[string]any{"type": "string"}), checkPath("dir"), []string{`sub`, `/abs`, `../a`, `'${workdir}'`, `'.'`}},
-	"size":         {intsType, shape(integers(2, map[string]any{"minimum": 1, "maximum": driver.MaxSide}, map[string]any{"minimum": 1, "maximum": driver.MaxSide})), checkSize, []string{`[1, 1]`, `[8192, 3906]`, `[0, 1]`, `[8193, 1]`, `[8192, 8192]`, `[1]`}},
-	"point":        {pointsType, shape(coordinateSchema(2, atLeast(0), atLeast(0))), coordinates(2, 2), []string{`[0, 0]`, `[-1, 0]`, `[1]`, `[1, 2, 3]`, `[0, '1 + 2']`, `[0, '1 - 2']`, `[0, '${a}']`, `[0, '1 +']`, `[0, x]`, `[0, 1.5]`}},
-	"drag":         {pointsType, shape(coordinateSchema(4, atLeast(0), atLeast(0), atLeast(0), atLeast(0))), coordinates(4, 4), []string{`[0, 0, 1, 1]`, `[0, 0, -1, 1]`, `[0, 0, 1]`, `[0, 0, 1, '2 - 1']`}},
-	"wheel":        {pointsType, shape(coordinateSchema(3, atLeast(0), atLeast(0), map[string]any{"minimum": -maxNotches, "maximum": maxNotches})), checkWheel, []string{`[0, 0, 1]`, `[0, 0, -1000]`, `[0, 0, 1001]`, `[-1, 0, 1]`, `[0, 0]`, `[0, 0, '1000 + 1']`}},
+	"modifiers":     modifiers(`[ctrl]`, `[cmdorctrl, shift]`, `[ctrl, shift, alt, super]`, `[banana]`, `[Ctrl]`, `[]`, `[ctrl, ctrl]`, `[1]`, `ctrl`),
+	"strings":       {stringsType, shape(map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}), nil, []string{`{A: b}`, `{}`, `{A: 1}`, `[a]`}},
+	"workdir_file":  {stringType, shape(map[string]any{"type": "string"}), checkPath("workdir_file"), []string{`a.txt`, `'${workdir}/a'`, `../a`, `/abs`, `a/../../b`, `'${workdir}/../a'`, `'$${workdir}/a'`}},
+	"workdir_files": {pathsType, shape(map[string]any{"type": "array", "minItems": 1, "items": map[string]any{"type": "string"}}), checkPaths, []string{`[a.txt]`, `[a, 'b c']`, `[]`, `[../a]`, `a.txt`}},
+	"spec_file":     {stringType, shape(map[string]any{"type": "string"}), nil, []string{`setup.txt`, `/abs`, `../a`}},
+	"dir":           {stringType, shape(map[string]any{"type": "string"}), checkPath("dir"), []string{`sub`, `/abs`, `../a`, `'${workdir}'`, `'.'`}},
+	"size":          {intsType, shape(integers(2, map[string]any{"minimum": 1, "maximum": driver.MaxSide}, map[string]any{"minimum": 1, "maximum": driver.MaxSide})), checkSize, []string{`[1, 1]`, `[8192, 3906]`, `[0, 1]`, `[8193, 1]`, `[8192, 8192]`, `[1]`}},
+	"point":         {pointsType, shape(coordinateSchema(2, atLeast(0), atLeast(0))), coordinates(2, 2), []string{`[0, 0]`, `[-1, 0]`, `[1]`, `[1, 2, 3]`, `[0, '1 + 2']`, `[0, '1 - 2']`, `[0, '${a}']`, `[0, '1 +']`, `[0, x]`, `[0, 1.5]`}},
+	"drag":          {pointsType, shape(coordinateSchema(4, atLeast(0), atLeast(0), atLeast(0), atLeast(0))), coordinates(4, 4), []string{`[0, 0, 1, 1]`, `[0, 0, -1, 1]`, `[0, 0, 1]`, `[0, 0, 1, '2 - 1']`}},
+	"wheel":         {pointsType, shape(coordinateSchema(3, atLeast(0), atLeast(0), map[string]any{"minimum": -maxNotches, "maximum": maxNotches})), checkWheel, []string{`[0, 0, 1]`, `[0, 0, -1000]`, `[0, 0, 1001]`, `[-1, 0, 1]`, `[0, 0]`, `[0, 0, '1000 + 1']`}},
 	"rectangles": {reflect.TypeFor[Rectangles](), shape(map[string]any{"type": "array", "items": coordinateSchema(4, atLeast(0), atLeast(0), atLeast(1), atLeast(1))}), func(v reflect.Value) error {
 		masks, ok := v.Interface().(Rectangles)
 		if !ok {
@@ -268,9 +270,23 @@ var kinds = map[string]kind{
 	"Shot":       ref("Shot", reflect.TypeFor[Shot]()),
 	"Restart":    ref("Restart", reflect.TypeFor[Restart](), `{}`, `{now: true}`, `true`, `x`),
 	"Exec":       ref("Exec", reflect.TypeFor[Exec](), `rm a.txt`, `{command: 'touch a.txt', timeout: 1s}`, `{command: 'chmod 000 a'}`, `{}`, `{shell: true}`, `[x]`),
+	"Clipboard":  ref("Clipboard", reflect.TypeFor[Clipboard](), `{text: hello}`, `{image: owl.png}`, `{files: [a.txt]}`, `{}`, `{text: a, image: b.png}`, `hello`),
 	"Scenario[]": list("Scenario", reflect.TypeFor[[]Scenario](), `[]`),
 	"Step[]":     list("Step", reflect.TypeFor[[]Step](), `[{key: x}]`, `[]`, `x`),
 	"Burst[]":    list("Burst", reflect.TypeFor[[]Burst](), `[{key: x}, {click: [1, 1]}]`, `[]`, `[{shot: x}]`, `x`),
+}
+
+// checkPaths applies the rule of a workdir_file to each path of a list.
+func checkPaths(v reflect.Value) error {
+	if v.Len() == 0 {
+		return fmt.Errorf("must name at least one file")
+	}
+	for i := range v.Len() {
+		if err := checkPath("workdir_file")(v.Index(i)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func checkIdentifier(v reflect.Value) error {

@@ -38,7 +38,7 @@ deps:
   engine: {mayDependOn: [spec, driver, diag, flight, process, fsutil]}
   flight: {mayDependOn: [driver]}
   linux: {mayDependOn: [driver, linuxhost, process, diag]}
-  linuxhost: {mayDependOn: [driver, process, diag]}
+  linuxhost: {mayDependOn: [driver, process, diag, wlwire]}
   wayland: {mayDependOn: [driver, linuxhost, process, diag, wlwire]}
   windows: {mayDependOn: [driver, process, diag]}
   macos: {mayDependOn: [driver, process, diag]}

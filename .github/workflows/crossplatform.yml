@@ -91,7 +91,7 @@ jobs:
           # The libraries Qt's xcb platform plugin loads (Qt for X11
           # requirements); the runner image lacks some of them.
           packages: >-
-            idle python3-wxgtk4.0 fonts-noto-cjk
+            sway idle python3-wxgtk4.0 fonts-noto-cjk
             libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0
             libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0
             libxcb-randr0 libxcb-xfixes0 libxcb-sync1 libxcb-xkb1 libegl1
@@ -181,6 +181,10 @@ jobs:
       - name: Compare with the approved images
         if: ${{ !inputs.approve }}
         run: bin/kago run --keep-shots --artifacts-dir "$RUNNER_TEMP/kago" e2e/crossplatform
+      # The clipboard of a Wayland session has no X server behind it.
+      - name: Paste under sway
+        if: ${{ !inputs.approve && runner.os == 'Linux' }}
+        run: bin/kago run --display wayland --keep-shots --artifacts-dir "$RUNNER_TEMP/kago-wayland" e2e/crossplatform/clipboard.kago.yaml
       - name: Approve new images
         if: ${{ inputs.approve }}
         run: bin/kago snapshot update --keep-shots --artifacts-dir "$RUNNER_TEMP/kago" e2e/crossplatform

@@ -18,9 +18,10 @@ import (
 )
 
 // retiredText matches, as whole words, spellings kago used before release:
-// the keys signal, app_ready, copy_files, args and files (as keys), and the
-// variable {{work}}. until returned in v0.2.0 as the condition ending a record.
-var retiredText = regexp.MustCompile(`(?i)(^|[^a-z0-9_.])(signal|app_ready|copy_files)([^a-z0-9_]|$)|\b(args|files):|\{\{work\}\}`)
+// the keys signal, app_ready, copy_files and args (as a key), and the variable
+// {{work}}. until returned in v0.2.0 as the condition ending a record, and files
+// names what a clipboard step copies.
+var retiredText = regexp.MustCompile(`(?i)(^|[^a-z0-9_.])(signal|app_ready|copy_files)([^a-z0-9_]|$)|\bargs:|\{\{work\}\}`)
 
 // retiredIdentifier matches the words of a declared engine or diag identifier
 // that name a key dropped before release.

@@ -266,6 +266,10 @@ type Driver interface {
 	Exec(context.Context, App) ([]byte, error)
 	// Input delivers one action to the discovered window.
 	Input(context.Context, Input) error
+	// SetClipboard replaces what the clipboard of the display holds, as a
+	// copy in another application does. Once it returns, a paste gets c. It
+	// stays when the application restarts, until something else is copied.
+	SetClipboard(context.Context, Clipboard) error
 	// AwaitInputRead returns once the application has read every input event
 	// delivered before the call, or at once when the driver cannot tell for
 	// this application. A busy application can read input later than the

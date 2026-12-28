@@ -42,6 +42,8 @@ type session struct {
 	root xproto.Window
 	// owner is kago's own window; see decorate.
 	owner xproto.Window
+	// wayland names the compositor's Wayland socket in Runtime.
+	wayland string
 	// ending holds the socket under conn and whether the session ended.
 	ending ending
 	// atoms caches the atoms interned on the display.
@@ -108,7 +110,7 @@ func (s *session) connect(timeout context.Context) error {
 	if err != nil {
 		return err
 	}
-	s.Display = display
+	s.Display, s.wayland = display, wayland
 	s.Env = process.Environment(s.Env, map[string]string{"DISPLAY": display, "WAYLAND_DISPLAY": wayland})
 	output, err := process.Run(timeout, "", s.Env, "wlr-randr", "--output", "HEADLESS-1", "--custom-mode", fmt.Sprintf("%dx%d", s.Width, s.Height), "--scale", "1")
 	if err != nil {

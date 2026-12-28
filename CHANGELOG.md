@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- A `clipboard` step puts text, a PNG picture or files on the clipboard, so a spec can test what the application does with a paste. It works on Linux X11 and Wayland, Windows and macOS. On Windows and macOS it replaces what your desktop's clipboard holds.
+
 ## [0.16.2] - 2026-12-24
 
 ### Fixed

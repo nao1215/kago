@@ -297,6 +297,45 @@
       },
       "type": "object"
     },
+    "Clipboard": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "text"
+          ]
+        },
+        {
+          "required": [
+            "image"
+          ]
+        },
+        {
+          "required": [
+            "files"
+          ]
+        }
+      ],
+      "properties": {
+        "files": {
+          "description": "Files or folders in the scenario workdir to copy as a file manager does. They must exist when the step runs. ${name} references expand.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "image": {
+          "description": "PNG file to copy as a picture, as an image copied in a browser is, resolved relative to the spec file's directory unless absolute. ${name} references expand.",
+          "type": "string"
+        },
+        "text": {
+          "description": "Text to copy. ${name} references expand.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "Exec": {
       "oneOf": [
         {
@@ -791,6 +830,11 @@
         },
         {
           "required": [
+            "clipboard"
+          ]
+        },
+        {
+          "required": [
             "restart"
           ]
         },
@@ -853,6 +897,10 @@
             }
           ],
           "type": "array"
+        },
+        "clipboard": {
+          "$ref": "#/$defs/Clipboard",
+          "description": "Replaces what the clipboard holds, as a copy in another application does, so a scenario can test what the application does with a paste: write text, image or files. A later key such as cmdorctrl-v pastes it. It stays across a restart, until a later clipboard step or a copy in the application. The step does not settle. On Windows and macOS it is the clipboard of the desktop kago runs on, whose content is lost."
         },
         "drag": {
           "description": "Client start and end coordinates [x1,y1,x2,y2].",

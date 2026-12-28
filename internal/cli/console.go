@@ -226,6 +226,8 @@ func stepKind(s spec.Step) string {
 		return "burst"
 	case s.Exec != nil:
 		return "exec"
+	case s.Clipboard != nil:
+		return "clipboard"
 	case s.Restart != nil:
 		return "restart"
 	}

@@ -45,7 +45,8 @@ func (d *stillDriver) Output() (string, <-chan struct{})      { return "", nil }
 func (d *stillDriver) Stop(context.Context, time.Duration) (driver.Exit, error) {
 	return driver.Exit{}, nil
 }
-func (d *stillDriver) Close() error { return nil }
+func (d *stillDriver) SetClipboard(context.Context, driver.Clipboard) error { return nil }
+func (d *stillDriver) Close() error                                         { return nil }
 
 // flakyFactory fails to start a display for the first fails calls.
 func flakyFactory(fails int) driver.Factory {

@@ -139,6 +139,12 @@ func validateStepFields(s Step, app App, settling Settle) error {
 	if s.Wait != nil {
 		return at(s.Wait, validateWait("wait", *s.Wait, settling))
 	}
+	if s.Clipboard != nil && s.Window != "" {
+		return fmt.Errorf("clipboard takes no window; the clipboard belongs to the display")
+	}
+	if c := s.Clipboard; c != nil && c.Text == nil && len(c.Files) == 0 && c.Image == "" {
+		return fmt.Errorf("clipboard.image names no file")
+	}
 	if s.Exec != nil {
 		return checkCommand(s.Exec.Command, s.Exec.Shell)
 	}
@@ -337,7 +343,7 @@ func (s Step) overridesQuiet() bool { return !s.StableFor.IsZero() }
 
 // CheckEnvironment checks the ${env:NAME} references of the guarded fields
 // of one scenario: app.command, whether or not it runs through the shell,
-// app.cwd, every type step and every exec step's command. It reads the
+// app.cwd, every type step, every copied text and every exec step's command. It reads the
 // environment, so a run checks it once before its first scenario.
 func (s *Spec) CheckEnvironment(scenario Scenario) error {
 	app := s.Resolve(scenario).App
@@ -350,6 +356,11 @@ func (s *Spec) CheckEnvironment(scenario Scenario) error {
 	for step := range EachStep(scenario.Steps) {
 		if step.Type != nil {
 			if err := requireEnvironment("type", *step.Type); err != nil {
+				return err
+			}
+		}
+		if c := step.Clipboard; c != nil && c.Text != nil {
+			if err := requireEnvironment("clipboard.text", *c.Text); err != nil {
 				return err
 			}
 		}

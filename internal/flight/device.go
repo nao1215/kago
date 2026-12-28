@@ -89,6 +89,15 @@ func (d *device) Input(ctx context.Context, in driver.Input) error {
 	return err
 }
 
+// SetClipboard replaces what the clipboard holds. Text is recorded by its
+// length only: it can hold a secret variable.
+func (d *device) SetClipboard(ctx context.Context, c driver.Clipboard) error {
+	start := time.Now()
+	err := d.Driver.SetClipboard(ctx, c)
+	d.call("set clipboard", start, err, map[string]any{"text_bytes": len(c.Text), "png_bytes": len(c.PNG), "files": len(c.Files)})
+	return err
+}
+
 // AwaitInputRead waits until the application read the input sent so far.
 func (d *device) AwaitInputRead(ctx context.Context) error {
 	start := time.Now()

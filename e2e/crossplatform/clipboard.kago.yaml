@@ -1,0 +1,55 @@
+# The clipboard steps on Linux X11 (GTK), macOS (Cocoa) and Windows (Win32):
+# wxPython pastes and prints what it got, so the same spec holds everywhere
+# without approved images. crossplatform.yml runs it.
+version: '1'
+suite:
+  name: clipboard-cross-platform
+app:
+  command: ${env:PYTHON} wx_paste.py
+  cwd: ${specdir}
+  size: [320, 240]
+  # Windows prints in the code page of the system otherwise.
+  env: {PYTHONUTF8: "1"}
+  timeout: 60s
+settling:
+  stable_for: 200ms
+  timeout: 15s
+scenarios:
+- name: clipboard-kinds
+  steps:
+  # A click makes the window the one that takes the keys on every desktop.
+  - click: [200, 200]
+  - clipboard: {text: 'Kago 日本語 café'}
+  - key: cmdorctrl-v
+  - wait: {output: 'paste 1: text Kago 日本語 café\.'}
+  # The picture is larger than a pipe and than one X11 request.
+  - clipboard: {image: noise.png}
+  - key: cmdorctrl-v
+  - wait: {output: 'paste 2: picture 400x300 \(255, 0, 0\) \(0, 0, 255\)\.'}
+  - exec: {command: 'mkdir shots && echo a > "shots/a b.txt" && echo b > "shots/絵.txt"', shell: true}
+  - clipboard: {files: ['shots/a b.txt', 'shots/絵.txt']}
+  - key: cmdorctrl-v
+  - wait: {output: 'paste 3: files a b\.txt 絵\.txt\.'}
+- name: clipboard-again
+  steps:
+  - click: [200, 200]
+  - clipboard: {text: first}
+  - clipboard: {text: second}
+  - key: cmdorctrl-v
+  - wait: {output: 'paste 1: text second\.'}
+  # The application copies, and a later step copies over that.
+  - key: c
+  - wait: {output: 'copied\.'}
+  - key: cmdorctrl-v
+  - wait: {output: 'paste 2: text its own\.'}
+  - clipboard: {text: third}
+  - key: cmdorctrl-v
+  - wait: {output: 'paste 3: text third\.'}
+- name: clipboard-restart
+  steps:
+  - click: [200, 200]
+  - clipboard: {text: kept}
+  - restart: {}
+  - click: [200, 200]
+  - key: cmdorctrl-v
+  - wait: {output: 'paste 1: text kept\.'}
