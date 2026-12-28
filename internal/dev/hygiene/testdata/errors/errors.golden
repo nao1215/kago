@@ -6,6 +6,7 @@ button-without-click.kago.yaml KGO2002: button-without-click.kago.yaml:6: s: but
 channel-range.kago.yaml KGO2002: channel-range.kago.yaml:6: channel: must be in 0..255
 clipboard-image-missing.kago.yaml KGO2002: clipboard-image-missing.kago.yaml:6: s: clipboard.image "missing.png" beside the spec: no such file or directory
 clipboard-no-files.kago.yaml KGO2002: clipboard-no-files.kago.yaml:6: files: must name at least one file
+clipboard-no-image.kago.yaml KGO2002: clipboard-no-image.kago.yaml:6: s: clipboard.image names no file
 clipboard-two-kinds.kago.yaml KGO2002: clipboard-two-kinds.kago.yaml:6: Clipboard requires exactly one action or condition, found text and image; split them into steps of their own
 command-metacharacter.kago.yaml KGO2002: command-metacharacter.kago.yaml:2: s: app.command contains the shell metacharacter "|" but shell is not enabled; set shell: true to run it through a shell
 command-missing.kago.yaml KGO2002: command-missing.kago.yaml:2: s: app.command is required

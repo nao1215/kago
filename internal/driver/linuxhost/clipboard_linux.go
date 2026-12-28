@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/wlwire"
@@ -43,9 +44,14 @@ type offer struct {
 // field.
 func offers(c driver.Clipboard) []offer {
 	text := func(s string) []offer {
-		var all []offer
-		for _, mime := range []string{"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"} {
-			all = append(all, offer{mime, []byte(s)})
+		mimes := []string{"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT"}
+		if !strings.ContainsFunc(s, func(r rune) bool { return r > unicode.MaxASCII }) {
+			// Latin-1 by definition, so only what is the same in UTF-8.
+			mimes = append(mimes, "STRING")
+		}
+		all := make([]offer, len(mimes))
+		for i, mime := range mimes {
+			all[i] = offer{mime, []byte(s)}
 		}
 		return all
 	}
@@ -77,7 +83,7 @@ type selection struct {
 	stop    context.CancelFunc
 	writers sync.WaitGroup
 	done    chan struct{}
-	// mu guards failed, why a write failed.
+	// mu guards failed, what went wrong while serving.
 	mu     sync.Mutex
 	failed error
 }
@@ -93,13 +99,25 @@ func newSelection(ctx context.Context, runtime, display string, c driver.Clipboa
 	conn.KeepFDs()
 	stopped, stop := context.WithCancel(context.Background())
 	s := &selection{w: wlwire.NewClient(conn), offers: offers(c), stopped: stopped, stop: stop, done: make(chan struct{})}
-	if err := s.set(ctx); err != nil {
+	// A cancelled run does not wait for a compositor that does not answer.
+	interrupt := context.AfterFunc(ctx, func() { s.interrupt() })
+	err = s.set(ctx)
+	interrupt()
+	if err != nil {
 		stop()
 		s.writers.Wait()
 		return nil, fmt.Errorf("clipboard: %w", errors.Join(err, conn.Close()))
 	}
 	go s.serve()
 	return s, nil
+}
+
+// interrupt ends a read of the connection. A socket that cannot be woken
+// is closed already, or fails with the deadline of the operation.
+func (s *selection) interrupt() {
+	if err := s.w.C.Socket().SetReadDeadline(time.Now()); err != nil {
+		s.stop()
+	}
 }
 
 func (s *selection) set(ctx context.Context) error {
@@ -134,12 +152,21 @@ func (s *selection) set(ctx context.Context) error {
 	return s.w.Roundtrip(ctx)
 }
 
-// serve answers the clients that paste until the selection is replaced or
-// the connection ends.
+// serve answers the clients that paste until the selection is replaced,
+// closed or loses its compositor. It closes the connection itself: a close
+// under a read could miss a descriptor that arrives with it.
 func (s *selection) serve() {
 	defer close(s.done)
 	for s.w.Dispatch(s.stopped) == nil {
 	}
+	s.keep(IgnoreClosed(s.w.Close()))
+}
+
+// keep remembers a failure for close to report.
+func (s *selection) keep(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.failed = errors.Join(s.failed, err)
 }
 
 // errReplaced ends serve once another selection took this one's place.
@@ -151,8 +178,11 @@ func (s *selection) onSource(msg wlwire.Message) error {
 		r := wlwire.Reader{B: msg.Body}
 		mime := r.String()
 		fd, err := s.w.C.TakeFD()
-		if err := errors.Join(r.Err, err); err != nil {
+		if err != nil {
 			return err
+		}
+		if r.Err != nil {
+			return errors.Join(r.Err, unix.Close(fd))
 		}
 		s.write(mime, fd)
 	case dataSourceEventCancel:
@@ -173,11 +203,7 @@ func (s *selection) write(mime string, fd int) {
 	s.writers.Add(1)
 	go func() {
 		defer s.writers.Done()
-		if err := s.writeTo(fd, data); err != nil {
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			s.failed = errors.Join(s.failed, err)
-		}
+		s.keep(s.writeTo(fd, data))
 	}()
 }
 
@@ -213,12 +239,12 @@ func (s *selection) writeTo(fd int, data []byte) (err error) {
 // close gives up the selection and waits for its goroutines.
 func (s *selection) close() error {
 	s.stop()
-	err := IgnoreClosed(s.w.Close())
+	s.interrupt()
 	<-s.done
 	s.writers.Wait()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return errors.Join(err, s.failed)
+	return s.failed
 }
 
 // SetClipboard puts c on the clipboard of the private compositor whose

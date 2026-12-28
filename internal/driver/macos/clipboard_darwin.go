@@ -5,6 +5,7 @@ package macos
 import (
 	"context"
 	"errors"
+	"fmt"
 	"runtime"
 	"unsafe"
 
@@ -15,7 +16,17 @@ import (
 // SetClipboard puts c on the general pasteboard, the one of the desktop kago
 // runs on.
 func (s *session) SetClipboard(ctx context.Context, c driver.Clipboard) error {
-	return s.bounded(ctx, func(context.Context) error { return copyToPasteboard(c) })
+	return s.bounded(ctx, func(ctx context.Context) error {
+		// The pasteboard belongs to another process, which may not answer.
+		result := make(chan error, 1)
+		go func() { result <- copyToPasteboard(c) }()
+		select {
+		case err := <-result:
+			return err
+		case <-ctx.Done():
+			return fmt.Errorf("clipboard: %w: the pasteboard server: %w", driver.ErrNoAnswer, ctx.Err())
+		}
+	})
 }
 
 func copyToPasteboard(c driver.Clipboard) error {
@@ -34,9 +45,15 @@ func copyToPasteboard(c driver.Clipboard) error {
 	var set bool
 	switch {
 	case c.PNG != nil:
-		// #nosec G103 -- The call reads the memory before it returns.
+		// #nosec G103 -- The call copies the bytes.
 		data := send(class("NSData"), "dataWithBytes:length:", unsafe.Pointer(&c.PNG[0]), uint(len(c.PNG)))
-		set = objc.Send[bool](board, objc.RegisterName("setData:forType:"), data, text("public.png"))
+		// A browser copies a picture in both formats, and older toolkits
+		// read TIFF alone.
+		tiff := send(send(class("NSBitmapImageRep"), "imageRepWithData:", data), "TIFFRepresentation")
+		item := send(send(send(class("NSPasteboardItem"), "alloc"), "init"), "autorelease")
+		set = objc.Send[bool](item, objc.RegisterName("setData:forType:"), data, text("public.png")) &&
+			tiff != 0 && objc.Send[bool](item, objc.RegisterName("setData:forType:"), tiff, text("public.tiff")) &&
+			objc.Send[bool](board, objc.RegisterName("writeObjects:"), send(class("NSArray"), "arrayWithObject:", item))
 	case len(c.Files) > 0:
 		urls := send(class("NSMutableArray"), "array")
 		for _, path := range c.Files {

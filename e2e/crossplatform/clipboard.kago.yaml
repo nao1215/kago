@@ -8,6 +8,8 @@ app:
   command: ${env:PYTHON} wx_paste.py
   cwd: ${specdir}
   size: [320, 240]
+  # Windows prints in the code page of the system otherwise.
+  env: {PYTHONUTF8: "1"}
   timeout: 60s
 settling:
   stable_for: 200ms

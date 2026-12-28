@@ -44,9 +44,6 @@ type session struct {
 	owner xproto.Window
 	// wayland names the compositor's Wayland socket in Runtime.
 	wayland string
-	// bridge is the compositor's window that owns CLIPBOARD for a Wayland
-	// selection, 0 until the first one.
-	bridge xproto.Window
 	// ending holds the socket under conn and whether the session ended.
 	ending ending
 	// atoms caches the atoms interned on the display.

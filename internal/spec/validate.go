@@ -139,6 +139,9 @@ func validateStepFields(s Step, app App, settling Settle) error {
 	if s.Wait != nil {
 		return at(s.Wait, validateWait("wait", *s.Wait, settling))
 	}
+	if c := s.Clipboard; c != nil && c.Text == nil && len(c.Files) == 0 && c.Image == "" {
+		return fmt.Errorf("clipboard.image names no file")
+	}
 	if s.Exec != nil {
 		return checkCommand(s.Exec.Command, s.Exec.Shell)
 	}

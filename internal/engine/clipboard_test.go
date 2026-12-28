@@ -20,9 +20,18 @@ import (
 // that keeps what was copied.
 func clipboardRun(t *testing.T) (*execution, *fakeDriver, string) {
 	t.Helper()
-	specdir, workdir := t.TempDir(), t.TempDir()
+	specdir, temp := t.TempDir(), t.TempDir()
 	device := &fakeDriver{}
-	return &execution{device: flight.Wrap(device, flight.New(nil)), vars: spec.NewVariables(workdir, filepath.Join(specdir, "a.kago.yaml"), "s")}, device, specdir
+	root, err := os.OpenRoot(temp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := root.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return &execution{device: flight.Wrap(device, flight.New(nil)), work: &workdir{dir: temp, root: root}, vars: spec.NewVariables(temp, filepath.Join(specdir, "a.kago.yaml"), "s")}, device, specdir
 }
 
 func TestClipboardStepCopiesWhatItNames(t *testing.T) {
@@ -60,10 +69,17 @@ func TestClipboardStepRejectsWhatCannotBeCopied(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(specdir, "a.png"), []byte("GIF89a"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	nul := "a\x00b"
+	if err := os.Symlink(specdir, filepath.Join(e.work.dir, "out")); err != nil {
+		t.Skip("no symbolic links here:", err)
+	}
 	for want, c := range map[string]spec.Clipboard{
-		"clipboard.image a.png is no PNG file": {Image: "a.png"},
-		"clipboard.files":                      {Files: []string{"gone.txt"}},
-		"escapes the scenario workdir":         {Files: []string{"../a"}},
+		"clipboard.image a.png is no PNG picture": {Image: "a.png"},
+		"NUL":                          {Text: &nul},
+		"path escapes from parent":     {Files: []string{"out/a.png"}},
+		"neither a file nor a folder":  {Files: []string{"."}},
+		"clipboard.files":              {Files: []string{"gone.txt"}},
+		"escapes the scenario workdir": {Files: []string{"../a"}},
 	} {
 		if err := e.copy(context.Background(), c); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("copy %+v: %v, want %q", c, err, want)

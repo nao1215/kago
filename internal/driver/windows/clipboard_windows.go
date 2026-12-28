@@ -11,6 +11,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"strings"
 	"time"
 	"unicode/utf16"
 	"unsafe"
@@ -56,7 +57,9 @@ func clips(c driver.Clipboard) ([]clip, error) {
 	case len(c.Files) > 0:
 		return []clip{{format: formatFiles, data: dropFiles(c.Files)}}, nil
 	default:
-		return []clip{{format: formatUnicodeText, data: utf16Bytes(c.Text + "\x00")}}, nil
+		// Windows text has CR LF line ends.
+		text := strings.ReplaceAll(strings.ReplaceAll(c.Text, "\r\n", "\n"), "\n", "\r\n")
+		return []clip{{format: formatUnicodeText, data: utf16Bytes(text + "\x00")}}, nil
 	}
 }
 
@@ -119,7 +122,9 @@ func (s *session) SetClipboard(ctx context.Context, c driver.Clipboard) error {
 }
 
 // setClips replaces what the clipboard holds. Only the thread that opened it
-// may do so, and only one program has it open at a time.
+// may do so, and only one program has it open at a time. It is opened for no
+// window: a window that owned it would have to answer the next program that
+// copies, and this thread reads no messages.
 func setClips(ctx context.Context, all []clip) (err error) {
 	if err := driver.Poll(ctx, clipboardRetry, func() (bool, error) {
 		return value(procOpenClipboard, 0) != 0, nil

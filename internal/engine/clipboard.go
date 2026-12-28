@@ -3,9 +3,10 @@ package engine
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
-	"image/png"
-	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/spec"
@@ -21,42 +22,64 @@ func (e *execution) copy(ctx context.Context, c spec.Clipboard) error {
 	return e.device.SetClipboard(ctx, content)
 }
 
+// maxPicture bounds the file of a copied picture.
+const maxPicture = 64 << 20
+
 func (e *execution) clipboard(c spec.Clipboard) (driver.Clipboard, error) {
 	switch {
 	case c.Image != "":
-		path, err := e.resolvePath("clipboard.image", "spec_file", e.expandField("image", c.Image))
-		if err != nil {
-			return driver.Clipboard{}, err
-		}
-		data, err := os.ReadFile(path) // #nosec G304 -- The spec names the picture, as it names fixtures.
-		if err != nil {
-			return driver.Clipboard{}, fmt.Errorf("clipboard.image: %w", err)
-		}
-		size, err := png.DecodeConfig(bytes.NewReader(data))
-		if err != nil {
-			return driver.Clipboard{}, fmt.Errorf("clipboard.image %s is no PNG file: %w", c.Image, err)
-		}
-		if err := driver.CheckSize(size.Width, size.Height); err != nil {
-			return driver.Clipboard{}, fmt.Errorf("clipboard.image %s: %w", c.Image, err)
-		}
-		return driver.Clipboard{PNG: data}, nil
+		return e.copiedPicture(c.Image)
 	case len(c.Files) > 0:
-		var files []string
-		for _, name := range c.Files {
-			path, err := e.resolvePath("clipboard.files", "workdir_file", e.expandField("files", name))
-			if err != nil {
-				return driver.Clipboard{}, err
-			}
-			if _, err := os.Lstat(path); err != nil {
-				return driver.Clipboard{}, fmt.Errorf("clipboard.files: %w", err)
-			}
-			files = append(files, path)
-		}
-		return driver.Clipboard{Files: files}, nil
+		return e.copiedFiles(c.Files)
 	default:
 		if err := e.vars.Guard("clipboard.text", *c.Text, false); err != nil {
 			return driver.Clipboard{}, err
 		}
-		return driver.Clipboard{Text: e.expandField("text", *c.Text)}, nil
+		text := e.expandField("text", *c.Text)
+		if strings.ContainsRune(text, 0) {
+			return driver.Clipboard{}, errors.New("clipboard.text holds a NUL character, which ends text on a clipboard")
+		}
+		return driver.Clipboard{Text: text}, nil
 	}
+}
+
+func (e *execution) copiedPicture(name string) (driver.Clipboard, error) {
+	path, err := e.resolvePath("clipboard.image", "spec_file", e.expandField("image", name))
+	if err != nil {
+		return driver.Clipboard{}, err
+	}
+	data, err := readRegular(path, maxPicture)
+	if err != nil {
+		return driver.Clipboard{}, fmt.Errorf("clipboard.image: %w", err)
+	}
+	if _, err := DecodePNG(bytes.NewReader(data)); err != nil {
+		return driver.Clipboard{}, fmt.Errorf("clipboard.image %s is no PNG picture: %w", name, err)
+	}
+	return driver.Clipboard{PNG: data}, nil
+}
+
+// copiedFiles resolves the files of the workdir. A link that leads out of it
+// is refused: an application that moves what is pasted would move a file of
+// the machine.
+func (e *execution) copiedFiles(names []string) (driver.Clipboard, error) {
+	files := make([]string, len(names))
+	for i, name := range names {
+		path, err := e.resolvePath("clipboard.files", "workdir_file", e.expandField("files", name))
+		if err != nil {
+			return driver.Clipboard{}, err
+		}
+		inside, err := filepath.Rel(e.work.dir, path)
+		if err != nil {
+			return driver.Clipboard{}, err
+		}
+		info, err := e.work.root.Stat(inside)
+		if err != nil {
+			return driver.Clipboard{}, fmt.Errorf("clipboard.files: %w", err)
+		}
+		if inside == "." || !info.IsDir() && !info.Mode().IsRegular() {
+			return driver.Clipboard{}, fmt.Errorf("clipboard.files %q is neither a file nor a folder of the workdir", name)
+		}
+		files[i] = path
+	}
+	return driver.Clipboard{Files: files}, nil
 }
