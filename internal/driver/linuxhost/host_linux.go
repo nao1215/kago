@@ -51,6 +51,8 @@ type Host struct {
 	App *process.Child
 	// selection is what the last clipboard step copied, nil before one.
 	selection *selection
+	// replaced are those before it, which may still have readers.
+	replaced  []*selection
 	closeOnce sync.Once
 	closeErr  error
 }
@@ -85,7 +87,7 @@ func (h *Host) Shutdown(teardown func() []error) error {
 			_, _, err := h.App.Stop()
 			failures = append(failures, err)
 		}
-		failures = append(failures, h.selection.release())
+		failures = append(failures, h.releaseClipboard())
 		failures = append(failures, teardown()...)
 		h.closeErr = errors.Join(append(failures, os.RemoveAll(h.Runtime))...)
 	})

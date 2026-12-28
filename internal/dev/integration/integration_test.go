@@ -363,6 +363,9 @@ func TestVocabularyHeadless(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "setup.txt"), []byte("fixture"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.CopyFS(filepath.Join(dir, "crossplatform"), os.DirFS("../../../e2e/crossplatform")); err != nil {
+		t.Fatal(err)
+	}
 	artifacts := filepath.Join(dir, "trace")
 	if code := approve(t, path, artifacts); code != 0 {
 		t.Fatal(code)

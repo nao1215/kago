@@ -126,12 +126,19 @@ func (s *session) SetClipboard(ctx context.Context, c driver.Clipboard) error {
 // window: a window that owned it would have to answer the next program that
 // copies, and this thread reads no messages.
 func setClips(ctx context.Context, all []clip) (err error) {
+	// A step given up on must not replace what the next one copies.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := driver.Poll(ctx, clipboardRetry, func() (bool, error) {
 		return value(procOpenClipboard, 0) != 0, nil
 	}, func(err error) error { return fmt.Errorf("another program keeps it open: %w", err) }); err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, check(procCloseClipboard)) }()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := check(procEmptyClipboard); err != nil {
 		return err
 	}

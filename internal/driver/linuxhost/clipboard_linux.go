@@ -217,7 +217,11 @@ func (s *selection) writeTo(fd int, data []byte) (err error) {
 	}
 	file := os.NewFile(uintptr(fd), "clipboard")
 	defer func() { err = errors.Join(err, file.Close()) }()
-	if err := file.SetWriteDeadline(time.Now().Add(clipboardWrite)); err != nil {
+	if err := file.SetWriteDeadline(time.Now().Add(clipboardWrite)); errors.Is(err, os.ErrNoDeadline) {
+		// A regular file, which never blocks.
+		_, err = file.Write(data)
+		return err
+	} else if err != nil {
 		return err
 	}
 	var interrupted error
@@ -248,8 +252,7 @@ func (s *selection) close() error {
 }
 
 // SetClipboard puts c on the clipboard of the private compositor whose
-// Wayland socket is display. The selection before it is let go of once the
-// new one is set.
+// Wayland socket is display.
 func (h *Host) SetClipboard(ctx context.Context, display string, c driver.Clipboard) error {
 	next, err := newSelection(ctx, h.Runtime, display, c)
 	if err != nil {
@@ -257,7 +260,23 @@ func (h *Host) SetClipboard(ctx context.Context, display string, c driver.Clipbo
 	}
 	before := h.selection
 	h.selection = next
-	return before.release()
+	if before == nil {
+		return nil
+	}
+	// Who still reads the one before gets the rest of it. It has let go of
+	// its connection with the new one, and ends with its last reader.
+	h.replaced = append(h.replaced, before)
+	return nil
+}
+
+// releaseClipboard ends every selection, also under a reader that has not
+// finished.
+func (h *Host) releaseClipboard() error {
+	failures := []error{h.selection.release()}
+	for _, s := range h.replaced {
+		failures = append(failures, s.release())
+	}
+	return errors.Join(failures...)
 }
 
 // release closes s, which is nil before the first clipboard step.

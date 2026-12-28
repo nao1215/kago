@@ -199,3 +199,43 @@ func TestSelectionNeedsDataControl(t *testing.T) {
 		t.Fatal("a selection without a compositor")
 	}
 }
+
+// Who reads one selection gets all of it, though another took its place.
+func TestReplacedSelectionFinishesItsReaders(t *testing.T) {
+	picture := bytes.Repeat([]byte("0123456789abcdef"), 1<<16)
+	s, c := openSelection(t, driver.Clipboard{PNG: picture})
+	reader := c.ask("image/png")
+	first := make([]byte, 16)
+	if _, err := io.ReadFull(reader, first); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.conn.Send(c.source, dataSourceEventCancel, nil); err != nil {
+		t.Fatal(err)
+	}
+	<-s.done
+	if got := append(first, readAll(t, reader)...); !bytes.Equal(got, picture) {
+		t.Fatalf("read %d bytes, want %d", len(got), len(picture))
+	}
+}
+
+// A client may have a file written to in place of a pipe.
+func TestSelectionWritesToAFile(t *testing.T) {
+	_, c := openSelection(t, driver.Clipboard{Text: "to a file"})
+	path := filepath.Join(t.TempDir(), "pasted")
+	file, err := os.Create(path) // #nosec G304 -- A file of the test.
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.conn.Send(c.source, dataSourceEventSend, (&wlwire.Args{}).String("text/plain").FD(int(file.Fd()))); err != nil {
+		t.Fatal(err)
+	}
+	c.check(file.Close)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := driver.Poll(ctx, PollInterval, func() (bool, error) {
+		data, err := os.ReadFile(path) // #nosec G304 -- A file of the test.
+		return string(data) == "to a file", err
+	}, func(err error) error { return err }); err != nil {
+		t.Fatalf("the file stays empty: %v", err)
+	}
+}

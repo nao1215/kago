@@ -73,13 +73,17 @@ func TestClipboardStepRejectsWhatCannotBeCopied(t *testing.T) {
 	if err := os.Symlink(specdir, filepath.Join(e.work.dir, "out")); err != nil {
 		t.Skip("no symbolic links here:", err)
 	}
+	if err := os.Symlink(".", filepath.Join(e.work.dir, "alias")); err != nil {
+		t.Fatal(err)
+	}
 	for want, c := range map[string]spec.Clipboard{
 		"clipboard.image a.png is no PNG picture": {Image: "a.png"},
-		"NUL":                          {Text: &nul},
-		"path escapes from parent":     {Files: []string{"out/a.png"}},
-		"neither a file nor a folder":  {Files: []string{"."}},
-		"clipboard.files":              {Files: []string{"gone.txt"}},
-		"escapes the scenario workdir": {Files: []string{"../a"}},
+		"NUL":                             {Text: &nul},
+		"path escapes from parent":        {Files: []string{"out/a.png"}},
+		"\".\" is neither a file nor":     {Files: []string{"."}},
+		"\"alias\" is neither a file nor": {Files: []string{"alias"}},
+		"clipboard.files":                 {Files: []string{"gone.txt"}},
+		"escapes the scenario workdir":    {Files: []string{"../a"}},
 	} {
 		if err := e.copy(context.Background(), c); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("copy %+v: %v, want %q", c, err, want)

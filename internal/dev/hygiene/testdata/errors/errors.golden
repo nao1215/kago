@@ -8,6 +8,7 @@ clipboard-image-missing.kago.yaml KGO2002: clipboard-image-missing.kago.yaml:6: 
 clipboard-no-files.kago.yaml KGO2002: clipboard-no-files.kago.yaml:6: files: must name at least one file
 clipboard-no-image.kago.yaml KGO2002: clipboard-no-image.kago.yaml:6: s: clipboard.image names no file
 clipboard-two-kinds.kago.yaml KGO2002: clipboard-two-kinds.kago.yaml:6: Clipboard requires exactly one action or condition, found text and image; split them into steps of their own
+clipboard-window.kago.yaml KGO2002: clipboard-window.kago.yaml:6: s: clipboard takes no window; the clipboard belongs to the display
 command-metacharacter.kago.yaml KGO2002: command-metacharacter.kago.yaml:2: s: app.command contains the shell metacharacter "|" but shell is not enabled; set shell: true to run it through a shell
 command-missing.kago.yaml KGO2002: command-missing.kago.yaml:2: s: app.command is required
 coordinate-outside.kago.yaml KGO2002: coordinate-outside.kago.yaml:6: s: input coordinate outside client area: x 320 is not below app.size [320, 240]

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -63,6 +64,10 @@ func (e *execution) copiedPicture(name string) (driver.Clipboard, error) {
 // the machine.
 func (e *execution) copiedFiles(names []string) (driver.Clipboard, error) {
 	files := make([]string, len(names))
+	all, err := e.work.root.Stat(".")
+	if err != nil {
+		return driver.Clipboard{}, err
+	}
 	for i, name := range names {
 		path, err := e.resolvePath("clipboard.files", "workdir_file", e.expandField("files", name))
 		if err != nil {
@@ -76,7 +81,7 @@ func (e *execution) copiedFiles(names []string) (driver.Clipboard, error) {
 		if err != nil {
 			return driver.Clipboard{}, fmt.Errorf("clipboard.files: %w", err)
 		}
-		if inside == "." || !info.IsDir() && !info.Mode().IsRegular() {
+		if os.SameFile(info, all) || !info.IsDir() && !info.Mode().IsRegular() {
 			return driver.Clipboard{}, fmt.Errorf("clipboard.files %q is neither a file nor a folder of the workdir", name)
 		}
 		files[i] = path

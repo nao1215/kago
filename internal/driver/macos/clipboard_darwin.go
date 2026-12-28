@@ -17,19 +17,21 @@ import (
 // runs on.
 func (s *session) SetClipboard(ctx context.Context, c driver.Clipboard) error {
 	return s.bounded(ctx, func(ctx context.Context) error {
-		// The pasteboard belongs to another process, which may not answer.
-		result := make(chan error, 1)
-		go func() { result <- copyToPasteboard(c) }()
-		select {
-		case err := <-result:
-			return err
-		case <-ctx.Done():
-			return fmt.Errorf("clipboard: %w: the pasteboard server: %w", driver.ErrNoAnswer, ctx.Err())
+		failed, err := driver.Call(ctx, pasteboard, func() error { return copyToPasteboard(ctx, c) })
+		if err := errors.Join(failed, err); err != nil {
+			return fmt.Errorf("clipboard: %w", err)
 		}
+		return nil
 	})
 }
 
-func copyToPasteboard(c driver.Clipboard) error {
+// pasteboard bounds the calls to the pasteboard, which belongs to another
+// process. One at a time, so a call given up on does not mix with the next.
+var pasteboard = driver.NewGuard("the pasteboard server", 1)
+
+// copyToPasteboard makes everything first and replaces the pasteboard last,
+// unless ctx ended meanwhile: a late copy would be the next scenario's.
+func copyToPasteboard(ctx context.Context, c driver.Clipboard) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	class := func(name string) objc.ID { return objc.ID(objc.GetClass(name)) }
@@ -40,9 +42,7 @@ func copyToPasteboard(c driver.Clipboard) error {
 	defer send(pool, "drain")
 	text := func(s string) objc.ID { return send(class("NSString"), "stringWithUTF8String:", s) }
 
-	board := send(class("NSPasteboard"), "generalPasteboard")
-	objc.Send[int](board, objc.RegisterName("clearContents"))
-	var set bool
+	items := send(class("NSMutableArray"), "array")
 	switch {
 	case c.PNG != nil:
 		// #nosec G103 -- The call copies the bytes.
@@ -50,21 +50,27 @@ func copyToPasteboard(c driver.Clipboard) error {
 		// A browser copies a picture in both formats, and older toolkits
 		// read TIFF alone.
 		tiff := send(send(class("NSBitmapImageRep"), "imageRepWithData:", data), "TIFFRepresentation")
-		item := send(send(send(class("NSPasteboardItem"), "alloc"), "init"), "autorelease")
-		set = objc.Send[bool](item, objc.RegisterName("setData:forType:"), data, text("public.png")) &&
-			tiff != 0 && objc.Send[bool](item, objc.RegisterName("setData:forType:"), tiff, text("public.tiff")) &&
-			objc.Send[bool](board, objc.RegisterName("writeObjects:"), send(class("NSArray"), "arrayWithObject:", item))
-	case len(c.Files) > 0:
-		urls := send(class("NSMutableArray"), "array")
-		for _, path := range c.Files {
-			send(urls, "addObject:", send(class("NSURL"), "fileURLWithPath:", text(path)))
+		if tiff == 0 {
+			return errors.New("the system cannot read the picture")
 		}
-		set = objc.Send[bool](board, objc.RegisterName("writeObjects:"), urls)
+		item := send(send(send(class("NSPasteboardItem"), "alloc"), "init"), "autorelease")
+		objc.Send[bool](item, objc.RegisterName("setData:forType:"), data, text("public.png"))
+		objc.Send[bool](item, objc.RegisterName("setData:forType:"), tiff, text("public.tiff"))
+		send(items, "addObject:", item)
+	case len(c.Files) > 0:
+		for _, path := range c.Files {
+			send(items, "addObject:", send(class("NSURL"), "fileURLWithPath:", text(path)))
+		}
 	default:
-		set = objc.Send[bool](board, objc.RegisterName("setString:forType:"), text(c.Text), text("public.utf8-plain-text"))
+		send(items, "addObject:", text(c.Text))
 	}
-	if !set {
-		return errors.New("clipboard: the pasteboard refused what was copied")
+	board := send(class("NSPasteboard"), "generalPasteboard")
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	objc.Send[int](board, objc.RegisterName("clearContents"))
+	if !objc.Send[bool](board, objc.RegisterName("writeObjects:"), items) {
+		return errors.New("the pasteboard refused what was copied")
 	}
 	return nil
 }
