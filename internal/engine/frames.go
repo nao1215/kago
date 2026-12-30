@@ -79,6 +79,10 @@ type frames struct {
 	shot frameStamp
 	// inputSinceShot records input delivered since that frame.
 	inputSinceShot bool
+	// reaction is the settling of the step before, when that step was a
+	// subject input that settled; the next step reads it, and every step
+	// clears it.
+	reaction *pendingReaction
 }
 
 // frameStamp tracks both captured frames and changes sampled between captures.
@@ -121,6 +125,10 @@ func (f *frames) settled(captured frameStamp) {
 
 // unchangedAfterInput reports input since the settled frame that left the
 // screen as that frame showed it.
-func (f *frames) unchangedAfterInput() bool {
-	return f.inputSinceShot && f.shot.frame != 0 && f.shot == f.stamp()
+func (f *frames) unchangedAfterInput() bool { return f.unchangedAt(f.stamp()) }
+
+// unchangedAt reports input since the settled frame that left the screen, as
+// stamped at captured, as that frame showed it.
+func (f *frames) unchangedAt(captured frameStamp) bool {
+	return f.inputSinceShot && f.shot.frame != 0 && f.shot == captured
 }

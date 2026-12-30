@@ -42,8 +42,12 @@ func (e *execution) deviceSize() image.Point {
 	return image.Pt(e.scale.Length(e.app.Size[0]), e.scale.Length(e.app.Size[1]))
 }
 
-// shot checks a checkpoint against its baseline or approves it.
-func (e *execution) shot(ctx context.Context, s spec.Shot, t *result.Trace, subject bool) error {
+// shot checks a checkpoint against its baseline or approves it. With
+// reaction, the settling of the subject input right before it, a capture
+// that differs from the baseline while the screen has not changed since the
+// input waits for the application's late reaction (see awaitReaction) and
+// is compared once more.
+func (e *execution) shot(ctx context.Context, s spec.Shot, t *result.Trace, subject bool, reaction *pendingReaction) error {
 	cur, err := e.capture(driver.WithWitness(ctx))
 	if err != nil {
 		return err
@@ -81,6 +85,16 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *result.Trace, subj
 	if loadErr == nil {
 		comparison, compareErr = frame.Compare(old, cur, e.scale.Rectangles(s.Masks.Ints()), channel, percent)
 	}
+	if loadErr == nil && compareErr == nil && !comparison.Match && subject && reaction != nil {
+		later, stamp, err := e.reacted(ctx, *reaction, s, cur, captured, t)
+		if err != nil {
+			return err
+		}
+		if later != nil {
+			cur, captured = later, stamp
+			comparison, compareErr = frame.Compare(old, cur, e.scale.Rectangles(s.Masks.Ints()), channel, percent)
+		}
+	}
 	if loadErr == nil && compareErr == nil && comparison.Match {
 		if subject {
 			e.frames.settled(captured)
@@ -90,6 +104,16 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *result.Trace, subj
 		}
 		return nil
 	}
+	if loadErr != nil {
+		compareErr = fmt.Errorf("baseline %s: %w", s.Name, loadErr)
+	}
+	return e.mismatch(s, cur, old, comparison, compareErr, channel, percent, t)
+}
+
+// mismatch writes the evidence of a shot whose capture cur did not match
+// its approved image old, nil when it could not be read, and returns the
+// assertion: failed, the comparison's error, otherwise the changed share.
+func (e *execution) mismatch(s spec.Shot, cur, old *image.RGBA, comparison frame.Comparison, failed error, channel int, percent float64, t *result.Trace) error {
 	if err := e.evidence.save(s.Name+"-actual.png", cur, &t.Actual); err != nil {
 		return err
 	}
@@ -101,11 +125,8 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *result.Trace, subj
 			return err
 		}
 	}
-	if loadErr != nil {
-		return assertion{fmt.Sprintf("baseline %s: %v", s.Name, loadErr)}
-	}
-	if compareErr != nil {
-		return assertion{compareErr.Error()}
+	if failed != nil {
+		return assertion{failed.Error()}
 	}
 	t.ChangedPercent, t.ThresholdPercent = &comparison.Percent, &percent
 	changed, limit := percentPair(comparison.Percent, percent)

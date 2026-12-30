@@ -247,6 +247,8 @@ func (e *execution) step(ctx context.Context, index int, s spec.Step) (trace res
 	return trace, err
 }
 func (e *execution) action(ctx context.Context, s spec.Step, t *result.Trace) error {
+	reaction := e.frames.reaction
+	e.frames.reaction = nil
 	if s.Input().Kind != "" {
 		if err := e.idleForInput(ctx); err != nil {
 			return err
@@ -279,7 +281,7 @@ func (e *execution) action(ctx context.Context, s spec.Step, t *result.Trace) er
 		if err := timed(t, func() error { return e.awaitIdle(ctx, t) }); err != nil {
 			return err
 		}
-		return e.shot(ctx, *s.Shot, t, s.Window != gui.Active)
+		return e.shot(ctx, *s.Shot, t, s.Window != gui.Active, reaction)
 	}
 	return fmt.Errorf("missing action")
 }
@@ -299,7 +301,15 @@ func (e *execution) settleInput(ctx context.Context, s spec.Step, t *result.Trac
 		return nil
 	}
 	t.Reason = "stable after input"
-	return timed(t, func() error { return e.settleAfterInput(ctx, e.settling.Of(s)) })
+	rule := e.settling.Of(s)
+	deadline := time.Now().Add(rule.Timeout)
+	if err := timed(t, func() error { return e.settleAfterInput(ctx, rule) }); err != nil {
+		return err
+	}
+	if s.Window != gui.Active {
+		e.frames.reaction = &pendingReaction{masks: rule.Masks, quiet: rule.Quiet, deadline: deadline}
+	}
+	return nil
 }
 
 // burst waits for app.idle once, sends the burst's inputs without waiting
