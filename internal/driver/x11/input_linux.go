@@ -174,7 +174,7 @@ func (s *session) slide(x, y int16) error {
 // a multi-click. Chromium counted presses delivered without a gap as separate
 // single clicks, so a double-click only placed the caret; the gap stays far
 // inside every toolkit's double-click interval.
-const clickGap = 30
+const clickGap = kit.ClickGap
 
 // acknowledge waits until the server reports button down or up.
 func (s *session) acknowledge(ctx context.Context, button byte, down bool) error {

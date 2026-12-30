@@ -33,7 +33,7 @@ func (s *session) dragRead(ctx context.Context) error {
 // clickGap is the time, in milliseconds, between the application's reading
 // of one click of a multi-click and the press of the next: well inside the
 // double-click interval (500 ms by default).
-const clickGap = 30
+const clickGap = kit.ClickGap
 
 // clickReadLimit bounds the wait for the application to read one click of
 // a multi-click. The application tells a double-click from two clicks by

@@ -302,7 +302,7 @@ func button(flags, time uint32) input {
 // multi-click. The events go in one call with their times set, so the
 // application sees the presses this far apart however busy kago or the
 // system is, and well inside the double-click time (500 ms by default).
-const clickGap = 30
+const clickGap = kit.ClickGap
 
 // clickEvents presses and releases b count times, the last press at now
 // and each earlier one clickGap before the next. A single click leaves the
