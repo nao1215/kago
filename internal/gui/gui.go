@@ -200,6 +200,18 @@ const (
 	Active Window = "active"
 )
 
+// SelectsActive reports whether w selects the active window instead of the
+// subject, which "" and subject select. Any other selection is an error.
+func (w Window) SelectsActive() (bool, error) {
+	switch w {
+	case "", Subject:
+		return false, nil
+	case Active:
+		return true, nil
+	}
+	return false, fmt.Errorf("unknown window selection %q", w)
+}
+
 // Windows lists the accepted window selections.
 var Windows = []Window{Subject, Active}
 

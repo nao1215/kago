@@ -17,6 +17,7 @@ import (
 	win "golang.org/x/sys/windows"
 
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/internal/kit"
 	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/process"
 )
@@ -303,12 +304,8 @@ func (s *session) SelectWindow(ctx context.Context, target gui.Window) error {
 			return err
 		}
 		s.observe(windows)
-		switch target {
-		case "", gui.Subject:
-			return nil
-		case gui.Active:
-		default:
-			return fmt.Errorf("unknown window selection %q", target)
+		if active, err := target.SelectsActive(); err != nil || !active {
+			return err
 		}
 		return poll(ctx, func() (bool, error) {
 			if windows, err = s.listWindows(); err != nil {
@@ -323,7 +320,7 @@ func (s *session) SelectWindow(ctx context.Context, target gui.Window) error {
 				}
 			}
 			if !s.app.Running() {
-				return false, driver.Exited(fmt.Sprintf("window: %s: application exited without a window other than the subject", gui.Active), s.app.Exit())
+				return false, kit.NoOtherWindow(s.app.Exit())
 			}
 			return false, nil
 		}, func(err error) error {

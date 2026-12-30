@@ -97,3 +97,16 @@ func TestPointerPoints(t *testing.T) {
 		}
 	}
 }
+
+// TestSelectsActive selects the subject for "" and subject, the active
+// window for active, and rejects any other selection.
+func TestSelectsActive(t *testing.T) {
+	for w, want := range map[Window]bool{"": false, Subject: false, Active: true} {
+		if got, err := w.SelectsActive(); err != nil || got != want {
+			t.Errorf("%q: %t %v", w, got, err)
+		}
+	}
+	if _, err := Window("popup").SelectsActive(); err == nil || err.Error() != `unknown window selection "popup"` {
+		t.Fatal(err)
+	}
+}
