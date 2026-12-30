@@ -10,12 +10,12 @@ import (
 	"hash/fnv"
 	"image"
 	"image/draw"
-	"slices"
 	"unsafe"
 
 	win "golang.org/x/sys/windows"
 
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/internal/kit"
 	"github.com/nao1215/kago/internal/gui"
 )
 
@@ -159,17 +159,7 @@ func composite(ctx context.Context, target appWindow, windows []appWindow, dpi i
 // stack returns target and then, bottom to top, the shown windows above it
 // in z order, the topmost first in windows, that overlap it.
 func stack(target appWindow, windows []appWindow) []appWindow {
-	above := windows
-	if i := slices.IndexFunc(windows, func(w appWindow) bool { return w.hwnd == target.hwnd }); i >= 0 {
-		above = windows[:i]
-	}
-	layers := []appWindow{target}
-	for _, w := range slices.Backward(above) {
-		if w.shown && w.client.Overlaps(target.client) {
-			layers = append(layers, w)
-		}
-	}
-	return layers
+	return kit.Stack(target, windows, func(w appWindow) bool { return w.hwnd == target.hwnd }, func(w appWindow) bool { return w.shown && w.client.Overlaps(target.client) })
 }
 
 // render returns the client area of w as PrintWindow draws it, in the

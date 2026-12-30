@@ -58,7 +58,7 @@ func TestDisplayReadinessNames(t *testing.T) {
 
 func TestDependencyDiagnosticListsAllMissing(t *testing.T) {
 	checked := []string{}
-	err := checkDependencies(func(name string) error {
+	err := requirements.Check(func(name string) error {
 		checked = append(checked, name)
 		return fmt.Errorf("missing")
 	}, "")
@@ -70,7 +70,7 @@ func TestDependencyDiagnosticListsAllMissing(t *testing.T) {
 			t.Fatalf("missing %q: %v", text, err)
 		}
 	}
-	if err := checkDependencies(func(string) error { return nil }, "lavapipe.json"); err != nil {
+	if err := requirements.Check(func(string) error { return nil }, "lavapipe.json"); err != nil {
 		t.Fatal(err)
 	}
 }

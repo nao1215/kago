@@ -300,6 +300,44 @@ func checkDragPath(path string, f *ast.File, add func(string, string)) {
 	})
 }
 
+// checkClickGap rejects a driver constant named for the gap between the
+// presses of a multi-click whose value is not kit.ClickGap.
+func checkClickGap(path string, f *ast.File, add func(string, string)) {
+	if strings.HasSuffix(path, "_test.go") || !strings.HasPrefix(path, "internal/driver/") || path == "internal/driver/internal/kit/click.go" {
+		return
+	}
+	for _, decl := range f.Decls {
+		gen, ok := decl.(*ast.GenDecl)
+		if !ok || gen.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range gen.Specs {
+			value, ok := spec.(*ast.ValueSpec)
+			if !ok {
+				continue
+			}
+			for i, name := range value.Names {
+				if !strings.Contains(strings.ToLower(name.Name), "clickgap") {
+					continue
+				}
+				if i >= len(value.Values) || !isSelector(value.Values[i], "kit", "ClickGap") {
+					add("K046", name.Name+" is not kit.ClickGap")
+				}
+			}
+		}
+	}
+}
+
+// isSelector reports whether e is pkg.name.
+func isSelector(e ast.Expr, pkg, name string) bool {
+	sel, ok := e.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	x, ok := sel.X.(*ast.Ident)
+	return ok && x.Name == pkg && sel.Sel.Name == name
+}
+
 // maxStructFields bounds the fields of a struct type. A struct past it holds
 // several responsibilities, and each field it gains makes the split harder.
 const maxStructFields = 16

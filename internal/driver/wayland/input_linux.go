@@ -18,7 +18,7 @@ import (
 // clickGapMS is the event-time gap between the presses of a multi-click.
 // Wayland events carry the times kago writes, so the gap does not depend
 // on how fast kago sends them.
-const clickGapMS = 30
+const clickGapMS = kit.ClickGap
 
 // lastInput records what the last input left for the next input and for
 // AwaitInputRead.

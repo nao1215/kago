@@ -115,7 +115,7 @@ func (s *session) groupViews(ctx context.Context) ([]node, error) {
 func (s *session) applicationEnvironment(entries map[string]string) []string {
 	env := process.Environment(s.Env, entries)
 	return process.Environment(env, map[string]string{
-		"WAYLAND_DISPLAY": s.Display, "XDG_RUNTIME_DIR": s.Runtime, "DISPLAY": "", "SWAYSOCK": "", "I3SOCK": "", "VK_ICD_FILENAMES": s.icd,
+		"WAYLAND_DISPLAY": s.Display, "XDG_RUNTIME_DIR": s.Runtime, "DISPLAY": "", "SWAYSOCK": "", "I3SOCK": "", "VK_ICD_FILENAMES": s.ICD,
 		"GDK_BACKEND": "wayland", "QT_QPA_PLATFORM": "wayland", "SDL_VIDEODRIVER": "wayland",
 		"ELECTRON_OZONE_PLATFORM_HINT": "wayland", "MOZ_ENABLE_WAYLAND": "1",
 	})
@@ -124,7 +124,7 @@ func (s *session) applicationEnvironment(entries map[string]string) []string {
 // Exec runs a command with the application's environment in a process group
 // of its own.
 func (s *session) Exec(ctx context.Context, app driver.App) ([]byte, error) {
-	return process.RunWith(ctx, app.Dir, s.applicationEnvironment(app.Env), linuxhost.OwnedProcess(), app.Command, app.Args...)
+	return s.ExecWith(ctx, s.applicationEnvironment(app.Env), app)
 }
 
 // Launch starts the application and waits for its first window, which it
@@ -142,11 +142,9 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 		}
 		s.windows.title = pattern
 	}
-	child, err := process.Start(ctx, app.Command, app.Args, s.applicationEnvironment(app.Env), app.Dir, s.AppLog, linuxhost.OwnedProcess())
-	if err != nil {
+	if err := s.StartApp(ctx, s.applicationEnvironment(app.Env), app); err != nil {
 		return err
 	}
-	s.App = child
 	if _, err := s.target(timeout); err != nil {
 		return fmt.Errorf("window discovery: %w; window_title=%q; application output ends with %q", err, app.WindowTitle, s.AppLog.Tail())
 	}

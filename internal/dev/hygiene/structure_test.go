@@ -129,6 +129,18 @@ func TestDragPathRuleGuard(t *testing.T) {
 	}
 }
 
+func TestClickGap(t *testing.T) { rule(t, "K046") }
+func TestClickGapGuard(t *testing.T) {
+	guard(t, "K046", "internal/driver/x11/input_linux.go", "package x11\nconst clickGap = 30\n")
+	guard(t, "K046", "internal/driver/wayland/input_linux.go", "package wayland\nconst (\n\tother = 1\n\tclickGapMS = 30\n)\n")
+	allowed := "package d\nimport \"github.com/nao1215/kago/internal/driver/internal/kit\"\nconst clickGap = kit.ClickGap\n"
+	for path, source := range map[string]string{"internal/driver/windows/input_windows.go": allowed, "internal/driver/internal/kit/click.go": "package kit\nconst ClickGap = 30\n", "internal/driver/macos/pointer_darwin_test.go": "package macos\nconst clickGap = 30\n"} {
+		if got := Check(t.TempDir(), path, []byte(source)); len(got["K046"]) != 0 {
+			t.Fatal("K046 rejected", path, got["K046"])
+		}
+	}
+}
+
 func TestStructSize(t *testing.T) { rule(t, "K043") }
 func TestStructSizeGuard(t *testing.T) {
 	// fields declares n fields: one embedded, one pair a, b and single names.
