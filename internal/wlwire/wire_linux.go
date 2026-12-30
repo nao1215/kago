@@ -23,11 +23,11 @@ import (
 // bytes as SCM_RIGHTS ancillary data, in argument order.
 
 const (
-	// HeaderSize is the length of a message header.
-	HeaderSize = 8
-	// MaxMessage is the largest message the protocol can describe: the
+	// headerSize is the length of a message header.
+	headerSize = 8
+	// maxMessage is the largest message the protocol can describe: the
 	// size field has 16 bits.
-	MaxMessage = 1<<16 - 1
+	maxMessage = 1<<16 - 1
 	// maxFDs bounds the descriptors one read accepts; libwayland sends at
 	// most 28 per sendmsg.
 	maxFDs = 28
@@ -35,8 +35,8 @@ const (
 	DisplayID = 1
 )
 
-// Order is the byte order of the wire: the host's.
-var Order = binary.NativeEndian
+// byteOrder is the byte order of the wire: the host's.
+var byteOrder = binary.NativeEndian
 
 // ErrBroken reports a connection whose byte stream lost its framing: a
 // request was written in part, so the compositor would read every later
@@ -141,7 +141,7 @@ type Args struct {
 
 // Uint appends an unsigned integer, an object id or a new id.
 func (a *Args) Uint(v uint32) *Args {
-	a.b = Order.AppendUint32(a.b, v)
+	a.b = byteOrder.AppendUint32(a.b, v)
 	return a
 }
 
@@ -153,7 +153,7 @@ func (a *Args) Int(v int32) *Args {
 
 // String appends a string with its terminating null and padding.
 func (a *Args) String(s string) *Args {
-	// #nosec G115 -- Send rejects a request over MaxMessage bytes, so the length fits.
+	// #nosec G115 -- Send rejects a request over maxMessage bytes, so the length fits.
 	a.Uint(uint32(len(s) + 1))
 	a.b = append(a.b, s...)
 	a.b = append(a.b, 0)
@@ -185,13 +185,13 @@ func (c *Conn) Send(object uint32, opcode uint16, a *Args) error {
 	if a == nil {
 		a = &Args{}
 	}
-	size := HeaderSize + len(a.b)
-	if size > MaxMessage {
-		return fmt.Errorf("wayland request of %d bytes exceeds %d", size, MaxMessage)
+	size := headerSize + len(a.b)
+	if size > maxMessage {
+		return fmt.Errorf("wayland request of %d bytes exceeds %d", size, maxMessage)
 	}
-	frame := make([]byte, HeaderSize, size)
-	Order.PutUint32(frame[0:], object)
-	Order.PutUint32(frame[4:], uint32(size)<<16|uint32(opcode))
+	frame := make([]byte, headerSize, size)
+	byteOrder.PutUint32(frame[0:], object)
+	byteOrder.PutUint32(frame[4:], uint32(size)<<16|uint32(opcode))
 	frame = append(frame, a.b...)
 	var oob []byte
 	if len(a.fds) > 0 {
@@ -229,27 +229,27 @@ func (c *Conn) Read() (Message, error) {
 // in the buffer: the next Read returns it without reading the socket. A
 // client that dispatches what one read brought tells by it where that ends.
 func (c *Conn) Buffered() bool {
-	if len(c.in) < HeaderSize {
+	if len(c.in) < headerSize {
 		return false
 	}
-	return len(c.in) >= int(Order.Uint32(c.in[4:])>>16)
+	return len(c.in) >= int(byteOrder.Uint32(c.in[4:])>>16)
 }
 
 // decode takes one complete message from the buffer.
 func (c *Conn) decode() (Message, bool, error) {
-	if len(c.in) < HeaderSize {
+	if len(c.in) < headerSize {
 		return Message{}, false, nil
 	}
-	word := Order.Uint32(c.in[4:])
+	word := byteOrder.Uint32(c.in[4:])
 	size := int(word >> 16)
-	if size < HeaderSize {
+	if size < headerSize {
 		return Message{}, false, fmt.Errorf("wayland event of %d bytes is shorter than its header", size)
 	}
 	if len(c.in) < size {
 		return Message{}, false, nil
 	}
 	// #nosec G115 -- The low 16 bits of the second header word are the opcode.
-	msg := Message{Sender: Order.Uint32(c.in), Opcode: uint16(word), Body: append([]byte(nil), c.in[HeaderSize:size]...)}
+	msg := Message{Sender: byteOrder.Uint32(c.in), Opcode: uint16(word), Body: append([]byte(nil), c.in[headerSize:size]...)}
 	c.in = c.in[size:]
 	return msg, true, nil
 }
@@ -326,7 +326,7 @@ func (r *Reader) Uint() uint32 {
 		r.Err = errors.New("wayland event is shorter than its arguments")
 		return 0
 	}
-	v := Order.Uint32(r.B)
+	v := byteOrder.Uint32(r.B)
 	r.B = r.B[4:]
 	return v
 }

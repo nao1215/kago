@@ -69,9 +69,9 @@ func socketPair(t *testing.T) (*Conn, *net.UnixConn) {
 }
 
 func frame(sender uint32, opcode uint16, body []byte) []byte {
-	out := Order.AppendUint32(nil, sender)
+	out := byteOrder.AppendUint32(nil, sender)
 	// #nosec G115 -- Test frames are a few bytes long.
-	out = Order.AppendUint32(out, uint32(HeaderSize+len(body))<<16|uint32(opcode))
+	out = byteOrder.AppendUint32(out, uint32(headerSize+len(body))<<16|uint32(opcode))
 	return append(out, body...)
 }
 
@@ -85,9 +85,9 @@ func TestConnSendEncodesHeaderAndPaddedArguments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := Order.AppendUint32(nil, 5)
-	body = Order.AppendUint32(body, 0xfffffffe)
-	body = append(Order.AppendUint32(body, 4), 'a', 'b', 'c', 0)
+	body := byteOrder.AppendUint32(nil, 5)
+	body = byteOrder.AppendUint32(body, 0xfffffffe)
+	body = append(byteOrder.AppendUint32(body, 4), 'a', 'b', 'c', 0)
 	want := frame(7, 3, body)
 	if len(want) != 24 {
 		t.Fatalf("expected frame is %d bytes", len(want))
@@ -130,7 +130,7 @@ func TestConnSendPassesDescriptors(t *testing.T) {
 
 func TestConnSendRejectsOversizedRequest(t *testing.T) {
 	c, _ := socketPair(t)
-	err := c.Send(2, 0, (&Args{}).String(strings.Repeat("x", MaxMessage)))
+	err := c.Send(2, 0, (&Args{}).String(strings.Repeat("x", maxMessage)))
 	if err == nil || !strings.Contains(err.Error(), "exceeds") {
 		t.Fatalf("got %v, want a size error", err)
 	}
@@ -195,7 +195,7 @@ func TestConnBufferedTellsWhereAReadEnds(t *testing.T) {
 		t.Fatal("an empty buffer reports an event")
 	}
 	third := frame(5, 0, (&Args{}).Uint(7).Bytes())
-	burst := append(append(frame(3, 0, nil), frame(4, 0, nil)...), third[:HeaderSize+2]...)
+	burst := append(append(frame(3, 0, nil), frame(4, 0, nil)...), third[:headerSize+2]...)
 	if _, err := peer.Write(burst); err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +207,7 @@ func TestConnBufferedTellsWhereAReadEnds(t *testing.T) {
 			t.Fatalf("after event %d of the read, Buffered is %t, want %t", i+1, got, want)
 		}
 	}
-	if _, err := peer.Write(third[HeaderSize+2:]); err != nil {
+	if _, err := peer.Write(third[headerSize+2:]); err != nil {
 		t.Fatal(err)
 	}
 	if msg, err := c.Read(); err != nil || msg.Sender != 5 || c.Buffered() {
@@ -227,8 +227,8 @@ func TestConnReadReportsClosedCompositor(t *testing.T) {
 
 func TestConnReadRejectsSizeBelowHeader(t *testing.T) {
 	c, peer := socketPair(t)
-	bad := Order.AppendUint32(nil, 3)
-	bad = Order.AppendUint32(bad, 4<<16)
+	bad := byteOrder.AppendUint32(nil, 3)
+	bad = byteOrder.AppendUint32(bad, 4<<16)
 	background(t, func() error {
 		_, err := peer.Write(bad)
 		return err
@@ -314,9 +314,9 @@ func TestReaderDecodesSignedAndFixedArguments(t *testing.T) {
 func TestReaderRejectsTruncatedArguments(t *testing.T) {
 	for name, body := range map[string][]byte{
 		"short uint":            {1, 2},
-		"string past message":   Order.AppendUint32(nil, 9),
-		"unterminated string":   append(Order.AppendUint32(nil, 3), 'a', 'b', 'c', 0),
-		"array length overflow": Order.AppendUint32(nil, 0xffffffff),
+		"string past message":   byteOrder.AppendUint32(nil, 9),
+		"unterminated string":   append(byteOrder.AppendUint32(nil, 3), 'a', 'b', 'c', 0),
+		"array length overflow": byteOrder.AppendUint32(nil, 0xffffffff),
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := Reader{B: body}
@@ -329,7 +329,7 @@ func TestReaderRejectsTruncatedArguments(t *testing.T) {
 }
 
 func TestReaderNullStringIsEmpty(t *testing.T) {
-	r := Reader{B: Order.AppendUint32(nil, 0)}
+	r := Reader{B: byteOrder.AppendUint32(nil, 0)}
 	if got := r.String(); got != "" || r.Err != nil {
 		t.Fatalf("got %q, %v", got, r.Err)
 	}
