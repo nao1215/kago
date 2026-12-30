@@ -260,8 +260,8 @@ func (w *workdir) readProbe(path string, limit int64) (data []byte, absent strin
 	if !info.Mode().IsRegular() {
 		return nil, kind(info.Mode()) + ", not a regular file", nil
 	}
-	file, err := openRegular(w.root, name)
-	if os.IsNotExist(err) || errors.Is(err, errNotRegular) {
+	file, err := fsutil.OpenRegular(w.root, name)
+	if os.IsNotExist(err) || errors.Is(err, fsutil.ErrNotRegular) {
 		return nil, "replaced while read", nil
 	}
 	if err != nil {

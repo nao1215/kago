@@ -25,8 +25,18 @@ func TestAtomicOutputGuard(t *testing.T) {
 	guard(t, "K018", "internal/engine/report.go", "package engine\nimport \"os\"\nfunc save(p string) error { return os.WriteFile(p, nil, 0600) }")
 	guard(t, "K018", "internal/engine/launch.go", "package engine\nimport \"os\"\nfunc openRegular(p string) { _, _ = os.OpenFile(p, os.O_RDWR, 0) }")
 	guard(t, "K018", filesPath, "package engine\nimport \"os\"\nfunc save(p string) { _, _ = os.Create(p) }")
-	if got := Check(t.TempDir(), filesPath, []byte("package engine\nimport \"os\"\nfunc openRegular(p string) { _, _ = os.OpenFile(p, os.O_RDONLY, 0) }")); len(got["K018"]) != 0 {
-		t.Fatal("K018 rejected openRegular in files.go", got["K018"])
+	guard(t, "K018", filesPath, "package engine\nimport \"os\"\nfunc openRegular(p string) { _, _ = os.OpenFile(p, os.O_RDONLY, 0) }")
+	if got := Check(t.TempDir(), filesPath, []byte("package engine\nimport \"os\"\nfunc writeFile(p string) { _, _ = os.CreateTemp(p, \"\") }")); len(got["K018"]) != 0 {
+		t.Fatal("K018 rejected writeFile in files.go", got["K018"])
+	}
+}
+
+func TestRegularOpen(t *testing.T) { rule(t, "K044") }
+
+func TestRegularOpenGuard(t *testing.T) {
+	guard(t, "K044", "internal/spec/spec.go", "package spec\nimport (\"os\"; \"syscall\")\nfunc open(p string) { _, _ = os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK, 0) }")
+	if got := Check(t.TempDir(), regularOpenDir+"fsutil.go", []byte("package fsutil\nimport (\"os\"; \"syscall\")\nfunc open(p string) { _, _ = os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK, 0) }")); len(got["K044"]) != 0 {
+		t.Fatal("K044 rejected the open in fsutil", got["K044"])
 	}
 }
 

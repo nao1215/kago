@@ -34,7 +34,7 @@ deps:
   devcmd: {mayDependOn: [hygiene, process, spec, engine]}
   displaymode: {mayDependOn: [driver]}
   cli: {mayDependOn: [spec, engine, driver, linux, wayland, windows, macos, diag]}
-  spec: {mayDependOn: [driver, diag]}
+  spec: {mayDependOn: [driver, diag, fsutil]}
   engine: {mayDependOn: [spec, driver, diag, flight, process, fsutil]}
   flight: {mayDependOn: [driver]}
   linux: {mayDependOn: [driver, linuxhost, process, diag]}

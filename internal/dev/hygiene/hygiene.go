@@ -25,6 +25,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K044", "regular-open", "The spec and the engine each opened files for reading without blocking and checked for a regular file, in two copies that could drift", "Open a file by name for reading through fsutil.OpenRegular", "TestRegularOpen/TestRegularOpenGuard"},
 	{"K043", "struct-size", "A struct past 16 fields holds several responsibilities, as the drivers' sessions and the test application's clients came to, and every field it gains makes the split harder", "Split the struct by responsibility; list a struct whose fields mirror an outside vocabulary in mirrorStructs with the reason", "TestStructSize/TestStructSizeGuard"},
 	{"K042", "drag-path", "Every driver moved a drag through the same five points, written out in each; a change to one would have made drags differ between systems", "Move through driver.DragPath instead of interpolating the drag in the driver", "TestDragPathRule/TestDragPathRuleGuard"},
 	{"K041", "host-os", "The unit tests run on Linux only, so a spec or engine branch on runtime.GOOS for Windows or macOS went untested; the private home and the shell of shell: true take the system from a host value instead", "Read the system through the host in internal/spec/platform.go and pass it to a function a test can call for every system", "TestHostOS/TestHostOSGuard"},
@@ -50,7 +51,7 @@ var Decisions = []Decision{
 	{"K021", "report-keys", "Serialized steps use the spec's own keys, and Go names follow the keys they bind", "Make the JSON tag of a bound field equal its vocabulary key, and name the field and its object kind after the key in CamelCase", "TestReportKeys/TestReportKeysGuard"},
 	{"K020", "value-rules", "A single field's value rule lives in its kind, so every scope applies it", "Move the range or enum check into the kind table", "TestValueRules/TestValueRulesGuard"},
 	{"K019", "explain-hint", "The explain hint is appended by the diagnostic itself, so it cannot drift from the code", "Remove the hand-written hint; diag appends it", "TestExplainHint/TestExplainHintGuard"},
-	{"K018", "atomic-output", "Engine outputs are replaced atomically and privately in one place", "Write through writeFile or writeBytes, and open by name for reading through openRegular", "TestAtomicOutput/TestAtomicOutputGuard"},
+	{"K018", "atomic-output", "Engine outputs are replaced atomically and privately in one place", "Write through writeFile or writeBytes, and open by name for reading through fsutil.OpenRegular", "TestAtomicOutput/TestAtomicOutputGuard"},
 	{"K017", "engine-defaults", "Spec defaults are named once and bound to vocabulary keys, so the schema and the runtime cannot disagree", "Add a constant to the spec defaults block and use it", "TestEngineDefaults/TestEngineDefaultsGuard"},
 	{"K016", "binding-equivalence", "A key bound in several scopes accepts and means the same values in each, and a path kind accepts while parsing exactly what its resolver accepts while running", "Split the key or move its value rule into its kind; resolve paths with execution.resolvePath, never by joining the workdir", "TestBindingEquivalence/TestBindingEquivalenceGuard/TestResolveGuard"},
 	{"K015", "thirdparty-matrix", "Required toolkit features need input and checkpoint evidence", "Add a concrete spec probe for every missing matrix cell", "TestThirdpartyMatrix/TestThirdpartyMatrixGuard"},
@@ -92,6 +93,7 @@ func Check(root, path string, data []byte) map[string][]string {
 	checkDiagnostics(path, f, add)
 	checkDefaults(path, f, add)
 	checkOutputs(path, f, add)
+	checkRegularOpen(path, f, add)
 	checkExplainHints(path, f, add)
 	checkValueRules(path, f, add)
 	checkSizeLimits(path, f, add)

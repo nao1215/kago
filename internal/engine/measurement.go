@@ -11,6 +11,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/nao1215/kago/internal/fsutil"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -177,7 +178,7 @@ func checkMetricsOutput(path string) (bool, error) {
 	if info.IsDir() {
 		return false, fmt.Errorf("metrics output is a directory")
 	}
-	file, err := openRegular(nil, path)
+	file, err := fsutil.OpenRegular(nil, path)
 	if err != nil {
 		return false, err
 	}

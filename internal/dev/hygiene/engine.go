@@ -55,10 +55,11 @@ var fileCreators = map[string]bool{"Create": true, "WriteFile": true, "CreateTem
 const filesPath = "internal/engine/files.go"
 
 // fileOpeners are the functions of filesPath that may open a file by name:
-// writeFile replaces outputs atomically, openRegular opens for reading without blocking.
-var fileOpeners = map[string]bool{"writeFile": true, "openRegular": true}
+// writeFile replaces outputs atomically. The engine opens a file for reading
+// through fsutil.OpenRegular, which does not block on a FIFO.
+var fileOpeners = map[string]bool{"writeFile": true}
 
-// checkOutputs rejects engine file creation outside writeFile and openRegular in filesPath.
+// checkOutputs rejects engine file creation outside writeFile in filesPath.
 func checkOutputs(path string, f *ast.File, add func(string, string)) {
 	if !strings.HasPrefix(path, "internal/engine/") || strings.HasSuffix(path, "_test.go") {
 		return
@@ -73,11 +74,33 @@ func checkOutputs(path string, f *ast.File, add func(string, string)) {
 				return true
 			}
 			if ident, ok := s.X.(*ast.Ident); ok && ident.Name == "os" {
-				add("K018", "os."+s.Sel.Name+" outside writeFile and openRegular in "+filesPath)
+				add("K018", "os."+s.Sel.Name+" outside writeFile in "+filesPath+"; read through fsutil.OpenRegular")
 			}
 			return true
 		})
 	}
+}
+
+// regularOpenDir holds the one non-blocking open of a file for reading.
+const regularOpenDir = "internal/fsutil/"
+
+// checkRegularOpen rejects syscall.O_NONBLOCK outside regularOpenDir: a
+// non-blocking open is how a reader avoids waiting on a FIFO, and
+// fsutil.OpenRegular is the one place that does it.
+func checkRegularOpen(path string, f *ast.File, add func(string, string)) {
+	if strings.HasPrefix(path, regularOpenDir) || strings.HasSuffix(path, "_test.go") {
+		return
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		s, ok := n.(*ast.SelectorExpr)
+		if !ok || s.Sel.Name != "O_NONBLOCK" {
+			return true
+		}
+		if ident, ok := s.X.(*ast.Ident); ok && ident.Name == "syscall" {
+			add("K044", "syscall.O_NONBLOCK outside "+regularOpenDir+"; open through fsutil.OpenRegular")
+		}
+		return true
+	})
 }
 
 // boundFields names every implementation field a vocabulary key binds.
