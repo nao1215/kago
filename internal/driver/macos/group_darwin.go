@@ -23,12 +23,8 @@ import (
 // the group's live processes decide, not the signal's result.
 func ownedProcess() process.Options {
 	return process.Options{Attributes: &syscall.SysProcAttr{Setpgid: true}, Stop: func(pid int, force bool) error {
-		sig := syscall.SIGTERM
-		if force {
-			sig = syscall.SIGKILL
-		}
-		err := syscall.Kill(-pid, sig)
-		if err == nil || err == syscall.ESRCH {
+		err := process.SignalGroup(pid, force)
+		if err == nil {
 			return nil
 		}
 		if live, listErr := groupProcesses(pid); listErr == nil && len(live) == 0 {

@@ -105,17 +105,7 @@ func (h *Host) Shutdown(teardown func() []error) error {
 // setsid or setpgid leaves the group, so kago neither waits for nor
 // signals it.
 func OwnedProcess() process.Options {
-	return process.Options{Attributes: &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}, Stop: func(pid int, force bool) error {
-		sig := syscall.SIGTERM
-		if force {
-			sig = syscall.SIGKILL
-		}
-		err := syscall.Kill(-pid, sig)
-		if err == syscall.ESRCH {
-			return nil
-		}
-		return err
-	}, Alive: func(pid int) bool {
+	return process.Options{Attributes: &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}, Stop: process.SignalGroup, Alive: func(pid int) bool {
 		if syscall.Kill(-pid, 0) == syscall.ESRCH {
 			return false
 		}
