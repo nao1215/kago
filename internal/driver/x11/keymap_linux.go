@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 
 	"github.com/jezek/xgb/xproto"
+	"github.com/nao1215/kago/internal/driver/internal/kit"
 )
 
 // keySymbols maps every driver.NamedKeys name to its X11 keysym.
@@ -27,11 +28,9 @@ func symbol(name string) (uint32, error) {
 	}
 	if len([]rune(name)) == 1 {
 		r := []rune(name)[0]
-		if r == '\n' {
-			return 0xff0d, nil
-		}
-		if r == '\t' {
-			return 0xff09, nil
+		// A line break or a tab in text is its key, as on every display.
+		if key, ok := kit.TextKey(r); ok {
+			return keySymbols[key], nil
 		}
 		if r <= 255 {
 			return uint32(r), nil

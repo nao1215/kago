@@ -137,6 +137,37 @@ func TestWaylandKeys(t *testing.T) {
 	}
 }
 
+// TestWaylandCarriageReturn checks that a carriage return in typed text
+// presses the enter key, as a line feed does and as on Windows and macOS,
+// rather than a spare key bound to U+000D.
+func TestWaylandCarriageReturn(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	session := waylandSession(t, ctx, map[string]string{"KAGO_TRACE_INPUTS": "1", "KAGO_RECORD_ONLY": "1"})
+	input(t, ctx, session, gui.Input{Kind: gui.Type, Text: "x\rz"}, gui.Input{Kind: gui.Key, Text: "enter"})
+	var codes []string
+	for {
+		output, changed := session.Output()
+		codes = codes[:0]
+		for _, line := range strings.Split(output, "\n") {
+			if code, ok := strings.CutPrefix(line, "keycode="); ok {
+				codes = append(codes, strings.Fields(code)[0])
+			}
+		}
+		if len(codes) >= 4 {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("pressed keycodes %v, want four", codes)
+		case <-changed:
+		}
+	}
+	if codes[1] != codes[3] {
+		t.Fatalf("the carriage return pressed keycode %s, the enter key %s (all %v)", codes[1], codes[3], codes)
+	}
+}
+
 // pointerLog holds the button and scroll lines of KAGO_INPUT_LOG and the
 // motions between them.
 type pointerLog struct {

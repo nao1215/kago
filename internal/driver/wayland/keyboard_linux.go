@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/nao1215/kago/internal/driver/internal/kit"
 )
 
 // Key codes here are Linux evdev codes: the virtual keyboard sends them, and
@@ -46,7 +48,7 @@ var usRows = []struct {
 }
 
 var usKeys = func() map[rune]key {
-	keys := map[rune]key{' ': {code: 57}, '\n': {code: 28}, '\t': {code: 15}}
+	keys := map[rune]key{' ': {code: 57}}
 	for _, row := range usRows {
 		shifted := []rune(row.shift)
 		for i, r := range []rune(row.plain) {
@@ -92,6 +94,10 @@ func (m *keymap) lookup(name string) (key, bool, error) {
 	runes := []rune(name)
 	if len(runes) != 1 {
 		return key{}, false, fmt.Errorf("unknown key %q", name)
+	}
+	// A line break or a tab in text is its key, as on every display.
+	if name, ok := kit.TextKey(runes[0]); ok {
+		return namedCodes[name], false, nil
 	}
 	if k, ok := usKeys[runes[0]]; ok {
 		return k, false, nil
