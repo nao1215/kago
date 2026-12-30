@@ -15,8 +15,8 @@ import (
 
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver/platform"
-	"github.com/nao1215/kago/internal/engine"
 	"github.com/nao1215/kago/internal/gui"
+	"github.com/nao1215/kago/internal/result"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -274,10 +274,10 @@ func TestRunRejectsArtifactsAmongApprovedImages(t *testing.T) {
 // 4 for an execution error and 5 for a scenario that could not persist its
 // output, whatever the order of the scenarios.
 func TestExitCodeOfResults(t *testing.T) {
-	passing, failing := engine.Result{}, engine.Result{Error: "mismatch"}
-	errored := engine.Result{Error: "KGO4002: launch", Execution: true}
-	unsaved := engine.Result{Error: "KGO5001: read-only", Execution: true, Output: true}
-	for want, results := range map[int][]engine.Result{
+	passing, failing := result.Result{}, result.Result{Error: "mismatch"}
+	errored := result.Result{Error: "KGO4002: launch", Execution: true}
+	unsaved := result.Result{Error: "KGO5001: read-only", Execution: true, Output: true}
+	for want, results := range map[int][]result.Result{
 		0: {passing},
 		1: {passing, failing},
 		4: {failing, errored},

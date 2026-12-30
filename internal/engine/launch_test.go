@@ -17,6 +17,7 @@ import (
 
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/frame/frametest"
+	"github.com/nao1215/kago/internal/result"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -74,9 +75,9 @@ func TestPrivateHome(t *testing.T) {
 func TestStartupFailureRetainsLastFrame(t *testing.T) {
 	suite, options := makeSpec(t)
 	suite.Settling = spec.Settling{StableFor: dur("1s"), Timeout: dur("5ms")}
-	result := runFake(t, suite, options, newFake())
-	if !strings.Contains(result.Error, "unstable-actual.png") {
-		t.Fatal(result.Error)
+	res := runFake(t, suite, options, newFake())
+	if !strings.Contains(res.Error, "unstable-actual.png") {
+		t.Fatal(res.Error)
 	}
 	if _, err := loadPNG(filepath.Join(options.Artifacts, "test", "unstable-actual.png")); err != nil {
 		t.Fatal(err)
@@ -120,9 +121,9 @@ func TestLaunchWaitsForFirstPaint(t *testing.T) {
 	suite.Scenarios[0].Steps[0].Shot.AllowBlank = false
 	options.Update = true
 	p := &paintingDriver{fakeDriver: fakeDriver{changes: make(chan struct{}, 1)}}
-	result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return p, nil }, options)
-	if result.Error != "" {
-		t.Fatal(result.Error)
+	res := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return p, nil }, options)
+	if res.Error != "" {
+		t.Fatal(res.Error)
 	}
 }
 
@@ -160,9 +161,9 @@ func TestLaunchPaintWaitKeepsCaptureErrors(t *testing.T) {
 	suite, options := makeSpec(t)
 	suite.Settling.Timeout = dur("20ms")
 	f := &failingAtDeadline{fakeDriver: *newFake()}
-	result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return f, nil }, options)
-	if !strings.Contains(result.Error, "display connection lost") {
-		t.Fatal(result.Error)
+	res := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return f, nil }, options)
+	if !strings.Contains(res.Error, "display connection lost") {
+		t.Fatal(res.Error)
 	}
 }
 
@@ -270,7 +271,7 @@ func (d *stoppingDriver) Stop(_ context.Context, quit time.Duration) (driver.Exi
 }
 
 func TestStop(t *testing.T) {
-	run := func(suite *spec.Spec, options Options, d *stoppingDriver) Result {
+	run := func(suite *spec.Spec, options Options, d *stoppingDriver) result.Result {
 		d.launchHook = func(a driver.App) { d.quit = filepath.Join(a.Dir, "busy.quit") }
 		return Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
 	}
@@ -348,7 +349,7 @@ func TestFixtureFromFIFO(t *testing.T) {
 	mkfifo(t, filepath.Join(filepath.Dir(suite.Path), "pipe"))
 	suite.App.Fixtures = []spec.Fixture{{Path: "copy", From: "pipe"}}
 	factory := func(context.Context, int, int) (driver.Driver, error) { return newFake(), nil }
-	var r Result
+	var r result.Result
 	if err := within(t, func() error { r = Run(context.Background(), suite, suite.Scenarios[0], factory, options); return nil }); err != nil {
 		t.Fatal(err)
 	}
@@ -377,7 +378,7 @@ func TestWorkdirSymlinkEscape(t *testing.T) {
 			}
 		}
 	}
-	run := func(suite *spec.Spec, options Options) Result {
+	run := func(suite *spec.Spec, options Options) result.Result {
 		d := &stoppingDriver{fakeDriver: newFake()}
 		link(d)
 		return Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)

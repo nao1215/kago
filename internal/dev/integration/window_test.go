@@ -17,9 +17,9 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
-	"github.com/nao1215/kago/internal/engine"
 	"github.com/nao1215/kago/internal/frame"
 	"github.com/nao1215/kago/internal/gui"
+	"github.com/nao1215/kago/internal/result"
 )
 
 func TestHeadlessSubjectWindow(t *testing.T) {
@@ -97,7 +97,7 @@ scenarios:
 	if err != nil {
 		t.Fatal(err)
 	}
-	var results []engine.Result
+	var results []result.Result
 	if err := json.Unmarshal(data, &results); err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestHeadlessSubjectWrapped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var results []engine.Result
+	var results []result.Result
 	if err := json.Unmarshal(data, &results); err != nil {
 		t.Fatal(err)
 	}
@@ -440,7 +440,7 @@ func TestHeadlessOverrideRedirectNotAwaited(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var results []engine.Result
+	var results []result.Result
 	if err := json.Unmarshal(data, &results); err != nil {
 		t.Fatal(err)
 	}

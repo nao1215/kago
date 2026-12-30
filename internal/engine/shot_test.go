@@ -20,6 +20,7 @@ import (
 	"github.com/nao1215/kago/internal/frame"
 	"github.com/nao1215/kago/internal/frame/frametest"
 	"github.com/nao1215/kago/internal/gui"
+	"github.com/nao1215/kago/internal/result"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -242,9 +243,9 @@ func TestShotWithoutScaledDriver(t *testing.T) {
 	suite, options := makeSpec(t)
 	options.Update = true
 	f := newFake()
-	result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return unscaledDriver{f}, nil }, options)
-	if result.Error != "" {
-		t.Fatal(result.Error)
+	res := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return unscaledDriver{f}, nil }, options)
+	if res.Error != "" {
+		t.Fatal(res.Error)
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8", "test", "initial.png")); err != nil {
 		t.Fatal("approval without a scale:", err)
@@ -359,15 +360,15 @@ func TestScreenWaitTreatsAnotherSizeAsNotMatchedYet(t *testing.T) {
 				t.Fatal(err)
 			}
 			d := &resizingDriver{fakeDriver: newFake(), after: 200 * time.Millisecond, input: test.input}
-			result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
+			res := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
 			if test.error == "" {
-				if result.Error != "" {
-					t.Fatal(result.Error)
+				if res.Error != "" {
+					t.Fatal(res.Error)
 				}
 				return
 			}
-			if !strings.Contains(result.Error, test.error) {
-				t.Fatalf("error %q, want %q", result.Error, test.error)
+			if !strings.Contains(res.Error, test.error) {
+				t.Fatalf("error %q, want %q", res.Error, test.error)
 			}
 		})
 	}
@@ -630,8 +631,8 @@ func TestStaleEvidencePreservesCaptureSchedule(t *testing.T) {
 			}
 		}
 		steps := []spec.Step{{Shot: &spec.Shot{Name: "first"}}, {Key: new("left")}, {Shot: &spec.Shot{Name: "next"}}}
-		var result Result
-		if err := e.steps(t.Context(), steps, &result); err == nil || !strings.Contains(err.Error(), "KGO1001") {
+		var res result.Result
+		if err := e.steps(t.Context(), steps, &res); err == nil || !strings.Contains(err.Error(), "KGO1001") {
 			t.Fatalf("expected a classified mismatch, got %v", err)
 		}
 		// Before, shot and after at each checkpoint. Settling polls at the first

@@ -3,7 +3,7 @@ package cli
 import (
 	"path/filepath"
 
-	"github.com/nao1215/kago/internal/engine"
+	"github.com/nao1215/kago/internal/result"
 )
 
 // jsonSchemaVersion is atago's schema_version for the same document shape.
@@ -107,7 +107,7 @@ func buildJSON(suites []suiteResult, dir string, allowFlaky bool) jsonDocument {
 	return doc
 }
 
-func stepTimings(r engine.Result) []jsonStep {
+func stepTimings(r result.Result) []jsonStep {
 	var steps []jsonStep
 	for i, t := range r.Steps {
 		steps = append(steps, jsonStep{Index: i, Kind: stepKind(t.Step), DurationMS: float64(t.Duration) / 1e6})
@@ -117,7 +117,7 @@ func stepTimings(r engine.Result) []jsonStep {
 
 // failureOf describes a failed or errored scenario by its failing step; a
 // scenario-level assertion such as assert.rss_growth has none and is named "scenario".
-func failureOf(r engine.Result) jsonFailure {
+func failureOf(r result.Result) jsonFailure {
 	f := jsonFailure{Scenario: r.Name, Step: "scenario", Error: r.Error, Code: r.Code}
 	if statusOf(r) == flaky && r.Error == "" {
 		f.Error = "flaky: " + flakyMessage(r, false)

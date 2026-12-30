@@ -13,13 +13,14 @@ import (
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/frame"
+	"github.com/nao1215/kago/internal/result"
 	"github.com/nao1215/kago/internal/spec"
 )
 
 // admissible rejects a capture that must not be compared or approved: a subject
 // checkpoint must have the app.size dimensions, because its baseline lives under
 // the app.size directory, and no checkpoint may be blank unless allowed.
-func (e *execution) admissible(s spec.Shot, cur *image.RGBA, t *Trace, subject bool) error {
+func (e *execution) admissible(s spec.Shot, cur *image.RGBA, t *result.Trace, subject bool) error {
 	if want := e.deviceSize(); subject && cur.Rect.Size() != want {
 		if err := e.artifact(s.Name+"-actual.png", cur, &t.Actual); err != nil {
 			return err
@@ -60,7 +61,7 @@ func (r *stepRecording) unchangedAfterInput() bool {
 }
 
 // shot checks a checkpoint against its baseline or approves it.
-func (e *execution) shot(ctx context.Context, s spec.Shot, t *Trace, subject bool) error {
+func (e *execution) shot(ctx context.Context, s spec.Shot, t *result.Trace, subject bool) error {
 	cur, err := e.device.Capture(driver.WithWitness(ctx))
 	if err != nil {
 		return err

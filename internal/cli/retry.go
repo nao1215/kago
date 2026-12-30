@@ -13,6 +13,7 @@ import (
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/engine"
+	"github.com/nao1215/kago/internal/result"
 )
 
 // policy is how often a scenario runs, as in atago: retries runs a failed
@@ -38,7 +39,7 @@ func (p *policy) setRetries(value string) error {
 	return nil
 }
 
-func (p policy) again(r engine.Result, attempt int) bool {
+func (p policy) again(r result.Result, attempt int) bool {
 	if p.repeat > 1 {
 		return attempt < p.repeat
 	}
@@ -51,8 +52,8 @@ func (p policy) again(r engine.Result, attempt int) bool {
 // trace directory of each earlier run moves to <scenario>.attempt-N in the
 // artifacts directory, so the failure a later run recovered from keeps its
 // evidence.
-func runScenario(ctx context.Context, j job, factory driver.Factory, options engine.Options, p policy) engine.Result {
-	var folded engine.Result
+func runScenario(ctx context.Context, j job, factory driver.Factory, options engine.Options, p policy) result.Result {
+	var folded result.Result
 	var total, passes int
 	var earlier []string
 	var codes map[int]string

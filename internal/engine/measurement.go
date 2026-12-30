@@ -12,23 +12,12 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/fsutil"
+	"github.com/nao1215/kago/internal/result"
 	"github.com/nao1215/kago/internal/spec"
 )
 
-// Measurement is one successful input's latency and process-tree RSS sample.
-type Measurement struct {
-	// Sample is the one-based occurrence of this metric within its scenario.
-	Sample int `json:"sample"`
-	// Name is the fully qualified metric name.
-	Name string `json:"name"`
-	// Duration ends at observed completion, excluding quiet and ready hold intervals.
-	Duration time.Duration `json:"duration_ns"`
-	// RSS is the sum of resident bytes over the launched process tree, not PSS.
-	RSS uint64 `json:"rss_bytes"`
-}
-
-// Metric is a himorime version-one observation; durations are nanoseconds.
-type Metric struct {
+// metric is a himorime version-one observation; durations are nanoseconds.
+type metric struct {
 	// Name is unique within a metrics file.
 	Name string `json:"name"`
 	// Kind identifies the value's unit.
@@ -40,7 +29,7 @@ type Metric struct {
 // recordedInput delivers a recorded input and measures it until its record
 // completes: at the until condition, or through automatic settling without
 // one. Completion must be observed after the input.
-func (e *execution) recordedInput(ctx context.Context, s spec.Step, trace *Trace) (err error) {
+func (e *execution) recordedInput(ctx context.Context, s spec.Step, trace *result.Trace) (err error) {
 	before, err := e.device.Capture(ctx)
 	if err != nil {
 		return err
@@ -78,7 +67,7 @@ func (e *execution) recordedInput(ctx context.Context, s spec.Step, trace *Trace
 		e.samples = map[string]int{}
 	}
 	e.samples[name]++
-	trace.Measurement = &Measurement{Sample: e.samples[name], Name: name, Duration: last.Sub(start), RSS: rss}
+	trace.Measurement = &result.Measurement{Sample: e.samples[name], Name: name, Duration: last.Sub(start), RSS: rss}
 	return nil
 }
 
@@ -92,11 +81,11 @@ func median(values []float64) float64 {
 	return sorted[n/2-1]/2 + sorted[n/2]/2
 }
 
-func measurements(results []Result) []Metric {
+func measurements(results []result.Result) []metric {
 	values := map[string][]float64{}
 	kinds := map[string]string{}
-	for _, result := range results {
-		for _, trace := range result.Steps {
+	for _, res := range results {
+		for _, trace := range res.Steps {
 			if m := trace.Measurement; m != nil {
 				values[m.Name] = append(values[m.Name], float64(m.Duration))
 				kinds[m.Name] = "duration"
@@ -104,9 +93,9 @@ func measurements(results []Result) []Metric {
 				kinds[m.Name+".rss"] = "bytes"
 			}
 		}
-		if result.RSSEnd != nil {
-			name := spec.MetricName(result.Name, "rss_end")
-			values[name] = []float64{float64(*result.RSSEnd)}
+		if res.RSSEnd != nil {
+			name := spec.MetricName(res.Name, "rss_end")
+			values[name] = []float64{float64(*res.RSSEnd)}
 			kinds[name] = "bytes"
 		}
 	}
@@ -115,9 +104,9 @@ func measurements(results []Result) []Metric {
 		names = append(names, name)
 	}
 	slices.Sort(names)
-	metrics := make([]Metric, 0, len(names))
+	metrics := make([]metric, 0, len(names))
 	for _, name := range names {
-		metrics = append(metrics, Metric{Name: name, Kind: kinds[name], Value: median(values[name])})
+		metrics = append(metrics, metric{Name: name, Kind: kinds[name], Value: median(values[name])})
 	}
 	return metrics
 }
@@ -128,7 +117,7 @@ const metricsFormat = "himorime-metrics/1"
 // WriteMetrics atomically writes median observations, or removes stale output
 // if no samples exist. An existing output is replaced or removed only when it
 // is empty or holds earlier metrics.
-func WriteMetrics(path string, results []Result) error {
+func WriteMetrics(path string, results []result.Result) error {
 	exists, err := checkMetricsOutput(path)
 	if err != nil {
 		return err
@@ -145,7 +134,7 @@ func WriteMetrics(path string, results []Result) error {
 		// Format identifies the himorime protocol version.
 		Format string `json:"format"`
 		// Metrics contains one observation per name.
-		Metrics []Metric `json:"metrics"`
+		Metrics []metric `json:"metrics"`
 	}{metricsFormat, metrics}, "", "  ")
 	if err != nil {
 		return err
@@ -202,7 +191,7 @@ func checkMetricsOutput(path string) (bool, error) {
 	return true, nil
 }
 
-func checkGrowth(scenario spec.Scenario, traces []Trace) error {
+func checkGrowth(scenario spec.Scenario, traces []result.Trace) error {
 	if scenario.Assert == nil || scenario.Assert.RSSGrowth == nil {
 		return nil
 	}

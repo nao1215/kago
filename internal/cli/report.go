@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/diag"
-	"github.com/nao1215/kago/internal/engine"
+	"github.com/nao1215/kago/internal/result"
 )
 
 // The machine reports follow atago's --report json, junit, gha and tap: the
@@ -64,11 +64,11 @@ type suiteResult struct {
 	label   string
 	path    string
 	jobs    []job
-	results []engine.Result
+	results []result.Result
 }
 
 // groupSuites groups the results by spec file in the order the files were selected.
-func groupSuites(jobs []job, results []engine.Result) []suiteResult {
+func groupSuites(jobs []job, results []result.Result) []suiteResult {
 	var suites []suiteResult
 	index := map[string]int{}
 	for i, j := range jobs {
@@ -114,7 +114,7 @@ func (s suiteResult) duration() time.Duration {
 }
 
 // renderReport writes a machine report for format to w.
-func renderReport(w io.Writer, format reportFormat, jobs []job, results []engine.Result, s summary) error {
+func renderReport(w io.Writer, format reportFormat, jobs []job, results []result.Result, s summary) error {
 	suites := groupSuites(jobs, results)
 	switch format {
 	case formatJSON:
@@ -140,7 +140,7 @@ var diagCode = regexp.MustCompile(`^KGO\d{4}`)
 type artifact struct{ role, path string }
 
 // evidence lists a step's shot images in atago's role order.
-func evidence(t *engine.Trace) []artifact {
+func evidence(t *result.Trace) []artifact {
 	var out []artifact
 	for _, a := range []artifact{{"approved", t.Approved}, {"actual", t.Actual}, {"diff", t.Diff}} {
 		if a.path != "" {
@@ -152,7 +152,7 @@ func evidence(t *engine.Trace) []artifact {
 
 // detailText is the plain-text failure body junit, gha and tap carry, in
 // atago's Error and Artifact lines, with absolute evidence paths.
-func detailText(r engine.Result, dir string) string {
+func detailText(r result.Result, dir string) string {
 	var b strings.Builder
 	step, index := failingStep(r)
 	if step == nil {

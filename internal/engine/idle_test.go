@@ -119,18 +119,18 @@ func TestShotWaitsForAppIdle(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			suite, options := readySpec(t, test.keys...)
 			device := &busyApp{fakeDriver: newFake(), work: 150 * time.Millisecond, idle: test.idle}
-			result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+			res := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
 			if err := device.idleWriteError(); err != nil {
 				t.Fatal(err)
 			}
 			if test.error != "" {
-				if !strings.Contains(result.Error, test.error) {
-					t.Fatalf("error %q, want %q", result.Error, test.error)
+				if !strings.Contains(res.Error, test.error) {
+					t.Fatalf("error %q, want %q", res.Error, test.error)
 				}
 				return
 			}
-			if result.Error != "" {
-				t.Fatal(result.Error)
+			if res.Error != "" {
+				t.Fatal(res.Error)
 			}
 			frame, err := loadPNG(filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8", suite.Scenarios[0].Name, "loaded.png"))
 			if err != nil {
@@ -139,7 +139,7 @@ func TestShotWaitsForAppIdle(t *testing.T) {
 			if red := frame.RGBAAt(1, 1).R == 255; red != test.red {
 				t.Fatalf("captured red=%t, want %t: the shot was taken while app.idle said busy", red, test.red)
 			}
-			shot := result.Steps[len(result.Steps)-1]
+			shot := res.Steps[len(res.Steps)-1]
 			if shot.Reason != "app.idle" || shot.WaitDuration < 20*time.Millisecond {
 				t.Fatalf("shot trace %q waited %s, want the app.idle hold", shot.Reason, shot.WaitDuration)
 			}
@@ -175,7 +175,7 @@ func TestInputWaitsForAppIdle(t *testing.T) {
 				suite.App.Idle.Timeout = dur("1s")
 			}
 			device := &busyApp{fakeDriver: newFake(), work: work, idle: test.idle}
-			result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+			res := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
 			if err := device.idleWriteError(); err != nil {
 				t.Fatal(err)
 			}
@@ -183,13 +183,13 @@ func TestInputWaitsForAppIdle(t *testing.T) {
 				t.Fatalf("%d inputs arrived while app.idle said busy", device.busyInputs)
 			}
 			if test.error != "" {
-				if !strings.Contains(result.Error, test.error) {
-					t.Fatalf("error %q, want %q", result.Error, test.error)
+				if !strings.Contains(res.Error, test.error) {
+					t.Fatalf("error %q, want %q", res.Error, test.error)
 				}
 				return
 			}
-			if result.Error != "" {
-				t.Fatal(result.Error)
+			if res.Error != "" {
+				t.Fatal(res.Error)
 			}
 			// A step's clock starts after the step before it finished, so the
 			// wait shows between the inputs the application received.
@@ -210,10 +210,10 @@ func TestIdleTransitions(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "ready")
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	result := make(chan error, 1)
+	res := make(chan error, 1)
 	go func() {
 		_, err := waitFile(ctx, testWorkdir(t, path), spec.Idle{File: path, Equals: new("idle"), StableFor: dur("30ms"), Timeout: dur("500ms")}.Probe())
-		result <- err
+		res <- err
 	}()
 	if err := os.WriteFile(path, []byte("busy"), 0600); err != nil {
 		t.Fatal(err)
@@ -226,7 +226,7 @@ func TestIdleTransitions(t *testing.T) {
 	})
 	defer timer.Stop()
 	start := time.Now()
-	if err := <-result; err != nil {
+	if err := <-res; err != nil {
 		t.Fatal(err)
 	}
 	if time.Since(start) < 60*time.Millisecond {
@@ -486,12 +486,12 @@ func TestUnsettledInputIsFencedBeforeReadiness(t *testing.T) {
 			off := false
 			suite.Scenarios[0].Steps[0].AfterInput = &off
 			device := &fencedBusyApp{busyApp: &busyApp{fakeDriver: newFake(), work: 150 * time.Millisecond, idle: true}}
-			result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+			res := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
 			if err := device.idleWriteError(); err != nil {
 				t.Fatal(err)
 			}
-			if result.Error != "" {
-				t.Fatal(result.Error)
+			if res.Error != "" {
+				t.Fatal(res.Error)
 			}
 			if device.busyInputs != 0 {
 				t.Fatalf("%d inputs were read while app.idle said busy", device.busyInputs)

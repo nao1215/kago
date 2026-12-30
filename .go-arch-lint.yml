@@ -19,6 +19,7 @@ components:
   spec: {in: internal/spec/**}
   engine: {in: internal/engine/**}
   flight: {in: internal/flight/**}
+  result: {in: internal/result}
   driver: {in: internal/driver}
   kit: {in: internal/driver/internal/kit}
   platform: {in: internal/driver/platform}
@@ -42,9 +43,10 @@ deps:
   cmd: {mayDependOn: [cli]}
   devcmd: {mayDependOn: [hygiene, process, spec, frame]}
   displaymode: {mayDependOn: [driver]}
-  cli: {mayDependOn: [gui, spec, engine, driver, platform, diag]}
+  cli: {mayDependOn: [gui, spec, engine, result, driver, platform, diag]}
   spec: {mayDependOn: [gui, frame, diag, fsutil]}
-  engine: {mayDependOn: [gui, frame, spec, driver, diag, flight, process, fsutil]}
+  result: {mayDependOn: [spec]}
+  engine: {mayDependOn: [gui, frame, spec, result, driver, diag, flight, process, fsutil]}
   flight: {mayDependOn: [gui, driver]}
   x11: {mayDependOn: [gui, driver, kit, linuxhost, process, diag]}
   linuxhost: {mayDependOn: [gui, driver, kit, process, diag, wlwire]}

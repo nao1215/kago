@@ -21,6 +21,7 @@ import (
 
 	"github.com/nao1215/kago/internal/driver/platform"
 	"github.com/nao1215/kago/internal/gui"
+	"github.com/nao1215/kago/internal/result"
 	"github.com/nao1215/kago/internal/spec"
 
 	"github.com/nao1215/kago/internal/diag"
@@ -293,7 +294,7 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 // exitCode is the exit code of a run: the largest of 1 for a failed
 // scenario, or a flaky one unless allowFlaky, 4 for an errored one and 5
 // for one that could not persist its output.
-func exitCode(results []engine.Result, allowFlaky bool) int {
+func exitCode(results []result.Result, allowFlaky bool) int {
 	code := 0
 	for _, r := range results {
 		switch statusOf(r) {
@@ -316,8 +317,8 @@ func exitCode(results []engine.Result, allowFlaky bool) int {
 
 // execute runs the jobs on parallel workers and calls finished with each
 // result as its scenario ends, in completion order.
-func execute(ctx context.Context, jobs []job, parallel int, factory driver.Factory, options engine.Options, p policy, finished func(engine.Result)) []engine.Result {
-	results := make([]engine.Result, len(jobs))
+func execute(ctx context.Context, jobs []job, parallel int, factory driver.Factory, options engine.Options, p policy, finished func(result.Result)) []result.Result {
+	results := make([]result.Result, len(jobs))
 	queue := make(chan int)
 	var workers sync.WaitGroup
 	for range min(parallel, len(jobs)) {

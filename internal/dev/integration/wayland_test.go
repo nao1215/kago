@@ -17,9 +17,9 @@ import (
 
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/wayland"
-	"github.com/nao1215/kago/internal/engine"
 	"github.com/nao1215/kago/internal/frame"
 	"github.com/nao1215/kago/internal/gui"
+	"github.com/nao1215/kago/internal/result"
 )
 
 // waylandSession starts the Wayland driver with the test client.
@@ -339,7 +339,7 @@ func TestWaylandStopReportsTheCloseStatus(t *testing.T) {
 
 // waylandReport runs source with kago snapshot update under the Wayland
 // driver and returns the steps of its only scenario.
-func waylandReport(t *testing.T, name, source string) (string, []engine.Trace) {
+func waylandReport(t *testing.T, name, source string) (string, []result.Trace) {
 	t.Helper()
 	dir := t.TempDir()
 	retainFailure(t, dir)
@@ -356,7 +356,7 @@ func waylandReport(t *testing.T, name, source string) (string, []engine.Trace) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var results []engine.Result
+	var results []result.Result
 	if err := json.Unmarshal(data, &results); err != nil {
 		t.Fatal(err)
 	}

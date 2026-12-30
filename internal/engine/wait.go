@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/frame"
+	"github.com/nao1215/kago/internal/result"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -174,7 +175,7 @@ func sampledChanges(watched func() (uint64, bool)) func() bool {
 	}
 }
 
-func (e *execution) wait(ctx context.Context, w spec.Wait, t *Trace) error {
+func (e *execution) wait(ctx context.Context, w spec.Wait, t *result.Trace) error {
 	c := w.Condition()
 	t.Reason = reason(c)
 	switch c {

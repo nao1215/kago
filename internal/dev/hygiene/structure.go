@@ -361,7 +361,7 @@ const maxStructFields = 16
 // with that vocabulary.
 var mirrorStructs = map[string]string{
 	"internal/spec.Step":    "one field per step key of the spec vocabulary",
-	"internal/engine.Trace": "one field per key of a step in the JSON report",
+	"internal/result.Trace": "one field per key of a step in the JSON report",
 }
 
 // pendingSplit is the reason of every struct in pendingSplits.

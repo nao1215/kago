@@ -6,8 +6,6 @@ internal/diag.Entry | refactor S1 reviews the spec and diag surfaces
 internal/gui.Alt | one of the modifier constants: Modifiers lists it, and the spec reads every modifier through that list
 internal/driver/internal/kit.Guard | NewGuard returns it, and the macOS driver keeps one for each system server it calls
 internal/driver.Recorder | the parameter of Recordable.Record: the engine passes the flight recorder's Event to each driver that records its own events
-internal/engine.Measurement | refactor S4 moves the result types out of the engine
-internal/engine.Metric | refactor S4 moves the result types out of the engine
 internal/flight.Event | refactor S4 separates flight from the engine
 internal/spec.HomeEntry | refactor S1 reviews the spec and diag surfaces
 internal/spec.Pixels | refactor S1 reviews the spec and diag surfaces

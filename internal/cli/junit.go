@@ -6,7 +6,7 @@ import (
 	"io"
 	"strconv"
 
-	"github.com/nao1215/kago/internal/engine"
+	"github.com/nao1215/kago/internal/result"
 )
 
 // junitSeconds renders seconds as a fixed-point decimal, as atago does, since
@@ -129,7 +129,7 @@ func buildJUnit(suites []suiteResult, dir string, allowFlaky bool) junitTestsuit
 }
 
 // timingText is atago's system-out: the step timings as JSON.
-func timingText(r engine.Result) string {
+func timingText(r result.Result) string {
 	steps := stepTimings(r)
 	if len(steps) == 0 {
 		return ""

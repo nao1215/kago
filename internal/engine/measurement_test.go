@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/gui"
+	"github.com/nao1215/kago/internal/result"
 	"github.com/nao1215/kago/internal/spec"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -34,12 +35,12 @@ func TestMetricsContract(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		values := rapid.SliceOfN(rapid.Int64Range(1, 1000000000), 1, 20).Draw(t, "samples")
 		rss := uint64(4096)
-		result := Result{Name: "Case", RSSEnd: &rss}
+		res := result.Result{Name: "Case", RSSEnd: &rss}
 		for _, value := range values {
 			// #nosec G115 -- The generator restricts value to 0..1000000000.
-			result.Steps = append(result.Steps, Trace{Measurement: &Measurement{Name: "case.op", Duration: time.Duration(value), RSS: uint64(value)}})
+			res.Steps = append(res.Steps, result.Trace{Measurement: &result.Measurement{Name: "case.op", Duration: time.Duration(value), RSS: uint64(value)}})
 		}
-		if err := WriteMetrics(path, []Result{result}); err != nil {
+		if err := WriteMetrics(path, []result.Result{res}); err != nil {
 			t.Fatal(err)
 		}
 		// #nosec G304 -- The metrics file is inside the test directory.
@@ -68,13 +69,13 @@ func TestMetricsContract(t *testing.T) {
 			}
 			seen[name] = true
 		}
-		reverse := append([]Trace(nil), result.Steps...)
+		reverse := append([]result.Trace(nil), res.Steps...)
 		for i, j := 0, len(reverse)-1; i < j; i, j = i+1, j-1 {
 			reverse[i], reverse[j] = reverse[j], reverse[i]
 		}
-		again := result
+		again := res
 		again.Steps = reverse
-		if !reflect.DeepEqual(measurements([]Result{result}), measurements([]Result{again})) {
+		if !reflect.DeepEqual(measurements([]result.Result{res}), measurements([]result.Result{again})) {
 			t.Fatal("median depends on order")
 		}
 	})
@@ -100,7 +101,7 @@ func TestMetricBoundaries(t *testing.T) {
 
 	rss := uint64(1)
 	dir := t.TempDir()
-	if err := WriteMetrics(dir, []Result{{Name: "ok", RSSEnd: &rss}}); err == nil {
+	if err := WriteMetrics(dir, []result.Result{{Name: "ok", RSSEnd: &rss}}); err == nil {
 		t.Fatal("directory overwritten")
 	}
 	// Without samples there is nothing to write: an absent output stays
@@ -153,19 +154,19 @@ func TestRepeatedMeasurementsAndFailureOutput(t *testing.T) {
 		suite.Scenarios[0].Steps = []spec.Step{{Repeat: &spec.Repeat{Count: 2, Steps: []spec.Step{{Key: &key, Record: &spec.Record{Name: "op"}}}}}}
 		suite.Scenarios[0].Assert = &spec.Assert{RSSGrowth: &spec.RSSGrowth{Record: &spec.Record{Name: "op"}, Lte: 1.5}}
 		d := &measuredDriver{fakeDriver: newFake(), rss: []uint64{100, growth, 300}}
-		result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
-		if (growth == 200) != (result.Error != "") || result.Execution {
-			t.Fatal(result.Error)
+		res := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
+		if (growth == 200) != (res.Error != "") || res.Execution {
+			t.Fatal(res.Error)
 		}
-		if len(result.Steps) != 2 || result.RSSEnd == nil || *result.RSSEnd != 300 {
-			t.Fatal(result)
+		if len(res.Steps) != 2 || res.RSSEnd == nil || *res.RSSEnd != 300 {
+			t.Fatal(res)
 		}
-		for i, trace := range result.Steps {
+		for i, trace := range res.Steps {
 			if trace.Measurement.Sample != i+1 {
 				t.Fatal("sample ordinal lost", trace.Measurement)
 			}
 		}
-		if err := WriteMetrics(filepath.Join(t.TempDir(), "metrics.json"), []Result{result}); err != nil {
+		if err := WriteMetrics(filepath.Join(t.TempDir(), "metrics.json"), []result.Result{res}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -224,15 +225,15 @@ func TestRepeatFailureKeepsCompletedSamples(t *testing.T) {
 	key := "x"
 	suite.Scenarios[0].Steps = []spec.Step{{Repeat: &spec.Repeat{Count: 3, Steps: []spec.Step{{Key: &key, Record: &spec.Record{Name: "op"}}, {Shot: &spec.Shot{AllowBlank: true, Name: "missing"}}}}}}
 	d := &measuredDriver{fakeDriver: newFake(), rss: []uint64{100, 120}}
-	result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
-	if result.Error == "" || result.Execution || len(result.Steps) != 2 {
-		t.Fatal("repeat continued after failure", result)
+	res := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
+	if res.Error == "" || res.Execution || len(res.Steps) != 2 {
+		t.Fatal("repeat continued after failure", res)
 	}
-	metrics := measurements([]Result{result})
+	metrics := measurements([]result.Result{res})
 	if len(metrics) != 3 || metrics[1].Name != "test.op.rss" || metrics[1].Value != 100 || metrics[2].Value != 120 {
 		t.Fatal(metrics)
 	}
-	if err := WriteMetrics(filepath.Join(t.TempDir(), "failure.json"), []Result{result}); err != nil {
+	if err := WriteMetrics(filepath.Join(t.TempDir(), "failure.json"), []result.Result{res}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -244,7 +245,7 @@ func TestGrowthBoundaries(t *testing.T) {
 		fails       bool
 	}{{100, 150, false}, {100, 151, true}, {0, 0, false}, {0, 1, true}} {
 		// Unmeasured steps and other measures between the samples are skipped.
-		traces := []Trace{{Measurement: &Measurement{Name: "case.op", RSS: tc.first}}, {}, {Measurement: &Measurement{Name: "case.other", RSS: 1 << 40}}, {Measurement: &Measurement{Name: "case.op", RSS: tc.last}}}
+		traces := []result.Trace{{Measurement: &result.Measurement{Name: "case.op", RSS: tc.first}}, {}, {Measurement: &result.Measurement{Name: "case.other", RSS: 1 << 40}}, {Measurement: &result.Measurement{Name: "case.op", RSS: tc.last}}}
 		if (checkGrowth(scenario, traces) != nil) != tc.fails {
 			t.Fatal(tc)
 		}
@@ -255,12 +256,12 @@ func TestNestedRepeatOrder(t *testing.T) {
 	suite, options := makeSpec(t)
 	outer, inner := "x", "r"
 	suite.Scenarios[0].Steps = []spec.Step{{Repeat: &spec.Repeat{Count: 2, Steps: []spec.Step{{Key: &outer}, {Repeat: &spec.Repeat{Count: 2, Steps: []spec.Step{{Key: &inner}}}}}}}}
-	result := runFake(t, suite, options, newFake())
-	if result.Error != "" {
-		t.Fatal(result.Error)
+	res := runFake(t, suite, options, newFake())
+	if res.Error != "" {
+		t.Fatal(res.Error)
 	}
 	var keys []string
-	for _, trace := range result.Steps {
+	for _, trace := range res.Steps {
 		keys = append(keys, *trace.Step.Key)
 	}
 	if !reflect.DeepEqual(keys, []string{"x", "r", "r", "x", "r", "r"}) {
@@ -334,27 +335,27 @@ func TestRecordUntil(t *testing.T) {
 			}
 			suite.Scenarios[0].Steps = steps
 			d := &changingDriver{measuredDriver: &measuredDriver{fakeDriver: newFake(), rss: []uint64{100}}, signal: file, writes: make(chan error, 1)}
-			result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
+			res := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
 			if err := <-d.writes; err != nil {
 				t.Fatal(err)
 			}
 			failed := kind != "file"
-			if (result.Error != "") != failed {
-				t.Fatal(result.Error)
+			if (res.Error != "") != failed {
+				t.Fatal(res.Error)
 			}
 			if failed {
-				if (kind == "pixels" || kind == "screen") && !strings.Contains(result.Error, "no visible change after input") {
-					t.Fatal(result.Error)
+				if (kind == "pixels" || kind == "screen") && !strings.Contains(res.Error, "no visible change after input") {
+					t.Fatal(res.Error)
 				}
-				if result.Steps[0].Measurement != nil {
+				if res.Steps[0].Measurement != nil {
 					t.Fatal("failed completion exported a sample")
 				}
 				return
 			}
-			if len(result.Steps) != 1 || result.Steps[0].Measurement == nil || result.Steps[0].Reason != "recorded until file" {
-				t.Fatal("missing measurement", result)
+			if len(res.Steps) != 1 || res.Steps[0].Measurement == nil || res.Steps[0].Reason != "recorded until file" {
+				t.Fatal("missing measurement", res)
 			}
-			if m := result.Steps[0].Measurement; m.Duration < 25*time.Millisecond || result.Steps[0].WaitDuration+result.Steps[0].InputDuration-m.Duration < 10*time.Millisecond {
+			if m := res.Steps[0].Measurement; m.Duration < 25*time.Millisecond || res.Steps[0].WaitDuration+res.Steps[0].InputDuration-m.Duration < 10*time.Millisecond {
 				t.Fatal("file endpoint includes hold or precedes signal", m)
 			}
 		})
@@ -380,13 +381,13 @@ func TestRecordInsideRepeats(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := &measuredDriver{fakeDriver: newFake(), rss: []uint64{100}}
-	result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
-	if result.Error != "" || len(result.Steps) != 2 || d.calls != 3 {
-		t.Fatal("repeated record lost", result, d.calls)
+	res := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
+	if res.Error != "" || len(res.Steps) != 2 || d.calls != 3 {
+		t.Fatal("repeated record lost", res, d.calls)
 	}
-	for _, trace := range result.Steps {
+	for _, trace := range res.Steps {
 		if trace.Measurement == nil || trace.Reason != "recorded until stable" {
-			t.Fatal("record not ended by its until", result.Steps)
+			t.Fatal("record not ended by its until", res.Steps)
 		}
 	}
 }
@@ -429,15 +430,15 @@ func TestMeasuredScreenCompletion(t *testing.T) {
 	}
 	// One differing pixel must prevent the approved screen from matching early.
 	suite.Threshold.Percent = new(float64(0))
-	result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
-	if result.Error != "" || len(result.Steps) != 2 || result.Steps[0].Measurement == nil {
-		t.Fatal(result)
+	res := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
+	if res.Error != "" || len(res.Steps) != 2 || res.Steps[0].Measurement == nil {
+		t.Fatal(res)
 	}
-	if m := result.Steps[0].Measurement; m.Duration < 25*time.Millisecond {
+	if m := res.Steps[0].Measurement; m.Duration < 25*time.Millisecond {
 		t.Fatal("screen completion preceded the matching frame", m)
 	}
-	if result.Steps[0].Reason != "recorded until approved image" || !d.painted.Load() {
-		t.Fatal("screen until omitted", result)
+	if res.Steps[0].Reason != "recorded until approved image" || !d.painted.Load() {
+		t.Fatal("screen until omitted", res)
 	}
 }
 
@@ -451,18 +452,18 @@ func TestNoVisibleChangeRejectsSample(t *testing.T) {
 				suite.Scenarios[0].Steps[1].Key = &red
 				suite.Scenarios[0].Steps[1].Record.Until = &spec.Until{Pixels: spec.Unchanged, StableFor: dur("1ms"), Timeout: dur("1s"), Masks: rects([]int{0, 0, 8, 8})}
 			}
-			result := runFake(t, suite, options, newFake())
-			if !result.Execution || !strings.Contains(result.Error, "KGO4002") || !strings.Contains(result.Error, `record "test.unobserved": no visible change after input`) {
-				t.Fatal(result.Error)
+			res := runFake(t, suite, options, newFake())
+			if !res.Execution || !strings.Contains(res.Error, "KGO4002") || !strings.Contains(res.Error, `record "test.unobserved": no visible change after input`) {
+				t.Fatal(res.Error)
 			}
-			if result.Steps[1].Measurement != nil || result.Steps[0].Measurement == nil {
-				t.Fatal("invalid sample retained or prior sample lost", result)
+			if res.Steps[1].Measurement != nil || res.Steps[0].Measurement == nil {
+				t.Fatal("invalid sample retained or prior sample lost", res)
 			}
 			path := filepath.Join(t.TempDir(), "metrics.json")
-			if err := WriteMetrics(path, []Result{result}); err != nil {
+			if err := WriteMetrics(path, []result.Result{res}); err != nil {
 				t.Fatal(err)
 			}
-			if got := measurements([]Result{result}); len(got) != 3 || got[0].Name != "test.good" {
+			if got := measurements([]result.Result{res}); len(got) != 3 || got[0].Name != "test.good" {
 				t.Fatal(got)
 			}
 		})
@@ -474,9 +475,9 @@ func TestMeasuredFileRejectsUnchangedFile(t *testing.T) {
 	suite.App.Fixtures = []spec.Fixture{{Path: "ready", Content: "idle"}}
 	key := "x"
 	suite.Scenarios[0].Steps = []spec.Step{{Key: &key, Record: &spec.Record{Name: "unchanged", Until: &spec.Until{File: "ready", Equals: new("idle"), StableFor: dur("10ms"), Timeout: dur("200ms")}}}}
-	result := runFake(t, suite, options, newFake())
-	if !strings.Contains(result.Error, `KGO4002: record "test.unchanged": record.until.file `) || !strings.Contains(result.Error, "the file did not change after the input") || result.Steps[0].Measurement != nil {
-		t.Fatal("stale file exported as a duration", result)
+	res := runFake(t, suite, options, newFake())
+	if !strings.Contains(res.Error, `KGO4002: record "test.unchanged": record.until.file `) || !strings.Contains(res.Error, "the file did not change after the input") || res.Steps[0].Measurement != nil {
+		t.Fatal("stale file exported as a duration", res)
 	}
 }
 
@@ -518,11 +519,11 @@ func TestMeasuredInputWaitsForTheFirstChange(t *testing.T) {
 				suite.Scenarios[0].Steps = append(suite.Scenarios[0].Steps, spec.Step{Wait: &spec.Wait{StableFor: dur("100ms"), Timeout: dur("5s")}})
 			}
 			d := &lateDriver{measuredDriver: &measuredDriver{fakeDriver: newFake(), rss: []uint64{100}}, late: 300 * time.Millisecond}
-			result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
-			if result.Error != "" {
-				t.Fatal(result.Error)
+			res := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
+			if res.Error != "" {
+				t.Fatal(res.Error)
 			}
-			if m := result.Steps[0].Measurement; m == nil || m.Duration < 300*time.Millisecond {
+			if m := res.Steps[0].Measurement; m == nil || m.Duration < 300*time.Millisecond {
 				t.Fatalf("measurement %+v ended before the change", m)
 			}
 		})
@@ -554,11 +555,11 @@ func TestMeasuredLatencyStartsWhenPosted(t *testing.T) {
 	suite.Scenarios[0].Steps = []spec.Step{{Key: &key, Record: &spec.Record{Name: "op"}}}
 	prepare := 300 * time.Millisecond
 	d := &preparingDriver{measuredDriver: &measuredDriver{fakeDriver: newFake(), rss: []uint64{100}}, prepare: prepare}
-	result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
-	if result.Error != "" {
-		t.Fatal(result.Error)
+	res := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
+	if res.Error != "" {
+		t.Fatal(res.Error)
 	}
-	trace := result.Steps[0]
+	trace := res.Steps[0]
 	if trace.InputDuration < prepare {
 		t.Fatal("delivery omits the preparation", trace.InputDuration)
 	}
@@ -574,11 +575,11 @@ func TestMeasuredLatencyStartsWhenPosted(t *testing.T) {
 // whether or not the run measured anything.
 func TestMetricsOutputKeepsAForeignFile(t *testing.T) {
 	rss := uint64(1)
-	measured := []Result{{Name: "ok", RSSEnd: &rss}}
+	measured := []result.Result{{Name: "ok", RSSEnd: &rss}}
 	for _, test := range []struct {
 		name    string
 		content string
-		results []Result
+		results []result.Result
 		keep    bool
 	}{
 		{name: "spec without samples", content: "version: \"1\"\n", keep: true},
