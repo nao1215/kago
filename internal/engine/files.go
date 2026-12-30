@@ -14,10 +14,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/fsutil"
 )
 
 // writeFile atomically replaces path with the private file write produces, creating parent directories.
@@ -86,7 +86,7 @@ func DecodePNG(r io.ReadSeeker) (*image.RGBA, error) {
 }
 
 func loadPNG(path string) (_ *image.RGBA, err error) {
-	f, err := openRegular(nil, path)
+	f, err := fsutil.OpenRegular(nil, path)
 	if err != nil {
 		return nil, err
 	}
@@ -109,42 +109,14 @@ func unsaved(err error) error {
 	return diag.Output.Errorf("%w", err)
 }
 
-// errNotRegular reports a path that names something other than a regular
-// file, such as a FIFO, a socket or a device.
-var errNotRegular = errors.New("is not a regular file")
-
 // unbounded is the limit of readRegular for a file read whole, such as a
 // fixture source the spec author chose.
 const unbounded = math.MaxInt64 - 1
 
-// openRegular opens the regular file at path for reading, beneath root unless
-// root is nil. With writeFile it is the engine's only open of a file by name.
-// The open does not block: a FIFO with no writer, which a blocking open waits
-// on for good, is opened, found not to be a regular file and closed, and the
-// error is an *fs.PathError wrapping errNotRegular.
-func openRegular(root *os.Root, path string) (*os.File, error) {
-	open := os.OpenFile
-	if root != nil {
-		open = root.OpenFile
-	}
-	file, err := open(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		return nil, err
-	}
-	info, err := file.Stat()
-	if err == nil && !info.Mode().IsRegular() {
-		err = &fs.PathError{Op: "open", Path: path, Err: errNotRegular}
-	}
-	if err != nil {
-		return nil, errors.Join(err, file.Close())
-	}
-	return file, nil
-}
-
-// readRegular reads the file openRegular opens and fails when it holds more
+// readRegular reads the file fsutil.OpenRegular opens and fails when it holds more
 // than limit bytes.
 func readRegular(path string, limit int64) ([]byte, error) {
-	file, err := openRegular(nil, path)
+	file, err := fsutil.OpenRegular(nil, path)
 	if err != nil {
 		return nil, err
 	}
