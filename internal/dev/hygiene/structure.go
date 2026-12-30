@@ -374,7 +374,6 @@ var pendingSplits = map[string]int{
 	"internal/dev/testapp.application": 37,
 	"internal/dev/testapp.wlApp":       34,
 	"internal/dev/testapp.cocoaApp":    34,
-	"internal/driver/macos.session":    19,
 	"internal/dev/testapp.w32App":      20,
 }
 

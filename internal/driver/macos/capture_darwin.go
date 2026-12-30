@@ -272,10 +272,7 @@ func (s *session) watch(ctx context.Context) error {
 		started := time.Now()
 		sum, framed, err := s.sample(ctx)
 		took := int64(time.Since(started))
-		s.lastSample.Store(took)
-		if took > s.longestSample.Load() {
-			s.longestSample.Store(took)
-		}
+		s.sampling.took(took)
 		gap := sampleGap
 		if s.slowCapture.Load() {
 			gap = 0
@@ -283,7 +280,7 @@ func (s *session) watch(ctx context.Context) error {
 		changed := seen.changed(sum, started, gap) || err != nil
 		moved := err == nil && frame.changed(framed, started, gap)
 		if moved {
-			s.frameChanges.Add(1)
+			s.sampling.frames.Add(1)
 		}
 		if changed {
 			s.sampling.Notify()
@@ -291,6 +288,24 @@ func (s *session) watch(ctx context.Context) error {
 		s.Event("sample", map[string]any{"ms": float64(took) / 1e6, "changed": changed, "frame_changed": moved})
 		return false, nil
 	}, nil)
+}
+
+// windowWatch is the sampling that signals Changes: the goroutine that runs
+// watch, the durations of its last and longest pass, which bound how soon
+// Changes reports a change, and the count of changes of the captured stack
+// that FrameCounter reports.
+type windowWatch struct {
+	kit.Watch
+	last, longest atomic.Int64
+	frames        atomic.Uint64
+}
+
+// took records the duration of a pass.
+func (w *windowWatch) took(d int64) {
+	w.last.Store(d)
+	if d > w.longest.Load() {
+		w.longest.Store(d)
+	}
 }
 
 // sampleGap is the longest time between the starts of two samples that
@@ -321,7 +336,7 @@ func (p *sampler) changed(sum uint64, started time.Time, gap time.Duration) bool
 // last capture addressed and the shown windows above it that overlap it,
 // differed from the sample before, or followed it by more than sampleGap.
 // Before the first capture every shown window counts.
-func (s *session) FrameCounter() *atomic.Uint64 { return &s.frameChanges }
+func (s *session) FrameCounter() *atomic.Uint64 { return &s.sampling.frames }
 
 // sample hashes the application's shown windows, their frames and their
 // pixels, and apart the captured stack, as FrameCounter defines it. A
