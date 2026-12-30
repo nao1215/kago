@@ -1,7 +1,6 @@
 package gui
 
 import (
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -41,32 +40,36 @@ func TestModifierResolve(t *testing.T) {
 	}
 }
 
+// TestParseChord resolves cmdorctrl as each system means it, whatever system
+// the test runs on.
 func TestParseChord(t *testing.T) {
-	shortcut, other := "ctrl", "super"
-	if runtime.GOOS == "darwin" {
-		shortcut, other = "super", "ctrl"
-	}
-	for text, want := range map[string]string{
-		"cmdorctrl-3": shortcut + " 3", "cmdorctrl-shift-n": shortcut + " shift n",
-		"cmdorctrl-" + other + "-a": shortcut + " " + other + " a",
-		"ctrl-a":                    "ctrl a", "Ctrl-Shift-N": "ctrl shift N", "-": "minus", "ctrl-minus": "ctrl minus",
-		"+": "+", "ctrl-+": "ctrl +", "A": "A", "F10": "f10", "esc": "esc", "backtab": "shift tab",
-		"ctrl-@": "ctrl @", "ctrl-\\": "ctrl \\", "é": "é", "alt-enter": "alt enter",
-	} {
-		keys, err := ParseChord(text)
-		if err != nil || strings.Join(keys, " ") != want {
-			t.Errorf("ParseChord(%q) = %q, %v; want %q", text, keys, err, want)
+	for _, goos := range []string{"linux", "windows", "darwin"} {
+		shortcut, other := "ctrl", "super"
+		if goos == "darwin" {
+			shortcut, other = "super", "ctrl"
 		}
-	}
-	for text, want := range map[string]string{
-		"cmdorctrl-" + shortcut + "-a": "duplicate modifier", shortcut + "-cmdorctrl-a": "duplicate modifier",
-		"cmdorctrl-cmdorctrl-a": "duplicate modifier", "ctrl-Ctrl-a": "duplicate modifier",
-		"cmd-a": "unknown key", "commandorcontrol-a": "unknown key",
-		"ctrl+a": "join them with '-'", "ctrl-": "empty key", "": "empty key", "a--b": "empty key",
-		"Escape": "unknown key", "return": "unknown key", "ctrl-foo": "unknown key",
-	} {
-		if _, err := ParseChord(text); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("ParseChord(%q) = %v; want an error with %q", text, err, want)
+		for text, want := range map[string]string{
+			"cmdorctrl-3": shortcut + " 3", "cmdorctrl-shift-n": shortcut + " shift n",
+			"cmdorctrl-" + other + "-a": shortcut + " " + other + " a",
+			"ctrl-a":                    "ctrl a", "Ctrl-Shift-N": "ctrl shift N", "-": "minus", "ctrl-minus": "ctrl minus",
+			"+": "+", "ctrl-+": "ctrl +", "A": "A", "F10": "f10", "esc": "esc", "backtab": "shift tab",
+			"ctrl-@": "ctrl @", "ctrl-\\": "ctrl \\", "é": "é", "alt-enter": "alt enter",
+		} {
+			keys, err := ParseChord(text, goos)
+			if err != nil || strings.Join(keys, " ") != want {
+				t.Errorf("ParseChord(%q, %s) = %q, %v; want %q", text, goos, keys, err, want)
+			}
+		}
+		for text, want := range map[string]string{
+			"cmdorctrl-" + shortcut + "-a": "duplicate modifier", shortcut + "-cmdorctrl-a": "duplicate modifier",
+			"cmdorctrl-cmdorctrl-a": "duplicate modifier", "ctrl-Ctrl-a": "duplicate modifier",
+			"cmd-a": "unknown key", "commandorcontrol-a": "unknown key",
+			"ctrl+a": "join them with '-'", "ctrl-": "empty key", "": "empty key", "a--b": "empty key",
+			"Escape": "unknown key", "return": "unknown key", "ctrl-foo": "unknown key",
+		} {
+			if _, err := ParseChord(text, goos); err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("ParseChord(%q, %s) = %v; want an error with %q", text, goos, err, want)
+			}
 		}
 	}
 }

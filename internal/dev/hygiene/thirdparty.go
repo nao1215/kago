@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io/fs"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"unicode"
@@ -277,7 +278,7 @@ func inputCoverage(step spec.Step, found map[string]bool) {
 		}
 	}
 	if step.Key != nil {
-		if keys, err := gui.ParseChord(*step.Key); err == nil && len(keys) > 1 {
+		if keys, err := gui.ParseChord(*step.Key, runtime.GOOS); err == nil && len(keys) > 1 {
 			found["shortcut"] = true
 		}
 	}

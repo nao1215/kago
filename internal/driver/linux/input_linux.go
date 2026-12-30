@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"time"
 
 	"github.com/jezek/xgb/xproto"
@@ -84,7 +85,7 @@ func (s *session) release(codes []xproto.Keycode) error {
 
 // chord presses the keys of a driver.ParseChord value.
 func (s *session) chord(text string) error {
-	keys, err := gui.ParseChord(text)
+	keys, err := gui.ParseChord(text, runtime.GOOS)
 	if err != nil {
 		return err
 	}

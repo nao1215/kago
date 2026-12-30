@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"runtime"
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
@@ -69,7 +70,7 @@ func (s *session) input(ctx context.Context, in gui.Input) (err error) {
 	}
 	switch in.Kind {
 	case gui.Key:
-		keys, err := gui.ParseChord(in.Text)
+		keys, err := gui.ParseChord(in.Text, runtime.GOOS)
 		if err != nil {
 			return err
 		}

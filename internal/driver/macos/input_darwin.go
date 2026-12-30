@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"slices"
 	"time"
 	"unicode/utf16"
@@ -78,7 +79,7 @@ func presses(name string) ([]keyPress, error) {
 // reverse. Each event carries the flags of the modifiers down at that
 // moment: a modifier's own press sets its flag and its release clears it.
 func chordEvents(text string) ([]event, error) {
-	names, err := gui.ParseChord(text)
+	names, err := gui.ParseChord(text, runtime.GOOS)
 	if err != nil {
 		return nil, err
 	}

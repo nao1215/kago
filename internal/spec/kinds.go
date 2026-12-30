@@ -207,7 +207,7 @@ var kinds = map[string]kind{
 	"window": enum(gui.Windows, `subject`, `active`, `focused`, `''`),
 	"button": enum(gui.Buttons, `left`, `right`, `middle`, `wheel-up`, `''`),
 	"chord": {stringType, shape(map[string]any{"type": "string"}), func(v reflect.Value) error {
-		_, err := gui.ParseChord(v.String())
+		_, err := gui.ParseChord(v.String(), thisHost.goos)
 		return err
 	}, []string{`ctrl-a`, `cmdorctrl-shift-n`, `'-'`, `enter`, `A`, `ctrl+a`, `ctrl-`, `Escape`, `''`}},
 	"modifiers":     modifiers(`[ctrl]`, `[cmdorctrl, shift]`, `[ctrl, shift, alt, super]`, `[banana]`, `[Ctrl]`, `[]`, `[ctrl, ctrl]`, `[1]`, `ctrl`),

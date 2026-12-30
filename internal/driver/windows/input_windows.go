@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"runtime"
 	"time"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -120,7 +121,7 @@ func unicodeEvents(r rune) []input {
 // chordEvents presses the keys of a chord in order and releases them in
 // reverse, adding the modifiers a key's character needs on the layout.
 func chordEvents(text string) ([]input, error) {
-	names, err := gui.ParseChord(text)
+	names, err := gui.ParseChord(text, runtime.GOOS)
 	if err != nil {
 		return nil, err
 	}

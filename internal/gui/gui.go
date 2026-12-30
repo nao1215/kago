@@ -5,7 +5,6 @@ package gui
 
 import (
 	"fmt"
-	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -109,8 +108,9 @@ var chordAliases = map[string][]string{"backtab": {"shift", "tab"}}
 // ParseChord splits a key value into the keys pressed in order and released
 // in reverse. Keys join with '-' as in atago's send key: ctrl-a, ctrl-shift-n,
 // shift-tab. A lone "-" is the minus key; inside a chord write minus or hyphen.
-// Each key is a named key or one character.
-func ParseChord(text string) ([]string, error) {
+// Each key is a named key or one character, and cmdorctrl becomes the
+// modifier it means on goos, a Go operating system name.
+func ParseChord(text, goos string) ([]string, error) {
 	if text == "-" {
 		return []string{"minus"}, nil
 	}
@@ -125,7 +125,7 @@ func ParseChord(text string) ([]string, error) {
 			return nil, fmt.Errorf("key %q has an empty key; join keys with '-' as in ctrl-a, and write minus for the - key", text)
 		case utf8.RuneCountInString(part) == 1:
 		case slices.Contains(Modifiers, mod):
-			key := string(mod.Resolve(runtime.GOOS))
+			key := string(mod.Resolve(goos))
 			if slices.Contains(parts[:i], key) {
 				return nil, fmt.Errorf("key %q has duplicate modifier %q", text, key)
 			}
