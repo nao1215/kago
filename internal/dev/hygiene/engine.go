@@ -81,6 +81,28 @@ func checkOutputs(path string, f *ast.File, add func(string, string)) {
 	}
 }
 
+// regularOpenDir holds the one non-blocking open of a file for reading.
+const regularOpenDir = "internal/fsutil/"
+
+// checkRegularOpen rejects syscall.O_NONBLOCK outside regularOpenDir: a
+// non-blocking open is how a reader avoids waiting on a FIFO, and
+// fsutil.OpenRegular is the one place that does it.
+func checkRegularOpen(path string, f *ast.File, add func(string, string)) {
+	if strings.HasPrefix(path, regularOpenDir) || strings.HasSuffix(path, "_test.go") {
+		return
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		s, ok := n.(*ast.SelectorExpr)
+		if !ok || s.Sel.Name != "O_NONBLOCK" {
+			return true
+		}
+		if ident, ok := s.X.(*ast.Ident); ok && ident.Name == "syscall" {
+			add("K044", "syscall.O_NONBLOCK outside "+regularOpenDir+"; open through fsutil.OpenRegular")
+		}
+		return true
+	})
+}
+
 // boundFields names every implementation field a vocabulary key binds.
 var boundFields = func() map[string]bool {
 	fields := map[string]bool{}

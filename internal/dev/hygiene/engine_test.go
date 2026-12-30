@@ -31,6 +31,15 @@ func TestAtomicOutputGuard(t *testing.T) {
 	}
 }
 
+func TestRegularOpen(t *testing.T) { rule(t, "K044") }
+
+func TestRegularOpenGuard(t *testing.T) {
+	guard(t, "K044", "internal/spec/spec.go", "package spec\nimport (\"os\"; \"syscall\")\nfunc open(p string) { _, _ = os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK, 0) }")
+	if got := Check(t.TempDir(), regularOpenDir+"fsutil.go", []byte("package fsutil\nimport (\"os\"; \"syscall\")\nfunc open(p string) { _, _ = os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK, 0) }")); len(got["K044"]) != 0 {
+		t.Fatal("K044 rejected the open in fsutil", got["K044"])
+	}
+}
+
 func TestValueRules(t *testing.T) { rule(t, "K020") }
 
 func TestValueRulesGuard(t *testing.T) {

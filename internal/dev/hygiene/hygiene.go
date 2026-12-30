@@ -25,6 +25,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K044", "regular-open", "The spec and the engine each opened files for reading without blocking and checked for a regular file, in two copies that could drift", "Open a file by name for reading through fsutil.OpenRegular", "TestRegularOpen/TestRegularOpenGuard"},
 	{"K043", "struct-size", "A struct past 16 fields holds several responsibilities, as the drivers' sessions and the test application's clients came to, and every field it gains makes the split harder", "Split the struct by responsibility; list a struct whose fields mirror an outside vocabulary in mirrorStructs with the reason", "TestStructSize/TestStructSizeGuard"},
 	{"K042", "drag-path", "Every driver moved a drag through the same five points, written out in each; a change to one would have made drags differ between systems", "Move through driver.DragPath instead of interpolating the drag in the driver", "TestDragPathRule/TestDragPathRuleGuard"},
 	{"K041", "host-os", "The unit tests run on Linux only, so a spec or engine branch on runtime.GOOS for Windows or macOS went untested; the private home and the shell of shell: true take the system from a host value instead", "Read the system through the host in internal/spec/platform.go and pass it to a function a test can call for every system", "TestHostOS/TestHostOSGuard"},
@@ -92,6 +93,7 @@ func Check(root, path string, data []byte) map[string][]string {
 	checkDiagnostics(path, f, add)
 	checkDefaults(path, f, add)
 	checkOutputs(path, f, add)
+	checkRegularOpen(path, f, add)
 	checkExplainHints(path, f, add)
 	checkValueRules(path, f, add)
 	checkSizeLimits(path, f, add)
