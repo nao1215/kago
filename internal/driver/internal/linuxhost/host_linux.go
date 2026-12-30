@@ -68,7 +68,7 @@ func (h *Host) Describe(ctx context.Context, state map[string]any) map[string]an
 	if state == nil {
 		state = map[string]any{"application_log": h.AppLog.String()}
 	}
-	state["display_server_log"] = LogTail(h.Log.String())
+	state["display_server_log"] = logTail(h.Log.String())
 	if h.App != nil {
 		if pids, err := GroupMembers(ctx, "/proc", h.App.PID()); err == nil {
 			state["processes"] = pids
@@ -122,24 +122,24 @@ func OwnedProcess() process.Options {
 	}}
 }
 
-// HostEnvironment is env without the entries that lead to the user's desktop
+// hostEnvironment is env without the entries that lead to the user's desktop
 // session or tie the application's look to the host. It drops
 // DBUS_SESSION_BUS_ADDRESS, through which a single-instance application hands
 // its launch to an instance on the user's desktop, and the host's locale
-// (LANGUAGE and every LC_ entry), and sets AppDefaults, so an image approved
+// (LANGUAGE and every LC_ entry), and sets appDefaults, so an image approved
 // on one machine matches on another. app.env can set any of them again.
-func HostEnvironment(env []string) []string {
+func hostEnvironment(env []string) []string {
 	env = slices.DeleteFunc(slices.Clone(env), func(entry string) bool {
 		key, _, _ := strings.Cut(entry, "=")
 		return key == "DBUS_SESSION_BUS_ADDRESS" || key == "LANGUAGE" || strings.HasPrefix(key, "LC_")
 	})
-	return process.Environment(env, AppDefaults)
+	return process.Environment(env, appDefaults)
 }
 
-// AppDefaults are the locale, time zone and scale every application starts
+// appDefaults are the locale, time zone and scale every application starts
 // with unless app.env sets them: English text, UTC clocks and no toolkit
 // scaling, as on a CI runner.
-var AppDefaults = map[string]string{"LANG": "C.UTF-8", "TZ": "UTC", "GDK_SCALE": "1", "QT_SCALE_FACTOR": "1"}
+var appDefaults = map[string]string{"LANG": "C.UTF-8", "TZ": "UTC", "GDK_SCALE": "1", "QT_SCALE_FACTOR": "1"}
 
 // CompositorEnvironment is the host environment for a private headless
 // wlroots compositor whose runtime directory is runtime: a pixman-rendered
@@ -151,7 +151,7 @@ func CompositorEnvironment(runtime string, extra map[string]string) []string {
 		"WAYLAND_DISPLAY": "", "DISPLAY": "", "XKB_DEFAULT_LAYOUT": "us", "XKB_DEFAULT_VARIANT": "",
 	}
 	maps.Copy(entries, extra)
-	return process.Environment(HostEnvironment(os.Environ()), entries)
+	return process.Environment(hostEnvironment(os.Environ()), entries)
 }
 
 // lavapipeICDs matches the manifests of Mesa's software Vulkan driver,
@@ -185,8 +185,8 @@ func IgnoreClosed(err error) error {
 	return err
 }
 
-// SocketPathLimit is the size of sun_path, terminating null included.
-const SocketPathLimit = 108
+// socketPathLimit is the size of sun_path, terminating null included.
+const socketPathLimit = 108
 
 // socketDirectory creates a private directory under the first usable parent
 // short enough to hold compositor sockets.
@@ -202,7 +202,7 @@ func socketDirectory(parents []string) (string, error) {
 			continue
 		}
 		// MkdirTemp appends at most ten decimal digits; reserve the largest socket suffix.
-		if len(filepath.Join(absolute, "kago-display-1234567890", "wayland-99"))+1 > SocketPathLimit {
+		if len(filepath.Join(absolute, "kago-display-1234567890", "wayland-99"))+1 > socketPathLimit {
 			failures = append(failures, fmt.Errorf("socket parent is too long: %s", absolute))
 			continue
 		}
@@ -222,14 +222,14 @@ func socketDirectory(parents []string) (string, error) {
 	return "", diag.RuntimeDirectory.Errorf("no usable private socket directory: %w", errors.Join(failures...))
 }
 
-// logTail is how much of a display server's output a driver's state holds.
-const logTail = 16 << 10
+// logTailSize is how much of a display server's output a driver's state holds.
+const logTailSize = 16 << 10
 
-// LogTail returns the end of a display server's output, the part that tells
+// logTail returns the end of a display server's output, the part that tells
 // why it stopped, for a driver's state.
-func LogTail(output string) string {
-	if len(output) <= logTail {
+func logTail(output string) string {
+	if len(output) <= logTailSize {
 		return output
 	}
-	return output[len(output)-logTail:]
+	return output[len(output)-logTailSize:]
 }

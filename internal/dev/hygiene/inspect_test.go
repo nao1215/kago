@@ -29,7 +29,7 @@ func TestInspectKeysGuard(t *testing.T) {
 	for _, dir := range []string{"internal/driver/linux", "internal/driver/wayland"} {
 		fsys[dir+"/session.go"] = &fstest.MapFile{Data: []byte(strings.Replace(all, `"processes"`, `"group_processes"`, 1))}
 	}
-	fsys["internal/driver/linuxhost/session.go"] = &fstest.MapFile{Data: []byte(`state["processes"] = pids`)}
+	fsys["internal/driver/internal/linuxhost/session.go"] = &fstest.MapFile{Data: []byte(`state["processes"] = pids`)}
 	if issues := CheckInspectKeys(fsys); len(issues) != 0 {
 		t.Fatal("rejected a key named in shared host code:", issues)
 	}

@@ -9,7 +9,7 @@ import (
 	"github.com/jezek/xgb/xproto"
 
 	"github.com/nao1215/kago/internal/driver/internal/kit"
-	"github.com/nao1215/kago/internal/driver/linuxhost"
+	"github.com/nao1215/kago/internal/driver/internal/linuxhost"
 )
 
 // remapAfter is how long a viewable client may stay unmapped by the

@@ -12,7 +12,7 @@ import (
 	"github.com/jezek/xgb/xproto"
 
 	"github.com/nao1215/kago/internal/driver/internal/kit"
-	"github.com/nao1215/kago/internal/driver/linuxhost"
+	"github.com/nao1215/kago/internal/driver/internal/linuxhost"
 )
 
 // errNoPing reports a client that does not advertise _NET_WM_PING.

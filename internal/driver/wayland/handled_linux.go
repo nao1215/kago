@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/driver/internal/kit"
-	"github.com/nao1215/kago/internal/driver/linuxhost"
+	"github.com/nao1215/kago/internal/driver/internal/linuxhost"
 )
 
 // Wayland has no request a client answers after it handled its input, as

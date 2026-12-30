@@ -23,7 +23,7 @@ components:
   kit: {in: internal/driver/internal/kit}
   platform: {in: internal/driver/platform}
   linux: {in: internal/driver/linux/**}
-  linuxhost: {in: internal/driver/linuxhost/**}
+  linuxhost: {in: internal/driver/internal/linuxhost/**}
   wayland: {in: internal/driver/wayland/**}
   windows: {in: internal/driver/windows/**}
   macos: {in: internal/driver/macos/**}

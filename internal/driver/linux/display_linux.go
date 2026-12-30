@@ -21,7 +21,7 @@ import (
 	"github.com/jezek/xgb/xtest"
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver/internal/kit"
-	"github.com/nao1215/kago/internal/driver/linuxhost"
+	"github.com/nao1215/kago/internal/driver/internal/linuxhost"
 )
 
 var displayPattern = regexp.MustCompile(`xwayland is running on display (:[0-9]+)`)

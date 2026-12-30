@@ -5,7 +5,7 @@ package linux
 import (
 	"context"
 
-	"github.com/nao1215/kago/internal/driver/linuxhost"
+	"github.com/nao1215/kago/internal/driver/internal/linuxhost"
 )
 
 // Memory sums RSS over a /proc process-tree snapshot, counting shared pages per process, not PSS.

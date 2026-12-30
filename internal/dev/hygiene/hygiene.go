@@ -173,7 +173,7 @@ type driverFamily struct {
 // driverFamilies lists the drivers by system. Scan fails when a family's
 // directories differ from the driver directories holding only its files.
 var driverFamilies = []driverFamily{
-	{goos: "linux", dirs: []string{"internal/driver/linux/", "internal/driver/linuxhost/", "internal/driver/wayland/"}},
+	{goos: "linux", dirs: []string{"internal/driver/linux/", "internal/driver/internal/linuxhost/", "internal/driver/wayland/"}},
 	{goos: "windows", dirs: []string{"internal/driver/windows/"}},
 	{goos: "darwin", dirs: []string{"internal/driver/macos/"}},
 }

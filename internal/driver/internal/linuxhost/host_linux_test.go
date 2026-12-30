@@ -24,8 +24,8 @@ import (
 // session bus, so a single-instance application cannot hand its launch to
 // an instance on the user's desktop.
 func TestSessionLeavesHostBus(t *testing.T) {
-	env := HostEnvironment([]string{"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus", "KEEP=yes", "DBUS_SESSION_BUS_ADDRESSX=other"})
-	if !slices.Equal(env[:2], []string{"KEEP=yes", "DBUS_SESSION_BUS_ADDRESSX=other"}) || len(env) != 2+len(AppDefaults) {
+	env := hostEnvironment([]string{"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus", "KEEP=yes", "DBUS_SESSION_BUS_ADDRESSX=other"})
+	if !slices.Equal(env[:2], []string{"KEEP=yes", "DBUS_SESSION_BUS_ADDRESSX=other"}) || len(env) != 2+len(appDefaults) {
 		t.Fatal(env)
 	}
 }
@@ -34,10 +34,10 @@ func TestSessionLeavesHostBus(t *testing.T) {
 // unscaled whatever the host uses, and keeps what app.env sets over that.
 func TestHostEnvironmentReplacesLocale(t *testing.T) {
 	host := []string{"LANG=ja_JP.UTF-8", "LC_ALL=ja_JP.UTF-8", "LC_TIME=ja_JP.UTF-8", "LANGUAGE=ja", "TZ=Asia/Tokyo", "GDK_SCALE=2", "QT_SCALE_FACTOR=2", "LCX=keep"}
-	env := HostEnvironment(host)
+	env := hostEnvironment(host)
 	slices.Sort(env)
 	if want := []string{"GDK_SCALE=1", "LANG=C.UTF-8", "LCX=keep", "QT_SCALE_FACTOR=1", "TZ=UTC"}; !slices.Equal(env, want) {
-		t.Fatalf("HostEnvironment(%q) = %q, want %q", host, env, want)
+		t.Fatalf("hostEnvironment(%q) = %q, want %q", host, env, want)
 	}
 	app := process.Environment(env, map[string]string{"LANG": "ja_JP.UTF-8", "TZ": "Asia/Tokyo"})
 	for _, want := range []string{"LANG=ja_JP.UTF-8", "TZ=Asia/Tokyo"} {
@@ -116,7 +116,7 @@ func TestLongTemporarySocketDirectory(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	if strings.HasPrefix(dir, long) || len(filepath.Join(dir, "wayland-99"))+1 > SocketPathLimit {
+	if strings.HasPrefix(dir, long) || len(filepath.Join(dir, "wayland-99"))+1 > socketPathLimit {
 		t.Fatalf("socket path too long: %s", dir)
 	}
 	info, err := os.Stat(dir)
@@ -155,12 +155,12 @@ func TestSocketDirectoryFailureIsCoded(t *testing.T) {
 }
 
 func TestLogTailKeepsTheEnd(t *testing.T) {
-	if got := LogTail("short"); got != "short" {
-		t.Fatalf("LogTail = %q", got)
+	if got := logTail("short"); got != "short" {
+		t.Fatalf("logTail = %q", got)
 	}
-	long := strings.Repeat("a", logTail) + "Server aborting"
-	if got := LogTail(long); len(got) != logTail || !strings.HasSuffix(got, "Server aborting") {
-		t.Fatalf("LogTail kept %d bytes ending %q", len(got), got[len(got)-20:])
+	long := strings.Repeat("a", logTailSize) + "Server aborting"
+	if got := logTail(long); len(got) != logTailSize || !strings.HasSuffix(got, "Server aborting") {
+		t.Fatalf("logTail kept %d bytes ending %q", len(got), got[len(got)-20:])
 	}
 }
 

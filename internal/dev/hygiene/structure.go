@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/importer"
@@ -111,23 +112,28 @@ func checkDriverParity(path string, f *ast.File, add func(string, string)) {
 	})
 }
 
-// driverDir holds the driver contract and, one directory each, the drivers.
-const driverDir = "internal/driver/"
+// driverDirs hold, one directory each, the drivers and the parts only the
+// drivers import.
+var driverDirs = []string{"internal/driver/", "internal/driver/internal/"}
 
 // CheckDriverFamily compares listed, the driver directories of goos that
-// K002 and K025 cover, with the directories under driverDir of fsys whose Go
+// K002 and K025 cover, with the directories under driverDirs of fsys whose Go
 // files all build only for goos, and reports each one missing from either side.
 func CheckDriverFamily(fsys fs.FS, goos string, listed []string) []string {
-	entries, err := fs.ReadDir(fsys, strings.TrimSuffix(driverDir, "/"))
-	if err != nil {
-		return []string{err.Error()}
+	var dirs []string
+	for _, parent := range driverDirs {
+		entries, err := fs.ReadDir(fsys, strings.TrimSuffix(parent, "/"))
+		if err != nil && (parent == driverDirs[0] || !errors.Is(err, fs.ErrNotExist)) {
+			return []string{err.Error()}
+		}
+		for _, entry := range entries {
+			if entry.IsDir() {
+				dirs = append(dirs, parent+entry.Name()+"/")
+			}
+		}
 	}
 	var found []string
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-		dir := driverDir + entry.Name() + "/"
+	for _, dir := range dirs {
 		files, err := fs.Glob(fsys, dir+"*.go")
 		if err != nil {
 			return []string{err.Error()}

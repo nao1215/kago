@@ -95,7 +95,7 @@ func TestDriverParityGuard(t *testing.T) {
 		"func name(s unix.Signal) string { return unix.SignalName(s) }",
 		"func status(app *process.Child) { app.OwnStatus() }",
 	} {
-		for _, path := range []string{"internal/driver/linux/linux_linux.go", "internal/driver/wayland/window_linux.go", "internal/driver/linuxhost/stop_linux.go", "internal/driver/windows/session_windows.go", "internal/driver/macos/session_darwin.go"} {
+		for _, path := range []string{"internal/driver/linux/linux_linux.go", "internal/driver/wayland/window_linux.go", "internal/driver/internal/linuxhost/stop_linux.go", "internal/driver/windows/session_windows.go", "internal/driver/macos/session_darwin.go"} {
 			guard(t, "K034", path, "package d\nimport (\n\"github.com/nao1215/kago/internal/driver\"\n\"github.com/nao1215/kago/internal/process\"\n\"golang.org/x/sys/unix\"\n)\n"+body)
 		}
 	}

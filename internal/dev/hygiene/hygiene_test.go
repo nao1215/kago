@@ -298,6 +298,14 @@ func TestDriverFamiliesGuard(t *testing.T) {
 	if issues := CheckDriverFamily(files, "windows", nil); len(issues) != 1 || !strings.HasPrefix(issues[0], "internal/driver/win/ holds only windows files") {
 		t.Fatal("a Windows driver missing from its family accepted:", issues)
 	}
+	files["internal/driver/internal/host/host_linux.go"] = &fstest.MapFile{}
+	files["internal/driver/internal/kit/kit.go"] = &fstest.MapFile{}
+	if issues := CheckDriverFamily(files, "linux", []string{"internal/driver/linux/", "internal/driver/wlroots/"}); len(issues) != 1 || !strings.HasPrefix(issues[0], "internal/driver/internal/host/ holds only linux files") {
+		t.Fatal("a Linux part under driver/internal missing from its family accepted:", issues)
+	}
+	if issues := CheckDriverFamily(files, "linux", []string{"internal/driver/linux/", "internal/driver/wlroots/", "internal/driver/internal/host/"}); len(issues) != 0 {
+		t.Fatal("the list with the part under driver/internal rejected:", issues)
+	}
 }
 
 // TestScanOutsideRepository proves that a missing repository file is reported
