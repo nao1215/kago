@@ -18,6 +18,12 @@ import (
 	"github.com/nao1215/kago/internal/result"
 )
 
+// Options are what every scenario of a run is run with: the platform's
+// approved images, whether to approve, what to keep and where. The engine
+// defines them because it reads them for each scenario; the command line
+// fills them through the run.
+type Options = engine.Options
+
 // Execute runs the jobs on parallel workers and calls finished with each
 // result as its scenario ends, in completion order.
 func Execute(ctx context.Context, jobs []Job, parallel int, factory driver.Factory, options engine.Options, p Policy, finished func(result.Result)) []result.Result {

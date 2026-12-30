@@ -48,8 +48,8 @@ func Defaults() map[string]map[string]any {
 // XDG gives them under HOME, so applications that ignore the variables agree.
 var PrivateHome = privateHome(thisHost.goos)
 
-// HomeEntry is one environment entry of the private home.
-type HomeEntry struct {
+// homeEntry is one environment entry of the private home.
+type homeEntry struct {
 	// Key is the environment entry.
 	Key string
 	// Dir is its directory, relative to the scenario workdir.
@@ -61,8 +61,8 @@ type HomeEntry struct {
 // (Python's expanduser among them), so on Windows those point at the same
 // home, where Windows keeps them under a profile. Elsewhere the AppData
 // directories would only show up in the application's file dialogs.
-func privateHome(goos string) []HomeEntry {
-	entries := []HomeEntry{
+func privateHome(goos string) []homeEntry {
+	entries := []homeEntry{
 		{"HOME", "home"},
 		{"XDG_CONFIG_HOME", "home/.config"},
 		{"XDG_DATA_HOME", "home/.local/share"},
@@ -71,9 +71,9 @@ func privateHome(goos string) []HomeEntry {
 	}
 	if goos == "windows" {
 		entries = append(entries,
-			HomeEntry{"USERPROFILE", "home"},
-			HomeEntry{"APPDATA", "home/AppData/Roaming"},
-			HomeEntry{"LOCALAPPDATA", "home/AppData/Local"},
+			homeEntry{"USERPROFILE", "home"},
+			homeEntry{"APPDATA", "home/AppData/Roaming"},
+			homeEntry{"LOCALAPPDATA", "home/AppData/Local"},
 		)
 	}
 	return entries

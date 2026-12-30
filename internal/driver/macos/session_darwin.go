@@ -61,15 +61,10 @@ type session struct {
 	// CGWindowListCreateImage, so captures and samples go through
 	// screencapture.
 	slowCapture atomic.Bool
-	// lastSample and longestSample are the durations of the sampling's
-	// last and longest pass, which bound how soon Changes reports a change.
-	lastSample, longestSample atomic.Int64
-	// frameChanges counts changes seen by the window sampler.
-	frameChanges atomic.Uint64
 	// input tells kago's input from a person's.
 	input inputSource
 	// sampling runs watch, which signals Changes.
-	sampling kit.Watch
+	sampling windowWatch
 	closed   chan struct{}
 }
 
@@ -98,7 +93,7 @@ func New(ctx context.Context, width, height int) (driver.Driver, error) {
 	if err != nil {
 		return nil, errors.Join(diag.Platform.Errorf("%w", err), os.RemoveAll(dir))
 	}
-	s := &session{width: width, height: height, scale: driver.Scale(100 * pixels), timeout: driver.OperationTimeout(ctx), dir: dir, appLog: process.NewLog(), insets: map[uint32]int{}, sampling: kit.NewWatch(), closed: make(chan struct{})}
+	s := &session{width: width, height: height, scale: driver.Scale(100 * pixels), timeout: driver.OperationTimeout(ctx), dir: dir, appLog: process.NewLog(), insets: map[uint32]int{}, sampling: windowWatch{Watch: kit.NewWatch()}, closed: make(chan struct{})}
 	s.input.hidBaseline = readHID()
 	s.slowCapture.Store(!haveCGWindowListCreateImage)
 	s.sampling.Start(ctx, s.watch)
@@ -216,7 +211,7 @@ func (s *session) Inspect(ctx context.Context) (state map[string]any, err error)
 			state["human_input"] = (*human).Error()
 		}
 		state["frontmost_process"] = axFrontmost()
-		state["sample_ms"] = []float64{float64(s.lastSample.Load()) / 1e6, float64(s.longestSample.Load()) / 1e6}
+		state["sample_ms"] = []float64{float64(s.sampling.last.Load()) / 1e6, float64(s.sampling.longest.Load()) / 1e6}
 		var origin image.Point
 		for _, w := range windows {
 			if w.id == addressed {
