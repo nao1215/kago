@@ -3,6 +3,7 @@
 package wayland
 
 import (
+	"fmt"
 	"image/color"
 	"testing"
 )
@@ -21,5 +22,23 @@ func TestToRGBASwapsChannelsAndSkipsPadding(t *testing.T) {
 	flipped := toRGBA(pixels, 2, 2, stride, true)
 	if got := flipped.RGBAAt(0, 0); got != (color.RGBA{R: 9, G: 8, B: 7, A: 255}) {
 		t.Fatalf("flipped pixel (0,0) = %v", got)
+	}
+}
+
+// BenchmarkToRGBA converts one 1280x800 screencopy buffer, top down and
+// bottom up, the conversion every Wayland capture runs.
+func BenchmarkToRGBA(b *testing.B) {
+	const width, height = 1280, 800
+	pixels := make([]byte, width*height*4)
+	for i := range pixels {
+		pixels[i] = byte(i)
+	}
+	for _, flipped := range []bool{false, true} {
+		b.Run(fmt.Sprintf("flipped=%t", flipped), func(b *testing.B) {
+			b.SetBytes(int64(len(pixels)))
+			for b.Loop() {
+				toRGBA(pixels, width, height, width*4, flipped)
+			}
+		})
 	}
 }

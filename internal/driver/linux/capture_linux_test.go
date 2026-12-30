@@ -5,6 +5,7 @@ package linux
 import (
 	"context"
 	"encoding/binary"
+	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
@@ -271,5 +272,24 @@ func TestDestroyedWindowLosesItsIdentity(t *testing.T) {
 	}
 	if s.sel.subject != 0 || s.sel.window != 0 || s.lastInput.recipient != 0 {
 		t.Fatalf("subject %d window %d recipient %d after the subject was destroyed", s.sel.subject, s.sel.window, s.lastInput.recipient)
+	}
+}
+
+// BenchmarkCopyBGRA converts one 1280x800 capture, opaque and keeping alpha,
+// the conversion every X11 capture runs.
+func BenchmarkCopyBGRA(b *testing.B) {
+	const width, height = 1280, 800
+	src := make([]byte, width*height*4)
+	for i := range src {
+		src[i] = byte(i)
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, width, height))
+	for _, alpha := range []bool{false, true} {
+		b.Run(fmt.Sprintf("alpha=%t", alpha), func(b *testing.B) {
+			b.SetBytes(int64(len(src)))
+			for b.Loop() {
+				copyBGRA(dst, src, width*4, alpha)
+			}
+		})
 	}
 }

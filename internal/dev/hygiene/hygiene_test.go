@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -22,9 +23,21 @@ func repository(t *testing.T) string {
 	}
 	return root
 }
+
+// scanRepository runs Scan over the repository once for every rule test: the
+// sources do not change while the tests run, and each Scan type-checks the
+// module for three systems.
+var scanRepository = sync.OnceValues(func() (map[string][]string, error) {
+	root, err := filepath.Abs("../../..")
+	if err != nil {
+		return nil, err
+	}
+	return Scan(root)
+})
+
 func rule(t *testing.T, id string) {
 	t.Helper()
-	all, err := Scan(repository(t))
+	all, err := scanRepository()
 	if err != nil {
 		t.Fatal(err)
 	}

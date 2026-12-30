@@ -25,6 +25,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K045", "exported-use", "Two reviews of the code found product packages exporting names no other package used, so a caller could start to depend on what was meant to stay inside; deadcode does not see them because the package itself calls them", "Unexport the name, or list it in .exported-allow with the reason it stays exported", "TestExportedUse/TestExportedUseGuard"},
 	{"K044", "regular-open", "The spec and the engine each opened files for reading without blocking and checked for a regular file, in two copies that could drift", "Open a file by name for reading through fsutil.OpenRegular", "TestRegularOpen/TestRegularOpenGuard"},
 	{"K043", "struct-size", "A struct past 16 fields holds several responsibilities, as the drivers' sessions and the test application's clients came to, and every field it gains makes the split harder", "Split the struct by responsibility; list a struct whose fields mirror an outside vocabulary in mirrorStructs with the reason", "TestStructSize/TestStructSizeGuard"},
 	{"K042", "drag-path", "Every driver moved a drag through the same five points, written out in each; a change to one would have made drags differ between systems", "Move through driver.DragPath instead of interpolating the drag in the driver", "TestDragPathRule/TestDragPathRuleGuard"},
@@ -43,7 +44,7 @@ var Decisions = []Decision{
 	{"K026", "retired-vocabulary", "Spellings kago dropped before its first release never shipped, so they must not survive in identifiers, messages or documents; a key renamed after release is rejected with a message naming its replacement, mapped in internal/spec/deprecated.go alone", "Use the current key and delete the pre-release word; map a released key to its new spelling only in internal/spec/deprecated.go", "TestRetiredVocabulary/TestRetiredVocabularyGuard"},
 	{"K030", "expansion-table", "Word.Expands is the one list of fields whose ${name} references expand, so parsing checks exactly the fields running expands", "Expand through execution.expandField with the key as a literal, and set Expands on that word", "TestExpansionTable/TestExpansionTableGuard"},
 	{"K029", "checked-kinds", "Every value reaching a driver was checked while parsing, so a typo fails at load time and not inside a driver", "Give the kind a check in the kind table, or list it in uncheckedKinds with the reason free text is enough", "TestCheckedKinds/TestCheckedKindsGuard"},
-	{"K028", "wait-condition", "Which condition a wait selects is decided in one place, so execution and measurement cannot disagree", "Branch on Wait.Condition() instead of the Wait fields delay, stable_for, screen and file", "TestWaitCondition/TestWaitConditionGuard"},
+	{"K028", "wait-condition", "Which condition a wait selects is decided in one place, so execution and measurement cannot disagree", "Branch on Wait.Condition() instead of the Wait fields delay, stable_for, screen, file and output", "TestWaitCondition/TestWaitConditionGuard"},
 	{"K025", "platform-wiring", "Only a system's own builds import its drivers (Linux: linux, linuxhost, wayland; Windows: windows; macOS: macos), so kago still builds for every system", "Import a driver from a file named for its system (_linux.go, _windows.go, _darwin.go) or whose build constraint requires that system", "TestPlatformWiring/TestPlatformWiringGuard/TestDriverFamiliesGuard"},
 	{"K024", "size-limits", "The client and frame size limits are named once in the driver contract", "Use driver.MaxSide, driver.MaxPixels or driver.CheckSize", "TestSizeLimits/TestSizeLimitsGuard"},
 	{"K023", "atago-alignment", "A key kago shares with atago keeps atago's kind and meaning unless an exception says why, a key atago lacks records why a GUI test needs it, meanings do not name atago, and schema/atago-alignment.txt shows both meanings for review", "Rename the key to atago's word, or record the counterpart, exception or kago-only reason in atago.go, then run go tool kagodev generate", "TestAtagoAlignment/TestAtagoAlignmentGuard/TestAtagoKeysGuard/TestAtagoSnapshot"},
@@ -301,6 +302,13 @@ func Scan(root string) (map[string][]string, error) {
 	}
 	if len(uncalled) > 0 {
 		all["K032"] = uncalled
+	}
+	exported, err := CheckExports(ctx, root)
+	if err != nil {
+		return all, err
+	}
+	if len(exported) > 0 {
+		all["K045"] = exported
 	}
 	confined, err := os.OpenRoot(root)
 	if err != nil {

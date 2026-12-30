@@ -152,3 +152,27 @@ func TestCapturedStackKeepsTheCapturedWindowAndThoseAboveIt(t *testing.T) {
 		t.Errorf("stack of a window not shown = %v, want every window", got)
 	}
 }
+
+// BenchmarkCopiedImageRGBA converts one 1280x800 window server copy, opaque
+// and with straight alpha, the conversion every macOS capture runs.
+func BenchmarkCopiedImageRGBA(b *testing.B) {
+	const width, height = 1280, 800
+	data := make([]byte, width*height*4)
+	for i := range data {
+		data[i] = byte(i)
+	}
+	for _, c := range []struct {
+		name  string
+		alpha uint32
+	}{{"opaque", alphaNoneSkipFirst}, {"straight", alphaFirst}} {
+		copied := copiedImage{W: width, H: height, Stride: width * 4, Bits: 32, Info: byteOrder32Little | c.alpha}
+		b.Run(c.name, func(b *testing.B) {
+			b.SetBytes(int64(len(data)))
+			for b.Loop() {
+				if _, err := copied.rgba(data); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}

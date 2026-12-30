@@ -1,0 +1,27 @@
+# Exported names of the product packages that no other package uses, as
+# package.Name followed by | and the reason each stays exported.
+internal/cli.Version | the release build sets it with -ldflags -X
+internal/diag.Code | refactor S1 reviews the spec and diag surfaces
+internal/diag.Entry | refactor S1 reviews the spec and diag surfaces
+internal/driver.Alt | refactor S1/S2 splits driver into gui, the interfaces and driver/internal
+internal/driver.Application | refactor S1/S2 splits driver into gui, the interfaces and driver/internal
+internal/driver.CloseGrace | refactor S1/S2 splits driver into gui, the interfaces and driver/internal
+internal/driver.Guard | refactor S1/S2 splits driver into gui, the interfaces and driver/internal
+internal/driver.Recorder | refactor S1/S2 splits driver into gui, the interfaces and driver/internal
+internal/driver/linuxhost.AppDefaults | refactor S2 moves linuxhost under driver/internal
+internal/driver/linuxhost.HostEnvironment | refactor S2 moves linuxhost under driver/internal
+internal/driver/linuxhost.LogTail | refactor S2 moves linuxhost under driver/internal
+internal/driver/linuxhost.SocketPathLimit | refactor S2 moves linuxhost under driver/internal
+internal/engine.Comparison | refactor S4 moves the result types out of the engine
+internal/engine.Measurement | refactor S4 moves the result types out of the engine
+internal/engine.Metric | refactor S4 moves the result types out of the engine
+internal/flight.Event | refactor S4 separates flight from the engine
+internal/spec.HomeEntry | refactor S1 reviews the spec and diag surfaces
+internal/spec.Pixels | refactor S1 reviews the spec and diag surfaces
+internal/spec.Resolved | refactor S1 reviews the spec and diag surfaces
+internal/spec.ScenarioName | refactor S1 reviews the spec and diag surfaces
+internal/spec.Var | refactor S1 reviews the spec and diag surfaces
+internal/wlwire.Handler | refactor S2 reviews wlwire with the Wayland driver
+internal/wlwire.HeaderSize | refactor S2 reviews wlwire with the Wayland driver
+internal/wlwire.MaxMessage | refactor S2 reviews wlwire with the Wayland driver
+internal/wlwire.Order | refactor S2 reviews wlwire with the Wayland driver

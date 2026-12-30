@@ -5,7 +5,7 @@ CLI_ARTIFACTS ?= plan/verify/cli-artifacts
 E2E_ARTIFACTS ?= $(CURDIR)/plan/verify/e2e-artifacts
 GOLANGCI_LINT ?= golangci-lint
 ATAGO_VERSION ?= latest
-.PHONY: test coverage coverage-merge lint build build-cover e2e e2e-cli e2e-cli-core e2e-wayland e2e-windows e2e-macos deadcode complexity arch atago-vocabulary website website-serve
+.PHONY: test coverage coverage-merge lint build build-cover e2e e2e-cli e2e-cli-core e2e-wayland e2e-windows e2e-macos deadcode dupl complexity arch atago-vocabulary website website-serve
 # Extra go build flags for bin/kago; build-cover and make coverage set them.
 BUILD_FLAGS ?=
 # Extra go test flags and test-binary arguments for make e2e.
@@ -48,7 +48,7 @@ build-cover:
 e2e: build
 	$(GO) build -o bin/kago-testapp ./internal/dev/testapp
 	KAGO_E2E_ARTIFACTS=$(E2E_ARTIFACTS) KAGO_BIN=$(CURDIR)/bin/kago KAGO_TESTAPP=$(CURDIR)/bin/kago-testapp $(GO) test -tags=e2e -count=1 -timeout=5m -skip '^TestWayland' $(E2E_TEST_FLAGS) ./internal/dev/integration $(E2E_TEST_ARGS)
-lint: arch deadcode complexity
+lint: arch deadcode dupl complexity
 	KAGO_LINT_TOOLS=1 $(GO) tool kagodev lint
 	$(GO) tool kagodev scan-shots
 	$(GOLANGCI_LINT) run ./...
@@ -68,6 +68,10 @@ arch:
 	GOOS=darwin bin/go-arch-lint check
 deadcode:
 	$(GO) tool kagodev deadcode
+# Copies between the product sources of every system at once, which
+# golangci-lint's dupl, one system's build at a time, does not compare.
+dupl:
+	$(GO) tool kagodev dupl
 complexity:
 	$(GOLANGCI_LINT) run -c .golangci-complexity.yml --new-from-merge-base=$(BASE) ./...
 	GOOS=windows $(GOLANGCI_LINT) run -c .golangci-complexity.yml --new-from-merge-base=$(BASE) ./...
