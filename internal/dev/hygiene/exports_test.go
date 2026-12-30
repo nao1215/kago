@@ -27,19 +27,19 @@ func TestExportedUseGuard(t *testing.T) {
 	}
 	lib := productPrefix + "lib"
 	tool := productPrefix + "dev/tool"
-	pkgs := []SourcePackage{
+	pkgs := []sourcePackage{
 		{
-			Path:       lib,
-			Files:      []*ast.File{parse("lib.go", "package lib\nfunc Used() {}\nfunc Inside() { Unused() }\nfunc Unused() {}\nfunc ByTest() {}\nfunc ByXTest() {}\ntype T struct{ Field int }\nfunc (T) Method() {}\n")},
-			XTestFiles: []*ast.File{parse("lib_x_test.go", "package lib_test\nimport \""+lib+"\"\nfunc f() { lib.ByXTest() }\n")},
+			path:       lib,
+			files:      []*ast.File{parse("lib.go", "package lib\nfunc Used() {}\nfunc Inside() { Unused() }\nfunc Unused() {}\nfunc ByTest() {}\nfunc ByXTest() {}\ntype T struct{ Field int }\nfunc (T) Method() {}\n")},
+			xTestFiles: []*ast.File{parse("lib_x_test.go", "package lib_test\nimport \""+lib+"\"\nfunc f() { lib.ByXTest() }\n")},
 		},
 		{
-			Path:      tool,
-			Files:     []*ast.File{parse("tool.go", "package tool\nimport \""+lib+"\"\nfunc Run() { lib.Used(); var t lib.T; t.Method(); _ = t.Field }\n")},
-			TestFiles: []*ast.File{parse("tool_test.go", "package tool\nimport \""+lib+"\"\nfunc g() { lib.ByTest() }\n")},
+			path:      tool,
+			files:     []*ast.File{parse("tool.go", "package tool\nimport \""+lib+"\"\nfunc Run() { lib.Used(); var t lib.T; t.Method(); _ = t.Field }\n")},
+			testFiles: []*ast.File{parse("tool_test.go", "package tool\nimport \""+lib+"\"\nfunc g() { lib.ByTest() }\n")},
 		},
 	}
-	unused, err := UnusedExports(fset, pkgs, fixedImporter{})
+	unused, err := unusedExports(fset, pkgs, fixedImporter{})
 	if err != nil {
 		t.Fatal(err)
 	}

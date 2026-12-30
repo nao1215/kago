@@ -15,18 +15,18 @@ import (
 // copy in the artifacts directory.
 const Screens = "__screens__"
 
-// SpecYAML is the usual suffix of a spec file.
-const SpecYAML = ".kago.yaml"
+// specYAML is the usual suffix of a spec file.
+const specYAML = ".kago.yaml"
 
-// SpecYML is the other suffix of a spec file.
-const SpecYML = ".kago.yml"
+// specYML is the other suffix of a spec file.
+const specYML = ".kago.yml"
 
 // ApplicationLog is the application's output in a scenario's trace directory.
 const ApplicationLog = "application.log"
 
 // IsSpec reports whether path names a spec file.
 func IsSpec(path string) bool {
-	return strings.HasSuffix(path, SpecYAML) || strings.HasSuffix(path, SpecYML)
+	return strings.HasSuffix(path, specYAML) || strings.HasSuffix(path, specYML)
 }
 
 // Layout returns, for one scenario, the directory of its approved images

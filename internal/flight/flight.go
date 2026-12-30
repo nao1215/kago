@@ -84,9 +84,9 @@ func (r *Recorder) Note(kind string, detail map[string]any) {
 	r.add("engine", kind, detail)
 }
 
-// Call records a call of the driver by the engine that took from start
+// call records a call of the driver by the engine that took from start
 // until now, with the error it returned.
-func (r *Recorder) Call(kind string, start time.Time, err error, detail map[string]any) {
+func (r *Recorder) call(kind string, start time.Time, err error, detail map[string]any) {
 	if detail == nil {
 		detail = map[string]any{}
 	}
@@ -119,7 +119,7 @@ func (r *Recorder) Captured(start time.Time, err error, img, kept *image.RGBA) {
 		}
 		detail["changed"] = kept != nil
 	}
-	r.Call("capture", start, err, detail)
+	r.call("capture", start, err, detail)
 }
 
 // keep stores img, a frame that differs from the one kept before, as the

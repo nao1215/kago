@@ -47,7 +47,7 @@ func TestDiscovery(t *testing.T) {
 	if _, err := Files([]string{empty}); err == nil || err.Error() != fmt.Sprintf("no *.kago.yaml (or *.kago.yml) files found in %q", empty) {
 		t.Fatal(err)
 	}
-	if _, err := Load([]string{dir}, ""); err == nil {
+	if _, err := Load([]string{dir}, "", ""); err == nil {
 		t.Fatal("invalid spec accepted")
 	}
 }
@@ -66,7 +66,7 @@ scenarios:
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Load([]string{path}, ""); err == nil {
+	if _, err := Load([]string{path}, "", ""); err == nil {
 		t.Fatal("normalized collision accepted")
 	}
 }
@@ -82,7 +82,7 @@ func TestSiblingScenarioCollision(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	_, err := Load([]string{filepath.Join(dir, "login.kago.yaml")}, "")
+	_, err := Load([]string{filepath.Join(dir, "login.kago.yaml")}, "", "")
 	if err == nil || !strings.Contains(err.Error(), "settings.kago.yaml:3: scenario smoke is also defined at "+filepath.Join(dir, "login.kago.yaml")+":3") {
 		t.Fatal(err)
 	}
@@ -93,12 +93,12 @@ func TestSiblingScenarioCollision(t *testing.T) {
 func TestSelectJobs(t *testing.T) {
 	var jobs []Job
 	for _, name := range []string{"save", "save-as", "menu", "drag"} {
-		jobs = append(jobs, Job{Scenario: spec.Scenario{Name: name}})
+		jobs = append(jobs, Job{scenario: spec.Scenario{Name: name}})
 	}
 	names := func(js []Job) []string {
 		var out []string
 		for _, j := range js {
-			out = append(out, j.Scenario.Name)
+			out = append(out, j.scenario.Name)
 		}
 		return out
 	}
@@ -108,16 +108,16 @@ func TestSelectJobs(t *testing.T) {
 		"^save$":   {"save"},
 		"menu|^dr": {"menu", "drag"},
 	} {
-		got, err := Select(jobs, pattern)
+		got, err := selectJobs(jobs, pattern)
 		if err != nil || !slices.Equal(names(got), want) {
 			t.Errorf("--run %q kept %q, %v; want %q", pattern, names(got), err, want)
 		}
 	}
 	if len(jobs) != 4 {
-		t.Fatal("Select changed its input")
+		t.Fatal("selectJobs changed its input")
 	}
 	for pattern, text := range map[string]string{"^nothing$": "matches no scenario name", "(": "--run: error parsing regexp"} {
-		if _, err := Select(jobs, pattern); err == nil || !strings.Contains(err.Error(), text) || !strings.Contains(err.Error(), "KGO3") {
+		if _, err := selectJobs(jobs, pattern); err == nil || !strings.Contains(err.Error(), text) || !strings.Contains(err.Error(), "KGO3") {
 			t.Errorf("--run %q: %v", pattern, err)
 		}
 	}

@@ -299,7 +299,7 @@ func Scan(root string) (map[string][]string, error) {
 	// built and ran, so it gets a budget of its own.
 	exportsCtx, cancelExports := context.WithTimeout(context.Background(), exportsTimeout)
 	defer cancelExports()
-	exported, err := CheckExports(exportsCtx, root)
+	exported, err := checkExports(exportsCtx, root)
 	if err != nil {
 		return all, err
 	}

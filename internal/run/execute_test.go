@@ -74,7 +74,7 @@ func retryJob(t *testing.T) Job {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Job{Suite: suite, Scenario: suite.Scenarios[0]}
+	return Job{Suite: suite, scenario: suite.Scenarios[0]}
 }
 
 func TestRunScenarioRetriesAFailure(t *testing.T) {
@@ -163,7 +163,7 @@ func approvedJob(t *testing.T, steps string, frames []byte) (Job, engine.Options
 	if err != nil {
 		t.Fatal(err)
 	}
-	j := Job{Suite: suite, Scenario: suite.Scenarios[0]}
+	j := Job{Suite: suite, scenario: suite.Scenarios[0]}
 	options := engine.Options{Platform: "test", Artifacts: t.TempDir(), Update: true}
 	r := runScenario(t.Context(), j, frameAttempts(t, frames), options, Policy{})
 	if r.Error != "" {

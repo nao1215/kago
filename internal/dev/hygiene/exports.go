@@ -33,25 +33,25 @@ const productPrefix = modulePath + "/internal/"
 // driver uses from a shared package counts as used.
 var exportSystems = []string{"linux", "windows", "darwin"}
 
-// SourcePackage is one package of the module as K045 type-checks it: its
+// sourcePackage is one package of the module as K045 type-checks it: its
 // files, the files of its in-package tests and those of its external tests.
-type SourcePackage struct {
-	Path                         string
-	Files, TestFiles, XTestFiles []*ast.File
+type sourcePackage struct {
+	path                         string
+	files, testFiles, xTestFiles []*ast.File
 }
 
-// UnusedExports type-checks pkgs, which must come in dependency order, and
+// unusedExports type-checks pkgs, which must come in dependency order, and
 // returns as path.Name every exported package-level name of a package under
 // productPrefix that no other package, tests included, uses. Fields and
 // methods are not counted: encoders, reflection and interfaces reach them.
-func UnusedExports(fset *token.FileSet, pkgs []SourcePackage, imports types.Importer) ([]string, error) {
+func unusedExports(fset *token.FileSet, pkgs []sourcePackage, imports types.Importer) ([]string, error) {
 	_, unused, err := exportUse(fset, pkgs, imports)
 	return unused, err
 }
 
-// exportUse returns the exported names UnusedExports counts and those of them
+// exportUse returns the exported names unusedExports counts and those of them
 // no other package uses.
-func exportUse(fset *token.FileSet, pkgs []SourcePackage, imports types.Importer) (declared, unused []string, err error) {
+func exportUse(fset *token.FileSet, pkgs []sourcePackage, imports types.Importer) (declared, unused []string, err error) {
 	u := &exportUser{fset: fset, imports: imports, checked: map[string]*types.Package{}, tested: map[string]*types.Package{}, declared: map[string]bool{}, used: map[string]bool{}}
 	for _, sp := range pkgs {
 		if err := u.checkPackage(sp); err != nil {
@@ -96,16 +96,16 @@ type exportUser struct {
 
 // checkPackage type-checks a package and records the names a product
 // package declares.
-func (u *exportUser) checkPackage(sp SourcePackage) error {
-	p, err := u.check(sp.Path, sp.Files, nil)
+func (u *exportUser) checkPackage(sp sourcePackage) error {
+	p, err := u.check(sp.path, sp.files, nil)
 	if err != nil {
 		return err
 	}
-	u.checked[sp.Path] = p
-	if product(sp.Path) && p.Name() != "main" {
+	u.checked[sp.path] = p
+	if product(sp.path) && p.Name() != "main" {
 		for _, name := range p.Scope().Names() {
 			if token.IsExported(name) {
-				u.declared[sp.Path+"."+name] = true
+				u.declared[sp.path+"."+name] = true
 			}
 		}
 	}
@@ -113,26 +113,26 @@ func (u *exportUser) checkPackage(sp SourcePackage) error {
 }
 
 // checkTests type-checks a package with its in-package tests.
-func (u *exportUser) checkTests(sp SourcePackage) error {
-	if len(sp.TestFiles) == 0 {
+func (u *exportUser) checkTests(sp sourcePackage) error {
+	if len(sp.testFiles) == 0 {
 		return nil
 	}
-	t, err := u.check(sp.Path, append(slices.Clone(sp.Files), sp.TestFiles...), nil)
-	u.tested[sp.Path] = t
+	t, err := u.check(sp.path, append(slices.Clone(sp.files), sp.testFiles...), nil)
+	u.tested[sp.path] = t
 	return err
 }
 
 // checkExternalTests type-checks a package's external tests against the
 // package as its in-package tests extend it.
-func (u *exportUser) checkExternalTests(sp SourcePackage) error {
-	if len(sp.XTestFiles) == 0 {
+func (u *exportUser) checkExternalTests(sp sourcePackage) error {
+	if len(sp.xTestFiles) == 0 {
 		return nil
 	}
 	own := map[string]*types.Package{}
-	if t, ok := u.tested[sp.Path]; ok {
-		own[sp.Path] = t
+	if t, ok := u.tested[sp.path]; ok {
+		own[sp.path] = t
 	}
-	_, err := u.check(sp.Path+"_test", sp.XTestFiles, own)
+	_, err := u.check(sp.path+"_test", sp.xTestFiles, own)
 	return err
 }
 
@@ -173,13 +173,13 @@ type importerFunc func(path string) (*types.Package, error)
 // Import returns the package at path.
 func (f importerFunc) Import(path string) (*types.Package, error) { return f(path) }
 
-// exportsTimeout bounds CheckExports.
+// exportsTimeout bounds checkExports.
 const exportsTimeout = 5 * time.Minute
 
-// CheckExports reports the exported names that every system of
+// checkExports reports the exported names that every system of
 // exportSystems whose build declares them leaves unused, unless
 // exportsAllowPath lists them, and the listed names some system uses again.
-func CheckExports(ctx context.Context, root string) ([]string, error) {
+func checkExports(ctx context.Context, root string) ([]string, error) {
 	allow, err := readAllow(filepath.Join(root, exportsAllowPath))
 	if err != nil {
 		return nil, err
@@ -299,16 +299,16 @@ func systemExportUse(ctx context.Context, root, goos string) (declared, unused [
 		}
 		return files, nil
 	}
-	sources := make([]SourcePackage, 0, len(pkgs))
+	sources := make([]sourcePackage, 0, len(pkgs))
 	for _, p := range pkgs {
-		sp := SourcePackage{Path: p.ImportPath}
-		if sp.Files, err = parse(p.Dir, p.GoFiles); err != nil {
+		sp := sourcePackage{path: p.ImportPath}
+		if sp.files, err = parse(p.Dir, p.GoFiles); err != nil {
 			return nil, nil, err
 		}
-		if sp.TestFiles, err = parse(p.Dir, p.TestGoFiles); err != nil {
+		if sp.testFiles, err = parse(p.Dir, p.TestGoFiles); err != nil {
 			return nil, nil, err
 		}
-		if sp.XTestFiles, err = parse(p.Dir, p.XTestGoFiles); err != nil {
+		if sp.xTestFiles, err = parse(p.Dir, p.XTestGoFiles); err != nil {
 			return nil, nil, err
 		}
 		sources = append(sources, sp)
