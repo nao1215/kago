@@ -48,7 +48,7 @@ func run() error {
 		return backfillSince(ctx)
 	}
 	if len(os.Args) != 2 {
-		return fmt.Errorf("usage: go tool kagodev lint|deadcode|generate|scan-shots|atago-vocabulary VERSION|since [--stamp VERSION]")
+		return fmt.Errorf("usage: go tool kagodev lint|deadcode|dupl|generate|scan-shots|atago-vocabulary VERSION|since [--stamp VERSION]")
 	}
 	if os.Args[1] == "scan-shots" {
 		return scanShots()
@@ -58,6 +58,9 @@ func run() error {
 	}
 	if os.Args[1] == "deadcode" {
 		return deadcode(ctx)
+	}
+	if os.Args[1] == "dupl" {
+		return duplicates(ctx)
 	}
 	if os.Args[1] != "lint" {
 		return fmt.Errorf("unknown command %s", os.Args[1])
