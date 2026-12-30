@@ -58,6 +58,14 @@ func exportUse(fset *token.FileSet, pkgs []SourcePackage, imports types.Importer
 			return nil, nil, err
 		}
 	}
+	// A test may import a package that comes later in dependency order, as
+	// the engine's tests import the report writer, so the tests are checked
+	// once every package is.
+	for _, sp := range pkgs {
+		if err := u.checkTests(sp); err != nil {
+			return nil, nil, err
+		}
+	}
 	for _, sp := range pkgs {
 		if err := u.checkExternalTests(sp); err != nil {
 			return nil, nil, err
@@ -86,8 +94,8 @@ type exportUser struct {
 	declared, used  map[string]bool
 }
 
-// checkPackage type-checks a package and its in-package tests and records
-// the names a product package declares.
+// checkPackage type-checks a package and records the names a product
+// package declares.
 func (u *exportUser) checkPackage(sp SourcePackage) error {
 	p, err := u.check(sp.Path, sp.Files, nil)
 	if err != nil {
@@ -101,6 +109,11 @@ func (u *exportUser) checkPackage(sp SourcePackage) error {
 			}
 		}
 	}
+	return nil
+}
+
+// checkTests type-checks a package with its in-package tests.
+func (u *exportUser) checkTests(sp SourcePackage) error {
 	if len(sp.TestFiles) == 0 {
 		return nil
 	}
