@@ -5,7 +5,7 @@ CLI_ARTIFACTS ?= plan/verify/cli-artifacts
 E2E_ARTIFACTS ?= $(CURDIR)/plan/verify/e2e-artifacts
 GOLANGCI_LINT ?= golangci-lint
 ATAGO_VERSION ?= latest
-.PHONY: test coverage coverage-merge lint build build-cover e2e e2e-cli e2e-cli-core e2e-wayland e2e-windows e2e-macos deadcode dupl complexity arch atago-vocabulary website website-serve
+.PHONY: test coverage coverage-unit coverage-e2e coverage-e2e-cli coverage-e2e-wayland coverage-merge lint build build-cover e2e e2e-cli e2e-cli-core e2e-wayland e2e-windows e2e-macos deadcode dupl complexity arch atago-vocabulary website website-serve
 # Extra go build flags for bin/kago; build-cover and make coverage set them.
 BUILD_FLAGS ?=
 # Extra go test flags and test-binary arguments for make e2e.
@@ -28,11 +28,18 @@ test:
 # what make e2e and make e2e-cli need. bin/kago is rebuilt plain afterwards.
 coverage:
 	rm -rf $(COVERAGE_DIR)/data
-	mkdir -p $(COVERAGE_DIR)/data/unit $(COVERAGE_DIR)/data/e2e
-	$(GO) test -count=1 $(COVER_FLAGS) ./... -args -test.gocoverdir=$(COVERAGE_DIR)/data/unit
-	GOCOVERDIR=$(COVERAGE_DIR)/data/e2e $(MAKE) e2e e2e-cli e2e-wayland CLI_PARALLEL=1 BUILD_FLAGS='$(COVER_FLAGS)' E2E_TEST_FLAGS='$(COVER_FLAGS)' E2E_TEST_ARGS='-args -test.gocoverdir=$(COVERAGE_DIR)/data/e2e'
+	$(MAKE) coverage-unit $(addprefix coverage-,$(COVER_E2E))
 	$(MAKE) build
 	$(MAKE) coverage-merge
+# The parts of make coverage, which coverage.yml runs as parallel jobs. Each
+# writes its data to $(COVERAGE_DIR)/data/<part>.
+COVER_E2E = e2e e2e-cli e2e-wayland
+coverage-unit:
+	mkdir -p $(COVERAGE_DIR)/data/unit
+	$(GO) test -count=1 $(COVER_FLAGS) ./... -args -test.gocoverdir=$(COVERAGE_DIR)/data/unit
+$(addprefix coverage-,$(COVER_E2E)): coverage-%:
+	mkdir -p $(COVERAGE_DIR)/data/$*
+	GOCOVERDIR=$(COVERAGE_DIR)/data/$* $(MAKE) $* CLI_PARALLEL=1 BUILD_FLAGS='$(COVER_FLAGS)' E2E_TEST_FLAGS='$(COVER_FLAGS)' E2E_TEST_ARGS='-args -test.gocoverdir=$(COVERAGE_DIR)/data/$*'
 # Merge every coverage data directory under $(COVERAGE_DIR)/data into cover.out.
 coverage-merge:
 	rm -rf $(COVERAGE_DIR)/merged
