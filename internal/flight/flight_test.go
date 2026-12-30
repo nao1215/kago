@@ -316,3 +316,25 @@ func TestFrameEvidenceDoesNotWaitForEventDelivery(t *testing.T) {
 		t.Error("recording stale-frame evidence blocked on the event log")
 	}
 }
+
+// BenchmarkKeep records 1280x800 frames, each differing from the last and all
+// equal, the comparison and copy every driver capture costs the recorder.
+func BenchmarkKeep(b *testing.B) {
+	frames := [2]*image.RGBA{image.NewRGBA(image.Rect(0, 0, 1280, 800)), image.NewRGBA(image.Rect(0, 0, 1280, 800))}
+	frames[1].Pix[len(frames[1].Pix)-1] = 1
+	b.Run("changed", func(b *testing.B) {
+		r := New(nil)
+		i := 0
+		for b.Loop() {
+			r.keep(frames[i%2])
+			i++
+		}
+	})
+	b.Run("unchanged", func(b *testing.B) {
+		r := New(nil)
+		r.keep(frames[0])
+		for b.Loop() {
+			r.keep(frames[0])
+		}
+	})
+}
