@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"image/draw"
 	"image/png"
 	"io"
 	"io/fs"
@@ -16,8 +15,8 @@ import (
 	"strings"
 
 	"github.com/nao1215/kago/internal/diag"
+	"github.com/nao1215/kago/internal/frame"
 	"github.com/nao1215/kago/internal/fsutil"
-	"github.com/nao1215/kago/internal/gui"
 )
 
 // writeFile atomically replaces path with the private file write produces, creating parent directories.
@@ -64,34 +63,13 @@ func writeBytes(path string, data []byte) error {
 	})
 }
 
-// DecodePNG checks dimensions before allocating a decoded frame.
-func DecodePNG(r io.ReadSeeker) (*image.RGBA, error) {
-	config, err := png.DecodeConfig(r)
-	if err != nil {
-		return nil, err
-	}
-	if gui.CheckSize(config.Width, config.Height) != nil {
-		return nil, fmt.Errorf("PNG dimensions exceed frame limit")
-	}
-	if _, err := r.Seek(0, io.SeekStart); err != nil {
-		return nil, err
-	}
-	decoded, err := png.Decode(r)
-	if err != nil {
-		return nil, err
-	}
-	img := image.NewRGBA(decoded.Bounds())
-	draw.Draw(img, img.Bounds(), decoded, decoded.Bounds().Min, draw.Src)
-	return img, nil
-}
-
 func loadPNG(path string) (_ *image.RGBA, err error) {
 	f, err := fsutil.OpenRegular(nil, path)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { err = errors.Join(err, f.Close()) }()
-	return DecodePNG(f)
+	return frame.DecodePNG(f)
 }
 
 // savePNG writes a screenshot, an approved image or another image artifact;

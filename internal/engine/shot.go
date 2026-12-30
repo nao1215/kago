@@ -12,6 +12,7 @@ import (
 
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/frame"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -28,7 +29,7 @@ func (e *execution) admissible(s spec.Shot, cur *image.RGBA, t *Trace, subject b
 		}
 		return diag.WindowSize.Errorf("shot %s: the application window is %dx%d, app.size is %dx%d; the application resized itself; set app.size to [%d, %d] if that size is intended", s.Name, cur.Rect.Dx(), cur.Rect.Dy(), e.app.Size[0], e.app.Size[1], cur.Rect.Dx(), cur.Rect.Dy())
 	}
-	if !s.AllowBlank && BlankFrame(cur) {
+	if !s.AllowBlank && frame.Blank(cur) {
 		if err := e.artifact(s.Name+"-actual.png", cur, &t.Actual); err != nil {
 			return err
 		}
@@ -85,7 +86,7 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *Trace, subject boo
 		return nil
 	}
 	old, loadErr := loadPNG(path)
-	if loadErr == nil && !s.AllowBlank && BlankFrame(old) {
+	if loadErr == nil && !s.AllowBlank && frame.Blank(old) {
 		if err := e.artifact(s.Name+"-actual.png", cur, &t.Actual); err != nil {
 			return err
 		}
@@ -95,10 +96,10 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *Trace, subject boo
 		return diag.BlankCapture.Errorf("approved shot %s is uniform or entirely transparent; review and replace the baseline", s.Name)
 	}
 	channel, percent := spec.Thresholds(e.suite.Threshold, s.Threshold)
-	var comparison Comparison
+	var comparison frame.Comparison
 	var compareErr error
 	if loadErr == nil {
-		comparison, compareErr = compare(old, cur, e.scale.Rectangles(s.Masks.Ints()), channel, percent)
+		comparison, compareErr = frame.Compare(old, cur, e.scale.Rectangles(s.Masks.Ints()), channel, percent)
 	}
 	if loadErr == nil && compareErr == nil && comparison.Match {
 		if subject {
@@ -117,7 +118,7 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *Trace, subject boo
 		if err := e.artifact(s.Name+"-approved.png", old, &t.Approved); err != nil {
 			return err
 		}
-		if err := e.artifact(s.Name+"-diff.png", difference(old, cur, e.scale.Rectangles(s.Masks.Ints()), channel), &t.Diff); err != nil {
+		if err := e.artifact(s.Name+"-diff.png", frame.Difference(old, cur, e.scale.Rectangles(s.Masks.Ints()), channel), &t.Diff); err != nil {
 			return err
 		}
 	}
@@ -149,7 +150,7 @@ func (e *execution) awaitScreen(ctx context.Context, u spec.Wait, before *image.
 	defer cancel()
 	channel, percent := spec.Thresholds(e.suite.Threshold, checkpoint.Threshold)
 	masks := checkpoint.Masks.Ints()
-	if err := spec.CheckComparison(channel, percent, masks); err != nil {
+	if err := frame.CheckComparison(channel, percent, masks); err != nil {
 		return time.Time{}, err
 	}
 	masks = e.scale.Rectangles(masks)
@@ -157,7 +158,7 @@ func (e *execution) awaitScreen(ctx context.Context, u spec.Wait, before *image.
 		if cur.Rect.Size() != old.Rect.Size() {
 			return false, nil
 		}
-		comparison, err := compare(old, cur, masks, channel, percent)
+		comparison, err := frame.Compare(old, cur, masks, channel, percent)
 		return comparison.Match, err
 	}
 	if before != nil {
@@ -186,7 +187,7 @@ func (e *execution) awaitScreen(ctx context.Context, u spec.Wait, before *image.
 		if last != old.Rect.Size() {
 			return false, nil
 		}
-		comparison, err := compare(old, cur, masks, channel, percent)
+		comparison, err := frame.Compare(old, cur, masks, channel, percent)
 		if err != nil {
 			return false, assertion{err.Error()}
 		}

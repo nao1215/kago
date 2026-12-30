@@ -15,7 +15,7 @@ import (
 
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/linux"
-	"github.com/nao1215/kago/internal/engine"
+	"github.com/nao1215/kago/internal/frame"
 	"github.com/nao1215/kago/internal/gui"
 )
 
@@ -93,20 +93,20 @@ func TestHeadlessCaptureActualSize(t *testing.T) {
 		t.Fatal(err)
 	}
 	for {
-		frame, err := session.Capture(ctx)
+		screen, err := session.Capture(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if frame.Rect.Dx() == 400 && frame.Rect.Dy() == 300 && !engine.BlankFrame(frame) {
+		if screen.Rect.Dx() == 400 && screen.Rect.Dy() == 300 && !frame.Blank(screen) {
 			want := color.RGBA{R: 0x18, G: 0x30, B: 0x46, A: 255}
-			if pixel := frame.RGBAAt(399, 299); pixel != want {
+			if pixel := screen.RGBAAt(399, 299); pixel != want {
 				t.Fatalf("off-output pixel %v want %v", pixel, want)
 			}
 			return
 		}
 		select {
 		case <-ctx.Done():
-			t.Fatalf("actual frame never captured: bounds=%v blank=%t", frame.Bounds(), engine.BlankFrame(frame))
+			t.Fatalf("actual frame never captured: bounds=%v blank=%t", screen.Bounds(), frame.Blank(screen))
 		case <-session.Changes():
 		}
 	}
@@ -159,9 +159,9 @@ func TestHeadlessBorderRemovedAfterPresent(t *testing.T) {
 	}
 	want := color.RGBA{R: 0x18, G: 0x30, B: 0x46, A: 255}
 	for launch := range 3 {
-		frame := presentedFrame(t, app)
+		screen := presentedFrame(t, app)
 		for _, corner := range []image.Point{{0, 0}, {319, 0}, {0, 239}, {319, 239}} {
-			if pixel := frame.RGBAAt(corner.X, corner.Y); pixel != want {
+			if pixel := screen.RGBAAt(corner.X, corner.Y); pixel != want {
 				t.Fatalf("launch %d: pixel %v at %v, want %v: the presented frame is not in place", launch, pixel, corner, want)
 			}
 		}
@@ -200,11 +200,11 @@ func presentedFrame(t *testing.T, app string) *image.RGBA {
 			waiting = false
 		}
 	}
-	frame, err := session.Capture(ctx)
+	screen, err := session.Capture(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return frame
+	return screen
 }
 
 func verifyMinimumSize(t *testing.T, app, mode string) {

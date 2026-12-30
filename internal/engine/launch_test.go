@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/frame/frametest"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -106,7 +107,7 @@ func (p *paintingDriver) Launch(ctx context.Context, a driver.App) error {
 func (p *paintingDriver) Capture(context.Context) (*image.RGBA, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	frame := solid(8, 8, color.RGBA{A: 255})
+	frame := frametest.Solid(8, 8, color.RGBA{A: 255})
 	if p.painted {
 		frame.SetRGBA(3, 3, color.RGBA{R: 255, A: 255})
 	}

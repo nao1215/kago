@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nao1215/kago/internal/frame/frametest"
 	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/spec"
 
@@ -110,7 +111,7 @@ func newFake() *fakeDriver {
 
 // painted returns an 8x8 frame of c with a contrasting corner pixel, so it is not blank.
 func painted(c color.RGBA) *image.RGBA {
-	frame := solid(8, 8, c)
+	frame := frametest.Solid(8, 8, c)
 	frame.SetRGBA(7, 7, color.RGBA{R: ^c.R, G: ^c.G, B: ^c.B, A: 255})
 	return frame
 }
@@ -119,7 +120,7 @@ func painted(c color.RGBA) *image.RGBA {
 func blankFake(suite *spec.Spec, c color.RGBA) *fakeDriver {
 	suite.Settling.Timeout = dur("50ms")
 	f := newFake()
-	f.frame = solid(8, 8, c)
+	f.frame = frametest.Solid(8, 8, c)
 	return f
 }
 func makeSpec(t *testing.T) (*spec.Spec, Options) {

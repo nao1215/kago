@@ -7,6 +7,7 @@ import (
 	"image"
 	"time"
 
+	"github.com/nao1215/kago/internal/frame"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -124,7 +125,7 @@ func settle(ctx context.Context, changes <-chan struct{}, capture func(context.C
 		// frame that changes and changes back. A wake captures once more so
 		// damage queued at the deadline cannot hide a visible change.
 		// A resize is a visible change: compositors may adjust a new window before it settles.
-		visible, err := visibleChange(previous, current, masks)
+		visible, err := frame.VisibleChange(previous, current, masks)
 		if err != nil {
 			return false, err
 		}
@@ -262,8 +263,8 @@ func (e *execution) awaitPaint(ctx context.Context) error {
 	defer cancel()
 	err := watchFrames(wait, frameWatch{changes: e.device.Changes(), capture: e.device.Capture, first: true, expired: func(error) error {
 		return ctx.Err()
-	}, judge: func(frame *image.RGBA, _ bool) (bool, error) {
-		return !BlankFrame(frame), nil
+	}, judge: func(img *image.RGBA, _ bool) (bool, error) {
+		return !frame.Blank(img), nil
 	}})
 	if err != nil && ctx.Err() == nil && wait.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
 		return nil

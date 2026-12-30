@@ -18,6 +18,7 @@ import (
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/wayland"
 	"github.com/nao1215/kago/internal/engine"
+	"github.com/nao1215/kago/internal/frame"
 	"github.com/nao1215/kago/internal/gui"
 )
 
@@ -38,17 +39,17 @@ func TestWaylandCapturePixels(t *testing.T) {
 	capture := func(size image.Point) {
 		t.Helper()
 		for {
-			frame, err := session.Capture(ctx)
+			screen, err := session.Capture(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}
-			mismatch := gridMismatch(frame, nil)
-			if frame.Rect.Size() == size && mismatch == "" {
+			mismatch := gridMismatch(screen, nil)
+			if screen.Rect.Size() == size && mismatch == "" {
 				return
 			}
 			select {
 			case <-ctx.Done():
-				t.Fatalf("capture %v never matched the grid of %v: %s", frame.Rect.Size(), size, mismatch)
+				t.Fatalf("capture %v never matched the grid of %v: %s", screen.Rect.Size(), size, mismatch)
 			case <-session.Changes():
 			}
 		}
@@ -415,7 +416,7 @@ scenarios:
 		if err != nil {
 			t.Fatal(err)
 		}
-		frame, err := engine.DecodePNG(f)
+		screen, err := frame.DecodePNG(f)
 		if closeErr := f.Close(); err == nil {
 			err = closeErr
 		}
@@ -424,9 +425,9 @@ scenarios:
 		}
 		// The bottom-right pixel lies outside the second window, which sway
 		// centres, so a subject shot that captured it fails here.
-		got := frame.RGBAAt(want.size.X-1, want.size.Y-1)
-		if frame.Rect.Size() != want.size || [3]byte{got.R, got.G, got.B} != want.pixel {
-			t.Fatalf("%s is %v with corner %v, want %v with %v", name, frame.Rect.Size(), got, want.size, want.pixel)
+		got := screen.RGBAAt(want.size.X-1, want.size.Y-1)
+		if screen.Rect.Size() != want.size || [3]byte{got.R, got.G, got.B} != want.pixel {
+			t.Fatalf("%s is %v with corner %v, want %v with %v", name, screen.Rect.Size(), got, want.size, want.pixel)
 		}
 	}
 	subject := steps[0].AfterState["subject_window"]

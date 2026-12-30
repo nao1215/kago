@@ -1,7 +1,6 @@
 package spec
 
 import (
-	"errors"
 	"fmt"
 	"math"
 	"reflect"
@@ -9,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/nao1215/kago/internal/frame"
 	"github.com/nao1215/kago/internal/gui"
 )
 
@@ -231,10 +231,10 @@ var kinds = map[string]kind{
 	"duration": {durationType, shape(map[string]any{"type": "string", "pattern": durationPattern, "not": map[string]any{"pattern": zeroDurationPattern}}), nil, []string{`1ns`, `1s`, `1h`, `0s`, `-1s`, `1`, `x`, `''`}},
 	"boolean":  {boolType, shape(map[string]any{"type": "boolean"}), nil, []string{`true`, `false`, `'true'`, `1`}},
 	"channel": {reflect.TypeFor[int](), shape(map[string]any{"type": "integer", "minimum": 0, "maximum": 255}), func(v reflect.Value) error {
-		return checkChannel(int(v.Int()))
+		return frame.CheckChannel(int(v.Int()))
 	}, []string{`0`, `255`, `-1`, `256`, `1.5`}},
 	"percentage": {reflect.TypeFor[float64](), shape(map[string]any{"type": "number", "minimum": 0, "maximum": 100}), func(v reflect.Value) error {
-		return checkPercent(v.Float())
+		return frame.CheckPercent(v.Float())
 	}, []string{`0`, `100`, `-0.1`, `100.1`, `.nan`, `5`}},
 	"ratio": {reflect.TypeFor[float64](), shape(map[string]any{"type": "number", "exclusiveMinimum": 0}), func(v reflect.Value) error {
 		if !(v.Float() > 0) || math.IsInf(v.Float(), 0) {
@@ -314,48 +314,16 @@ func checkWheel(v reflect.Value) error {
 	return nil
 }
 
-// CheckComparison rejects a channel delta, percentage or mask a spec could not
-// hold, with the messages decoding reports for them.
-func CheckComparison(channel int, percent float64, masks [][]int) error {
-	return errors.Join(checkChannel(channel), checkPercent(percent), validateMasks(masks))
-}
-
-func checkChannel(channel int) error {
-	if channel < 0 || channel > 255 {
-		return fmt.Errorf("must be in 0..255")
-	}
-	return nil
-}
-
-func checkPercent(percent float64) error {
-	if !(percent >= 0 && percent <= 100) {
-		return fmt.Errorf("must be in 0..100")
-	}
-	return nil
-}
-
-// errMask rejects a mask rectangle that cannot hold.
-var errMask = errors.New("mask requires nonnegative x,y and positive width,height")
-
-func validateMasks(masks [][]int) error {
-	for _, r := range masks {
-		if len(r) != 4 || r[0] < 0 || r[1] < 0 || r[2] <= 0 || r[3] <= 0 {
-			return errMask
-		}
-	}
-	return nil
-}
-
-// checkRectangles is validateMasks for written rectangles; an expression's
-// value is checked once it is known.
+// checkRectangles applies the mask rule of frame.CheckComparison to written
+// rectangles; an expression's value is checked once it is known.
 func checkRectangles(masks Rectangles) error {
 	for _, r := range masks {
 		if len(r) != 4 {
-			return errMask
+			return frame.ErrMask
 		}
 		for i, c := range r {
 			if c.known() && (c.Value < 0 || i >= 2 && c.Value == 0) {
-				return errMask
+				return frame.ErrMask
 			}
 		}
 	}

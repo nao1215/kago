@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/frame/frametest"
 	"github.com/nao1215/kago/internal/gui"
 )
 
@@ -50,7 +51,7 @@ func eventsOf(r *Recorder) map[string]Event {
 
 func TestWrapRecordsTheCallsWithoutTypedText(t *testing.T) {
 	ctx := context.Background()
-	inner := &fake{changes: make(chan struct{}), frame: solid(color.RGBA{R: 9, A: 255}, 2, 2)}
+	inner := &fake{changes: make(chan struct{}), frame: frametest.Solid(2, 2, color.RGBA{R: 9, A: 255})}
 	r := New(nil)
 	inner.Record(r.Event)
 	d := Wrap(inner, r)
