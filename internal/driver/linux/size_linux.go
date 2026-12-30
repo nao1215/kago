@@ -9,6 +9,7 @@ import (
 	"github.com/jezek/xgb/xproto"
 
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/internal/kit"
 	"github.com/nao1215/kago/internal/driver/linuxhost"
 	"github.com/nao1215/kago/internal/gui"
 )
@@ -48,7 +49,7 @@ func (s *session) resize(ctx context.Context, width, height int) error {
 
 func awaitSize(ctx context.Context, width, height int, query func() (*xproto.GetGeometryReply, error)) error {
 	var observed [2]int
-	return driver.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
+	return kit.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		geometry, err := query()
 		if err != nil {
 			return false, err

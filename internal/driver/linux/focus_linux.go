@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/jezek/xgb/xproto"
-	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/internal/kit"
 )
 
 // activeClient returns the active normal application client when it is not the subject.
@@ -91,7 +91,7 @@ const requestInterval = 100 * time.Millisecond
 // requestInterval. A satisfied condition sends nothing.
 func repeatRequest(ctx context.Context, request func() error, done func() (bool, error)) error {
 	var sent time.Time
-	return driver.Poll(ctx, inputPoll, func() (bool, error) {
+	return kit.Poll(ctx, inputPoll, func() (bool, error) {
 		ok, err := done()
 		if err != nil || ok {
 			return ok, err

@@ -10,7 +10,7 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/internal/kit"
 	"github.com/nao1215/kago/internal/process"
 	win "golang.org/x/sys/windows"
 )
@@ -45,11 +45,11 @@ func TestSenderGivesUpAStuckCall(t *testing.T) {
 	free := make(chan struct{})
 	expired, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := s.do(expired, func() error { <-free; return nil }); !errors.Is(err, driver.ErrNoAnswer) {
+	if err := s.do(expired, func() error { <-free; return nil }); !errors.Is(err, kit.ErrNoAnswer) {
 		t.Errorf("a stuck call: %v", err)
 	}
 	start := time.Now()
-	if err := s.do(expired, func() error { return nil }); !errors.Is(err, driver.ErrNoAnswer) {
+	if err := s.do(expired, func() error { return nil }); !errors.Is(err, kit.ErrNoAnswer) {
 		t.Errorf("a call behind it: %v", err)
 	}
 	if took := time.Since(start); took > answerGrace/2 {

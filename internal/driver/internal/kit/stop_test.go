@@ -1,10 +1,12 @@
-package driver
+package kit
 
 import (
 	"context"
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/nao1215/kago/internal/driver"
 )
 
 // app is an application whose processes exit when exited closes, or never.
@@ -48,7 +50,7 @@ func TestStopWithoutApplication(t *testing.T) {
 		t.Fatal("asked a missing application to close")
 		return 0, nil
 	})
-	if err != nil || exit != (Exit{}) {
+	if err != nil || exit != (driver.Exit{}) {
 		t.Fatalf("Stop returned %+v, %v", exit, err)
 	}
 }
@@ -61,11 +63,11 @@ func TestStopUnrequested(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Exit{Signal: "SIGTERM", Unrequested: true, Request: "close", Grace: CloseGrace}
+	want := driver.Exit{Signal: "SIGTERM", Unrequested: true, Request: "close", Grace: closeGrace}
 	if exit != want {
 		t.Fatalf("Stop returned %+v, want %+v", exit, want)
 	}
-	if elapsed := time.Since(began); elapsed >= CloseGrace {
+	if elapsed := time.Since(began); elapsed >= closeGrace {
 		t.Fatalf("Stop waited %v without a request", elapsed)
 	}
 }
@@ -85,7 +87,7 @@ func TestStopReportsOwnStatus(t *testing.T) {
 	a := &app{exited: make(chan struct{}), code: 3}
 	close(a.exited)
 	exit, err := Stop(context.Background(), a, time.Minute, "", nil)
-	if err != nil || exit != (Exit{Code: 3}) {
+	if err != nil || exit != (driver.Exit{Code: 3}) {
 		t.Fatalf("Stop returned %+v, %v; want code 3", exit, err)
 	}
 }

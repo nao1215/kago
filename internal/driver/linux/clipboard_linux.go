@@ -8,6 +8,7 @@ import (
 
 	"github.com/jezek/xgb/xproto"
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/internal/kit"
 )
 
 // SetClipboard gives c to the compositor, which offers it to X11 clients as
@@ -20,7 +21,7 @@ func (s *session) SetClipboard(ctx context.Context, c driver.Clipboard) error {
 		if err := s.Host.SetClipboard(ctx, s.wayland, c); err != nil {
 			return err
 		}
-		return driver.Poll(ctx, inputPoll, func() (bool, error) {
+		return kit.Poll(ctx, inputPoll, func() (bool, error) {
 			// wlroots takes both selections with one window.
 			bridge, err := s.selectionOwner("CLIPBOARD_MANAGER")
 			if err != nil || bridge == 0 {

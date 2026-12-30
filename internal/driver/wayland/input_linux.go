@@ -10,7 +10,7 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/internal/kit"
 	"github.com/nao1215/kago/internal/driver/linuxhost"
 	"github.com/nao1215/kago/internal/gui"
 )
@@ -150,7 +150,7 @@ func (s *session) pointer(ctx context.Context, client rect, in gui.Input) error 
 			if err := s.awaitRead(ctx); err != nil {
 				return err
 			}
-			for _, q := range driver.DragPath(p) {
+			for _, q := range kit.DragPath(p) {
 				if err := moveTo(q.X, q.Y); err != nil {
 					return err
 				}
@@ -158,7 +158,7 @@ func (s *session) pointer(ctx context.Context, client rect, in gui.Input) error 
 					return err
 				}
 			}
-			return driver.AwaitDrawn(ctx, linuxhost.PollInterval, s.loops.damage.count)
+			return kit.AwaitDrawn(ctx, linuxhost.PollInterval, s.loops.damage.count)
 		})
 	case gui.Wheel:
 		if len(p) != 3 {
@@ -264,7 +264,7 @@ func (s *session) awaitRead(ctx context.Context) error {
 	if s.App == nil {
 		return nil
 	}
-	return driver.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
+	return kit.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		queues, err := s.inputQueues(ctx)
 		return err == nil && !unreadInput(queues, s.lastInput.queuedBefore), err
 	}, func(err error) error { return fmt.Errorf("the application did not read its input: %w", err) })

@@ -11,7 +11,7 @@ import (
 
 	"github.com/jezek/xgb/xproto"
 
-	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/internal/kit"
 	"github.com/nao1215/kago/internal/driver/linuxhost"
 )
 
@@ -93,7 +93,7 @@ func (s *session) awaitActivation(ctx context.Context) error {
 	s.lastInput.activated = true
 	wait, cancel := context.WithTimeout(ctx, activationWait)
 	defer cancel()
-	err := driver.Poll(wait, linuxhost.PollInterval, func() (bool, error) {
+	err := kit.Poll(wait, linuxhost.PollInterval, func() (bool, error) {
 		return slices.Contains(opened, s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW")), nil
 	}, func(err error) error { return err })
 	// The bound passing is not an error: the window manager may keep the
@@ -158,7 +158,7 @@ func (s *session) ping(ctx context.Context, window xproto.Window) error {
 	}
 	// A toolkit can drop the ping of a window it destroyed while reading the
 	// events before it, so a vanished window ends the wait.
-	return driver.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
+	return kit.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		select {
 		case <-answered:
 			return true, nil

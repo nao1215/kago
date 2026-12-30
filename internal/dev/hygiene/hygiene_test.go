@@ -67,23 +67,15 @@ func TestSleepGuard(t *testing.T) {
 	}
 	guard(t, "K002", "internal/driver/driver.go", "package driver\nimport \"time\"\nvar _ = time.NewTicker(1)")
 	guard(t, "K002", "internal/driver/macos/input_darwin.go", "package macos\nimport \"time\"\nvar _ = time.NewTimer(1)")
-	if got := Check(t.TempDir(), pollFile, []byte("package driver\nimport \"time\"\nvar _ = time.NewTicker(1)")); len(got["K002"]) != 0 {
+	if got := Check(t.TempDir(), pollFile, []byte("package kit\nimport \"time\"\nvar _ = time.NewTicker(1)")); len(got["K002"]) != 0 {
 		t.Fatal("K002 rejected the poll helper", got["K002"])
 	}
 	for _, wait := range []string{"<-time.After(d)", "t := time.NewTimer(d); <-t.C", "time.AfterFunc(d, func() {})", "for range time.Tick(d) {}"} {
 		guard(t, "K002", "internal/engine/shot.go", "package engine\nimport \"time\"\nfunc (e *execution) shot(d time.Duration) { "+wait+" }")
 	}
-	const driverImport = "\"github.com/nao1215/kago/internal/driver\""
-	for _, call := range []string{"driver.Poll(ctx, d, nil, nil)", "driver.Pause(ctx, d)"} {
-		guard(t, "K002", "internal/engine/launch.go", "package engine\nimport (\"context\"; \"time\"; "+driverImport+")\nfunc f(ctx context.Context, d time.Duration) { _ = "+call+" }")
-	}
-	guard(t, "K002", "internal/engine/launch.go", "package engine\nimport (\"context\"; \"time\"; dev "+driverImport+")\nfunc f(ctx context.Context, d time.Duration) { _ = dev.Pause(ctx, d) }")
-	guard(t, "K002", "internal/engine/launch.go", "package engine\nimport (\"context\"; \"time\"; . "+driverImport+")\nfunc f(ctx context.Context, d time.Duration) { _ = Pause(ctx, d) }")
-	if got := Check(t.TempDir(), "internal/driver/linux/window_linux.go", []byte("package linux\nimport (\"context\"; \"time\"; "+driverImport+")\nfunc f(ctx context.Context, d time.Duration) { _ = driver.Pause(ctx, d) }")); len(got["K002"]) != 0 {
+	const kitImport = "\"github.com/nao1215/kago/internal/driver/internal/kit\""
+	if got := Check(t.TempDir(), "internal/driver/linux/window_linux.go", []byte("package linux\nimport (\"context\"; \"time\"; "+kitImport+")\nfunc f(ctx context.Context, d time.Duration) { _ = kit.Pause(ctx, d) }")); len(got["K002"]) != 0 {
 		t.Fatal("K002 rejected a driver's own wait", got["K002"])
-	}
-	if got := Check(t.TempDir(), "internal/engine/launch_test.go", []byte("package engine\nimport (\"context\"; \"time\"; "+driverImport+")\nfunc f(ctx context.Context, d time.Duration) { _ = driver.Pause(ctx, d) }")); len(got["K002"]) != 0 {
-		t.Fatal("K002 rejected a test's wait", got["K002"])
 	}
 	for name := range engineTimers {
 		if got := Check(t.TempDir(), "internal/engine/wait.go", []byte("package engine\nimport \"time\"\nfunc "+name+"(d time.Duration) { t := time.NewTimer(d); <-t.C }")); len(got["K002"]) != 0 {

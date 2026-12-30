@@ -20,6 +20,7 @@ import (
 	"github.com/jezek/xgb/xtest"
 
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/internal/kit"
 	"github.com/nao1215/kago/internal/driver/linuxhost"
 	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/process"
@@ -316,9 +317,9 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 const closeRequest = "WM_DELETE_WINDOW"
 
 // Stop sends closeRequest to the application's windows unless the engine
-// asked it to quit, then stops it as driver.Stop does.
+// asked it to quit, then stops it as kit.Stop does.
 func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, error) {
-	return driver.Stop(ctx, s.App, quit, closeRequest, func() (sent int, err error) {
+	return kit.Stop(ctx, s.App, quit, closeRequest, func() (sent int, err error) {
 		err = s.bounded(ctx, func(context.Context) error {
 			var err error
 			sent, err = s.closeWindows()

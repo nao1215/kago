@@ -17,7 +17,7 @@ import (
 	"github.com/jezek/xgb/shape"
 	"github.com/jezek/xgb/xproto"
 
-	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/internal/kit"
 	"github.com/nao1215/kago/internal/driver/linuxhost"
 	"github.com/nao1215/kago/internal/gui"
 )
@@ -42,7 +42,7 @@ func (s *session) Capture(ctx context.Context) (frame *image.RGBA, err error) {
 
 func (s *session) capture(ctx context.Context) (*image.RGBA, error) {
 	var frame *image.RGBA
-	err := driver.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
+	err := kit.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		if err := s.refreshTarget(ctx); err != nil {
 			return false, err
 		}

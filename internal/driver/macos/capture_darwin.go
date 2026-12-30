@@ -17,7 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/internal/kit"
 	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/process"
 )
@@ -169,7 +169,7 @@ func copyWindow(ctx context.Context, w appWindow, pixels int) (*image.RGBA, erro
 		c   windowCopy
 		err error
 	}
-	got, err := driver.Call(ctx, windowServer, func() copied {
+	got, err := kit.Call(ctx, windowServer, func() copied {
 		c, err := copyWindowImage(w.id, pixels)
 		return copied{c, err}
 	})
@@ -394,7 +394,7 @@ func (s *session) windowSum(ctx context.Context, w appWindow) (uint64, error) {
 		}
 		h.Write(img.Pix)
 	} else {
-		failed, err := driver.Call(ctx, windowServer, func() error {
+		failed, err := kit.Call(ctx, windowServer, func() error {
 			return withWindowImage(w.id, samplePixels, func(_ copiedImage, data []byte) { h.Write(data) })
 		})
 		if err == nil {

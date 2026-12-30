@@ -17,6 +17,7 @@ import (
 	"unsafe"
 
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/internal/kit"
 	win "golang.org/x/sys/windows"
 )
 
@@ -130,7 +131,7 @@ func setClips(ctx context.Context, all []clip) (err error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := driver.Poll(ctx, clipboardRetry, func() (bool, error) {
+	if err := kit.Poll(ctx, clipboardRetry, func() (bool, error) {
 		return value(procOpenClipboard, 0) != 0, nil
 	}, func(err error) error { return fmt.Errorf("another program keeps it open: %w", err) }); err != nil {
 		return err

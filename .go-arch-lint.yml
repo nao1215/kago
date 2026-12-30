@@ -20,6 +20,7 @@ components:
   engine: {in: internal/engine/**}
   flight: {in: internal/flight/**}
   driver: {in: internal/driver}
+  kit: {in: internal/driver/internal/kit}
   linux: {in: internal/driver/linux/**}
   linuxhost: {in: internal/driver/linuxhost/**}
   wayland: {in: internal/driver/wayland/**}
@@ -34,6 +35,7 @@ components:
   integration: {in: internal/dev/integration/**}
 deps:
   driver: {mayDependOn: [gui]}
+  kit: {mayDependOn: [driver]}
   frame: {mayDependOn: [gui]}
   cmd: {mayDependOn: [cli]}
   devcmd: {mayDependOn: [hygiene, process, spec, frame]}
@@ -42,10 +44,10 @@ deps:
   spec: {mayDependOn: [gui, frame, diag, fsutil]}
   engine: {mayDependOn: [gui, frame, spec, driver, diag, flight, process, fsutil]}
   flight: {mayDependOn: [gui, driver]}
-  linux: {mayDependOn: [gui, driver, linuxhost, process, diag]}
-  linuxhost: {mayDependOn: [driver, process, diag, wlwire]}
-  wayland: {mayDependOn: [gui, driver, linuxhost, process, diag, wlwire]}
-  windows: {mayDependOn: [gui, driver, process, diag]}
-  macos: {mayDependOn: [gui, driver, process, diag]}
+  linux: {mayDependOn: [gui, driver, kit, linuxhost, process, diag]}
+  linuxhost: {mayDependOn: [driver, kit, process, diag, wlwire]}
+  wayland: {mayDependOn: [gui, driver, kit, linuxhost, process, diag, wlwire]}
+  windows: {mayDependOn: [gui, driver, kit, process, diag]}
+  macos: {mayDependOn: [gui, driver, kit, process, diag]}
   hygiene: {mayDependOn: [gui, spec, driver, process, diag, cli]}
   testapp: {mayDependOn: [process, wlwire]}

@@ -1,17 +1,19 @@
-package driver
+package kit
 
 import (
 	"context"
 	"time"
+
+	"github.com/nao1215/kago/internal/driver"
 )
 
-// CloseGrace is how long Stop waits after the close request before it ends
+// closeGrace is how long Stop waits after the close request before it ends
 // the application.
-const CloseGrace = time.Second
+const closeGrace = time.Second
 
-// Application is the launched application as Stop ends it; *process.Child
+// application is the launched application as Stop ends it; *process.Child
 // is one, and its zero value is no application.
-type Application interface {
+type application interface {
 	comparable
 	// AwaitExit waits until the application and every process it left
 	// exited, and reports whether they did before ctx ended.
@@ -26,7 +28,7 @@ type Application interface {
 
 // Stop ends app for a driver. Unless the engine asked the application to
 // quit (quit is its grace), it sends request through ask, which returns how
-// many windows accepted it, and waits CloseGrace. It then waits until every
+// many windows accepted it, and waits closeGrace. It then waits until every
 // process of the application exited and stops what is left. A launcher that
 // exited does not end the wait while the application it started is left, and
 // a signal sent to that application is reported. An application with no
@@ -34,15 +36,15 @@ type Application interface {
 // exited before any signal reports the exit status of the launched process or
 // what crashed it, and so does a launched process that ended before the
 // signals Stop sent to the processes it left.
-func Stop[A Application](ctx context.Context, app A, quit time.Duration, request string, ask func() (int, error)) (Exit, error) {
+func Stop[A application](ctx context.Context, app A, quit time.Duration, request string, ask func() (int, error)) (driver.Exit, error) {
 	var none A
 	if app == none {
-		return Exit{}, nil
+		return driver.Exit{}, nil
 	}
-	var exit Exit
+	var exit driver.Exit
 	grace := quit
 	if quit == 0 {
-		exit.Request, exit.Grace, grace = request, CloseGrace, CloseGrace
+		exit.Request, exit.Grace, grace = request, closeGrace, closeGrace
 		sent, err := ask()
 		if err != nil {
 			return exit, err

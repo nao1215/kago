@@ -104,7 +104,7 @@ func TestDriverParityGuard(t *testing.T) {
 		t.Fatal("K034 missed an aliased import", got["K034"])
 	}
 	allowed := "package d\nimport \"github.com/nao1215/kago/internal/driver\"\nfunc stop() driver.Exit { return driver.Exit{} }"
-	for _, path := range []string{"internal/driver/stop.go", "internal/driver/wayland/window_linux_test.go", "internal/engine/launch.go"} {
+	for _, path := range []string{"internal/driver/internal/kit/stop.go", "internal/driver/wayland/window_linux_test.go", "internal/engine/launch.go"} {
 		if got := Check(t.TempDir(), path, []byte(allowed)); len(got["K034"]) != 0 {
 			t.Fatal("K034 rejected", path, got["K034"])
 		}

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/internal/kit"
 	"github.com/nao1215/kago/internal/wlwire"
 	"golang.org/x/sys/unix"
 )
@@ -232,7 +233,7 @@ func TestSelectionWritesToAFile(t *testing.T) {
 	c.check(file.Close)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := driver.Poll(ctx, PollInterval, func() (bool, error) {
+	if err := kit.Poll(ctx, PollInterval, func() (bool, error) {
 		data, err := os.ReadFile(path) // #nosec G304 -- A file of the test.
 		return string(data) == "to a file", err
 	}, func(err error) error { return err }); err != nil {

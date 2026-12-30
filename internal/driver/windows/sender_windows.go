@@ -12,7 +12,7 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/internal/kit"
 	win "golang.org/x/sys/windows"
 )
 
@@ -97,7 +97,7 @@ func (s *sender) run(ready chan<- error) {
 const answerGrace = 2 * time.Second
 
 // do runs f on the input thread and returns its error, or
-// driver.ErrNoAnswer once answerGrace passed after the end of ctx. A window
+// kit.ErrNoAnswer once answerGrace passed after the end of ctx. A window
 // whose thread reads no messages holds up SetForegroundWindow for as long:
 // one that slept for 20 s kept kago for 18.5 s (windows-2025, 2026-12-24),
 // and one that hangs would keep it for good. An abandoned f still runs to
@@ -111,7 +111,7 @@ func (s *sender) do(ctx context.Context, f func() error) error {
 	var late <-chan struct{}
 	giveUp := func() error {
 		s.stuck.Store(true)
-		return fmt.Errorf("%w: a window that reads no messages holds up kago's input thread: %w", driver.ErrNoAnswer, ctx.Err())
+		return fmt.Errorf("%w: a window that reads no messages holds up kago's input thread: %w", kit.ErrNoAnswer, ctx.Err())
 	}
 	for {
 		select {

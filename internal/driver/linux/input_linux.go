@@ -12,7 +12,7 @@ import (
 	"github.com/jezek/xgb/xproto"
 	"github.com/jezek/xgb/xtest"
 
-	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/internal/kit"
 	"github.com/nao1215/kago/internal/driver/linuxhost"
 	"github.com/nao1215/kago/internal/gui"
 )
@@ -237,7 +237,7 @@ func (s *session) pointer(ctx context.Context, in gui.Input) error {
 			if err := s.awaitInputRead(ctx); err != nil {
 				return err
 			}
-			for _, q := range driver.DragPath(p) {
+			for _, q := range kit.DragPath(p) {
 				if err := s.move(ctx, q.X, q.Y, s.slide); err != nil {
 					return err
 				}
@@ -245,7 +245,7 @@ func (s *session) pointer(ctx context.Context, in gui.Input) error {
 					return err
 				}
 			}
-			return driver.AwaitDrawn(ctx, linuxhost.PollInterval, s.loop.damageEvents.Load)
+			return kit.AwaitDrawn(ctx, linuxhost.PollInterval, s.loop.damageEvents.Load)
 		})
 	case gui.Click, gui.Wheel:
 		return s.clicks(ctx, in)
@@ -389,7 +389,7 @@ func (s *session) ActiveClient() uint64 {
 
 func awaitPointer(ctx context.Context, x, y int16, query func() (*xproto.QueryPointerReply, error)) error {
 	var pointer *xproto.QueryPointerReply
-	return driver.Poll(ctx, inputPoll, func() (bool, error) {
+	return kit.Poll(ctx, inputPoll, func() (bool, error) {
 		var err error
 		pointer, err = query()
 		return err == nil && pointer.SameScreen && pointer.RootX == x && pointer.RootY == y, err
@@ -400,7 +400,7 @@ func awaitPointer(ctx context.Context, x, y int16, query func() (*xproto.QueryPo
 
 func awaitButton(ctx context.Context, button byte, down bool, query func() (*xproto.QueryPointerReply, error)) error {
 	mask := uint16(1) << (button + 7)
-	return driver.Poll(ctx, inputPoll, func() (bool, error) {
+	return kit.Poll(ctx, inputPoll, func() (bool, error) {
 		pointer, err := query()
 		return err == nil && (pointer.Mask&mask != 0) == down, err
 	}, func(err error) error {
