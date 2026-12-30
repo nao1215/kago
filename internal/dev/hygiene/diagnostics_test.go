@@ -44,7 +44,7 @@ func TestDiagnosticsGuard(t *testing.T) {
 		t.Fatal(err)
 	}
 	if checkDiagnosticCatalog(want, []byte("[]\n")) == nil {
-		t.Fatal("catalogue drift accepted")
+		t.Fatal("catalog drift accepted")
 	}
 }
 

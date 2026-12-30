@@ -211,10 +211,10 @@ func checkSpecDiagnostics(data []byte, snapshots fs.FS) error {
 	return nil
 }
 
-// diagnosticsPath is the generated diagnostic catalogue the documentation site renders.
+// diagnosticsPath is the generated diagnostic catalog the documentation site renders.
 const diagnosticsPath = "schema/diagnostics.json"
 
-// catalogEntry is one diagnostic as the catalogue publishes it.
+// catalogEntry is one diagnostic as the catalog publishes it.
 type catalogEntry struct {
 	// Code is the searchable identifier, such as KGO2001.
 	Code string `json:"code"`
@@ -241,7 +241,7 @@ func diagnosticCatalog() ([]byte, error) {
 	return append(data, '\n'), nil
 }
 
-// checkDiagnosticCatalog compares the committed catalogue with the registry.
+// checkDiagnosticCatalog compares the committed catalog with the registry.
 func checkDiagnosticCatalog(want, got []byte) error {
 	if !bytes.Equal(want, got) {
 		return fmt.Errorf("%s drifted from the diagnostic registry; run go tool kagodev generate and review the diff", diagnosticsPath)
@@ -249,13 +249,13 @@ func checkDiagnosticCatalog(want, got []byte) error {
 	return nil
 }
 
-// checkDiagnosticFile compares the committed catalogue under root with the registry.
+// checkDiagnosticFile compares the committed catalog under root with the registry.
 func checkDiagnosticFile(root string) error {
 	want, err := generated(root, diagnosticsPath)
 	if err != nil {
 		return err
 	}
-	// #nosec G304 -- The generated catalogue is inside the repository being checked.
+	// #nosec G304 -- The generated catalog is inside the repository being checked.
 	got, err := os.ReadFile(filepath.Join(root, diagnosticsPath))
 	if err != nil {
 		return err

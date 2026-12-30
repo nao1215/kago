@@ -33,7 +33,7 @@ type Since struct {
 }
 
 // sinceEntries lists the Scope.key pairs of a vocabulary reference and the
-// codes of a diagnostic catalogue.
+// codes of a diagnostic catalog.
 func sinceEntries(vocabulary, catalog []byte) (keys, codes []string, err error) {
 	for _, line := range strings.Split(string(vocabulary), "\n") {
 		fields := strings.Split(line, " | ")
@@ -49,7 +49,7 @@ func sinceEntries(vocabulary, catalog []byte) (keys, codes []string, err error) 
 		Code string `json:"code"`
 	}
 	if err := json.Unmarshal(catalog, &entries); err != nil {
-		return nil, nil, fmt.Errorf("diagnostic catalogue: %w", err)
+		return nil, nil, fmt.Errorf("diagnostic catalog: %w", err)
 	}
 	for _, e := range entries {
 		codes = append(codes, e.Code)
@@ -58,7 +58,7 @@ func sinceEntries(vocabulary, catalog []byte) (keys, codes []string, err error) 
 }
 
 // CurrentSinceSources returns the vocabulary reference and diagnostic
-// catalogue the spec and diagnostic packages generate now.
+// catalog the spec and diagnostic packages generate now.
 func CurrentSinceSources() (vocabulary, catalog []byte, err error) {
 	catalog, err = diagnosticCatalog()
 	return spec.VocabularyReference(), catalog, err
