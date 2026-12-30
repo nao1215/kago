@@ -51,18 +51,18 @@ func checkDiagnostics(path string, f *ast.File, add func(string, string)) {
 	}
 }
 
-// ErrorFixtures is the repository directory of specs that each fail loading
+// errorFixtures is the repository directory of specs that each fail loading
 // with one error, and of errors.golden, the first line each one prints.
-const ErrorFixtures = "internal/dev/hygiene/testdata/errors"
+const errorFixtures = "internal/dev/hygiene/testdata/errors"
 
 // verb matches one fmt verb of a format string.
 var verb = regexp.MustCompile(`%[-+# 0-9.]*[a-zA-Z]`)
 
-// CheckErrorGolden loads every error fixture and compares its first line with
+// checkErrorGolden loads every error fixture and compares its first line with
 // errors.golden, and requires every message format of a validate or check
 // function in the spec sources to occur in some golden line, so each spec
 // error is shown with its code and source line.
-func CheckErrorGolden(dir string, specDir fs.FS) []string {
+func checkErrorGolden(dir string, specDir fs.FS) []string {
 	// #nosec G304 -- The golden file is inside the repository being checked.
 	data, err := os.ReadFile(filepath.Join(dir, "errors.golden"))
 	if err != nil {
@@ -156,8 +156,8 @@ func specFormats(specDir fs.FS) []string {
 
 var codePattern = regexp.MustCompile(`\bKGO[2-5][0-9]{3}\b`)
 
-// CheckDiagnostic rejects a user error without a registered matching exit code.
-func CheckDiagnostic(exit int, output string) error {
+// checkDiagnostic rejects a user error without a registered matching exit code.
+func checkDiagnostic(exit int, output string) error {
 	if exit < 2 {
 		return nil
 	}
@@ -169,8 +169,8 @@ func CheckDiagnostic(exit int, output string) error {
 	return fmt.Errorf("exit %d has no registered diagnostic", exit)
 }
 
-// CheckSpecDiagnostics requires an atago exit-two assertion and source snapshot for every spec code.
-func CheckSpecDiagnostics(data []byte, snapshots fs.FS) error {
+// checkSpecDiagnostics requires an atago exit-two assertion and source snapshot for every spec code.
+func checkSpecDiagnostics(data []byte, snapshots fs.FS) error {
 	var suite struct {
 		Scenarios []struct {
 			Steps []struct {
@@ -197,7 +197,7 @@ func CheckSpecDiagnostics(data []byte, snapshots fs.FS) error {
 			if err != nil {
 				return err
 			}
-			if !location.Match(data) || CheckDiagnostic(2, string(data)) != nil {
+			if !location.Match(data) || checkDiagnostic(2, string(data)) != nil {
 				return fmt.Errorf("spec diagnostic snapshot lacks a registered code and source line")
 			}
 			seen[codePattern.FindString(string(data))] = true
@@ -211,10 +211,10 @@ func CheckSpecDiagnostics(data []byte, snapshots fs.FS) error {
 	return nil
 }
 
-// DiagnosticsPath is the generated diagnostic catalogue the documentation site renders.
-const DiagnosticsPath = "schema/diagnostics.json"
+// diagnosticsPath is the generated diagnostic catalog the documentation site renders.
+const diagnosticsPath = "schema/diagnostics.json"
 
-// catalogEntry is one diagnostic as the catalogue publishes it.
+// catalogEntry is one diagnostic as the catalog publishes it.
 type catalogEntry struct {
 	// Code is the searchable identifier, such as KGO2001.
 	Code string `json:"code"`
@@ -228,8 +228,8 @@ type catalogEntry struct {
 	Fix string `json:"fix"`
 }
 
-// DiagnosticCatalog renders every registered diagnostic in numeric order as indented JSON.
-func DiagnosticCatalog() ([]byte, error) {
+// diagnosticCatalog renders every registered diagnostic in numeric order as indented JSON.
+func diagnosticCatalog() ([]byte, error) {
 	entries := []catalogEntry{}
 	for _, e := range diag.All() {
 		entries = append(entries, catalogEntry{Code: e.Code.String(), ExitCode: e.Code.ExitCode(), Summary: e.Summary, Detail: e.Detail, Fix: e.Fix})
@@ -241,24 +241,24 @@ func DiagnosticCatalog() ([]byte, error) {
 	return append(data, '\n'), nil
 }
 
-// CheckDiagnosticCatalog compares the committed catalogue with the registry.
-func CheckDiagnosticCatalog(want, got []byte) error {
+// checkDiagnosticCatalog compares the committed catalog with the registry.
+func checkDiagnosticCatalog(want, got []byte) error {
 	if !bytes.Equal(want, got) {
-		return fmt.Errorf("%s drifted from the diagnostic registry; run go tool kagodev generate and review the diff", DiagnosticsPath)
+		return fmt.Errorf("%s drifted from the diagnostic registry; run go tool kagodev generate and review the diff", diagnosticsPath)
 	}
 	return nil
 }
 
-// checkDiagnosticFile compares the committed catalogue under root with the registry.
+// checkDiagnosticFile compares the committed catalog under root with the registry.
 func checkDiagnosticFile(root string) error {
-	want, err := generated(root, DiagnosticsPath)
+	want, err := generated(root, diagnosticsPath)
 	if err != nil {
 		return err
 	}
-	// #nosec G304 -- The generated catalogue is inside the repository being checked.
-	got, err := os.ReadFile(filepath.Join(root, DiagnosticsPath))
+	// #nosec G304 -- The generated catalog is inside the repository being checked.
+	got, err := os.ReadFile(filepath.Join(root, diagnosticsPath))
 	if err != nil {
 		return err
 	}
-	return CheckDiagnosticCatalog(want, got)
+	return checkDiagnosticCatalog(want, got)
 }

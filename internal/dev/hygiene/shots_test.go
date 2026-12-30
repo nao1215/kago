@@ -42,7 +42,7 @@ scenarios:
 		t.Fatal(err)
 	}
 	want := [][2]string{{"s/b", "s/c"}, {"s/c", "s/d"}, {"s/e", "s/f"}, {"s/f", "s/g"}}
-	if got := InputBetweenShots(suite); !reflect.DeepEqual(got, want) {
+	if got := inputBetweenShots(suite); !reflect.DeepEqual(got, want) {
 		t.Fatalf("pairs %v, want %v", got, want)
 	}
 }

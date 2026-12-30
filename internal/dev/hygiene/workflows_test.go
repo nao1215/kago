@@ -18,7 +18,7 @@ func TestGUIWorkflowsGuard(t *testing.T) {
 			".github/workflows/lint.yml":     {Data: []byte("jobs:\n  lint:\n    steps:\n      - run: make lint\n")},
 		}
 	}
-	if issues := CheckGUIWorkflows(workflows(good)); len(issues) != 0 {
+	if issues := checkGUIWorkflows(workflows(good)); len(issues) != 0 {
 		t.Errorf("rejected a complete workflow: %v", issues)
 	}
 	rejected := map[string]struct{ gui, want string }{
@@ -27,14 +27,14 @@ func TestGUIWorkflowsGuard(t *testing.T) {
 		"approve only": {strings.Replace(strings.Replace(good, "kago run", "kago snapshot update", 1), "make build-cover", "make build", 1), "without make build-cover"},
 	}
 	for name, c := range rejected {
-		issues := CheckGUIWorkflows(workflows(c.gui))
+		issues := checkGUIWorkflows(workflows(c.gui))
 		if len(issues) != 1 || !strings.Contains(issues[0], c.want) {
 			t.Errorf("%s: want one issue containing %q, got %v", name, c.want, issues)
 		}
 	}
 	unmerged := workflows(good)
 	unmerged[".github/workflows/coverage.yml"] = &fstest.MapFile{Data: []byte(strings.Replace(coverage, "gui.yml ", "", 1))}
-	if issues := CheckGUIWorkflows(unmerged); len(issues) != 1 || !strings.Contains(issues[0], "does not merge its coverage") {
+	if issues := checkGUIWorkflows(unmerged); len(issues) != 1 || !strings.Contains(issues[0], "does not merge its coverage") {
 		t.Errorf("unmerged: got %v", issues)
 	}
 }

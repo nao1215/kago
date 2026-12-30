@@ -20,9 +20,9 @@ var inspectDrivers = [][]string{
 // alike on every system.
 var inspectKeys = []string{"application_log", "size", "subject_window", "window", "window_exists", "window_title", "input_focus", "active_window", "application_windows", "origin", "client_size", "pointer_root", "pointer_client", "captured_window", "capture_rule", "processes"}
 
-// CheckInspectKeys reports each key of inspectKeys that a driver's
+// checkInspectKeys reports each key of inspectKeys that a driver's
 // production files never name as a string.
-func CheckInspectKeys(fsys fs.FS) []string {
+func checkInspectKeys(fsys fs.FS) []string {
 	var issues []string
 	for _, dirs := range inspectDrivers {
 		var source strings.Builder

@@ -16,7 +16,7 @@ func TestResolveGuard(t *testing.T) {
 			kinds[i].Resolve = func(string, string) (string, error) { return "", fmt.Errorf("seeded refusal") }
 		}
 	}
-	if len(CheckResolve(spec.Vocabulary(), kinds, spec.Parse)) == 0 {
+	if len(checkResolve(spec.Vocabulary(), kinds, spec.Parse)) == 0 {
 		t.Fatal("parse/run path drift accepted")
 	}
 	guard(t, "K016", "internal/engine/engine.go", "package engine\nimport \"path/filepath\"\nfunc (e *execution) quit() string { return filepath.Join(e.work, \"quit\") }")
@@ -24,10 +24,10 @@ func TestResolveGuard(t *testing.T) {
 }
 
 func TestBindingEquivalence(t *testing.T) {
-	if issues := CheckBindingEquivalence(spec.Vocabulary(), spec.Kinds(), spec.Parse); len(issues) > 0 {
+	if issues := checkBindingEquivalence(spec.Vocabulary(), spec.Kinds(), spec.Parse); len(issues) > 0 {
 		t.Fatal(strings.Join(issues, "\n"))
 	}
-	if issues := CheckResolve(spec.Vocabulary(), spec.Kinds(), spec.Parse); len(issues) > 0 {
+	if issues := checkResolve(spec.Vocabulary(), spec.Kinds(), spec.Parse); len(issues) > 0 {
 		t.Fatal(strings.Join(issues, "\n"))
 	}
 }
@@ -40,7 +40,7 @@ func TestBindingEquivalenceGuard(t *testing.T) {
 		}
 		return spec.Parse(path, data)
 	}
-	issues := CheckBindingEquivalence(spec.Vocabulary(), spec.Kinds(), scoped)
+	issues := checkBindingEquivalence(spec.Vocabulary(), spec.Kinds(), scoped)
 	if len(issues) == 0 || !strings.Contains(strings.Join(issues, "\n"), "timeout: value 1s") {
 		t.Fatal("scope-specific value rule accepted", issues)
 	}
@@ -50,14 +50,14 @@ func TestBindingEquivalenceGuard(t *testing.T) {
 			words[i].Kind = "missing"
 		}
 	}
-	if len(CheckBindingEquivalence(words, spec.Kinds(), spec.Parse)) == 0 {
+	if len(checkBindingEquivalence(words, spec.Kinds(), spec.Parse)) == 0 {
 		t.Fatal("reused key without boundary samples accepted")
 	}
 	// A scope without a spec template cannot be checked, which both checks report.
 	unbound := []spec.Word{{Key: "file", Kind: "workdir_file", Bindings: map[string]string{"Wait": "File", "Nowhere": "File"}}}
 	for name, issues := range map[string][]string{
-		"equivalence": CheckBindingEquivalence(unbound, spec.Kinds(), spec.Parse),
-		"resolve":     CheckResolve(unbound, spec.Kinds(), spec.Parse),
+		"equivalence": checkBindingEquivalence(unbound, spec.Kinds(), spec.Parse),
+		"resolve":     checkResolve(unbound, spec.Kinds(), spec.Parse),
 	} {
 		if !strings.Contains(strings.Join(issues, "\n"), "file: no binding template for scope Nowhere") {
 			t.Errorf("%s: scope without a template accepted: %q", name, issues)

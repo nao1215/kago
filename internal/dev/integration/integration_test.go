@@ -48,7 +48,7 @@ var closeRequest = map[string]string{"": "WM_DELETE_WINDOW", "wayland": "xdg_top
 var terminated = map[string]string{"": "SIGTERM", "wayland": "SIGTERM", "windows": "TerminateJobObject", "macos": "SIGTERM"}[display]
 
 // skipOn skips a case under the driver named, "wayland", "windows" or "macos", for
-// the reason given: a behaviour its test client has no counterpart for, or
+// the reason given: a behavior its test client has no counterpart for, or
 // a limit of that driver.
 func skipOn(t *testing.T, driver, reason string) {
 	t.Helper()

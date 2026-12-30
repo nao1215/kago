@@ -33,7 +33,7 @@ func TestDocExamplesGuard(t *testing.T) {
 		"yaml in other fence": {Data: []byte("````markdown\n```yaml\nnot: [checked\n```\n````\n")},
 	}
 	for name, doc := range accepted {
-		if issues := CheckDocExamples(fstest.MapFS{"docs/page.md": doc}, []string{"docs"}); len(issues) != 0 {
+		if issues := checkDocExamples(fstest.MapFS{"docs/page.md": doc}, []string{"docs"}); len(issues) != 0 {
 			t.Errorf("%s: rejected %v", name, issues)
 		}
 	}
@@ -52,7 +52,7 @@ func TestDocExamplesGuard(t *testing.T) {
 		"none without reason": {docWith("<!-- verify: none: -->", "on: push\n"), "needs a reason"},
 	}
 	for name, c := range rejected {
-		issues := CheckDocExamples(fstest.MapFS{"docs/page.md": c.doc}, []string{"docs"})
+		issues := checkDocExamples(fstest.MapFS{"docs/page.md": c.doc}, []string{"docs"})
 		if len(issues) != 1 || !strings.Contains(issues[0], c.want) {
 			t.Errorf("%s: want one issue containing %q, got %v", name, c.want, issues)
 		}
@@ -85,7 +85,7 @@ func TestSkillCommands(t *testing.T) {
 	t.Chdir(t.TempDir())
 	commands, outputs := 0, 0
 	for _, page := range pages {
-		for _, c := range SkillCommands(texts[page]) {
+		for _, c := range skillCommands(texts[page]) {
 			if c.Args == nil {
 				t.Errorf("%s:%d: an output block without a kago command before it", page, c.Line)
 				continue
@@ -129,14 +129,14 @@ func TestSkillCommandsGuard(t *testing.T) {
 		"  kago version",
 		"  ```",
 	}, "\n")
-	want := []SkillCommand{
+	want := []skillCommand{
 		{Line: 3, Args: []string{"run", "a.kago.yaml"}},
 		{Line: 3, Args: []string{"explain", "KGO2002"}, Output: "shown"},
 		{Line: 12, Output: "orphan"},
 		{Line: 15, Args: []string{"version"}},
 		{Line: 1, Args: []string{"fmt", "--resolved"}},
 	}
-	if got := SkillCommands(page); !reflect.DeepEqual(got, want) {
+	if got := skillCommands(page); !reflect.DeepEqual(got, want) {
 		t.Fatalf("commands %+v, want %+v", got, want)
 	}
 }

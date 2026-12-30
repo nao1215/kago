@@ -116,10 +116,10 @@ func checkDriverParity(path string, f *ast.File, add func(string, string)) {
 // drivers import.
 var driverDirs = []string{"internal/driver/", "internal/driver/internal/"}
 
-// CheckDriverFamily compares listed, the driver directories of goos that
+// checkDriverFamily compares listed, the driver directories of goos that
 // K002 and K025 cover, with the directories under driverDirs of fsys whose Go
 // files all build only for goos, and reports each one missing from either side.
-func CheckDriverFamily(fsys fs.FS, goos string, listed []string) []string {
+func checkDriverFamily(fsys fs.FS, goos string, listed []string) []string {
 	var dirs []string
 	for _, parent := range driverDirs {
 		entries, err := fs.ReadDir(fsys, strings.TrimSuffix(parent, "/"))
@@ -164,9 +164,9 @@ const driverPackage = "github.com/nao1215/kago/internal/driver"
 // enginePackage is the import path of the engine, the only caller of the contract.
 const enginePackage = "github.com/nao1215/kago/internal/engine"
 
-// CheckDriverCalls type-checks the engine sources of the repository at root
+// checkDriverCalls type-checks the engine sources of the repository at root
 // and returns every method of a driver interface the engine never selects.
-func CheckDriverCalls(ctx context.Context, root string) ([]string, error) {
+func checkDriverCalls(ctx context.Context, root string) ([]string, error) {
 	exports, err := exportData(ctx, root, "./internal/engine")
 	if err != nil {
 		return nil, err
@@ -195,7 +195,7 @@ func CheckDriverCalls(ctx context.Context, root string) ([]string, error) {
 		// #nosec G304 -- go list names the export data file in the build cache.
 		return os.Open(file)
 	}
-	return UncalledMethods(fset, files, importer.ForCompiler(fset, "gc", lookup))
+	return uncalledMethods(fset, files, importer.ForCompiler(fset, "gc", lookup))
 }
 
 // exportData maps every package the pattern depends on to its export data file.
@@ -214,9 +214,9 @@ func exportData(ctx context.Context, root, pattern string) (map[string]string, e
 	return exports, lines.Err()
 }
 
-// UncalledMethods type-checks the engine files and returns, as Interface.Method,
+// uncalledMethods type-checks the engine files and returns, as Interface.Method,
 // every method of an interface in the driver package that no selector in them reaches.
-func UncalledMethods(fset *token.FileSet, files []*ast.File, imports types.Importer) ([]string, error) {
+func uncalledMethods(fset *token.FileSet, files []*ast.File, imports types.Importer) ([]string, error) {
 	info := &types.Info{Selections: map[*ast.SelectorExpr]*types.Selection{}}
 	engine, err := (&types.Config{Importer: imports}).Check(enginePackage, fset, files, info)
 	if err != nil {

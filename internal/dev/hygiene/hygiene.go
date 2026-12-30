@@ -83,8 +83,8 @@ const integrationDir = "internal/dev/integration/"
 
 var badTest = regexp.MustCompile(`(_more|_extra|_cov|[0-9]+)_test\.go$`)
 
-// Check examines one source file against the decision table.
-func Check(root, path string, data []byte) map[string][]string {
+// check examines one source file against the decision table.
+func check(root, path string, data []byte) map[string][]string {
 	findings := map[string][]string{}
 	add := func(id, detail string) { findings[id] = append(findings[id], path+": "+detail) }
 	f, err := parser.ParseFile(token.NewFileSet(), path, data, parser.ParseComments)
@@ -251,45 +251,45 @@ func checkWaits(path string, aliases map[string]string, f *ast.File, add func(st
 // Scan collects violations across repository Go files.
 func Scan(root string) (map[string][]string, error) {
 	all := scanVocabulary(root)
-	if issues := CheckDecisionTests(Decisions, os.DirFS(filepath.Join(root, "internal/dev/hygiene"))); len(issues) > 0 {
+	if issues := checkDecisionTests(Decisions, os.DirFS(filepath.Join(root, "internal/dev/hygiene"))); len(issues) > 0 {
 		all["K022"] = issues
 	}
 	if issues := scanAtago(root); len(issues) > 0 {
 		all["K023"] = issues
 	}
-	if issues := CheckThirdparty(os.DirFS(filepath.Join(root, "e2e/thirdparty"))); len(issues) > 0 {
+	if issues := checkThirdparty(os.DirFS(filepath.Join(root, "e2e/thirdparty"))); len(issues) > 0 {
 		all["K015"] = issues
 	}
 	for _, family := range driverFamilies {
-		if issues := CheckDriverFamily(os.DirFS(root), family.goos, family.dirs); len(issues) > 0 {
+		if issues := checkDriverFamily(os.DirFS(root), family.goos, family.dirs); len(issues) > 0 {
 			all["K002"] = append(all["K002"], issues...)
 			all["K025"] = append(all["K025"], issues...)
 		}
 	}
-	if issues := CheckInspectKeys(os.DirFS(root)); len(issues) > 0 {
+	if issues := checkInspectKeys(os.DirFS(root)); len(issues) > 0 {
 		all["K036"] = issues
 	}
-	if issues := CheckGUIWorkflows(os.DirFS(root)); len(issues) > 0 {
+	if issues := checkGUIWorkflows(os.DirFS(root)); len(issues) > 0 {
 		all["K040"] = issues
 	}
-	if issues := CheckDocExamples(os.DirFS(root), exampleDocuments); len(issues) > 0 {
+	if issues := checkDocExamples(os.DirFS(root), exampleDocuments); len(issues) > 0 {
 		all["K037"] = issues
 	}
 	if issues := scanKeyReferences(root); len(issues) > 0 {
 		all["K027"] = issues
 	}
-	if issues := CheckRetiredDocuments(os.DirFS(root)); len(issues) > 0 {
+	if issues := checkRetiredDocuments(os.DirFS(root)); len(issues) > 0 {
 		all["K026"] = append(all["K026"], issues...)
 	}
-	if issues := CheckErrorGolden(filepath.Join(root, ErrorFixtures), os.DirFS(filepath.Join(root, "internal/spec"))); len(issues) > 0 {
+	if issues := checkErrorGolden(filepath.Join(root, errorFixtures), os.DirFS(filepath.Join(root, "internal/spec"))); len(issues) > 0 {
 		all["K008"] = append(all["K008"], issues...)
 	}
-	if issues := CheckExpansionTable(spec.Vocabulary(), os.DirFS(filepath.Join(root, "internal/spec")), os.DirFS(filepath.Join(root, "internal/engine"))); len(issues) > 0 {
+	if issues := checkExpansionTable(spec.Vocabulary(), os.DirFS(filepath.Join(root, "internal/spec")), os.DirFS(filepath.Join(root, "internal/engine"))); len(issues) > 0 {
 		all["K030"] = issues
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	uncalled, err := CheckDriverCalls(ctx, root)
+	uncalled, err := checkDriverCalls(ctx, root)
 	if err != nil {
 		return all, err
 	}
@@ -340,7 +340,7 @@ func scanSources(root, dir string, confined *os.Root, all map[string][]string) e
 		if err != nil {
 			return err
 		}
-		for id, issues := range Check(root, filepath.ToSlash(rel), data) {
+		for id, issues := range check(root, filepath.ToSlash(rel), data) {
 			all[id] = append(all[id], issues...)
 		}
 		return nil
@@ -370,8 +370,8 @@ func checkExplainHints(path string, f *ast.File, add func(string, string)) {
 	})
 }
 
-// CheckDecisionTests requires every test a decision names to be a Test function in the hygiene tests.
-func CheckDecisionTests(decisions []Decision, tests fs.FS) []string {
+// checkDecisionTests requires every test a decision names to be a Test function in the hygiene tests.
+func checkDecisionTests(decisions []Decision, tests fs.FS) []string {
 	names := map[string]bool{}
 	paths, err := fs.Glob(tests, "*_test.go")
 	if err != nil {

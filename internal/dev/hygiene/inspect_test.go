@@ -15,12 +15,12 @@ func TestInspectKeysGuard(t *testing.T) {
 			fsys[dir+"/session.go"] = &fstest.MapFile{Data: []byte(all)}
 		}
 	}
-	if issues := CheckInspectKeys(fsys); len(issues) != 0 {
+	if issues := checkInspectKeys(fsys); len(issues) != 0 {
 		t.Fatal("rejected drivers that name every key:", issues)
 	}
 	fsys["internal/driver/macos/session.go"] = &fstest.MapFile{Data: []byte(strings.Replace(all, `"processes"`, `"group_processes"`, 1))}
 	fsys["internal/driver/macos/session_test.go"] = &fstest.MapFile{Data: []byte(`"processes"`)}
-	issues := CheckInspectKeys(fsys)
+	issues := checkInspectKeys(fsys)
 	if len(issues) != 1 || issues[0] != "internal/driver/macos: the driver state lacks processes" {
 		t.Fatal("accepted a renamed key:", issues)
 	}
@@ -30,7 +30,7 @@ func TestInspectKeysGuard(t *testing.T) {
 		fsys[dir+"/session.go"] = &fstest.MapFile{Data: []byte(strings.Replace(all, `"processes"`, `"group_processes"`, 1))}
 	}
 	fsys["internal/driver/internal/linuxhost/session.go"] = &fstest.MapFile{Data: []byte(`state["processes"] = pids`)}
-	if issues := CheckInspectKeys(fsys); len(issues) != 0 {
+	if issues := checkInspectKeys(fsys); len(issues) != 0 {
 		t.Fatal("rejected a key named in shared host code:", issues)
 	}
 }
