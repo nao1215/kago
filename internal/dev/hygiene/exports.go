@@ -229,11 +229,30 @@ func decodeListed(out []byte) ([]listed, error) {
 	}
 }
 
+// listEnvironment is environ with GOOS set to goos, cgo off and any
+// -overlay left out of GOFLAGS. K045 parses the files go list names from
+// disk, and an overlay can name files that only it holds: a mutation tester
+// adds its own test file that way.
+func listEnvironment(environ []string, goos string) []string {
+	overrides := map[string]string{"GOOS": goos, "CGO_ENABLED": "0"}
+	for _, entry := range environ {
+		if value, ok := strings.CutPrefix(entry, "GOFLAGS="); ok {
+			var kept []string
+			for _, flag := range strings.Fields(value) {
+				if !strings.HasPrefix(strings.TrimLeft(flag, "-"), "overlay=") {
+					kept = append(kept, flag)
+				}
+			}
+			overrides["GOFLAGS"] = strings.Join(kept, " ")
+		}
+	}
+	return process.Environment(environ, overrides)
+}
+
 // systemExportUse loads the module's packages as goos builds them and
 // returns exportUse of them.
 func systemExportUse(ctx context.Context, root, goos string) (declared, unused []string, err error) {
-	env := append(os.Environ(), "GOOS="+goos, "CGO_ENABLED=0")
-	out, err := process.Run(ctx, root, env, "go", "list", "-e", "-tags=e2e", "-export", "-deps", "-test", "-json=ImportPath,Name,Dir,Export,ForTest,GoFiles,TestGoFiles,XTestGoFiles,Module", "./...")
+	out, err := process.Run(ctx, root, listEnvironment(os.Environ(), goos), "go", "list", "-e", "-tags=e2e", "-export", "-deps", "-test", "-json=ImportPath,Name,Dir,Export,ForTest,GoFiles,TestGoFiles,XTestGoFiles,Module", "./...")
 	if err != nil {
 		return nil, nil, fmt.Errorf("go list (GOOS=%s): %w\n%s", goos, err, out)
 	}

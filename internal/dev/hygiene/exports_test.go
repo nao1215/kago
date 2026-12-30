@@ -74,3 +74,19 @@ func TestDecodeListedSkipsGoMessages(t *testing.T) {
 		t.Fatal("broken JSON accepted")
 	}
 }
+
+// TestListEnvironmentDropsOverlay runs go list for K045 without the -overlay
+// a mutation tester puts in GOFLAGS: go list names the files of the overlay,
+// which K045 then cannot read from disk. The other flags stay.
+func TestListEnvironmentDropsOverlay(t *testing.T) {
+	env := listEnvironment([]string{"HOME=/h", "GOFLAGS=-mod=mod -overlay=/tmp/o.json --overlay=/tmp/p.json -tags=x", "GOOS=linux"}, "windows")
+	want := map[string]bool{"HOME=/h": true, "GOFLAGS=-mod=mod -tags=x": true, "GOOS=windows": true, "CGO_ENABLED=0": true}
+	if len(env) != len(want) {
+		t.Fatalf("environment %q", env)
+	}
+	for _, entry := range env {
+		if !want[entry] {
+			t.Fatalf("environment %q has %q", env, entry)
+		}
+	}
+}
