@@ -21,6 +21,7 @@ components:
   flight: {in: internal/flight/**}
   driver: {in: internal/driver}
   kit: {in: internal/driver/internal/kit}
+  platform: {in: internal/driver/platform}
   linux: {in: internal/driver/linux/**}
   linuxhost: {in: internal/driver/linuxhost/**}
   wayland: {in: internal/driver/wayland/**}
@@ -36,11 +37,12 @@ components:
 deps:
   driver: {mayDependOn: [gui]}
   kit: {mayDependOn: [driver]}
+  platform: {mayDependOn: [gui, driver, diag, linux, wayland, windows, macos]}
   frame: {mayDependOn: [gui]}
   cmd: {mayDependOn: [cli]}
   devcmd: {mayDependOn: [hygiene, process, spec, frame]}
   displaymode: {mayDependOn: [driver]}
-  cli: {mayDependOn: [gui, spec, engine, driver, linux, wayland, windows, macos, diag]}
+  cli: {mayDependOn: [gui, spec, engine, driver, platform, diag]}
   spec: {mayDependOn: [gui, frame, diag, fsutil]}
   engine: {mayDependOn: [gui, frame, spec, driver, diag, flight, process, fsutil]}
   flight: {mayDependOn: [gui, driver]}

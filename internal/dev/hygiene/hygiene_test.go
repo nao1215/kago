@@ -257,7 +257,7 @@ func TestPlatformWiringGuard(t *testing.T) {
 			for _, header := range []string{"", "//go:build e2e\n\n", "//go:build " + family.goos + " || freebsd\n\n", "//go:build e2e && (linux || windows)\n\n"} {
 				guard(t, "K025", "internal/cli/cli.go", header+"package cli\nimport _ \""+imp+"\"\n")
 			}
-			for path, header := range map[string]string{"internal/cli/platform_" + family.goos + ".go": "", "internal/dev/integration/integration.go": "//go:build e2e && " + family.goos + "\n\n"} {
+			for path, header := range map[string]string{"internal/driver/platform/platform_" + family.goos + ".go": "", "internal/dev/integration/integration.go": "//go:build e2e && " + family.goos + "\n\n"} {
 				if got := Check(t.TempDir(), path, []byte(header+"package cli\nimport _ \""+imp+"\"\n")); len(got["K025"]) != 0 {
 					t.Fatal("K025 rejected a file of its system", path, got["K025"])
 				}
@@ -265,7 +265,7 @@ func TestPlatformWiringGuard(t *testing.T) {
 		}
 	}
 	// A Linux file importing the Windows driver is still wired wrong.
-	guard(t, "K025", "internal/cli/platform_linux.go", "package cli\nimport _ \""+importPath("internal/driver/windows/")+"\"\n")
+	guard(t, "K025", "internal/driver/platform/platform_linux.go", "package platform\nimport _ \""+importPath("internal/driver/windows/")+"\"\n")
 }
 
 // TestDriverFamiliesGuard proves that a new driver directory left out of

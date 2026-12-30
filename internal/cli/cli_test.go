@@ -14,7 +14,9 @@ import (
 	"testing"
 
 	"github.com/nao1215/kago/internal/diag"
+	"github.com/nao1215/kago/internal/driver/platform"
 	"github.com/nao1215/kago/internal/engine"
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -369,5 +371,61 @@ func TestMetricsOutputCheckedBeforeTheRun(t *testing.T) {
 	}
 	if _, err := os.Stat(artifacts); !os.IsNotExist(err) {
 		t.Fatal("a scenario ran before the metrics output was refused:", err)
+	}
+}
+
+// TestParallelism refuses --parallel above 1 for a driver that drives the
+// one shared desktop instead of running its scenarios one at a time unasked,
+// accepts it when --metrics-out makes the run serial anyway, and keeps
+// --parallel for a driver with a private display.
+func TestParallelism(t *testing.T) {
+	serial, private := platform.Selected{Serial: true}, platform.Selected{}
+	for _, tc := range []struct {
+		selected       platform.Selected
+		parallel       int
+		given, metrics bool
+		want           int
+	}{
+		{serial, 1, true, false, 1},
+		{serial, 4, false, false, 1},
+		{serial, 8, true, true, 1},
+		{private, 4, false, false, 4},
+		{private, 4, true, true, 1},
+	} {
+		if got, err := parallelism(tc.selected, tc.parallel, tc.given, tc.metrics); err != nil || got != tc.want {
+			t.Fatalf("%+v: %d %v, want %d", tc, got, err, tc.want)
+		}
+	}
+	_, err := parallelism(serial, 2, true, false)
+	if code, ok := diag.Of(err); !ok || code.ExitCode() != 3 || !strings.HasPrefix(err.Error(), "KGO3001: --parallel 2: this driver sends real input to the one interactive desktop") {
+		t.Fatalf("%v", err)
+	}
+}
+
+// TestVarsWithoutDisplayValue refuses a spec whose var has no value for the
+// selected display before any scenario starts.
+func TestVarsWithoutDisplayValue(t *testing.T) {
+	selected, err := platform.Select(platform.Options{Display: platform.DisplayX11})
+	if err != nil {
+		t.Skip("kago has no driver for this system:", err)
+	}
+	other := gui.DisplayMacOS
+	if selected.Display == other {
+		other = gui.DisplayWindows
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "vars.kago.yaml")
+	source := "version: '1'\nvars: {top: {" + string(other) + ": 36}}\napp: {command: kago-no-such-app, size: [320, 240]}\nscenarios: [{name: s, steps: [{click: [1, '${top}']}]}]\n"
+	if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	code := Run(context.Background(), []string{"run", "--artifacts-dir", filepath.Join(dir, "trace"), path}, &out, &out)
+	want := `vars.kago.yaml:4: s: click: "${top}": var top has no value for display ` + string(selected.Display) + ` (it has values for ` + string(other) + `)`
+	if code != 2 || !strings.Contains(out.String(), want) {
+		t.Fatalf("exit %d: %q, want %q", code, out.String(), want)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "trace")); !os.IsNotExist(err) {
+		t.Fatal("the run started before the vars were evaluated:", err)
 	}
 }
