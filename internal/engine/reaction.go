@@ -12,12 +12,14 @@ import (
 )
 
 // reacted returns the subject's frame after a late reaction to the input
-// before the shot s, with its stamp, or nil when the screen changed since the
-// input or the application showed no reaction in time. The frame is
+// before the shot s, with its stamp, or nil when the screen had changed since
+// the input when cur, stamped captured, was taken, or the application showed no reaction in time. The frame is
 // admissible and copied to the mirror of the approved images, as the shot's
 // first capture was.
-func (e *execution) reacted(ctx context.Context, r pendingReaction, s spec.Shot, cur *image.RGBA, t *result.Trace) (*image.RGBA, frameStamp, error) {
-	if !e.frames.unchangedAfterInput() {
+func (e *execution) reacted(ctx context.Context, r pendingReaction, s spec.Shot, cur *image.RGBA, captured frameStamp, t *result.Trace) (*image.RGBA, frameStamp, error) {
+	// The stamp of cur, not the count now: a sampler that saw the reaction
+	// while the shot compared cur must not keep the shot from waiting for it.
+	if !e.frames.unchangedAt(captured) {
 		return nil, frameStamp{}, nil
 	}
 	later, captured, err := e.awaitReaction(ctx, r, cur, t)
@@ -48,10 +50,13 @@ func (e *execution) awaitReaction(ctx context.Context, r pendingReaction, cur *i
 		if ctx.Err() != nil {
 			return false, ctx.Err()
 		}
-		if err == nil {
-			err = ended(wait)
+		// Only the end of the reaction's own time is no reaction; a shorter
+		// timeout, such as a capture's or app.idle's, fails the shot.
+		over := !time.Now().Before(r.deadline)
+		if err == nil && over {
+			return true, nil
 		}
-		if errors.Is(err, context.DeadlineExceeded) {
+		if errors.Is(err, context.DeadlineExceeded) && over {
 			return true, nil
 		}
 		return false, err

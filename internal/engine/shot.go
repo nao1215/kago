@@ -86,7 +86,7 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *result.Trace, subj
 		comparison, compareErr = frame.Compare(old, cur, e.scale.Rectangles(s.Masks.Ints()), channel, percent)
 	}
 	if loadErr == nil && compareErr == nil && !comparison.Match && subject && reaction != nil {
-		later, stamp, err := e.reacted(ctx, *reaction, s, cur, t)
+		later, stamp, err := e.reacted(ctx, *reaction, s, cur, captured, t)
 		if err != nil {
 			return err
 		}

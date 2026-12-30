@@ -2,9 +2,11 @@ package engine
 
 import (
 	"context"
+	"fmt"
 	"image"
 	"image/color"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -90,5 +92,59 @@ func TestShotWaitsForALateReactionToInput(t *testing.T) {
 				t.Fatalf("code %q after %s, want %s within the settling timeout: %s", res.Code, elapsed, test.code, res.Error)
 			}
 		})
+	}
+}
+
+// timingOutCapture never reacts to its input, and 300 ms after the input
+// its captures fail with a timeout of their own, before the input's settling
+// timeout ends.
+type timingOutCapture struct {
+	*fakeDriver
+	mu      sync.Mutex
+	failing bool
+}
+
+func (d *timingOutCapture) Input(context.Context, gui.Input) error {
+	time.AfterFunc(300*time.Millisecond, func() {
+		d.mu.Lock()
+		d.failing = true
+		d.mu.Unlock()
+		select {
+		case d.changes <- struct{}{}:
+		default:
+		}
+	})
+	return nil
+}
+
+func (d *timingOutCapture) Capture(context.Context) (*image.RGBA, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.failing {
+		return nil, fmt.Errorf("capture: %w", context.DeadlineExceeded)
+	}
+	return reactionFrame(false), nil
+}
+
+// TestLateReactionWaitReportsOtherTimeouts checks that a capture that times
+// out while the shot waits for a late reaction fails the scenario with that
+// error, rather than passing for an application that did not react.
+func TestLateReactionWaitReportsOtherTimeouts(t *testing.T) {
+	suite, options := makeSpec(t)
+	suite.Settling = spec.Settling{StableFor: dur("100ms"), Timeout: dur("2s")}
+	key := "x"
+	suite.Scenarios[0].Steps = []spec.Step{{Shot: &spec.Shot{Name: "before"}}, {Key: &key}, {Shot: &spec.Shot{Name: "after"}}}
+	approved := filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8", "test")
+	for name, light := range map[string]bool{"before": false, "after": true} {
+		if err := savePNG(filepath.Join(approved, name+".png"), reactionFrame(light)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d := &timingOutCapture{fakeDriver: newFake()}
+	res := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
+	// The step fails with the capture's timeout, an execution error, and not
+	// with the comparison of the frame from before the timeout.
+	if res.Code != "KGO4002" || strings.Contains(res.Error, "changed exceeds") || !strings.Contains(res.Error, "capture: context deadline exceeded") {
+		t.Fatalf("code %q: %s; want the capture's timeout", res.Code, res.Error)
 	}
 }
