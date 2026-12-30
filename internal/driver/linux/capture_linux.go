@@ -16,8 +16,10 @@ import (
 	"github.com/jezek/xgb/damage"
 	"github.com/jezek/xgb/shape"
 	"github.com/jezek/xgb/xproto"
+
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/linuxhost"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // captureStats counts the frames Capture read and the nanoseconds it took,
@@ -118,7 +120,7 @@ func (s *session) captureDrawable(window xproto.Window) (*image.RGBA, error) {
 		return nil, err
 	}
 	width, height := int(geometry.Width), int(geometry.Height)
-	if driver.CheckSize(width, height) != nil {
+	if gui.CheckSize(width, height) != nil {
 		return nil, fmt.Errorf("unsupported drawable size %dx%d", width, height)
 	}
 	// #nosec G115 -- Client dimensions are bounded above.

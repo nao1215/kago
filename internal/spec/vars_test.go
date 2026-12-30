@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // varsSpec is a spec whose vars section is replaced by the test.
@@ -44,7 +44,7 @@ func TestVarsLoad(t *testing.T) {
 	if c := spec.Scenarios[0].Steps[0].Click[1]; c.known() || c.Expression != "${top} + 12" {
 		t.Fatalf("loading evaluated the expression: %+v", c)
 	}
-	for display, want := range map[driver.Display]int{driver.DisplayX11: 48, driver.DisplayWayland: 12, driver.DisplayWindows: 16} {
+	for display, want := range map[gui.Display]int{gui.DisplayX11: 48, gui.DisplayWayland: 12, gui.DisplayWindows: 16} {
 		spec, _, err := LoadLines(path, display)
 		if err != nil {
 			t.Fatal(display, err)

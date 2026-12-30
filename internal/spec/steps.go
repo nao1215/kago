@@ -5,13 +5,13 @@ import (
 	"iter"
 	"slices"
 
-	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // Step holds exactly one action plus optional input modifiers.
 type Step struct {
 	// Window selects subject or active for this step; omission always returns to the subject.
-	Window driver.Window `json:"window,omitempty"`
+	Window gui.Window `json:"window,omitempty"`
 	// Record measures this input's latency and resident memory.
 	Record *Record `json:"record,omitempty"`
 	// Repeat executes a nested sequence a bounded number of times.
@@ -28,7 +28,7 @@ type Step struct {
 	// Click presses the primary button at a client point.
 	Click []Coordinate `json:"click,omitempty"`
 	// Button selects left, right or middle for click.
-	Button driver.Button `json:"button,omitempty"`
+	Button gui.Button `json:"button,omitempty"`
 	// Times presses the button once or twice in one click sequence; 2 is a double click.
 	Times int `json:"times,omitempty"`
 	// Move moves the isolated pointer.
@@ -38,7 +38,7 @@ type Step struct {
 	// Wheel sends notches at a client point.
 	Wheel []Coordinate `json:"wheel,omitempty"`
 	// Mods holds modifier keys during a pointer action.
-	Mods []driver.Modifier `json:"mods,omitempty"`
+	Mods []gui.Modifier `json:"mods,omitempty"`
 	// Wait selects one waiting contract.
 	Wait *Wait `json:"wait,omitempty"`
 	// Shot compares or approves a frame.
@@ -58,18 +58,18 @@ type Step struct {
 type Burst Step
 
 // Input is the driver input the step sends; its Kind is empty for a wait or shot.
-func (s Step) Input() driver.Input {
-	in := driver.Input{Modifiers: s.Mods, Button: s.Button, Count: s.Times}
-	if i := slices.Index(s.Mods, driver.CmdOrCtrl); i >= 0 {
+func (s Step) Input() gui.Input {
+	in := gui.Input{Modifiers: s.Mods, Button: s.Button, Count: s.Times}
+	if i := slices.Index(s.Mods, gui.CmdOrCtrl); i >= 0 {
 		in.Modifiers = slices.Clone(s.Mods)
-		in.Modifiers[i] = driver.CmdOrCtrl.Resolve(thisHost.goos)
+		in.Modifiers[i] = gui.CmdOrCtrl.Resolve(thisHost.goos)
 	}
 	if s.Key != nil {
-		in.Kind = driver.Key
+		in.Kind = gui.Key
 		in.Text = *s.Key
 	}
 	if s.Type != nil {
-		in.Kind = driver.Type
+		in.Kind = gui.Type
 		in.Text = *s.Type
 	}
 	if key, points := s.pointerAction(); key != "" {

@@ -16,6 +16,7 @@ import (
 
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/windows"
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/process"
 )
 
@@ -58,11 +59,11 @@ func TestWindowsKeys(t *testing.T) {
 	session := windowsSession(t, ctx, map[string]string{"KAGO_INPUT_LOG": log, "KAGO_TYPED": typed, "KAGO_RECORD_ONLY": "1"})
 	text := "Aé日本語😀"
 	input(t, ctx, session,
-		driver.Input{Kind: driver.Key, Text: "ctrl-shift-n"},
-		driver.Input{Kind: driver.Key, Text: "A"},
-		driver.Input{Kind: driver.Key, Text: "f5"},
-		driver.Input{Kind: driver.Type, Text: text},
-		driver.Input{Kind: driver.Key, Text: "minus"},
+		gui.Input{Kind: gui.Key, Text: "ctrl-shift-n"},
+		gui.Input{Kind: gui.Key, Text: "A"},
+		gui.Input{Kind: gui.Key, Text: "f5"},
+		gui.Input{Kind: gui.Type, Text: text},
+		gui.Input{Kind: gui.Key, Text: "minus"},
 	)
 	lines := awaitLog(t, ctx, log, func(line string) bool { return strings.HasPrefix(line, "key 0xbd released") })
 	for _, want := range []string{"key 0x11 pressed mods=ctrl", "key 0x4e pressed mods=shift+ctrl", "key 0x41 pressed mods=shift", "key 0x74 pressed mods=none", "char U+0041 mods=shift"} {
@@ -159,14 +160,14 @@ func TestWindowsPointer(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "input")
 	session := windowsSession(t, ctx, map[string]string{"KAGO_INPUT_LOG": log})
 	input(t, ctx, session,
-		driver.Input{Kind: driver.Click, Points: []int{10, 20}, Button: driver.Left},
-		driver.Input{Kind: driver.Click, Points: []int{30, 40}, Button: driver.Right},
-		driver.Input{Kind: driver.Click, Points: []int{50, 60}, Button: driver.Middle},
-		driver.Input{Kind: driver.Click, Points: []int{70, 80}, Modifiers: []driver.Modifier{driver.Shift}},
-		driver.Input{Kind: driver.Wheel, Points: []int{90, 100, -2}, Modifiers: []driver.Modifier{driver.Ctrl}},
-		driver.Input{Kind: driver.Wheel, Points: []int{90, 100, 1}},
-		driver.Input{Kind: driver.Click, Points: []int{110, 120}, Count: 2},
-		driver.Input{Kind: driver.Drag, Points: []int{20, 80, 200, 160}},
+		gui.Input{Kind: gui.Click, Points: []int{10, 20}, Button: gui.Left},
+		gui.Input{Kind: gui.Click, Points: []int{30, 40}, Button: gui.Right},
+		gui.Input{Kind: gui.Click, Points: []int{50, 60}, Button: gui.Middle},
+		gui.Input{Kind: gui.Click, Points: []int{70, 80}, Modifiers: []gui.Modifier{gui.Shift}},
+		gui.Input{Kind: gui.Wheel, Points: []int{90, 100, -2}, Modifiers: []gui.Modifier{gui.Ctrl}},
+		gui.Input{Kind: gui.Wheel, Points: []int{90, 100, 1}},
+		gui.Input{Kind: gui.Click, Points: []int{110, 120}, Count: 2},
+		gui.Input{Kind: gui.Drag, Points: []int{20, 80, 200, 160}},
 	)
 	lines := awaitLog(t, ctx, log, func(line string) bool { return strings.HasPrefix(line, "button left release 200 160") })
 	for _, want := range []string{"button left press 10 20 mods=none", "button right press 30 40 mods=none", "button middle press 50 60 mods=none", "button left press 70 80 mods=shift", "wheel -120 90 100 mods=none", "button left press 20 80 mods=none", "motion 200 160"} {

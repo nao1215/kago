@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/process"
 )
 
@@ -79,7 +80,7 @@ var errResized = errors.New("the window changed its size during the capture")
 // transparent in its capture.
 func (s *session) composite(ctx context.Context, target appWindow, windows []appWindow) (*image.RGBA, error) {
 	size := target.client.Size().Mul(s.pixels())
-	if err := driver.CheckSize(size.X, size.Y); err != nil {
+	if err := gui.CheckSize(size.X, size.Y); err != nil {
 		return nil, fmt.Errorf("window %d client area in device pixels: %w", target.id, err)
 	}
 	frame := image.NewRGBA(image.Rectangle{Max: size})

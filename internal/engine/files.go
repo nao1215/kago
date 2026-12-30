@@ -16,8 +16,8 @@ import (
 	"strings"
 
 	"github.com/nao1215/kago/internal/diag"
-	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/fsutil"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // writeFile atomically replaces path with the private file write produces, creating parent directories.
@@ -70,7 +70,7 @@ func DecodePNG(r io.ReadSeeker) (*image.RGBA, error) {
 	if err != nil {
 		return nil, err
 	}
-	if driver.CheckSize(config.Width, config.Height) != nil {
+	if gui.CheckSize(config.Width, config.Height) != nil {
 		return nil, fmt.Errorf("PNG dimensions exceed frame limit")
 	}
 	if _, err := r.Seek(0, io.SeekStart); err != nil {

@@ -14,9 +14,11 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/nao1215/kago/internal/driver"
-	"github.com/nao1215/kago/internal/process"
 	win "golang.org/x/sys/windows"
+
+	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
+	"github.com/nao1215/kago/internal/process"
 )
 
 // appWindow is a top-level window of a process in the job.
@@ -293,7 +295,7 @@ func (s *session) target(ctx context.Context) (appWindow, error) {
 // SelectWindow selects the subject or the foreground application window
 // other than the subject for one step. It waits for the foreground window,
 // not for the subject, which can stay hidden while another window is active.
-func (s *session) SelectWindow(ctx context.Context, target driver.Window) error {
+func (s *session) SelectWindow(ctx context.Context, target gui.Window) error {
 	return s.bounded(ctx, func(ctx context.Context) error {
 		s.sel.selected = 0
 		windows, err := s.listWindows()
@@ -302,9 +304,9 @@ func (s *session) SelectWindow(ctx context.Context, target driver.Window) error 
 		}
 		s.observe(windows)
 		switch target {
-		case "", driver.Subject:
+		case "", gui.Subject:
 			return nil
-		case driver.Active:
+		case gui.Active:
 		default:
 			return fmt.Errorf("unknown window selection %q", target)
 		}
@@ -321,11 +323,11 @@ func (s *session) SelectWindow(ctx context.Context, target driver.Window) error 
 				}
 			}
 			if !s.app.Running() {
-				return false, driver.Exited(fmt.Sprintf("window: %s: application exited without a window other than the subject", driver.Active), s.app.Exit())
+				return false, driver.Exited(fmt.Sprintf("window: %s: application exited without a window other than the subject", gui.Active), s.app.Exit())
 			}
 			return false, nil
 		}, func(err error) error {
-			return fmt.Errorf("window: %s found no foreground application window other than the subject %#x (foreground %#x, windows %s): %w", driver.Active, s.sel.subject, win.GetForegroundWindow(), describe(windows), err)
+			return fmt.Errorf("window: %s found no foreground application window other than the subject %#x (foreground %#x, windows %s): %w", gui.Active, s.sel.subject, win.GetForegroundWindow(), describe(windows), err)
 		})
 	})
 }

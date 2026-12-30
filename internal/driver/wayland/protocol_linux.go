@@ -9,7 +9,7 @@ import (
 	"image"
 	"time"
 
-	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/wlwire"
 )
 
@@ -31,7 +31,7 @@ const (
 
 	// maxStride bounds a capture buffer's row: four bytes per pixel of the
 	// widest output, with room for alignment.
-	maxStride = 4*driver.MaxSide + 64
+	maxStride = 4*gui.MaxSide + 64
 )
 
 // inputDevices holds the virtual pointer and keyboard of one session.
@@ -350,7 +350,7 @@ func (fc *frameCache) get(shape [4]uint32, create func() (*wlwire.ShmBuffer, err
 // shmBuffer creates a shared-memory buffer of the shape the compositor
 // offered, after checking that the shape fits the output limits.
 func (c *capturer) shmBuffer(width, height, stride, format uint32) (*wlwire.ShmBuffer, error) {
-	if width == 0 || height == 0 || stride < 4*width || stride > maxStride || height > driver.MaxSide {
+	if width == 0 || height == 0 || stride < 4*width || stride > maxStride || height > gui.MaxSide {
 		return nil, fmt.Errorf("the compositor offered a %dx%d buffer with stride %d", width, height, stride)
 	}
 	// #nosec G115 -- The checks above bound stride and height, and width by stride, so each fits int32.

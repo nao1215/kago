@@ -46,7 +46,7 @@ var Decisions = []Decision{
 	{"K029", "checked-kinds", "Every value reaching a driver was checked while parsing, so a typo fails at load time and not inside a driver", "Give the kind a check in the kind table, or list it in uncheckedKinds with the reason free text is enough", "TestCheckedKinds/TestCheckedKindsGuard"},
 	{"K028", "wait-condition", "Which condition a wait selects is decided in one place, so execution and measurement cannot disagree", "Branch on Wait.Condition() instead of the Wait fields delay, stable_for, screen, file and output", "TestWaitCondition/TestWaitConditionGuard"},
 	{"K025", "platform-wiring", "Only a system's own builds import its drivers (Linux: linux, linuxhost, wayland; Windows: windows; macOS: macos), so kago still builds for every system", "Import a driver from a file named for its system (_linux.go, _windows.go, _darwin.go) or whose build constraint requires that system", "TestPlatformWiring/TestPlatformWiringGuard/TestDriverFamiliesGuard"},
-	{"K024", "size-limits", "The client and frame size limits are named once in the driver contract", "Use driver.MaxSide, driver.MaxPixels or driver.CheckSize", "TestSizeLimits/TestSizeLimitsGuard"},
+	{"K024", "size-limits", "The client and frame size limits are named once in the vocabulary the spec and the drivers share", "Use gui.MaxSide, gui.MaxPixels or gui.CheckSize", "TestSizeLimits/TestSizeLimitsGuard"},
 	{"K023", "atago-alignment", "A key kago shares with atago keeps atago's kind and meaning unless an exception says why, a key atago lacks records why a GUI test needs it, meanings do not name atago, and schema/atago-alignment.txt shows both meanings for review", "Rename the key to atago's word, or record the counterpart, exception or kago-only reason in atago.go, then run go tool kagodev generate", "TestAtagoAlignment/TestAtagoAlignmentGuard/TestAtagoKeysGuard/TestAtagoSnapshot"},
 	{"K022", "decision-tests", "Every decision names test functions that exist", "Correct the Tests list of the decision", "TestDecisionTests/TestDecisionTestsGuard"},
 	{"K021", "report-keys", "Serialized steps use the spec's own keys, and Go names follow the keys they bind", "Make the JSON tag of a bound field equal its vocabulary key, and name the field and its object kind after the key in CamelCase", "TestReportKeys/TestReportKeysGuard"},
@@ -408,9 +408,9 @@ func CheckDecisionTests(decisions []Decision, tests fs.FS) []string {
 // sizeLimits are the values of driver.MaxSide and driver.MaxPixels.
 var sizeLimits = map[string]bool{"8192": true, "32000000": true}
 
-// checkSizeLimits rejects the size limits written as literals outside the driver contract.
+// checkSizeLimits rejects the size limits written as literals outside internal/gui.
 func checkSizeLimits(path string, f *ast.File, add func(string, string)) {
-	if strings.HasSuffix(path, "_test.go") || path == "internal/driver/driver.go" || strings.HasPrefix(path, "internal/dev/") {
+	if strings.HasSuffix(path, "_test.go") || path == "internal/gui/gui.go" || strings.HasPrefix(path, "internal/dev/") {
 		return
 	}
 	ast.Inspect(f, func(n ast.Node) bool {

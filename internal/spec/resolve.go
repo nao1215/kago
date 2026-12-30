@@ -7,12 +7,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // Defaults applied when a spec omits a value; the JSON Schema publishes the same constants.
 const (
-	defaultTimeout       = driver.DefaultOperationTimeout
+	defaultTimeout       = gui.DefaultOperationTimeout
 	defaultSettleTimeout = 10 * time.Second
 	defaultStableFor     = 100 * time.Millisecond
 	defaultIdleTimeout   = 5 * time.Second

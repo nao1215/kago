@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/spec"
 
 	"github.com/nao1215/kago/internal/diag"
@@ -54,7 +55,7 @@ func (f *fakeDriver) SetClipboard(_ context.Context, c driver.Clipboard) error {
 	f.copied = append(f.copied, c)
 	return nil
 }
-func (f *fakeDriver) Input(_ context.Context, in driver.Input) error {
+func (f *fakeDriver) Input(_ context.Context, in gui.Input) error {
 	if in.Text == "red" {
 		f.frame = painted(color.RGBA{R: 255, A: 255})
 	}
@@ -82,8 +83,8 @@ func (f *fakeDriver) AwaitInputRead(context.Context) error { return nil }
 func (f *fakeDriver) ActiveClient() uint64 { return 0 }
 
 // SelectWindow accepts only the subject; selectingDriver adds the active client.
-func (f *fakeDriver) SelectWindow(_ context.Context, target driver.Window) error {
-	if target == driver.Active {
+func (f *fakeDriver) SelectWindow(_ context.Context, target gui.Window) error {
+	if target == gui.Active {
 		return fmt.Errorf("fake driver has no window: %s", target)
 	}
 	return nil
@@ -214,10 +215,10 @@ func TestFailedStepWritesItsFlightRecording(t *testing.T) {
 
 type selectingDriver struct {
 	*fakeDriver
-	selected []driver.Window
+	selected []gui.Window
 }
 
-func (f *selectingDriver) SelectWindow(_ context.Context, target driver.Window) error {
+func (f *selectingDriver) SelectWindow(_ context.Context, target gui.Window) error {
 	f.selected = append(f.selected, target)
 	pixel := color.RGBA{R: 20, A: 255}
 	if target == "active" {
@@ -236,7 +237,7 @@ func TestStepWindowSelectionDoesNotLeak(t *testing.T) {
 	if result.Error != "" {
 		t.Fatal(result.Error)
 	}
-	if !slices.Equal(device.selected, []driver.Window{"", driver.Active, "", ""}) {
+	if !slices.Equal(device.selected, []gui.Window{"", gui.Active, "", ""}) {
 		t.Fatal("window selection persisted", device.selected)
 	}
 	base := filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8", suite.Scenarios[0].Name)
@@ -272,8 +273,8 @@ func TestDriverOperationTimeout(t *testing.T) {
 }
 
 func TestExecutionErrorSize(t *testing.T) {
-	minimum := fmt.Errorf("window discovery: %w", &driver.SizeError{Requested: [2]int{320, 240}, Observed: [2]int{320, 240}, Minimum: [2]int{400, 300}, Hint: "WM_NORMAL_HINTS"})
-	unsettled := &driver.SizeError{Requested: [2]int{320, 240}, Observed: [2]int{640, 200}, Err: context.DeadlineExceeded}
+	minimum := fmt.Errorf("window discovery: %w", &gui.SizeError{Requested: [2]int{320, 240}, Observed: [2]int{320, 240}, Minimum: [2]int{400, 300}, Hint: "WM_NORMAL_HINTS"})
+	unsettled := &gui.SizeError{Requested: [2]int{320, 240}, Observed: [2]int{640, 200}, Err: context.DeadlineExceeded}
 	for err, wants := range map[error][]string{
 		minimum:   {"KGO4005: window discovery: requested 320x240, observed client 320x240; WM_NORMAL_HINTS minimum 400x300; raise app.size to at least [400, 300] (kago explain KGO4005)"},
 		unsettled: {"KGO4005: window size did not settle: got 640x200, want 320x240", "raise app.size to at least [640, 240] or check application sizing constraints"},
@@ -384,7 +385,7 @@ type failingDriver struct {
 	closeErr, memoryErr, captureAfterInput error
 }
 
-func (d *failingDriver) Input(ctx context.Context, in driver.Input) error {
+func (d *failingDriver) Input(ctx context.Context, in gui.Input) error {
 	if d.captureAfterInput != nil {
 		d.captureErr = d.captureAfterInput
 	}
@@ -566,13 +567,13 @@ type hidingDriver struct {
 	hidden, active bool
 }
 
-func (h *hidingDriver) Input(context.Context, driver.Input) error {
+func (h *hidingDriver) Input(context.Context, gui.Input) error {
 	h.hidden = true
 	return nil
 }
 
-func (h *hidingDriver) SelectWindow(_ context.Context, target driver.Window) error {
-	h.active = target == driver.Active
+func (h *hidingDriver) SelectWindow(_ context.Context, target gui.Window) error {
+	h.active = target == gui.Active
 	return nil
 }
 
@@ -598,7 +599,7 @@ func TestTraceCaptureDoesNotWaitForAHiddenWindow(t *testing.T) {
 	options.Update = true
 	suite.App.Timeout = dur("300ms")
 	key, off := "x", false
-	suite.Scenarios[0].Steps = []spec.Step{{Key: &key, AfterInput: &off}, {Window: driver.Active, Shot: &spec.Shot{Name: "wizard"}}}
+	suite.Scenarios[0].Steps = []spec.Step{{Key: &key, AfterInput: &off}, {Window: gui.Active, Shot: &spec.Shot{Name: "wizard"}}}
 	run := func() Result {
 		return Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) {
 			return &hidingDriver{fakeDriver: newFake()}, nil

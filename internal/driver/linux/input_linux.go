@@ -10,20 +10,22 @@ import (
 
 	"github.com/jezek/xgb/xproto"
 	"github.com/jezek/xgb/xtest"
+
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/linuxhost"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // Input injects events into the private display.
-func (s *session) Input(ctx context.Context, in driver.Input) error {
+func (s *session) Input(ctx context.Context, in gui.Input) error {
 	return s.bounded(ctx, func(ctx context.Context) error { return s.input(ctx, in) })
 }
 
-func (s *session) input(ctx context.Context, in driver.Input) (err error) {
+func (s *session) input(ctx context.Context, in gui.Input) (err error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := s.prepareInput(ctx, in.Kind == driver.Key || in.Kind == driver.Type); err != nil {
+	if err := s.prepareInput(ctx, in.Kind == gui.Key || in.Kind == gui.Type); err != nil {
 		return err
 	}
 	// Held keys are released by the keycodes pressed: an application can
@@ -38,9 +40,9 @@ func (s *session) input(ctx context.Context, in driver.Input) (err error) {
 		held = append(held, code)
 	}
 	switch in.Kind {
-	case driver.Key:
+	case gui.Key:
 		return s.chord(in.Text)
-	case driver.Type:
+	case gui.Type:
 		if err := s.premap(in.Text); err != nil {
 			return err
 		}
@@ -82,7 +84,7 @@ func (s *session) release(codes []xproto.Keycode) error {
 
 // chord presses the keys of a driver.ParseChord value.
 func (s *session) chord(text string) error {
-	keys, err := driver.ParseChord(text)
+	keys, err := gui.ParseChord(text)
 	if err != nil {
 		return err
 	}
@@ -212,7 +214,7 @@ func (s *session) hold(ctx context.Context, button byte, delay uint32, during fu
 	}
 	return during()
 }
-func (s *session) pointer(ctx context.Context, in driver.Input) error {
+func (s *session) pointer(ctx context.Context, in gui.Input) error {
 	p := in.Points
 	if len(p) < 2 {
 		return fmt.Errorf("pointer action needs coordinates")
@@ -221,9 +223,9 @@ func (s *session) pointer(ctx context.Context, in driver.Input) error {
 		return err
 	}
 	switch in.Kind {
-	case driver.Move:
+	case gui.Move:
 		return nil
-	case driver.Drag:
+	case gui.Drag:
 		if len(p) != 4 {
 			return fmt.Errorf("drag needs four coordinates")
 		}
@@ -244,25 +246,25 @@ func (s *session) pointer(ctx context.Context, in driver.Input) error {
 			}
 			return driver.AwaitDrawn(ctx, linuxhost.PollInterval, s.loop.damageEvents.Load)
 		})
-	case driver.Click, driver.Wheel:
+	case gui.Click, gui.Wheel:
 		return s.clicks(ctx, in)
 	default:
 		return fmt.Errorf("unknown input %q", in.Kind)
 	}
 }
-func (s *session) clicks(ctx context.Context, in driver.Input) error {
+func (s *session) clicks(ctx context.Context, in gui.Input) error {
 	button, count := byte(1), 1
 	switch in.Button {
-	case driver.Right:
+	case gui.Right:
 		button = 3
-	case driver.Middle:
+	case gui.Middle:
 		button = 2
 	}
 	if in.Count > 0 {
 		count = in.Count
 	}
 	switch in.Kind {
-	case driver.Wheel:
+	case gui.Wheel:
 		if len(in.Points) != 3 {
 			return fmt.Errorf("wheel needs three values")
 		}

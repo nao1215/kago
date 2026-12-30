@@ -13,7 +13,8 @@ import (
 
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
-	"github.com/nao1215/kago/internal/driver"
+
+	"github.com/nao1215/kago/internal/gui"
 )
 
 func TestPointerAcknowledgement(t *testing.T) {
@@ -68,7 +69,7 @@ func TestButtonAcknowledgement(t *testing.T) {
 // or drag whose injected press is never acknowledged still releases every
 // pressed button, although the operation's deadline has passed.
 func TestFailedPressAcknowledgementReleasesTheButton(t *testing.T) {
-	for _, in := range []driver.Input{{Kind: driver.Click, Points: []int{0, 0}}, {Kind: driver.Click, Points: []int{0, 0}, Count: 2}, {Kind: driver.Drag, Points: []int{0, 0, 0, 0}}} {
+	for _, in := range []gui.Input{{Kind: gui.Click, Points: []int{0, 0}}, {Kind: gui.Click, Points: []int{0, 0}, Count: 2}, {Kind: gui.Drag, Points: []int{0, 0, 0, 0}}} {
 		t.Run(string(in.Kind)+strconv.Itoa(in.Count), func(t *testing.T) {
 			d := newFakeDisplay(t, func(r fakeRequest) []byte {
 				switch r.major {
@@ -126,13 +127,13 @@ func xtestEvents(d *fakeDisplay) [][2]byte {
 // reaches the application.
 func TestPointerRejectsMalformedInput(t *testing.T) {
 	for _, test := range []struct {
-		in   driver.Input
+		in   gui.Input
 		want string
 	}{
-		{driver.Input{Kind: driver.Click}, "pointer action needs coordinates"},
-		{driver.Input{Kind: driver.Drag, Points: []int{1, 2}}, "drag needs four coordinates"},
-		{driver.Input{Kind: driver.Wheel, Points: []int{1, 2}}, "wheel needs three values"},
-		{driver.Input{Kind: "hover", Points: []int{1, 2}}, `unknown input "hover"`},
+		{gui.Input{Kind: gui.Click}, "pointer action needs coordinates"},
+		{gui.Input{Kind: gui.Drag, Points: []int{1, 2}}, "drag needs four coordinates"},
+		{gui.Input{Kind: gui.Wheel, Points: []int{1, 2}}, "wheel needs three values"},
+		{gui.Input{Kind: "hover", Points: []int{1, 2}}, `unknown input "hover"`},
 	} {
 		t.Run(string(test.in.Kind), func(t *testing.T) {
 			s, d := pointerDisplay(t)
@@ -154,7 +155,7 @@ func TestWheelNotches(t *testing.T) {
 		button  byte
 	}{{3, 5}, {-2, 4}} {
 		s, d := pointerDisplay(t)
-		if err := s.pointer(context.Background(), driver.Input{Kind: driver.Wheel, Points: []int{0, 0, test.notches}}); err != nil {
+		if err := s.pointer(context.Background(), gui.Input{Kind: gui.Wheel, Points: []int{0, 0, test.notches}}); err != nil {
 			t.Fatal(err)
 		}
 		var want [][2]byte
@@ -237,7 +238,7 @@ func TestMultiClickGapIgnoresRoundTrips(t *testing.T) {
 	for _, count := range []int{2, 3} {
 		t.Run(strconv.Itoa(count), func(t *testing.T) {
 			s, presses := slowPointerDisplay(t, roundTrip)
-			if err := s.pointer(context.Background(), driver.Input{Kind: driver.Click, Points: []int{0, 0}, Count: count}); err != nil {
+			if err := s.pointer(context.Background(), gui.Input{Kind: gui.Click, Points: []int{0, 0}, Count: count}); err != nil {
 				t.Fatal(err)
 			}
 			times := presses()

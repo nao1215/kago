@@ -9,9 +9,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/spec"
-
-	"github.com/nao1215/kago/internal/driver"
 )
 
 // AtagoSnapshotPath is the repository-relative snapshot of atago's vocabulary.
@@ -394,7 +393,7 @@ func scanAtago(root string) []string {
 		return []string{err.Error()}
 	}
 	issues := CheckAtagoAlignment(spec.Vocabulary(), spec.Kinds(), snapshot, atagoTables)
-	issues = append(issues, CheckAtagoKeys(snapshot, driver.ParseChord)...)
+	issues = append(issues, CheckAtagoKeys(snapshot, gui.ParseChord)...)
 	// #nosec G304 -- The reviewed alignment is inside the repository being checked.
 	got, err := os.ReadFile(filepath.Join(root, AlignmentPath))
 	var want []byte

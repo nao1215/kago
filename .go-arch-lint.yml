@@ -10,6 +10,7 @@ excludeFiles: ['^.*_test\.go$']
 # components named here; external imports are banned in .golangci.yml (depguard).
 components:
   diag: {in: internal/diag/**}
+  gui: {in: internal/gui/**}
   cmd: {in: cmd/kago/**}
   devcmd: {in: cmd/internal/kagodev/**}
   cli: {in: internal/cli/**}
@@ -30,17 +31,18 @@ components:
   displaymode: {in: internal/dev/displaymode/**}
   integration: {in: internal/dev/integration/**}
 deps:
+  driver: {mayDependOn: [gui]}
   cmd: {mayDependOn: [cli]}
   devcmd: {mayDependOn: [hygiene, process, spec, engine]}
   displaymode: {mayDependOn: [driver]}
-  cli: {mayDependOn: [spec, engine, driver, linux, wayland, windows, macos, diag]}
-  spec: {mayDependOn: [driver, diag, fsutil]}
-  engine: {mayDependOn: [spec, driver, diag, flight, process, fsutil]}
-  flight: {mayDependOn: [driver]}
-  linux: {mayDependOn: [driver, linuxhost, process, diag]}
+  cli: {mayDependOn: [gui, spec, engine, driver, linux, wayland, windows, macos, diag]}
+  spec: {mayDependOn: [gui, diag, fsutil]}
+  engine: {mayDependOn: [gui, spec, driver, diag, flight, process, fsutil]}
+  flight: {mayDependOn: [gui, driver]}
+  linux: {mayDependOn: [gui, driver, linuxhost, process, diag]}
   linuxhost: {mayDependOn: [driver, process, diag, wlwire]}
-  wayland: {mayDependOn: [driver, linuxhost, process, diag, wlwire]}
-  windows: {mayDependOn: [driver, process, diag]}
-  macos: {mayDependOn: [driver, process, diag]}
-  hygiene: {mayDependOn: [spec, driver, process, diag, cli]}
+  wayland: {mayDependOn: [gui, driver, linuxhost, process, diag, wlwire]}
+  windows: {mayDependOn: [gui, driver, process, diag]}
+  macos: {mayDependOn: [gui, driver, process, diag]}
+  hygiene: {mayDependOn: [gui, spec, driver, process, diag, cli]}
   testapp: {mayDependOn: [process, wlwire]}

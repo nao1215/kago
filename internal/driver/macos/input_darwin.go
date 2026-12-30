@@ -11,7 +11,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // event is one Quartz event post sends.
@@ -78,7 +78,7 @@ func presses(name string) ([]keyPress, error) {
 // reverse. Each event carries the flags of the modifiers down at that
 // moment: a modifier's own press sets its flag and its release clears it.
 func chordEvents(text string) ([]event, error) {
-	names, err := driver.ParseChord(text)
+	names, err := gui.ParseChord(text)
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +122,7 @@ func typeEvents(text string) []event {
 }
 
 // heldFlags returns the flags of the modifiers a pointer action holds.
-func heldFlags(modifiers []driver.Modifier) (uint64, []uint16, error) {
+func heldFlags(modifiers []gui.Modifier) (uint64, []uint16, error) {
 	var flags uint64
 	var codes []uint16
 	for _, m := range modifiers {
@@ -139,7 +139,7 @@ func heldFlags(modifiers []driver.Modifier) (uint64, []uint16, error) {
 // Input brings the addressed window to the front and sends one action as
 // real input. Modifiers a pointer action holds are released before it
 // returns, also when it fails.
-func (s *session) Input(ctx context.Context, in driver.Input) error {
+func (s *session) Input(ctx context.Context, in gui.Input) error {
 	s.input.posted = time.Time{}
 	return s.bounded(ctx, func(ctx context.Context) (err error) {
 		w, err := s.target(ctx)
@@ -159,13 +159,13 @@ func (s *session) Input(ctx context.Context, in driver.Input) error {
 		// be handled.
 		s.input.posted = time.Now()
 		switch in.Kind {
-		case driver.Key:
+		case gui.Key:
 			events, err := chordEvents(in.Text)
 			if err != nil {
 				return err
 			}
 			return s.post(events)
-		case driver.Type:
+		case gui.Type:
 			return s.post(typeEvents(in.Text))
 		}
 		flags, codes, err := heldFlags(in.Modifiers)

@@ -7,8 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nao1215/kago/internal/driver"
 	"pgregory.net/rapid"
+
+	"github.com/nao1215/kago/internal/gui"
 )
 
 func TestParseTerms(t *testing.T) {
@@ -106,23 +107,23 @@ scenarios:
 func TestCoordinateEvaluate(t *testing.T) {
 	for name, test := range map[string]struct {
 		step    string
-		display driver.Display
+		display gui.Display
 		want    string
 	}{
-		"missing display":  {step: "click: [10, '${top} + ${gap}']", display: driver.DisplayWindows, want: `vars.kago.yaml:10: s: click: "${top} + ${gap}": var top has no value for display windows (it has values for x11, wayland)`},
-		"outside":          {step: "click: ['${far}', '${gap}']", display: driver.DisplayX11, want: `vars.kago.yaml:10: s: click: ["${far}", "${gap}"] is [330, 12] on display x11 (far = 330, gap = 12): input coordinate outside client area`},
-		"negative":         {step: "move: [10, '${top} - 40']", display: driver.DisplayWayland, want: `s: move: [10, "${top} - 40"] is [10, -40] on display wayland (top = 0): coordinates must not be negative`},
-		"drag":             {step: "drag: [0, 0, '${far}', 1]", display: driver.DisplayX11, want: "input coordinate outside client area"},
-		"notches":          {step: "wheel: [0, 0, '${far} * 4']", display: driver.DisplayX11, want: "invalid coordinate"},
-		"wheel notches":    {step: "wheel: [0, 0, '${far} + ${far} + ${far} + ${far}']", display: driver.DisplayX11, want: "(far = 330): wheel notches exceed 1000"},
-		"mask width":       {step: "shot: {name: a, masks: [[0, 0, '${top}', 1]]}", display: driver.DisplayWayland, want: `s: masks: [[0, 0, "${top}", 1]] is [[0, 0, 0, 1]] on display wayland (top = 0): mask requires nonnegative x,y and positive width,height`},
-		"wait mask":        {step: "wait: {pixels: unchanged, masks: [['${top} - 1', 0, 1, 1]]}", display: driver.DisplayWayland, want: "mask requires"},
-		"until mask":       {step: "click: [1, 1]\n        record: {name: r, until: {pixels: unchanged, masks: [['${top} - 1', 0, 1, 1]]}}", display: driver.DisplayWayland, want: "vars.kago.yaml:11: s: masks:"},
-		"scenario masks":   {step: "key: x\n    settling: {masks: [['${top} - 1', 0, 1, 1]]}", display: driver.DisplayWayland, want: "vars.kago.yaml:11: s: masks:"},
-		"active ok":        {step: "click: ['${far}', 1]\n        window: active", display: driver.DisplayX11},
-		"x11 ok":           {step: "click: [10, '${top} + ${gap}']", display: driver.DisplayX11},
-		"wayland ok":       {step: "click: [10, '${top} + ${gap}']", display: driver.DisplayWayland},
-		"display unneeded": {step: "click: [10, '${gap}']", display: driver.DisplayWindows},
+		"missing display":  {step: "click: [10, '${top} + ${gap}']", display: gui.DisplayWindows, want: `vars.kago.yaml:10: s: click: "${top} + ${gap}": var top has no value for display windows (it has values for x11, wayland)`},
+		"outside":          {step: "click: ['${far}', '${gap}']", display: gui.DisplayX11, want: `vars.kago.yaml:10: s: click: ["${far}", "${gap}"] is [330, 12] on display x11 (far = 330, gap = 12): input coordinate outside client area`},
+		"negative":         {step: "move: [10, '${top} - 40']", display: gui.DisplayWayland, want: `s: move: [10, "${top} - 40"] is [10, -40] on display wayland (top = 0): coordinates must not be negative`},
+		"drag":             {step: "drag: [0, 0, '${far}', 1]", display: gui.DisplayX11, want: "input coordinate outside client area"},
+		"notches":          {step: "wheel: [0, 0, '${far} * 4']", display: gui.DisplayX11, want: "invalid coordinate"},
+		"wheel notches":    {step: "wheel: [0, 0, '${far} + ${far} + ${far} + ${far}']", display: gui.DisplayX11, want: "(far = 330): wheel notches exceed 1000"},
+		"mask width":       {step: "shot: {name: a, masks: [[0, 0, '${top}', 1]]}", display: gui.DisplayWayland, want: `s: masks: [[0, 0, "${top}", 1]] is [[0, 0, 0, 1]] on display wayland (top = 0): mask requires nonnegative x,y and positive width,height`},
+		"wait mask":        {step: "wait: {pixels: unchanged, masks: [['${top} - 1', 0, 1, 1]]}", display: gui.DisplayWayland, want: "mask requires"},
+		"until mask":       {step: "click: [1, 1]\n        record: {name: r, until: {pixels: unchanged, masks: [['${top} - 1', 0, 1, 1]]}}", display: gui.DisplayWayland, want: "vars.kago.yaml:11: s: masks:"},
+		"scenario masks":   {step: "key: x\n    settling: {masks: [['${top} - 1', 0, 1, 1]]}", display: gui.DisplayWayland, want: "vars.kago.yaml:11: s: masks:"},
+		"active ok":        {step: "click: ['${far}', 1]\n        window: active", display: gui.DisplayX11},
+		"x11 ok":           {step: "click: [10, '${top} + ${gap}']", display: gui.DisplayX11},
+		"wayland ok":       {step: "click: [10, '${top} + ${gap}']", display: gui.DisplayWayland},
+		"display unneeded": {step: "click: [10, '${gap}']", display: gui.DisplayWindows},
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := writeSpec(t, strings.Replace(evalSpec, "STEP", test.step, 1), nil)
@@ -144,7 +145,7 @@ func TestCoordinateEvaluate(t *testing.T) {
 		})
 	}
 	path := writeSpec(t, "version: '1'\nvars: {top: {wayland: 0}}\nsettling: {masks: [[0, '${top} - 1', 1, 1]]}\napp: {command: app, size: [320, 240]}\nscenarios: [{name: s, steps: [{key: x}]}]\n", nil)
-	if _, _, err := LoadLines(path, driver.DisplayWayland); err == nil || !strings.Contains(err.Error(), ":3: masks: ") {
+	if _, _, err := LoadLines(path, gui.DisplayWayland); err == nil || !strings.Contains(err.Error(), ":3: masks: ") {
 		t.Fatalf("suite masks: %v", err)
 	}
 }
@@ -158,9 +159,9 @@ func TestCoordinateEvaluateValues(t *testing.T) {
       - shot: {name: a, masks: [['${gap}', '${top} + 1', 3, 4]]}
 `, 1)
 	path := writeSpec(t, source, nil)
-	for display, want := range map[driver.Display][4][]int{
-		driver.DisplayX11:     {{1, 48}, {12, 1, 37, 2}, {1, 36, -12}, {12, 37, 3, 4}},
-		driver.DisplayWayland: {{1, 12}, {12, 1, 1, 2}, {1, 0, -12}, {12, 1, 3, 4}},
+	for display, want := range map[gui.Display][4][]int{
+		gui.DisplayX11:     {{1, 48}, {12, 1, 37, 2}, {1, 36, -12}, {12, 37, 3, 4}},
+		gui.DisplayWayland: {{1, 12}, {12, 1, 1, 2}, {1, 0, -12}, {12, 1, 3, 4}},
 	} {
 		spec, _, err := LoadLines(path, display)
 		if err != nil {

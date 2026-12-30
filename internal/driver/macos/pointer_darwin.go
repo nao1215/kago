@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // dragGap is how long a drag rests after the application answered that it
@@ -57,7 +58,7 @@ func awaitClickRead(ctx context.Context, fence func(context.Context) error) erro
 
 // pointer moves to the first point in the client area of w and clicks,
 // drags or scrolls there, every event carrying flags.
-func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input, flags uint64) error {
+func (s *session) pointer(ctx context.Context, w appWindow, in gui.Input, flags uint64) error {
 	p := in.Points
 	if len(p) < 2 {
 		return fmt.Errorf("pointer action needs coordinates")
@@ -71,19 +72,19 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input, fla
 		return err
 	}
 	switch in.Kind {
-	case driver.Move:
+	case gui.Move:
 		return nil
-	case driver.Drag:
+	case gui.Drag:
 		if len(p) != 4 {
 			return fmt.Errorf("drag needs four coordinates")
 		}
 		return s.drag(ctx, start, driver.DragPath(p), at, flags)
-	case driver.Wheel:
+	case gui.Wheel:
 		if len(p) != 3 {
 			return fmt.Errorf("wheel needs three values")
 		}
 		return s.scroll(ctx, start, wheelEvents(p[2], flags))
-	case driver.Click:
+	case gui.Click:
 		return s.click(ctx, clickEvents(start, in.Button, in.Count, flags))
 	default:
 		return fmt.Errorf("unknown input %q", in.Kind)
@@ -93,7 +94,7 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input, fla
 // drag presses the left button at start, moves through path, whose points
 // at turns into screen points, and releases it at the end.
 func (s *session) drag(ctx context.Context, start image.Point, path []image.Point, at func(x, y int) image.Point, flags uint64) error {
-	left := string(driver.Left)
+	left := string(gui.Left)
 	if err := s.post([]event{{Kind: "down", X: start.X, Y: start.Y, Button: left, Clicks: 1, Flags: flags}}); err != nil {
 		return err
 	}
@@ -150,9 +151,9 @@ func (s *session) click(ctx context.Context, clicks [][]event) error {
 // clickEvents returns the press and the release of each of count clicks
 // of b at the point, each press numbered as the click count the application
 // reads.
-func clickEvents(at image.Point, b driver.Button, count int, flags uint64) [][]event {
+func clickEvents(at image.Point, b gui.Button, count int, flags uint64) [][]event {
 	if b == "" {
-		b = driver.Left
+		b = gui.Left
 	}
 	clicks := make([][]event, 0, max(count, 1))
 	for i := 1; i <= max(count, 1); i++ {

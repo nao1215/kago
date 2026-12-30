@@ -12,8 +12,10 @@ import (
 	"unicode/utf8"
 	"unsafe"
 
-	"github.com/nao1215/kago/internal/driver"
 	win "golang.org/x/sys/windows"
+
+	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // virtualKey is a key's virtual key code and whether Windows needs the
@@ -118,7 +120,7 @@ func unicodeEvents(r rune) []input {
 // chordEvents presses the keys of a chord in order and releases them in
 // reverse, adding the modifiers a key's character needs on the layout.
 func chordEvents(text string) ([]input, error) {
-	names, err := driver.ParseChord(text)
+	names, err := gui.ParseChord(text)
 	if err != nil {
 		return nil, err
 	}
@@ -160,7 +162,7 @@ func typeEvents(text string) []input {
 // Input brings the addressed window to the foreground and sends one action
 // as real input. Keys and buttons it pressed are released before it
 // returns, also when it fails or human input stopped the session.
-func (s *session) Input(ctx context.Context, in driver.Input) error {
+func (s *session) Input(ctx context.Context, in gui.Input) error {
 	return s.bounded(ctx, func(ctx context.Context) (err error) {
 		defer func() { err = errors.Join(err, s.input.do(ctx, s.input.releaseAll)) }()
 		w, err := s.target(ctx)
@@ -191,13 +193,13 @@ func (s *session) Input(ctx context.Context, in driver.Input) error {
 			return err
 		}
 		switch in.Kind {
-		case driver.Key:
+		case gui.Key:
 			events, err := chordEvents(in.Text)
 			if err != nil {
 				return err
 			}
 			return s.inject(ctx, events)
-		case driver.Type:
+		case gui.Type:
 			return s.inject(ctx, typeEvents(in.Text))
 		default:
 			return s.pointer(ctx, w, in)
@@ -215,7 +217,7 @@ func (s *session) inject(ctx context.Context, events []input) error {
 
 // pointer moves to the first point in the client area of w and clicks,
 // drags or scrolls there.
-func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input) error {
+func (s *session) pointer(ctx context.Context, w appWindow, in gui.Input) error {
 	p := in.Points
 	if len(p) < 2 {
 		return fmt.Errorf("pointer action needs coordinates")
@@ -228,9 +230,9 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input) err
 		return err
 	}
 	switch in.Kind {
-	case driver.Move:
+	case gui.Move:
 		return nil
-	case driver.Drag:
+	case gui.Drag:
 		if len(p) != 4 {
 			return fmt.Errorf("drag needs four coordinates")
 		}
@@ -276,12 +278,12 @@ func (s *session) pointer(ctx context.Context, w appWindow, in driver.Input) err
 			return errors.Join(err, release())
 		}
 		return release()
-	case driver.Wheel:
+	case gui.Wheel:
 		if len(p) != 3 {
 			return fmt.Errorf("wheel needs three values")
 		}
 		return s.inject(ctx, wheelEvents(p[2]))
-	case driver.Click:
+	case gui.Click:
 		err := s.inject(ctx, clickEvents(in.Button, in.Count, tickCount()))
 		s.pointerEvent(ctx, "click")
 		return err
@@ -304,12 +306,12 @@ const clickGap = 30
 // clickEvents presses and releases b count times, the last press at now
 // and each earlier one clickGap before the next. A single click leaves the
 // time to Windows.
-func clickEvents(b driver.Button, count int, now uint32) []input {
+func clickEvents(b gui.Button, count int, now uint32) []input {
 	down := uint32(mouseLeftDown)
 	switch b {
-	case driver.Right:
+	case gui.Right:
 		down = mouseRightDown
-	case driver.Middle:
+	case gui.Middle:
 		down = mouseMiddleDown
 	}
 	count = max(count, 1)

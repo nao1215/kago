@@ -10,7 +10,8 @@ import (
 	"time"
 
 	"github.com/goccy/go-yaml"
-	"github.com/nao1215/kago/internal/driver"
+
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // Format prints the canonical mapping form using vocabulary order.
@@ -236,7 +237,7 @@ func canonicalVar(v Var) any {
 		return v.value
 	}
 	items := yaml.MapSlice{}
-	for _, d := range driver.Displays {
+	for _, d := range gui.Displays {
 		if value, ok := v.displays[d]; ok {
 			items = append(items, yaml.MapItem{Key: string(d), Value: value})
 		}

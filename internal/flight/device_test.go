@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // fake is a driver that answers the calls the recording wraps.
@@ -17,19 +18,19 @@ type fake struct {
 	driver.Driver
 	driver.Recording
 	changes chan struct{}
-	inputs  []driver.Input
+	inputs  []gui.Input
 	frame   *image.RGBA
 }
 
 func (f *fake) Launch(context.Context, driver.App) error { return nil }
-func (f *fake) Input(_ context.Context, in driver.Input) error {
+func (f *fake) Input(_ context.Context, in gui.Input) error {
 	f.inputs = append(f.inputs, in)
 	return nil
 }
-func (f *fake) AwaitInputRead(context.Context) error              { return errors.New("not read") }
-func (f *fake) SelectWindow(context.Context, driver.Window) error { return nil }
-func (f *fake) Capture(context.Context) (*image.RGBA, error)      { return f.frame, nil }
-func (f *fake) Changes() <-chan struct{}                          { return f.changes }
+func (f *fake) AwaitInputRead(context.Context) error           { return errors.New("not read") }
+func (f *fake) SelectWindow(context.Context, gui.Window) error { return nil }
+func (f *fake) Capture(context.Context) (*image.RGBA, error)   { return f.frame, nil }
+func (f *fake) Changes() <-chan struct{}                       { return f.changes }
 func (f *fake) Stop(context.Context, time.Duration) (driver.Exit, error) {
 	return driver.Exit{Signal: "SIGTERM"}, nil
 }
@@ -57,16 +58,16 @@ func TestWrapRecordsTheCallsWithoutTypedText(t *testing.T) {
 	if err := d.Launch(ctx, driver.App{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.Input(ctx, driver.Input{Kind: driver.Type, Text: "s3cret"}); err != nil {
+	if err := d.Input(ctx, gui.Input{Kind: gui.Type, Text: "s3cret"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.Input(ctx, driver.Input{Kind: driver.Click, Points: []int{3, 4}, Button: driver.Right, Count: 2, Modifiers: []driver.Modifier{"ctrl"}}); err != nil {
+	if err := d.Input(ctx, gui.Input{Kind: gui.Click, Points: []int{3, 4}, Button: gui.Right, Count: 2, Modifiers: []gui.Modifier{"ctrl"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.AwaitInputRead(ctx); err == nil {
 		t.Fatal("the driver's error was lost")
 	}
-	if err := d.SelectWindow(ctx, driver.Active); err != nil {
+	if err := d.SelectWindow(ctx, gui.Active); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := d.Capture(ctx); err != nil {
@@ -85,7 +86,7 @@ func TestWrapRecordsTheCallsWithoutTypedText(t *testing.T) {
 		}
 	}
 	for _, e := range r.events {
-		if e.Kind == "input sent" && e.Detail["input"] == string(driver.Type) {
+		if e.Kind == "input sent" && e.Detail["input"] == string(gui.Type) {
 			if _, ok := e.Detail["text"]; ok || e.Detail["characters"] != 6 {
 				t.Fatalf("typed text recorded: %v", e.Detail)
 			}
@@ -169,7 +170,7 @@ type posting struct {
 	posted time.Time
 }
 
-func (p *posting) Input(context.Context, driver.Input) error {
+func (p *posting) Input(context.Context, gui.Input) error {
 	p.posted = time.Now().Add(5 * time.Millisecond)
 	return nil
 }
@@ -183,7 +184,7 @@ func TestWrapForwardsAndRecordsPosting(t *testing.T) {
 	if _, ok := d.Posted(); ok {
 		t.Fatal("a posting time before any input")
 	}
-	if err := d.Input(context.Background(), driver.Input{Kind: driver.Key, Text: "x"}); err != nil {
+	if err := d.Input(context.Background(), gui.Input{Kind: gui.Key, Text: "x"}); err != nil {
 		t.Fatal(err)
 	}
 	if posted, ok := d.Posted(); !ok || !posted.Equal(inner.posted) {

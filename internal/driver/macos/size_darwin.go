@@ -12,6 +12,7 @@ import (
 
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // frameOrigin is where kago places the subject's frame: clear of the menu
@@ -89,7 +90,7 @@ func (s *session) fit(ctx context.Context, w appWindow) (appWindow, error) {
 		return w, err
 	}
 	if err != nil {
-		return w, &driver.SizeError{Requested: [2]int{s.width, s.height}, Observed: [2]int{w.client.Dx(), w.client.Dy()}, Err: err}
+		return w, &gui.SizeError{Requested: [2]int{s.width, s.height}, Observed: [2]int{w.client.Dx(), w.client.Dy()}, Err: err}
 	}
 	return w, nil
 }

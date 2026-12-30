@@ -12,6 +12,7 @@ import (
 
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/linuxhost"
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/process"
 )
 
@@ -188,7 +189,7 @@ func (s *session) fit(ctx context.Context, id int64) error {
 		return got == want, nil
 	}, nil)
 	if err != nil {
-		return &driver.SizeError{Requested: [2]int{s.Width, s.Height}, Observed: [2]int{got.Width, got.Height}, Err: err}
+		return &gui.SizeError{Requested: [2]int{s.Width, s.Height}, Observed: [2]int{got.Width, got.Height}, Err: err}
 	}
 	return nil
 }
@@ -210,16 +211,16 @@ func (s *session) view(ctx context.Context, id int64) (node, bool, error) {
 // SelectWindow selects the subject or the focused application window
 // other than the subject for one step. It waits for the focused window, not
 // for the subject.
-func (s *session) SelectWindow(ctx context.Context, target driver.Window) error {
+func (s *session) SelectWindow(ctx context.Context, target gui.Window) error {
 	return s.bounded(ctx, func(ctx context.Context) error {
 		s.windows.selected = 0
 		switch target {
-		case "", driver.Subject:
+		case "", gui.Subject:
 			// The subject can stay hidden while another window is active;
 			// every operation that needs it waits for it.
 			_, _, err := s.locate(ctx)
 			return err
-		case driver.Active:
+		case gui.Active:
 		default:
 			return fmt.Errorf("unknown window selection %q", target)
 		}
@@ -237,11 +238,11 @@ func (s *session) SelectWindow(ctx context.Context, target driver.Window) error 
 				}
 			}
 			if linuxhost.Gone(s.App) {
-				return false, driver.Exited(fmt.Sprintf("window: %s: application exited without a window other than the subject", driver.Active), s.App.Exit())
+				return false, driver.Exited(fmt.Sprintf("window: %s: application exited without a window other than the subject", gui.Active), s.App.Exit())
 			}
 			return false, nil
 		}, func(err error) error {
-			return fmt.Errorf("window: %s found no focused application window other than the subject %d (windows: %s): %w", driver.Active, s.windows.subject, describe(views), err)
+			return fmt.Errorf("window: %s found no focused application window other than the subject %d (windows: %s): %w", gui.Active, s.windows.subject, describe(views), err)
 		})
 	})
 }

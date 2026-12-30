@@ -18,6 +18,7 @@ import (
 
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/engine"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 func TestHeadlessSubjectWindow(t *testing.T) {
@@ -544,7 +545,7 @@ func approvePixels(t *testing.T, name, source string, want map[string]color.RGBA
 }
 
 // input sends each action and waits until the client read it.
-func input(t *testing.T, ctx context.Context, session driver.Driver, actions ...driver.Input) {
+func input(t *testing.T, ctx context.Context, session driver.Driver, actions ...gui.Input) {
 	t.Helper()
 	for _, in := range actions {
 		if err := session.Input(ctx, in); err != nil {

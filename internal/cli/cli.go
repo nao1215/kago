@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/spec"
 
 	"github.com/nao1215/kago/internal/diag"
@@ -351,7 +352,7 @@ func suites(jobs []job) []*spec.Spec {
 
 // loadJobs loads every selected spec, with its coordinate expressions
 // evaluated for display, before any scenario runs.
-func loadJobs(paths []string, display driver.Display) ([]job, error) {
+func loadJobs(paths []string, display gui.Display) ([]job, error) {
 	files, err := specTargets(paths)
 	if err != nil {
 		return nil, err
@@ -475,7 +476,7 @@ type platform struct {
 	// serial reports a driver that drives one shared desktop, one scenario at a time.
 	serial bool
 	// display is the key of the driver's values in a spec's vars.
-	display driver.Display
+	display gui.Display
 }
 
 // The --display values: the Linux display server a run drives.

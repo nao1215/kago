@@ -253,6 +253,7 @@ func TestSizeLimits(t *testing.T) { rule(t, "K024") }
 func TestSizeLimitsGuard(t *testing.T) {
 	for _, limit := range []string{"8192", "32_000_000"} {
 		guard(t, "K024", "internal/driver/linux/capture_linux.go", "package linux\nfunc ok(w int) bool { return w <= "+limit+" }")
+		guard(t, "K024", "internal/driver/driver.go", "package driver\nconst side = "+limit)
 	}
 }
 

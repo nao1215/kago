@@ -13,10 +13,12 @@ import (
 	"time"
 	"unsafe"
 
+	win "golang.org/x/sys/windows"
+
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/process"
-	win "golang.org/x/sys/windows"
 )
 
 // Platform names the baseline namespace of approved images this driver captures.
@@ -90,7 +92,7 @@ type session struct {
 // a job for the application, the hooks that watch the desktop's input and
 // windows, the input thread, and the sampling that signals Changes.
 func New(ctx context.Context, width, height int, options Options) (driver.Driver, error) {
-	if err := driver.CheckSize(width, height); err != nil {
+	if err := gui.CheckSize(width, height); err != nil {
 		return nil, err
 	}
 	// Physical pixels everywhere, for the DPI read and every rectangle.

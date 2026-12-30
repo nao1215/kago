@@ -8,11 +8,11 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/spec"
 
 	"github.com/goccy/go-yaml"
 	"github.com/mattn/go-shellwords"
-	"github.com/nao1215/kago/internal/driver"
 )
 
 type coverageCell struct {
@@ -277,7 +277,7 @@ func inputCoverage(step spec.Step, found map[string]bool) {
 		}
 	}
 	if step.Key != nil {
-		if keys, err := driver.ParseChord(*step.Key); err == nil && len(keys) > 1 {
+		if keys, err := gui.ParseChord(*step.Key); err == nil && len(keys) > 1 {
 			found["shortcut"] = true
 		}
 	}
@@ -286,7 +286,7 @@ func inputCoverage(step spec.Step, found map[string]bool) {
 		if step.Times == 2 {
 			found["double-click"] = true
 		}
-		if step.Button == driver.Right {
+		if step.Button == gui.Right {
 			found["context-menu"] = true
 		}
 	}

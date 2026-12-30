@@ -11,7 +11,8 @@ import (
 	"strings"
 
 	"github.com/goccy/go-yaml/ast"
-	"github.com/nao1215/kago/internal/driver"
+
+	"github.com/nao1215/kago/internal/gui"
 )
 
 var coordinateType = reflect.TypeFor[Coordinate]()
@@ -183,7 +184,7 @@ func decodeCoordinate(node ast.Node) (Coordinate, error) {
 }
 
 // pointerKinds maps each pointer action's key to its input.
-var pointerKinds = map[string]driver.InputKind{"click": driver.Click, "move": driver.Move, "drag": driver.Drag, "wheel": driver.Wheel}
+var pointerKinds = map[string]gui.InputKind{"click": gui.Click, "move": gui.Move, "drag": gui.Drag, "wheel": gui.Wheel}
 
 // pointerAction returns the key and coordinates of the step's pointer action, or "".
 func (s Step) pointerAction() (string, []Coordinate) {
@@ -264,7 +265,7 @@ func (s *Step) coordinateKeys(size []int) []coordinateKey {
 	if key, points := s.pointerAction(); key != "" {
 		k := coordinateKey{key: key, kind: wordOf(key).Kind, lists: [][]Coordinate{points}, value: points, owner: s}
 		// An active window has its own size, which the driver checks.
-		if s.Window != driver.Active {
+		if s.Window != gui.Active {
 			k.size = size
 		}
 		keys = append(keys, k)
@@ -305,7 +306,7 @@ func (s *Spec) checkVarReferences() error {
 
 // evaluate gives every expression its value on display, and checks each key
 // holding one as integers written in its place are checked.
-func (s *Spec) evaluate(display driver.Display) error {
+func (s *Spec) evaluate(display gui.Display) error {
 	return s.eachCoordinateKey(func(k coordinateKey) error {
 		used := map[string]int{}
 		lookup := func(name string) (int, error) {

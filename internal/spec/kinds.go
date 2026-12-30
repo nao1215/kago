@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // kind is one value contract: the Go type of every bound field, its JSON
@@ -109,7 +109,7 @@ func coordinateSchema(n int, items ...map[string]any) map[string]any {
 func varsSchema() map[string]any {
 	limit := map[string]any{"type": "integer", "minimum": -maxInteger, "maximum": maxInteger}
 	displays := map[string]any{}
-	for _, d := range driver.Displays {
+	for _, d := range gui.Displays {
 		displays[string(d)] = limit
 	}
 	perDisplay := map[string]any{"type": "object", "minProperties": 1, "additionalProperties": false, "properties": displays}
@@ -135,19 +135,19 @@ func enum[name ~string](values []name, samples ...string) kind {
 
 // modifiers accepts a non-empty list of distinct driver modifiers.
 func modifiers(samples ...string) kind {
-	names := make([]string, len(driver.Modifiers))
-	for i, m := range driver.Modifiers {
+	names := make([]string, len(gui.Modifiers))
+	for i, m := range gui.Modifiers {
 		names[i] = string(m)
 	}
 	schema := shape(map[string]any{"type": "array", "minItems": 1, "uniqueItems": true, "items": map[string]any{"enum": names}})
-	return kind{goType: reflect.TypeFor[[]driver.Modifier](), schema: schema, check: func(v reflect.Value) error {
-		seen := map[driver.Modifier]bool{}
+	return kind{goType: reflect.TypeFor[[]gui.Modifier](), schema: schema, check: func(v reflect.Value) error {
+		seen := map[gui.Modifier]bool{}
 		for i := range v.Len() {
 			name := v.Index(i).String()
 			if !in(names, name) {
 				return fmt.Errorf("expected a modifier from %s", strings.Join(names, ", "))
 			}
-			mod := driver.Modifier(name).Resolve(thisHost.goos)
+			mod := gui.Modifier(name).Resolve(thisHost.goos)
 			if seen[mod] {
 				return fmt.Errorf("duplicate modifier %q", mod)
 			}
@@ -204,10 +204,10 @@ var kinds = map[string]kind{
 		return err
 	}, []string{`'.*'`, `'['`, `''`}},
 	"pixels": enum(pixelConditions, `unchanged`, `changed`, `''`),
-	"window": enum(driver.Windows, `subject`, `active`, `focused`, `''`),
-	"button": enum(driver.Buttons, `left`, `right`, `middle`, `wheel-up`, `''`),
+	"window": enum(gui.Windows, `subject`, `active`, `focused`, `''`),
+	"button": enum(gui.Buttons, `left`, `right`, `middle`, `wheel-up`, `''`),
 	"chord": {stringType, shape(map[string]any{"type": "string"}), func(v reflect.Value) error {
-		_, err := driver.ParseChord(v.String())
+		_, err := gui.ParseChord(v.String())
 		return err
 	}, []string{`ctrl-a`, `cmdorctrl-shift-n`, `'-'`, `enter`, `A`, `ctrl+a`, `ctrl-`, `Escape`, `''`}},
 	"modifiers":     modifiers(`[ctrl]`, `[cmdorctrl, shift]`, `[ctrl, shift, alt, super]`, `[banana]`, `[Ctrl]`, `[]`, `[ctrl, ctrl]`, `[1]`, `ctrl`),
@@ -216,7 +216,7 @@ var kinds = map[string]kind{
 	"workdir_files": {pathsType, shape(map[string]any{"type": "array", "minItems": 1, "items": map[string]any{"type": "string"}}), checkPaths, []string{`[a.txt]`, `[a, 'b c']`, `[]`, `[../a]`, `a.txt`}},
 	"spec_file":     {stringType, shape(map[string]any{"type": "string"}), nil, []string{`setup.txt`, `/abs`, `../a`}},
 	"dir":           {stringType, shape(map[string]any{"type": "string"}), checkPath("dir"), []string{`sub`, `/abs`, `../a`, `'${workdir}'`, `'.'`}},
-	"size":          {intsType, shape(integers(2, map[string]any{"minimum": 1, "maximum": driver.MaxSide}, map[string]any{"minimum": 1, "maximum": driver.MaxSide})), checkSize, []string{`[1, 1]`, `[8192, 3906]`, `[0, 1]`, `[8193, 1]`, `[8192, 8192]`, `[1]`}},
+	"size":          {intsType, shape(integers(2, map[string]any{"minimum": 1, "maximum": gui.MaxSide}, map[string]any{"minimum": 1, "maximum": gui.MaxSide})), checkSize, []string{`[1, 1]`, `[8192, 3906]`, `[0, 1]`, `[8193, 1]`, `[8192, 8192]`, `[1]`}},
 	"point":         {pointsType, shape(coordinateSchema(2, atLeast(0), atLeast(0))), coordinates(2, 2), []string{`[0, 0]`, `[-1, 0]`, `[1]`, `[1, 2, 3]`, `[0, '1 + 2']`, `[0, '1 - 2']`, `[0, '${a}']`, `[0, '1 +']`, `[0, x]`, `[0, 1.5]`}},
 	"drag":          {pointsType, shape(coordinateSchema(4, atLeast(0), atLeast(0), atLeast(0), atLeast(0))), coordinates(4, 4), []string{`[0, 0, 1, 1]`, `[0, 0, -1, 1]`, `[0, 0, 1]`, `[0, 0, 1, '2 - 1']`}},
 	"wheel":         {pointsType, shape(coordinateSchema(3, atLeast(0), atLeast(0), map[string]any{"minimum": -maxNotches, "maximum": maxNotches})), checkWheel, []string{`[0, 0, 1]`, `[0, 0, -1000]`, `[0, 0, 1001]`, `[-1, 0, 1]`, `[0, 0]`, `[0, 0, '1000 + 1']`}},
@@ -298,8 +298,8 @@ func checkIdentifier(v reflect.Value) error {
 
 func checkSize(v reflect.Value) error {
 	size, ok := v.Interface().([]int)
-	if !ok || len(size) != 2 || driver.CheckSize(size[0], size[1]) != nil {
-		return fmt.Errorf("app.size requires dimensions in 1..%d and at most %d pixels", driver.MaxSide, driver.MaxPixels)
+	if !ok || len(size) != 2 || gui.CheckSize(size[0], size[1]) != nil {
+		return fmt.Errorf("app.size requires dimensions in 1..%d and at most %d pixels", gui.MaxSide, gui.MaxPixels)
 	}
 	return nil
 }

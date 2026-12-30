@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/process"
 )
 
@@ -268,7 +269,7 @@ func (s *session) shownTarget(ctx context.Context) (appWindow, error) {
 // SelectWindow selects the subject or the focused window of the frontmost
 // application, when it is the application's and not the subject, for one
 // step. It waits for that window, not for the subject.
-func (s *session) SelectWindow(ctx context.Context, target driver.Window) error {
+func (s *session) SelectWindow(ctx context.Context, target gui.Window) error {
 	return s.bounded(ctx, func(ctx context.Context) error {
 		s.sel.selected = 0
 		windows, err := s.listWindows(ctx)
@@ -277,9 +278,9 @@ func (s *session) SelectWindow(ctx context.Context, target driver.Window) error 
 		}
 		s.observe(windows)
 		switch target {
-		case "", driver.Subject:
+		case "", gui.Subject:
 			return nil
-		case driver.Active:
+		case gui.Active:
 		default:
 			return fmt.Errorf("unknown window selection %q", target)
 		}
@@ -293,11 +294,11 @@ func (s *session) SelectWindow(ctx context.Context, target driver.Window) error 
 				return true, nil
 			}
 			if !s.app.Running() {
-				return false, driver.Exited(fmt.Sprintf("window: %s: application exited without a window other than the subject", driver.Active), s.app.Exit())
+				return false, driver.Exited(fmt.Sprintf("window: %s: application exited without a window other than the subject", gui.Active), s.app.Exit())
 			}
 			return false, nil
 		}, func(err error) error {
-			return fmt.Errorf("window: %s found no focused application window other than the subject %d (windows %s): %w", driver.Active, s.sel.subject, describe(windows), err)
+			return fmt.Errorf("window: %s found no focused application window other than the subject %d (windows %s): %w", gui.Active, s.sel.subject, describe(windows), err)
 		})
 	})
 }

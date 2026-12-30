@@ -4,9 +4,9 @@ package cli
 
 import (
 	"github.com/nao1215/kago/internal/diag"
-	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/linux"
 	"github.com/nao1215/kago/internal/driver/wayland"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // platformDriver returns the baseline namespace and driver of the Linux
@@ -17,9 +17,9 @@ func platformDriver(o platformOptions) (platform, error) {
 	}
 	switch o.display {
 	case displayX11:
-		return platform{name: linux.Platform, factory: linux.New, display: driver.DisplayX11}, nil
+		return platform{name: linux.Platform, factory: linux.New, display: gui.DisplayX11}, nil
 	case displayWayland:
-		return platform{name: wayland.Platform, factory: wayland.New, display: driver.DisplayWayland}, nil
+		return platform{name: wayland.Platform, factory: wayland.New, display: gui.DisplayWayland}, nil
 	default:
 		return platform{}, diag.Invocation.Errorf("unknown --display %q (want %s or %s)", o.display, displayX11, displayWayland)
 	}

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/process"
 	"github.com/nao1215/kago/internal/spec"
 )
@@ -41,7 +41,7 @@ func TestWindowsRunsOneScenarioAtATime(t *testing.T) {
 // TestWindowsDisplayVars selects the windows values of a spec's vars.
 func TestWindowsDisplayVars(t *testing.T) {
 	selected, err := platformDriver(platformOptions{})
-	if err != nil || selected.display != driver.DisplayWindows {
+	if err != nil || selected.display != gui.DisplayWindows {
 		t.Fatalf("%q %v", selected.display, err)
 	}
 }

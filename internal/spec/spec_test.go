@@ -9,9 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nao1215/kago/internal/driver"
-	"github.com/nao1215/kago/internal/process"
 	"pgregory.net/rapid"
+
+	"github.com/nao1215/kago/internal/gui"
+	"github.com/nao1215/kago/internal/process"
 )
 
 const minimalSpec = `version: "1"
@@ -58,9 +59,9 @@ func TestStrictSpec(t *testing.T) {
 }
 
 func TestCmdOrCtrlInput(t *testing.T) {
-	want := driver.Ctrl
+	want := gui.Ctrl
 	if thisHost.goos == "darwin" {
-		want = driver.Super
+		want = gui.Super
 	}
 	for _, action := range []string{"click: [1, 1]", "move: [1, 1]", "drag: [1, 1, 2, 2]", "wheel: [1, 1, -1]"} {
 		source := strings.Replace(minimalSpec, "shot: initial", "{"+action+", mods: [cmdorctrl, shift]}", 1)
@@ -70,7 +71,7 @@ func TestCmdOrCtrlInput(t *testing.T) {
 			continue
 		}
 		step := suite.Scenarios[0].Steps[0]
-		if got := step.Input().Modifiers; !slices.Equal(got, []driver.Modifier{want, driver.Shift}) {
+		if got := step.Input().Modifiers; !slices.Equal(got, []gui.Modifier{want, gui.Shift}) {
 			t.Errorf("%s modifiers = %v, want [%s shift]", action, got, want)
 		}
 		if step.Mods[0] != "cmdorctrl" {

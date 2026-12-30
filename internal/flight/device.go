@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // device is a driver whose calls from the engine, change notifications and
@@ -58,12 +59,12 @@ func (d *device) Launch(ctx context.Context, app driver.App) error {
 
 // Input delivers one action. Typed text is recorded by its length only: it
 // can hold a secret variable.
-func (d *device) Input(ctx context.Context, in driver.Input) error {
+func (d *device) Input(ctx context.Context, in gui.Input) error {
 	detail := map[string]any{"input": string(in.Kind)}
 	if len(in.Points) > 0 {
 		detail["points"] = in.Points
 	}
-	if in.Kind == driver.Type {
+	if in.Kind == gui.Type {
 		detail["characters"] = utf8.RuneCountInString(in.Text)
 	} else if in.Text != "" {
 		detail["text"] = in.Text
@@ -107,7 +108,7 @@ func (d *device) AwaitInputRead(ctx context.Context) error {
 }
 
 // SelectWindow selects the window later steps act on.
-func (d *device) SelectWindow(ctx context.Context, w driver.Window) error {
+func (d *device) SelectWindow(ctx context.Context, w gui.Window) error {
 	start := time.Now()
 	err := d.Driver.SelectWindow(ctx, w)
 	if w != "" || err != nil {

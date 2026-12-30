@@ -8,7 +8,8 @@ import (
 	"time"
 
 	"github.com/goccy/go-yaml/ast"
-	"github.com/nao1215/kago/internal/driver"
+
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // validate checks rules relating two or more fields; single values were checked by their kind while decoding.
@@ -128,7 +129,7 @@ func validateStepFields(s Step, app App, settling Settle) error {
 	}
 	// An active window has its own size, which the driver checks when the
 	// step selected it; app.size binds the subject only.
-	if key, points := s.pointerAction(); key != "" && s.Window != driver.Active {
+	if key, points := s.pointerAction(); key != "" && s.Window != gui.Active {
 		if err := validatePoints(points, app.Size); err != nil {
 			return err
 		}

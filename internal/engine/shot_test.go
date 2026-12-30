@@ -17,6 +17,7 @@ import (
 
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/flight"
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -315,7 +316,7 @@ func (d *resizingDriver) Launch(ctx context.Context, a driver.App) error {
 	return d.fakeDriver.Launch(ctx, a)
 }
 
-func (d *resizingDriver) Input(context.Context, driver.Input) error {
+func (d *resizingDriver) Input(context.Context, gui.Input) error {
 	d.grow()
 	return nil
 }
@@ -601,7 +602,7 @@ func (d *captureSchedule) Capture(ctx context.Context) (*image.RGBA, error) {
 	return d.Device.Capture(ctx)
 }
 
-func (d *captureSchedule) Input(ctx context.Context, in driver.Input) error {
+func (d *captureSchedule) Input(ctx context.Context, in gui.Input) error {
 	d.note("input")
 	return d.Device.Input(ctx, in)
 }
@@ -650,12 +651,12 @@ type openingDialog struct {
 	dialog *image.RGBA
 }
 
-func (d *openingDialog) SelectWindow(_ context.Context, w driver.Window) error {
-	d.active = w == driver.Active
+func (d *openingDialog) SelectWindow(_ context.Context, w gui.Window) error {
+	d.active = w == gui.Active
 	return nil
 }
 
-func (d *openingDialog) Input(_ context.Context, in driver.Input) error {
+func (d *openingDialog) Input(_ context.Context, in gui.Input) error {
 	if in.Text == "ctrl-f" {
 		d.ready = time.Now().Add(55 * time.Millisecond)
 	}

@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/spec"
 
 	"github.com/nao1215/kago/internal/driver"
@@ -301,8 +302,8 @@ type failedFlightDriver struct {
 	artifacts string
 }
 
-func (d *failedFlightDriver) SelectWindow(ctx context.Context, window driver.Window) error {
-	if window != driver.Active {
+func (d *failedFlightDriver) SelectWindow(ctx context.Context, window gui.Window) error {
+	if window != gui.Active {
 		return d.fakeDriver.SelectWindow(ctx, window)
 	}
 	dir := filepath.Join(d.artifacts, "test")
@@ -324,7 +325,7 @@ func TestCachedFlightWriteFailure(t *testing.T) {
 	suite, options := makeSpec(t)
 	options.DebugSteps = true
 	key := "red"
-	suite.Scenarios[0].Steps = []spec.Step{{Key: &key}, {Window: driver.Active, Key: &key}}
+	suite.Scenarios[0].Steps = []spec.Step{{Key: &key}, {Window: gui.Active, Key: &key}}
 	device := &failedFlightDriver{fakeDriver: newFake(), artifacts: options.Artifacts}
 	r := Run(t.Context(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
 	if len(r.Steps) != 2 || r.Steps[0].Flight == "" {

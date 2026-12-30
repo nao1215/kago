@@ -15,9 +15,11 @@ import (
 	"time"
 
 	"github.com/ebitengine/purego"
+
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/macos"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // macosSession starts the macOS driver with the test client.
@@ -67,11 +69,11 @@ func TestMacOSKeys(t *testing.T) {
 	session := macosSession(t, ctx, map[string]string{"KAGO_INPUT_LOG": log, "KAGO_TYPED": typed, "KAGO_RECORD_ONLY": "1"})
 	text := "Aé日本語😀"
 	input(t, ctx, session,
-		driver.Input{Kind: driver.Key, Text: "ctrl-shift-n"},
-		driver.Input{Kind: driver.Key, Text: "A"},
-		driver.Input{Kind: driver.Key, Text: "f5"},
-		driver.Input{Kind: driver.Type, Text: text},
-		driver.Input{Kind: driver.Key, Text: "minus"},
+		gui.Input{Kind: gui.Key, Text: "ctrl-shift-n"},
+		gui.Input{Kind: gui.Key, Text: "A"},
+		gui.Input{Kind: gui.Key, Text: "f5"},
+		gui.Input{Kind: gui.Type, Text: text},
+		gui.Input{Kind: gui.Key, Text: "minus"},
 	)
 	lines := awaitLog(t, ctx, log, func(line string) bool { return strings.HasPrefix(line, "key 0x1b released") })
 	for _, want := range []string{"key 0x3b pressed mods=ctrl", "key 0x2d pressed mods=shift+ctrl", "key 0x00 pressed mods=shift", "key 0x60 pressed mods=none", "char U+0041 mods=shift"} {
@@ -109,14 +111,14 @@ func TestMacOSPointer(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "input")
 	session := macosSession(t, ctx, map[string]string{"KAGO_INPUT_LOG": log})
 	input(t, ctx, session,
-		driver.Input{Kind: driver.Click, Points: []int{10, 20}, Button: driver.Left},
-		driver.Input{Kind: driver.Click, Points: []int{30, 40}, Button: driver.Right},
-		driver.Input{Kind: driver.Click, Points: []int{50, 60}, Button: driver.Middle},
-		driver.Input{Kind: driver.Click, Points: []int{70, 80}, Modifiers: []driver.Modifier{driver.Shift}},
-		driver.Input{Kind: driver.Wheel, Points: []int{90, 100, -2}, Modifiers: []driver.Modifier{driver.Ctrl}},
-		driver.Input{Kind: driver.Wheel, Points: []int{90, 100, 1}},
-		driver.Input{Kind: driver.Click, Points: []int{110, 120}, Count: 2},
-		driver.Input{Kind: driver.Drag, Points: []int{20, 80, 200, 160}},
+		gui.Input{Kind: gui.Click, Points: []int{10, 20}, Button: gui.Left},
+		gui.Input{Kind: gui.Click, Points: []int{30, 40}, Button: gui.Right},
+		gui.Input{Kind: gui.Click, Points: []int{50, 60}, Button: gui.Middle},
+		gui.Input{Kind: gui.Click, Points: []int{70, 80}, Modifiers: []gui.Modifier{gui.Shift}},
+		gui.Input{Kind: gui.Wheel, Points: []int{90, 100, -2}, Modifiers: []gui.Modifier{gui.Ctrl}},
+		gui.Input{Kind: gui.Wheel, Points: []int{90, 100, 1}},
+		gui.Input{Kind: gui.Click, Points: []int{110, 120}, Count: 2},
+		gui.Input{Kind: gui.Drag, Points: []int{20, 80, 200, 160}},
 	)
 	lines := awaitLog(t, ctx, log, func(line string) bool { return strings.HasPrefix(line, "button left release 200 160") })
 	for _, want := range []string{"button left press 10 20 mods=none", "button right press 30 40 mods=none", "button middle press 50 60 mods=none", "button left press 70 80 mods=shift", "button left press 20 80 mods=none", "motion 200 160"} {
@@ -220,9 +222,9 @@ func TestMacOSHumanInputStops(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	session := macosSession(t, ctx, nil)
-	input(t, ctx, session, driver.Input{Kind: driver.Key, Text: "x"})
+	input(t, ctx, session, gui.Input{Kind: gui.Key, Text: "x"})
 	postHIDMove(t, 600, 500)
-	err := session.Input(ctx, driver.Input{Kind: driver.Key, Text: "r"})
+	err := session.Input(ctx, gui.Input{Kind: gui.Key, Text: "r"})
 	if err == nil || !strings.HasPrefix(err.Error(), diag.HumanInput.String()) {
 		t.Fatalf("input after a human move: %v, want %s", err, diag.HumanInput)
 	}
@@ -272,7 +274,7 @@ func TestMacOSDragAfterABusyPress(t *testing.T) {
 	defer cancel()
 	log := filepath.Join(t.TempDir(), "input")
 	session := macosSession(t, ctx, map[string]string{"KAGO_INPUT_LOG": log, "KAGO_SLOW_PRESS": "300ms"})
-	input(t, ctx, session, driver.Input{Kind: driver.Drag, Points: []int{20, 80, 200, 160}})
+	input(t, ctx, session, gui.Input{Kind: gui.Drag, Points: []int{20, 80, 200, 160}})
 	lines := awaitLog(t, ctx, log, func(line string) bool { return strings.HasPrefix(line, "button left release") })
 	for _, want := range []string{"motion 56 96", "motion 92 112", "motion 128 128", "motion 164 144", "motion 200 160"} {
 		if !slices.Contains(lines, want) {

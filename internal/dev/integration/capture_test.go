@@ -16,6 +16,7 @@ import (
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/linux"
 	"github.com/nao1215/kago/internal/engine"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 func TestHeadlessARGBAndBlankCapture(t *testing.T) {
@@ -88,7 +89,7 @@ func TestHeadlessCaptureActualSize(t *testing.T) {
 	if err := session.Launch(ctx, driver.App{Command: app, Env: map[string]string{"KAGO_ARGB": "1"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := session.Input(ctx, driver.Input{Kind: driver.Key, Text: "f9"}); err != nil {
+	if err := session.Input(ctx, gui.Input{Kind: gui.Key, Text: "f9"}); err != nil {
 		t.Fatal(err)
 	}
 	for {

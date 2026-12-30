@@ -4,8 +4,8 @@ package cli
 
 import (
 	"github.com/nao1215/kago/internal/diag"
-	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/macos"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // platformDriver returns the macOS driver, which sends real input to the
@@ -17,5 +17,5 @@ func platformDriver(o platformOptions) (platform, error) {
 	if o.blockInput {
 		return platform{}, diag.Invocation.Errorf("--block-input applies to the Windows driver")
 	}
-	return platform{name: macos.Platform, factory: macos.New, serial: true, display: driver.DisplayMacOS}, nil
+	return platform{name: macos.Platform, factory: macos.New, serial: true, display: gui.DisplayMacOS}, nil
 }

@@ -14,7 +14,9 @@ import (
 	"time"
 
 	"github.com/fsnotify/fsnotify"
+
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/process"
 	"github.com/nao1215/kago/internal/spec"
 )
@@ -48,7 +50,7 @@ func (b *busyApp) Launch(ctx context.Context, a driver.App) error {
 	return errors.Join(b.fakeDriver.Launch(ctx, a), os.WriteFile(b.ready, []byte("idle"), 0600))
 }
 
-func (b *busyApp) Input(_ context.Context, in driver.Input) error {
+func (b *busyApp) Input(_ context.Context, in gui.Input) error {
 	b.inputs = append(b.inputs, time.Now())
 	if state, err := os.ReadFile(b.ready); err != nil || string(state) == "busy" {
 		b.busyInputs++
@@ -445,11 +447,11 @@ func TestProbeHeld(t *testing.T) {
 // driver's fence waits for it, as a busy toolkit reads its queue late.
 type fencedBusyApp struct {
 	*busyApp
-	queued []driver.Input
+	queued []gui.Input
 	fences int
 }
 
-func (f *fencedBusyApp) Input(_ context.Context, in driver.Input) error {
+func (f *fencedBusyApp) Input(_ context.Context, in gui.Input) error {
 	f.queued = append(f.queued, in)
 	return nil
 }

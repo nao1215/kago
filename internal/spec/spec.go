@@ -14,9 +14,10 @@ import (
 
 	"github.com/goccy/go-yaml/ast"
 	"github.com/goccy/go-yaml/parser"
+
 	"github.com/nao1215/kago/internal/diag"
-	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/fsutil"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // Spec is one versioned YAML suite.
@@ -289,7 +290,7 @@ func Load(path string) (*Spec, error) {
 // LoadLines is Load that also returns the source line of each scenario, by
 // index, so a report can point at the scenario in the file. A display other
 // than "" gives every coordinate expression its value on that display.
-func LoadLines(path string, display driver.Display) (*Spec, []int, error) {
+func LoadLines(path string, display gui.Display) (*Spec, []int, error) {
 	data, err := readSpec(path)
 	if err != nil {
 		return nil, nil, err
