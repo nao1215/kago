@@ -216,7 +216,7 @@ func (s *session) inject(ctx context.Context, events []input) error {
 // pointer moves to the first point in the client area of w and clicks,
 // drags or scrolls there.
 func (s *session) pointer(ctx context.Context, w appWindow, in gui.Input) error {
-	p, err := in.PointerPoints()
+	p, err := kit.PointerPoints(in)
 	if err != nil {
 		return err
 	}

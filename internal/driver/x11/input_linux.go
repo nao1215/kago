@@ -216,7 +216,7 @@ func (s *session) hold(ctx context.Context, button byte, delay uint32, during fu
 	return during()
 }
 func (s *session) pointer(ctx context.Context, in gui.Input) error {
-	p, err := in.PointerPoints()
+	p, err := kit.PointerPoints(in)
 	if err != nil {
 		return err
 	}

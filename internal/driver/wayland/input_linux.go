@@ -118,7 +118,7 @@ func (s *session) releaseKeys(keys []key) error {
 }
 
 func (s *session) pointer(ctx context.Context, client rect, in gui.Input) error {
-	p, err := in.PointerPoints()
+	p, err := kit.PointerPoints(in)
 	if err != nil {
 		return err
 	}

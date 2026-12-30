@@ -278,7 +278,7 @@ func (s *session) SelectWindow(ctx context.Context, target gui.Window) error {
 			return err
 		}
 		s.observe(windows)
-		if active, err := target.SelectsActive(); err != nil || !active {
+		if active, err := kit.SelectsActive(target); err != nil || !active {
 			return err
 		}
 		return poll(ctx, func() (bool, error) {

@@ -146,8 +146,8 @@ func TestPointerPointsGuard(t *testing.T) {
 	for _, path := range []string{"internal/driver/x11/input_linux.go", "internal/driver/windows/input_windows.go", "internal/driver/macos/pointer_darwin.go", "internal/driver/wayland/input_linux.go"} {
 		guard(t, "K047", path, "package d\nimport \"github.com/nao1215/kago/internal/gui\"\nfunc f(in gui.Input) int { return len(in.Points) }\n")
 	}
-	allowed := "package d\nimport \"github.com/nao1215/kago/internal/gui\"\nfunc f(in gui.Input) int { p, _ := in.PointerPoints(); return len(p) }\n"
-	for _, path := range []string{"internal/driver/x11/input_linux.go", "internal/driver/x11/input_linux_test.go", "internal/engine/input.go"} {
+	allowed := "package d\nimport \"github.com/nao1215/kago/internal/gui\"\nfunc f(in gui.Input) int { p, _ := kit.PointerPoints(in); return len(p) }\n"
+	for _, path := range []string{"internal/driver/x11/input_linux.go", "internal/driver/x11/input_linux_test.go", "internal/engine/input.go", "internal/driver/internal/kit/input.go"} {
 		source := allowed
 		if path != "internal/driver/x11/input_linux.go" {
 			source = "package d\nimport \"github.com/nao1215/kago/internal/gui\"\nfunc f(in gui.Input) int { return len(in.Points) }\n"

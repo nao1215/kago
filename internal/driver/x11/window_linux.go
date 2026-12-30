@@ -253,7 +253,7 @@ func (s *session) selectWindow(ctx context.Context, target gui.Window) error {
 	if err := s.awaitShown(ctx); err != nil {
 		return err
 	}
-	active, err := target.SelectsActive()
+	active, err := kit.SelectsActive(target)
 	if err != nil {
 		return err
 	}

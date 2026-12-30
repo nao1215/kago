@@ -213,7 +213,7 @@ func (s *session) view(ctx context.Context, id int64) (node, bool, error) {
 func (s *session) SelectWindow(ctx context.Context, target gui.Window) error {
 	return s.bounded(ctx, func(ctx context.Context) error {
 		s.windows.selected = 0
-		active, err := target.SelectsActive()
+		active, err := kit.SelectsActive(target)
 		if err != nil {
 			return err
 		}

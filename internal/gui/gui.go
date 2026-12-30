@@ -4,7 +4,6 @@
 package gui
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -200,18 +199,6 @@ const (
 	Active Window = "active"
 )
 
-// SelectsActive reports whether w selects the active window instead of the
-// subject, which "" and subject select. Any other selection is an error.
-func (w Window) SelectsActive() (bool, error) {
-	switch w {
-	case "", Subject:
-		return false, nil
-	case Active:
-		return true, nil
-	}
-	return false, fmt.Errorf("unknown window selection %q", w)
-}
-
 // Windows lists the accepted window selections.
 var Windows = []Window{Subject, Active}
 
@@ -248,22 +235,6 @@ type Input struct {
 	Points []int
 	// Modifiers holds keys pressed throughout a pointer action.
 	Modifiers []Modifier
-}
-
-// PointerPoints returns the values of a pointer action: an x and a y
-// first, then the end of a drag or the notches of a wheel. A drag needs four
-// values and a wheel three; the error names what is missing.
-func (in Input) PointerPoints() ([]int, error) {
-	p := in.Points
-	switch {
-	case len(p) < 2:
-		return nil, errors.New("pointer action needs coordinates")
-	case in.Kind == Drag && len(p) != 4:
-		return nil, errors.New("drag needs four coordinates")
-	case in.Kind == Wheel && len(p) != 3:
-		return nil, errors.New("wheel needs three values")
-	}
-	return p, nil
 }
 
 // DefaultOperationTimeout bounds each driver operation when no timeout was configured.

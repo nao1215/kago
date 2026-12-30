@@ -59,7 +59,7 @@ func awaitClickRead(ctx context.Context, fence func(context.Context) error) erro
 // pointer moves to the first point in the client area of w and clicks,
 // drags or scrolls there, every event carrying flags.
 func (s *session) pointer(ctx context.Context, w appWindow, in gui.Input, flags uint64) error {
-	p, err := in.PointerPoints()
+	p, err := kit.PointerPoints(in)
 	if err != nil {
 		return err
 	}

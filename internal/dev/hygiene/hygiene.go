@@ -25,7 +25,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
-	{"K047", "pointer-points", "Every driver checked the values of a pointer action itself, with the same three messages written out in each; a change to one would have made the drivers accept different inputs", "Take the values from gui.Input.PointerPoints instead of reading Input.Points", "TestPointerPoints/TestPointerPointsGuard"},
+	{"K047", "pointer-points", "Every driver checked the values of a pointer action itself, with the same three messages written out in each; a change to one would have made the drivers accept different inputs", "Take the values from kit.PointerPoints instead of reading Input.Points", "TestPointerPoints/TestPointerPointsGuard"},
 	{"K046", "click-gap", "Every driver held its own 30 ms gap between the presses of a multi-click; a change to one would have made double clicks differ between systems", "Set the driver's gap from kit.ClickGap", "TestClickGap/TestClickGapGuard"},
 	{"K045", "exported-use", "Two reviews of the code found product packages exporting names no other package used, so a caller could start to depend on what was meant to stay inside; deadcode does not see them because the package itself calls them", "Unexport the name, or list it in .exported-allow with the reason it stays exported", "TestExportedUse/TestExportedUseGuard"},
 	{"K044", "regular-open", "The spec and the engine each opened files for reading without blocking and checked for a regular file, in two copies that could drift", "Open a file by name for reading through fsutil.OpenRegular", "TestRegularOpen/TestRegularOpenGuard"},
