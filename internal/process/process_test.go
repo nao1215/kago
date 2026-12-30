@@ -78,6 +78,9 @@ func TestLogKeepsTheEnd(t *testing.T) {
 		if got, want := log.String(), string(all[max(0, len(all)-LogLimit):]); got != want {
 			t.Fatalf("after line %d the log holds %d bytes ending %q, want %d ending %q", i, len(got), Tail(got, 40), len(want), Tail(want, 40))
 		}
+		if got, want := log.Tail(), Tail(log.String(), QuoteLimit); got != want {
+			t.Fatalf("after line %d Log.Tail = %q, want %q", i, got, want)
+		}
 	}
 }
 

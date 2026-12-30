@@ -64,6 +64,27 @@ scenarios:
 	}
 }
 
+// TestFormatQuotedMap prints a map with a key block style cannot hold, a
+// newline, as one quoted flow mapping and reads it back unchanged.
+func TestFormatQuotedMap(t *testing.T) {
+	spec, err := Parse("flow.kago.yaml", []byte(minimalSpec))
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec.App.Env = map[string]string{"B": "2", "a\nb": "1"}
+	data, err := Format(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `  env: {"B": "2", "a\nb": "1"}` + "\n"; !strings.Contains(string(data), want) {
+		t.Fatalf("got\n%s\nwant a line %q", data, want)
+	}
+	again, err := Parse(spec.Path, data)
+	if err != nil || !reflect.DeepEqual(spec, again) {
+		t.Fatalf("%v\n%s", err, data)
+	}
+}
+
 // TestFormatProperties round-trips arbitrary text through every string field.
 func TestFormatProperties(t *testing.T) {
 	spec, err := Parse("prop.kago.yaml", []byte(minimalSpec))
