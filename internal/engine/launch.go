@@ -109,6 +109,11 @@ func (e *execution) launch(ctx context.Context) error {
 	return nil
 }
 
+// quitFile is the path of app.quit's file in the workdir.
+func (e *execution) quitFile() (string, error) {
+	return e.resolvePath("app.quit.file", "workdir_file", e.expandField("file", e.app.Quit.File))
+}
+
 // stop ends the application before the driver closes. With app.quit it
 // creates the quit file and waits for the exit; a timeout fails the scenario.
 // Without it the driver asks the application to close its windows and names
@@ -124,7 +129,7 @@ func (e *execution) stop(ctx context.Context) (string, error) {
 	var request string
 	quit := e.app.Quit
 	if quit != nil {
-		path, err := e.resolvePath("app.quit.file", "workdir_file", e.expandField("file", quit.File))
+		path, err := e.quitFile()
 		if err != nil {
 			return "", err
 		}

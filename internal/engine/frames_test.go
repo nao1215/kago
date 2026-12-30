@@ -114,7 +114,7 @@ func TestCaptureRecordsEachCaptureWithItsChange(t *testing.T) {
 		t.Fatalf("serial %d, want 2", e.frames.serial)
 	}
 	dir := t.TempDir()
-	if err := e.recording.Write(dir, time.Time{}); err != nil {
+	if err := e.evidence.Write(dir, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	// #nosec G304 -- The recording is in the test directory.

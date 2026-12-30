@@ -365,7 +365,7 @@ func TestThumbnailMatchesReferenceWithoutPerPixelAllocations(t *testing.T) {
 	if err := jpeg.Encode(&want, ref, &jpeg.Options{Quality: 75}); err != nil {
 		t.Fatal(err)
 	}
-	e := execution{artifacts: t.TempDir()}
+	e := execution{evidence: evidence{dir: t.TempDir()}}
 	var path string
 	allocs := testing.AllocsPerRun(3, func() {
 		var err error
@@ -375,7 +375,7 @@ func TestThumbnailMatchesReferenceWithoutPerPixelAllocations(t *testing.T) {
 		}
 	})
 	// #nosec G304 -- The thumbnail is inside the test directory.
-	got, err := os.ReadFile(filepath.Join(e.artifacts, path))
+	got, err := os.ReadFile(e.evidence.path(path))
 	if err != nil || !bytes.Equal(got, want.Bytes()) {
 		t.Fatalf("thumbnail differs from reference JPEG, read error %v", err)
 	}
@@ -386,7 +386,7 @@ func TestThumbnailMatchesReferenceWithoutPerPixelAllocations(t *testing.T) {
 }
 
 func BenchmarkTraceThumbnail(b *testing.B) {
-	e := execution{artifacts: b.TempDir()}
+	e := execution{evidence: evidence{dir: b.TempDir()}}
 	img := frametest.Solid(1280, 800, color.RGBA{B: 7, A: 255})
 	b.ReportAllocs()
 	for b.Loop() {

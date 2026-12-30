@@ -4,10 +4,7 @@ import (
 	"context"
 	"fmt"
 	"image"
-	"os"
-	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/nao1215/kago/internal/diag"
@@ -22,7 +19,7 @@ import (
 // the app.size directory, and no checkpoint may be blank unless allowed.
 func (e *execution) admissible(s spec.Shot, cur *image.RGBA, t *result.Trace, subject bool) error {
 	if want := e.deviceSize(); subject && cur.Rect.Size() != want {
-		if err := e.artifact(s.Name+"-actual.png", cur, &t.Actual); err != nil {
+		if err := e.evidence.save(s.Name+"-actual.png", cur, &t.Actual); err != nil {
 			return err
 		}
 		if scale := e.scale.Or(); scale != driver.Unscaled {
@@ -31,7 +28,7 @@ func (e *execution) admissible(s spec.Shot, cur *image.RGBA, t *result.Trace, su
 		return diag.WindowSize.Errorf("shot %s: the application window is %dx%d, app.size is %dx%d; the application resized itself; set app.size to [%d, %d] if that size is intended", s.Name, cur.Rect.Dx(), cur.Rect.Dy(), e.app.Size[0], e.app.Size[1], cur.Rect.Dx(), cur.Rect.Dy())
 	}
 	if !s.AllowBlank && frame.Blank(cur) {
-		if err := e.artifact(s.Name+"-actual.png", cur, &t.Actual); err != nil {
+		if err := e.evidence.save(s.Name+"-actual.png", cur, &t.Actual); err != nil {
 			return err
 		}
 		return diag.BlankCapture.Errorf("shot %s is uniform; inspect %s", s.Name, t.Actual)
@@ -55,28 +52,25 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *result.Trace, subj
 	if err := e.admissible(s, cur, t, subject); err != nil {
 		return err
 	}
-	e.seen[s.Name] = true
-	if err := savePNG(filepath.Join(e.screens, s.Name+".png"), cur); err != nil {
+	e.images.use(s.Name)
+	if err := e.images.copy(s.Name, cur); err != nil {
 		return err
 	}
-	path := filepath.Join(e.baselines, s.Name+".png")
-	if e.options.Update {
-		if err := savePNG(path, cur); err != nil {
+	if e.images.update {
+		if err := e.images.approve(s.Name, cur); err != nil {
 			return err
 		}
-		e.approved[s.Name] = true
-		e.updated++
 		if e.options.KeepShots {
-			return e.artifact(s.Name+"-actual.png", cur, &t.Actual)
+			return e.evidence.save(s.Name+"-actual.png", cur, &t.Actual)
 		}
 		return nil
 	}
-	old, loadErr := loadPNG(path)
+	old, loadErr := e.images.load(s.Name)
 	if loadErr == nil && !s.AllowBlank && frame.Blank(old) {
-		if err := e.artifact(s.Name+"-actual.png", cur, &t.Actual); err != nil {
+		if err := e.evidence.save(s.Name+"-actual.png", cur, &t.Actual); err != nil {
 			return err
 		}
-		if err := e.artifact(s.Name+"-approved.png", old, &t.Approved); err != nil {
+		if err := e.evidence.save(s.Name+"-approved.png", old, &t.Approved); err != nil {
 			return err
 		}
 		return diag.BlankCapture.Errorf("approved shot %s is uniform or entirely transparent; review and replace the baseline", s.Name)
@@ -92,18 +86,18 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *result.Trace, subj
 			e.frames.settled(captured)
 		}
 		if e.options.KeepShots {
-			return e.artifact(s.Name+"-actual.png", cur, &t.Actual)
+			return e.evidence.save(s.Name+"-actual.png", cur, &t.Actual)
 		}
 		return nil
 	}
-	if err := e.artifact(s.Name+"-actual.png", cur, &t.Actual); err != nil {
+	if err := e.evidence.save(s.Name+"-actual.png", cur, &t.Actual); err != nil {
 		return err
 	}
 	if old != nil {
-		if err := e.artifact(s.Name+"-approved.png", old, &t.Approved); err != nil {
+		if err := e.evidence.save(s.Name+"-approved.png", old, &t.Approved); err != nil {
 			return err
 		}
-		if err := e.artifact(s.Name+"-diff.png", frame.Difference(old, cur, e.scale.Rectangles(s.Masks.Ints()), channel), &t.Diff); err != nil {
+		if err := e.evidence.save(s.Name+"-diff.png", frame.Difference(old, cur, e.scale.Rectangles(s.Masks.Ints()), channel), &t.Diff); err != nil {
 			return err
 		}
 	}
@@ -125,9 +119,9 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *result.Trace, subj
 // size than the approved image has not matched yet, as a window that is
 // still resizing; an unreadable baseline or an invalid comparison fails at once.
 func (e *execution) awaitScreen(ctx context.Context, u spec.Wait, before *image.RGBA) (time.Time, error) {
-	e.seen[u.Screen] = true
+	e.images.use(u.Screen)
 	checkpoint := e.checkpoint(u.Screen)
-	old, err := loadPNG(filepath.Join(e.baselines, u.Screen+".png"))
+	old, err := e.images.load(u.Screen)
 	if err != nil {
 		return time.Time{}, assertion{err.Error()}
 	}
@@ -228,48 +222,13 @@ func (e *execution) checkpoint(name string) spec.Shot {
 // would wait for a missing or stale image.
 func (e *execution) approvalSettle(u spec.Wait) (spec.Settle, bool) {
 	name := u.Screen
-	if !e.approvesLater(name) {
+	if !e.images.approvesLater(name) {
 		return spec.Settle{}, false
 	}
-	e.seen[name] = true
+	e.images.use(name)
 	rule := e.settling
 	rule.Masks = append(slices.Clone(rule.Masks), e.checkpoint(name).Masks.Ints()...)
 	rule.Quiet = u.StableFor.Or(rule.Quiet)
 	rule.Timeout = u.ScreenDeadline()
 	return rule, true
-}
-
-// approvesLater reports whether, in update mode, a shot of the scenario is
-// to approve the named image that this run has not approved yet.
-func (e *execution) approvesLater(name string) bool {
-	return e.options.Update && !e.approved[name]
-}
-
-func (e *execution) artifact(name string, img *image.RGBA, target *string) error {
-	path := filepath.Join(e.artifacts, name)
-	if err := savePNG(path, img); err != nil {
-		return err
-	}
-	*target = filepath.Join(e.scenario.Name, name)
-	return nil
-}
-
-func (e *execution) extraBaselines() error {
-	paths, err := filesNamed(e.baselines, ".png")
-	if err != nil {
-		return err
-	}
-	for _, path := range paths {
-		name := strings.TrimSuffix(filepath.Base(path), ".png")
-		if e.seen[name] {
-			continue
-		}
-		if !e.options.Update {
-			return assertion{"extra baseline: " + path}
-		}
-		if err := os.Remove(path); err != nil {
-			return err
-		}
-	}
-	return nil
 }

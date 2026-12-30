@@ -19,11 +19,11 @@ func (e *execution) restart(ctx context.Context) error {
 		return fmt.Errorf("restart: %w", err)
 	}
 	if note != "" {
-		e.recording.Note("restart", map[string]any{"forced_stop": note})
+		e.evidence.Note("restart", map[string]any{"forced_stop": note})
 	}
 	var files []string
 	if e.app.Quit != nil {
-		path, err := e.resolvePath("app.quit.file", "workdir_file", e.expandField("file", e.app.Quit.File))
+		path, err := e.quitFile()
 		if err != nil {
 			return err
 		}
