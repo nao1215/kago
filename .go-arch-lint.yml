@@ -53,10 +53,10 @@ deps:
   run: {mayDependOn: [gui, spec, engine, result, artifact, driver, diag, fsutil]}
   engine: {mayDependOn: [gui, frame, spec, result, artifact, driver, diag, flight, process, fsutil]}
   flight: {mayDependOn: [gui, driver]}
-  x11: {mayDependOn: [gui, driver, kit, linuxhost, process, diag]}
+  x11: {mayDependOn: [gui, frame, driver, kit, linuxhost, process, diag]}
   linuxhost: {mayDependOn: [gui, driver, kit, process, diag, wlwire]}
   wayland: {mayDependOn: [gui, driver, kit, linuxhost, process, diag, wlwire]}
-  windows: {mayDependOn: [gui, driver, kit, process, diag]}
+  windows: {mayDependOn: [gui, frame, driver, kit, process, diag]}
   macos: {mayDependOn: [gui, driver, kit, process, diag]}
   hygiene: {mayDependOn: [gui, spec, driver, process, diag, cli]}
   testapp: {mayDependOn: [process, wlwire]}

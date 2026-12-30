@@ -19,6 +19,7 @@ import (
 
 	"github.com/nao1215/kago/internal/driver/internal/kit"
 	"github.com/nao1215/kago/internal/driver/internal/linuxhost"
+	"github.com/nao1215/kago/internal/frame"
 	"github.com/nao1215/kago/internal/gui"
 )
 
@@ -160,7 +161,7 @@ func decodeImage(setup *xproto.SetupInfo, reply *xproto.GetImageReply, width, he
 	}
 	img := image.NewRGBA(image.Rect(0, 0, width, height))
 	if bpp == 32 && setup.ImageByteOrder == xproto.ImageOrderLSBFirst && visual.RedMask == 0xff0000 && visual.GreenMask == 0xff00 && visual.BlueMask == 0xff {
-		copyBGRA(img, reply.Data, stride, reply.Depth == 32)
+		frame.FromBGRA(img, reply.Data, stride, reply.Depth == 32)
 		return img, nil
 	}
 	for y := range height {
@@ -296,17 +297,4 @@ func pixelValue(src []byte, little bool) uint32 {
 	var buf [4]byte
 	copy(buf[4-len(src):], src)
 	return binary.BigEndian.Uint32(buf[:])
-}
-
-func copyBGRA(dst *image.RGBA, src []byte, stride int, alpha bool) {
-	for y := 0; y < dst.Rect.Dy(); y++ {
-		input := src[y*stride : y*stride+dst.Rect.Dx()*4]
-		output := dst.Pix[y*dst.Stride : y*dst.Stride+dst.Rect.Dx()*4]
-		for i := 0; i < len(input); i += 4 {
-			output[i], output[i+1], output[i+2], output[i+3] = input[i+2], input[i+1], input[i], 255
-			if alpha {
-				output[i+3] = input[i+3]
-			}
-		}
-	}
 }
