@@ -22,6 +22,7 @@ components:
   result: {in: internal/result}
   artifact: {in: internal/artifact}
   report: {in: internal/report}
+  run: {in: internal/run}
   driver: {in: internal/driver}
   kit: {in: internal/driver/internal/kit}
   platform: {in: internal/driver/platform}
@@ -45,10 +46,11 @@ deps:
   cmd: {mayDependOn: [cli]}
   devcmd: {mayDependOn: [hygiene, process, spec, frame]}
   displaymode: {mayDependOn: [driver]}
-  cli: {mayDependOn: [gui, spec, engine, result, report, artifact, driver, platform, diag]}
+  cli: {mayDependOn: [spec, engine, run, result, report, platform, diag]}
   spec: {mayDependOn: [gui, frame, diag, fsutil]}
   result: {mayDependOn: [spec]}
   report: {mayDependOn: [spec, result, fsutil]}
+  run: {mayDependOn: [gui, spec, engine, result, artifact, driver, diag, fsutil]}
   engine: {mayDependOn: [gui, frame, spec, result, artifact, driver, diag, flight, process, fsutil]}
   flight: {mayDependOn: [gui, driver]}
   x11: {mayDependOn: [gui, driver, kit, linuxhost, process, diag]}

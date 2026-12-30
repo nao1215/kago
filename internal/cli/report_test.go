@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/result"
+	"github.com/nao1215/kago/internal/run"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -20,7 +21,7 @@ var updateGolden = flag.Bool("update", false, "rewrite the report golden files")
 
 // reportCases are the runs every format is checked against.
 func reportCases() map[string]struct {
-	jobs    []job
+	jobs    []run.Job
 	results []result.Result
 } {
 	demo := &spec.Spec{Suite: spec.Suite{Name: "demo"}, Path: "e2e/app.kago.yaml"}
@@ -33,12 +34,12 @@ func reportCases() map[string]struct {
 	}}
 	ok := result.Result{Name: "launch", Spec: demo.Path, Duration: 750 * time.Millisecond, Steps: []result.Trace{{Step: shot, Duration: 750 * time.Millisecond}}}
 	return map[string]struct {
-		jobs    []job
+		jobs    []run.Job
 		results []result.Result
 	}{
-		"failure": {[]job{{suite: demo, line: 6}, {suite: demo, line: 9}}, []result.Result{ok, mismatch}},
+		"failure": {[]run.Job{{Suite: demo, Line: 6}, {Suite: demo, Line: 9}}, []result.Result{ok, mismatch}},
 		"mixed": {
-			[]job{{suite: demo, line: 6}, {suite: plain, line: 4}, {suite: plain, line: 8}, {suite: demo, line: 9}},
+			[]run.Job{{Suite: demo, Line: 6}, {Suite: plain, Line: 4}, {Suite: plain, Line: 8}, {Suite: demo, Line: 9}},
 			[]result.Result{
 				{Name: "quit", Spec: demo.Path, Duration: time.Second, Forced: "kago sent SIGTERM"},
 				{Name: "start #1, 100%: \x1b[31mred", Spec: plain.Path, Duration: 2 * time.Second, Execution: true, Error: "KGO4002: launch failed\nexec: \"app\": not found (kago explain KGO4002)", Forced: "kago sent SIGKILL"},
@@ -48,7 +49,7 @@ func reportCases() map[string]struct {
 				{Name: "growth", Spec: demo.Path, Duration: time.Second, Error: "assert.rss_growth: grew 3x"},
 			},
 		},
-		"update": {[]job{{suite: demo, line: 6}, {suite: demo, line: 9}}, []result.Result{
+		"update": {[]run.Job{{Suite: demo, Line: 6}, {Suite: demo, Line: 9}}, []result.Result{
 			{Name: "launch", Spec: demo.Path, Duration: time.Second, SnapshotsUpdated: 1},
 			{Name: "pixels", Spec: demo.Path, Duration: time.Second, SnapshotsUpdated: 2},
 		}},
@@ -157,7 +158,7 @@ func TestSuiteTotals(t *testing.T) {
 	b := &spec.Spec{Path: "b.kago.yaml"}
 	broken := result.Result{Name: "broken", Execution: true, Error: "KGO4002: launch failed"}
 	differs := result.Result{Name: "differs", Error: "state: 1% changed exceeds 0%"}
-	suites := groupSuites([]job{{suite: a, line: 1}, {suite: a, line: 2}, {suite: b, line: 1}}, []result.Result{broken, differs, broken})
+	suites := groupSuites([]run.Job{{Suite: a, Line: 1}, {Suite: a, Line: 2}, {Suite: b, Line: 1}}, []result.Result{broken, differs, broken})
 	if got := suites[0].status(); got != errored {
 		t.Fatalf("suite with an error then a failure: %s", statusName(got))
 	}
@@ -172,7 +173,7 @@ func TestSuiteTotals(t *testing.T) {
 func TestFlakyReports(t *testing.T) {
 	s := &spec.Spec{Path: "a.kago.yaml"}
 	recovered := result.Result{Name: "recovered", Attempts: 2, Passes: 1, Flaky: true, EarlierRuns: []string{"recovered.attempt-1"}}
-	suites := groupSuites([]job{{suite: s, line: 3}}, []result.Result{recovered})
+	suites := groupSuites([]run.Job{{Suite: s, Line: 3}}, []result.Result{recovered})
 	for _, allow := range []bool{false, true} {
 		doc := buildJSON(suites, "/trace", allow)
 		if doc.Suites[0].Scenarios[0].Status != "flaky" || (len(doc.Suites[0].Failures) == 0) == !allow {

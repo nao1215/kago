@@ -375,7 +375,7 @@ func TestTypeExpandsReferences(t *testing.T) {
 	if err := os.Unsetenv("KAGO_TEST_TYPE_TEXT"); err != nil {
 		t.Fatal(err)
 	}
-	if err := CheckRun([]*spec.Spec{suite}); !strings.Contains(fmt.Sprint(err), "KAGO_TEST_TYPE_TEXT") {
+	if err := suite.CheckEnvironment(suite.Scenarios[0]); !strings.Contains(fmt.Sprint(err), "KAGO_TEST_TYPE_TEXT") {
 		t.Fatalf("unset reference accepted: %v", err)
 	}
 }

@@ -1,4 +1,4 @@
-package cli
+package run
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/nao1215/kago/internal/artifact"
@@ -17,34 +18,60 @@ import (
 	"github.com/nao1215/kago/internal/result"
 )
 
-// policy is how often a scenario runs, as in atago: retries runs a failed
-// scenario up to that many more times, and repeat runs every scenario that
-// many times.
-type policy struct {
-	retries   int
-	repeat    int
-	staleOnly bool
+// Execute runs the jobs on parallel workers and calls finished with each
+// result as its scenario ends, in completion order.
+func Execute(ctx context.Context, jobs []Job, parallel int, factory driver.Factory, options engine.Options, p Policy, finished func(result.Result)) []result.Result {
+	results := make([]result.Result, len(jobs))
+	queue := make(chan int)
+	var workers sync.WaitGroup
+	for range min(parallel, len(jobs)) {
+		workers.Go(func() {
+			for i := range queue {
+				j := jobs[i]
+				results[i] = runScenario(ctx, j, factory, options, p)
+				finished(results[i])
+			}
+		})
+	}
+	for i := range jobs {
+		queue <- i
+	}
+	close(queue)
+	workers.Wait()
+	return results
 }
 
-// setRetries accepts the numeric flag's original syntax or one selective retry.
-func (p *policy) setRetries(value string) error {
+// Policy is how often a scenario runs, as in atago: retries runs a failed
+// scenario up to that many more times, and repeat runs every scenario that
+// many times.
+type Policy struct {
+	// Retries is how many more times a failed scenario runs.
+	Retries int
+	// Repeat is how many times every scenario runs.
+	Repeat int
+	// StaleOnly retries only a failure that may be a stale frame, KGO1001.
+	StaleOnly bool
+}
+
+// SetRetries accepts the numeric flag's original syntax or one selective retry.
+func (p *Policy) SetRetries(value string) error {
 	if value == "stale-frame" {
-		p.retries, p.staleOnly = 1, true
+		p.Retries, p.StaleOnly = 1, true
 		return nil
 	}
 	n, err := strconv.ParseInt(value, 0, strconv.IntSize)
 	if err != nil {
 		return fmt.Errorf("want a nonnegative retry count or stale-frame")
 	}
-	p.retries, p.staleOnly = int(n), false
+	p.Retries, p.StaleOnly = int(n), false
 	return nil
 }
 
-func (p policy) again(r result.Result, attempt int) bool {
-	if p.repeat > 1 {
-		return attempt < p.repeat
+func (p Policy) again(r result.Result, attempt int) bool {
+	if p.Repeat > 1 {
+		return attempt < p.Repeat
 	}
-	return attempt <= p.retries && r.Error != "" && (!p.staleOnly || r.Code == diag.StaleFrame.String())
+	return attempt <= p.Retries && r.Error != "" && (!p.StaleOnly || r.Code == diag.StaleFrame.String())
 }
 
 // runScenario runs j once, or again as p asks: with repeat every run, with
@@ -53,14 +80,14 @@ func (p policy) again(r result.Result, attempt int) bool {
 // trace directory of each earlier run moves to <scenario>.attempt-N in the
 // artifacts directory, so the failure a later run recovered from keeps its
 // evidence.
-func runScenario(ctx context.Context, j job, factory driver.Factory, options engine.Options, p policy) result.Result {
+func runScenario(ctx context.Context, j Job, factory driver.Factory, options engine.Options, p Policy) result.Result {
 	var folded result.Result
 	var total, passes int
 	var earlier []string
 	var codes map[int]string
 	var duration time.Duration
 	for {
-		r := engine.Run(ctx, j.suite, j.scenario, factory, options)
+		r := engine.Run(ctx, j.Suite, j.Scenario, factory, options)
 		total++
 		duration += r.Duration
 		if r.Error == "" {
@@ -70,7 +97,7 @@ func runScenario(ctx context.Context, j job, factory driver.Factory, options eng
 			folded = r
 			break
 		}
-		dir, err := keepRun(options.Artifacts, j.scenario.Name, total)
+		dir, err := keepRun(options.Artifacts, j.Scenario.Name, total)
 		if err != nil {
 			r.Error = fmt.Sprintf("%s\nkeep run %d: %v", r.Error, total, err)
 			r.Output = true

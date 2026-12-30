@@ -1,4 +1,4 @@
-package engine
+package run
 
 import (
 	"errors"
@@ -20,12 +20,12 @@ import (
 // there would replace approved images, or create missing ones, in a run that
 // does not approve, and then compare equal to themselves. It runs before any
 // scenario writes.
-func CheckArtifacts(specs []*spec.Spec, artifacts string) error {
+func CheckArtifacts(jobs []Job, artifacts string) error {
 	artifacts, err := filepath.Abs(artifacts)
 	if err != nil {
 		return err
 	}
-	for _, suite := range specs {
+	for _, suite := range suites(jobs) {
 		dir, err := filepath.Abs(filepath.Dir(suite.Path))
 		if err != nil {
 			return err
@@ -62,12 +62,12 @@ func resolvedPath(path string) string {
 	}
 }
 
-// CheckRun rejects guarded ${env:NAME} references to unset variables, and
+// checkRun rejects guarded ${env:NAME} references to unset variables, and
 // scenario names and metric names that repeat across the specs of one run or
 // among the spec files of one directory: the layout keys every artifact and
 // approved image by the scenario name alone, and the metrics output keys every
 // metric by its name.
-func CheckRun(specs []*spec.Spec) error {
+func checkRun(specs []*spec.Spec) error {
 	paths := make([]string, len(specs))
 	for i, s := range specs {
 		paths[i] = s.Path
