@@ -15,6 +15,7 @@ import (
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/engine"
 	"github.com/nao1215/kago/internal/gui"
+	"github.com/nao1215/kago/internal/report"
 	"github.com/nao1215/kago/internal/result"
 	"github.com/nao1215/kago/internal/spec"
 )
@@ -237,7 +238,7 @@ func TestStaleFrameRetry(t *testing.T) {
 			if tc.flaky && strings.Contains(flakyMessage(r, false), "KGO1001") != (tc.firstCode == "KGO1001") {
 				t.Fatalf("unexpected recovery message %q", flakyMessage(r, false))
 			}
-			if err := engine.WriteReport(options.Artifacts, results); err != nil {
+			if err := report.Write(options.Artifacts, results); err != nil {
 				t.Fatal(err)
 			}
 			data, err := os.ReadFile(filepath.Join(options.Artifacts, "report.json"))

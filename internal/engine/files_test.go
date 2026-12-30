@@ -9,6 +9,7 @@ import (
 
 	"github.com/nao1215/kago/internal/frame"
 	"github.com/nao1215/kago/internal/frame/frametest"
+	"github.com/nao1215/kago/internal/report"
 	"github.com/nao1215/kago/internal/result"
 )
 
@@ -54,7 +55,7 @@ func TestFIFOEntryPoints(t *testing.T) {
 	metrics := filepath.Join(dir, "metrics")
 	mkfifo(t, metrics)
 	rss := uint64(1)
-	if err := within(t, func() error { return WriteMetrics(metrics, []result.Result{{Name: "ok", RSSEnd: &rss}}) }); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+	if err := within(t, func() error { return report.WriteMetrics(metrics, []result.Result{{Name: "ok", RSSEnd: &rss}}) }); err == nil || !strings.Contains(err.Error(), "not a regular file") {
 		t.Fatalf("metrics output FIFO: %v", err)
 	}
 	baseline := filepath.Join(dir, "baseline.png")

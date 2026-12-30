@@ -22,6 +22,7 @@ import (
 	"github.com/nao1215/kago/internal/artifact"
 	"github.com/nao1215/kago/internal/driver/platform"
 	"github.com/nao1215/kago/internal/gui"
+	"github.com/nao1215/kago/internal/report"
 	"github.com/nao1215/kago/internal/result"
 	"github.com/nao1215/kago/internal/spec"
 
@@ -206,7 +207,7 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	keep := flags.Bool("keep-shots", false, "keep passing captured PNGs")
 	metrics := flags.String("metrics-out", "", "write himorime metrics and force serial execution")
 	artifacts := flags.String("artifacts-dir", ".kago", "trace report directory")
-	report := flags.String("report", string(formatConsole), "report format written to stdout")
+	reportFlag := flags.String("report", string(formatConsole), "report format written to stdout")
 	display := flags.String("display", platform.DisplayX11, "Linux display server: x11 or wayland")
 	block := flags.Bool("block-input", false, "block the keyboard and mouse while scenarios run (Windows, elevated)")
 	var p policy
@@ -234,7 +235,7 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	if update && (p.retries > 0 || p.repeat > 1) {
 		return emit(stderr, diag.Invocation.Errorf("--retry-failed and --repeat apply to kago run; kago snapshot update approves what one run captures"))
 	}
-	format, err := parseFormat(*report)
+	format, err := parseFormat(*reportFlag)
 	if err != nil {
 		return emit(stderr, err)
 	}
@@ -262,7 +263,7 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 		return emit(stderr, diag.Ensure(err, diag.Invocation))
 	}
 	if *metrics != "" {
-		if err := engine.CheckMetrics(*metrics); err != nil {
+		if err := report.CheckMetrics(*metrics); err != nil {
 			return emit(stderr, diag.Output.Errorf("metrics: %w", err))
 		}
 	}
@@ -275,11 +276,11 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	results := execute(ctx, jobs, *parallel, selected.Factory, engine.Options{Platform: selected.Name, Update: update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir}, p, progress.scenario)
 	elapsed := time.Since(start)
 	progress.done()
-	if err := engine.WriteReport(dir, results); err != nil {
+	if err := report.Write(dir, results); err != nil {
 		return emit(stderr, diag.Output.Errorf("%w", err))
 	}
 	if *metrics != "" {
-		if err := engine.WriteMetrics(*metrics, results); err != nil {
+		if err := report.WriteMetrics(*metrics, results); err != nil {
 			return emit(stderr, diag.Output.Errorf("metrics: %w", err))
 		}
 	}

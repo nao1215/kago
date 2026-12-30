@@ -207,7 +207,7 @@ var latencySlack = map[string]time.Duration{"": 100 * time.Millisecond, "wayland
 
 func validateMetricsFile(t *testing.T, path string) {
 	t.Helper()
-	schema, err := jsonschema.NewCompiler().Compile("../../engine/testdata/himorime-metrics.schema.json")
+	schema, err := jsonschema.NewCompiler().Compile("../../report/testdata/himorime-metrics.schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}
