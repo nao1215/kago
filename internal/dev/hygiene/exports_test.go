@@ -57,3 +57,20 @@ func TestReadAllowRequiresReason(t *testing.T) {
 		t.Fatal("an exception without a reason was accepted")
 	}
 }
+
+// TestDecodeListedSkipsGoMessages decodes go list output that the go command
+// prefixed with the modules it downloaded, as it does with an empty module
+// cache: process.Run hands back stdout and stderr together.
+func TestDecodeListedSkipsGoMessages(t *testing.T) {
+	out := "go: downloading golang.org/x/sys v0.51.0\n{\n\t\"ImportPath\": \"a\",\n\t\"Export\": \"/a.x\"\n}\ngo: downloading golang.org/x/text v0.45.0\n{\n\t\"ImportPath\": \"b\"\n}\n"
+	got, err := decodeListed([]byte(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].ImportPath != "a" || got[0].Export != "/a.x" || got[1].ImportPath != "b" {
+		t.Fatalf("decoded %+v", got)
+	}
+	if _, err := decodeListed([]byte("{\n\t\"ImportPath\": \"a\"\nnot json\n")); err == nil {
+		t.Fatal("broken JSON accepted")
+	}
+}

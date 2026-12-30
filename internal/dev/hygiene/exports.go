@@ -205,6 +205,30 @@ type listed struct {
 	Module                                 *struct{ Path string }
 }
 
+// decodeListed reads the packages go list -json printed. The lines the go
+// command writes to its standard error, which process.Run returns with the
+// output, start with "go: " and are skipped: one line per module it
+// downloads when the module cache lacks it.
+func decodeListed(out []byte) ([]listed, error) {
+	var kept bytes.Buffer
+	for line := range bytes.Lines(out) {
+		if !bytes.HasPrefix(line, []byte("go: ")) {
+			kept.Write(line)
+		}
+	}
+	var pkgs []listed
+	decoder := json.NewDecoder(&kept)
+	for {
+		var p listed
+		if err := decoder.Decode(&p); errors.Is(err, io.EOF) {
+			return pkgs, nil
+		} else if err != nil {
+			return nil, err
+		}
+		pkgs = append(pkgs, p)
+	}
+}
+
 // systemExportUse loads the module's packages as goos builds them and
 // returns exportUse of them.
 func systemExportUse(ctx context.Context, root, goos string) (declared, unused []string, err error) {
@@ -213,16 +237,13 @@ func systemExportUse(ctx context.Context, root, goos string) (declared, unused [
 	if err != nil {
 		return nil, nil, fmt.Errorf("go list (GOOS=%s): %w\n%s", goos, err, out)
 	}
+	all, err := decodeListed(out)
+	if err != nil {
+		return nil, nil, fmt.Errorf("go list (GOOS=%s): %w", goos, err)
+	}
 	exports := map[string]string{}
 	var pkgs []listed
-	decoder := json.NewDecoder(bytes.NewReader(out))
-	for {
-		var p listed
-		if err := decoder.Decode(&p); errors.Is(err, io.EOF) {
-			break
-		} else if err != nil {
-			return nil, nil, err
-		}
+	for _, p := range all {
 		if p.Export != "" && p.ForTest == "" {
 			exports[p.ImportPath] = p.Export
 		}
