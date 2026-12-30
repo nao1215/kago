@@ -148,12 +148,9 @@ func chordEvents(text string) ([]input, error) {
 func typeEvents(text string) []input {
 	var events []input
 	for _, r := range text {
-		switch r {
-		case '\n', '\r':
-			events = append(events, press(namedKeys["enter"]), release(namedKeys["enter"]))
-		case '\t':
-			events = append(events, press(namedKeys["tab"]), release(namedKeys["tab"]))
-		default:
+		if name, ok := kit.TextKey(r); ok {
+			events = append(events, press(namedKeys[name]), release(namedKeys[name]))
+		} else {
 			events = append(events, unicodeEvents(r)...)
 		}
 	}

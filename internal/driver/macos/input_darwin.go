@@ -12,6 +12,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/nao1215/kago/internal/driver/internal/kit"
 	"github.com/nao1215/kago/internal/gui"
 )
 
@@ -111,11 +112,8 @@ func typeEvents(text string) []event {
 	var events []event
 	for _, r := range text {
 		k := keyPress{text: string(r)}
-		switch r {
-		case '\n', '\r':
-			k = keyPress{code: namedKeys["enter"]}
-		case '\t':
-			k = keyPress{code: namedKeys["tab"]}
+		if name, ok := kit.TextKey(r); ok {
+			k = keyPress{code: namedKeys[name]}
 		}
 		events = append(events, event{Kind: "key", Code: k.code, Down: true, Text: k.text}, event{Kind: "key", Code: k.code, Text: k.text})
 	}
