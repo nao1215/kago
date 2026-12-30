@@ -136,7 +136,8 @@ func TestHeadlessContracts(t *testing.T) {
 				t.Error(err)
 			}
 		}()
-		if code := invoke(t, path, artifacts); code != 0 {
+		// Only the masks scenario presses m.
+		if code := invoke(t, path, artifacts, "--run", "^masks$"); code != 0 {
 			t.Fatalf("masked difference exit %d", code)
 		}
 	})
@@ -157,7 +158,8 @@ func TestHeadlessContracts(t *testing.T) {
 				t.Error(err)
 			}
 		}()
-		if code := invoke(t, path, artifacts); code != 1 {
+		// The first x is the input scenario's.
+		if code := invoke(t, path, artifacts, "--run", "^input$"); code != 1 {
 			t.Fatalf("changed output exit %d", code)
 		}
 		for _, suffix := range []string{"actual", "approved", "diff"} {
@@ -171,10 +173,11 @@ func TestHeadlessContracts(t *testing.T) {
 		if err := os.WriteFile(extra, []byte("unused"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if code := invoke(t, path, artifacts); code != 1 {
+		// A scenario checks only its own directory of approved images.
+		if code := invoke(t, path, artifacts, "--run", "^parallel$"); code != 1 {
 			t.Fatalf("extra baseline exit %d", code)
 		}
-		if code := approve(t, path, artifacts); code != 0 {
+		if code := approve(t, path, artifacts, "--run", "^parallel$"); code != 0 {
 			t.Fatalf("prune exit %d", code)
 		}
 		if _, err := os.Stat(extra); !os.IsNotExist(err) {
