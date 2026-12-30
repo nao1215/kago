@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/nao1215/kago/internal/artifact"
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/engine"
@@ -101,7 +102,7 @@ func keepRun(artifacts, scenario string, n int) (string, error) {
 	if _, err := os.Stat(from); errors.Is(err, fs.ErrNotExist) {
 		return "", nil
 	}
-	name := fmt.Sprintf("%s.attempt-%d", scenario, n)
+	name := artifact.Attempt(scenario, n)
 	to := filepath.Join(artifacts, name)
 	if err := os.RemoveAll(to); err != nil {
 		return "", err

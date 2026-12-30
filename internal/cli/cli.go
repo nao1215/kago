@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nao1215/kago/internal/artifact"
 	"github.com/nao1215/kago/internal/driver/platform"
 	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/result"
@@ -427,7 +428,7 @@ func walkSpecDir(dir string, add func(string)) error {
 }
 
 func isSpecFile(p string) bool {
-	return strings.HasSuffix(p, ".kago.yaml") || strings.HasSuffix(p, ".kago.yml")
+	return artifact.IsSpec(p)
 }
 
 // statReason drops the path and syscall prefix that the message already names.

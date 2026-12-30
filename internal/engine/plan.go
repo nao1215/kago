@@ -7,20 +7,10 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/nao1215/kago/internal/artifact"
 	"github.com/nao1215/kago/internal/diag"
-	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/spec"
 )
-
-// scenarioLayout places the files of one scenario run: approved images beside
-// the spec under __screens__/<platform>-<width>x<height>[@<scale>]/<scenario>, captured
-// images in the same layout under the artifacts directory, and the trace under
-// <artifacts>/<scenario>. The scenario name alone keys every path, which is
-// why CheckRun rejects a name that repeats in a run or in a spec directory.
-func scenarioLayout(specPath, artifacts, platform string, scale driver.Scale, size []int, scenario string) (baselines, screens, trace string) {
-	shots := filepath.Join("__screens__", fmt.Sprintf("%s-%dx%d%s", platform, size[0], size[1], scale.Suffix()), scenario)
-	return filepath.Join(filepath.Dir(specPath), shots), filepath.Join(artifacts, shots), filepath.Join(artifacts, scenario)
-}
 
 // CheckArtifacts rejects an artifacts directory whose writes land among the
 // approved images of a spec: the artifacts directory, its __screens__ copy or
@@ -39,8 +29,8 @@ func CheckArtifacts(specs []*spec.Spec, artifacts string) error {
 		if err != nil {
 			return err
 		}
-		approved := resolvedPath(filepath.Join(dir, "__screens__"))
-		targets := []string{artifacts, filepath.Join(artifacts, "__screens__")}
+		approved := resolvedPath(filepath.Join(dir, artifact.Screens))
+		targets := []string{artifacts, filepath.Join(artifacts, artifact.Screens)}
 		for _, s := range suite.Scenarios {
 			targets = append(targets, filepath.Join(artifacts, s.Name))
 		}
@@ -113,7 +103,7 @@ func CheckRun(specs []*spec.Spec) error {
 // checkDirectories rejects a scenario name defined by two spec files of one
 // directory, for every directory that holds one of paths. The spec files of a
 // directory share the approved images under __screens__/<platform>/<scenario>
-// (see scenarioLayout), so such scenarios would compare with, overwrite and
+// (see artifact.Layout), so such scenarios would compare with, overwrite and
 // prune each other's images. Every *.kago.yaml and *.kago.yml file of the
 // directory counts, selected for the run or not, and so does every selected
 // file of another name; a file that is not YAML is left to its own run.
@@ -125,7 +115,7 @@ func checkDirectories(paths []string) error {
 		}
 	}
 	for _, dir := range dirs {
-		files, err := filesNamed(dir, ".kago.yaml", ".kago.yml")
+		files, err := filesNamed(dir, artifact.SpecYAML, artifact.SpecYML)
 		if err != nil && !errors.Is(err, fs.ErrPermission) {
 			// The selected files of a directory kago may not list still count.
 			return err

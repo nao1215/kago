@@ -15,6 +15,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/nao1215/kago/internal/artifact"
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/frame"
 	"github.com/nao1215/kago/internal/frame/frametest"
@@ -683,7 +684,7 @@ func TestJEditShotWaitsForDialogLayout(t *testing.T) {
 				continue
 			}
 			opts := Options{Platform: "linux-x11", Artifacts: t.TempDir()}
-			base, _, _ := scenarioLayout(suite.Path, opts.Artifacts, opts.Platform, 0, suite.Resolve(sc).App.Size, sc.Name)
+			base, _, _ := artifact.Layout(suite.Path, opts.Artifacts, opts.Platform, suite.Resolve(sc).App.Size, "", sc.Name)
 			d := &openingDialog{fakeDriver: newFake()}
 			defer close(d.changes)
 			if d.dialog, err = loadPNG(filepath.Join(base, "dialog-open.png")); err != nil {
