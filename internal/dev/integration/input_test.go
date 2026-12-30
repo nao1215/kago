@@ -44,11 +44,13 @@ func TestHeadlessUnicodeDelivery(t *testing.T) {
 	}
 }
 
-// TestHeadlessLateReactionToInput checks that a shot after an input waits
-// for an application that shows its reaction after the settling quiet
-// interval: the test application's d key changes the window 250 ms after it
-// read the key, past a 100 ms quiet interval, to the state y shows at once.
-// On CI, Swing and Qt applications reacted to ctrl-a that late.
+// TestHeadlessLateReactionToInput checks that a shot after an input matches
+// once an application shows its reaction after the settling quiet interval:
+// the test application's d key changes the window 250 ms after it read the
+// key, past a 100 ms quiet interval, to the state x shows at once. On CI,
+// Swing and Qt applications reacted to ctrl-a that late. The drivers' fences
+// already cover this delay locally; the engine's unit test reproduces the
+// late reaction the fences missed on CI.
 func TestHeadlessLateReactionToInput(t *testing.T) {
 	app := os.Getenv("KAGO_TESTAPP")
 	if app == "" {
@@ -65,10 +67,16 @@ func TestHeadlessLateReactionToInput(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("y")
+	write("x")
 	if code := approve(t, path, filepath.Join(dir, "approve")); code != 0 {
 		t.Fatalf("approval exit %d", code)
 	}
+	approved, err := filepath.Glob(filepath.Join(dir, "__screens__", "*", "late", "changed.png"))
+	if err != nil || len(approved) != 1 {
+		t.Fatalf("approved images %v: %v", approved, err)
+	}
+	// The approved image shows the state after the key, which d reaches late.
+	verifyPixel(t, approved[0], color.RGBA{R: 0xd3, G: 0x54, A: 255})
 	write("d")
 	if code := kago(t, []string{"run"}, path, filepath.Join(dir, "check")); code != 0 {
 		t.Fatalf("the shot compared the frame from before the late reaction: exit %d", code)
