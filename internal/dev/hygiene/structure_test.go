@@ -201,7 +201,7 @@ func TestTextKeysGuard(t *testing.T) {
 	guard(t, "K049", "internal/driver/x11/keymap_linux.go", "package d\nvar keys = map[rune]string{'\\t': \"Tab\"}\n")
 	allowed := "package d\nfunc f(r rune) bool { return r == '\\n' }\n"
 	for _, path := range []string{"internal/driver/x11/keymap_linux_test.go", "internal/driver/internal/kit/text.go", "internal/engine/input.go"} {
-		if got := Check(t.TempDir(), path, []byte(allowed)); len(got["K049"]) != 0 {
+		if got := check(t.TempDir(), path, []byte(allowed)); len(got["K049"]) != 0 {
 			t.Fatal("K049 rejected", path, got["K049"])
 		}
 	}
