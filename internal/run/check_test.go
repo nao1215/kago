@@ -1,13 +1,16 @@
-package engine
+package run
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nao1215/kago/internal/diag"
+	"github.com/nao1215/kago/internal/process"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -21,14 +24,14 @@ func TestCheckRun(t *testing.T) {
 	}
 	one := parse("one.kago.yaml", minimalSpec)
 	measured := parse("measured.kago.yaml", strings.Replace(minimalSpec, "- shot: initial", "- {key: x, record: op}", 1))
-	if err := CheckRun([]*spec.Spec{one}); err != nil {
+	if err := checkRun([]*spec.Spec{one}); err != nil {
 		t.Fatal(err)
 	}
 	for want, specs := range map[string][]*spec.Spec{
 		"two.kago.yaml:1: scenario names must be unique across this run: test": {one, parse("two.kago.yaml", minimalSpec)},
 		`other.kago.yaml:1: duplicate metric name "test.`:                      {measured, parse("other.kago.yaml", strings.Replace(strings.Replace(minimalSpec, "name: test", "name: Test", 1), "- shot: initial", "- {key: x, record: op}", 1))},
 	} {
-		err := CheckRun(specs)
+		err := checkRun(specs)
 		if code, _ := diag.Of(err); code != diag.Spec || !strings.Contains(err.Error(), want) {
 			t.Fatalf("want %q, got %v", want, err)
 		}
@@ -50,7 +53,7 @@ func TestCheckRunUnsetEnvironment(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		err = CheckRun([]*spec.Spec{suite})
+		err = checkRun([]*spec.Spec{suite})
 		if code, _ := diag.Of(err); (code == diag.UnsetEnvironment) != want {
 			t.Errorf("%s: %v", patch, err)
 		}
@@ -59,7 +62,7 @@ func TestCheckRunUnsetEnvironment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code, _ := diag.Of(CheckRun([]*spec.Spec{suite})); code != diag.UnsetEnvironment {
+	if code, _ := diag.Of(checkRun([]*spec.Spec{suite})); code != diag.UnsetEnvironment {
 		t.Fatal("type step with an unset variable accepted")
 	}
 	for _, exec := range []string{"'touch ${env:KAGO_TEST_UNSET_RUN}'", "{command: 'touch ${env:KAGO_TEST_UNSET_RUN}', shell: true}"} {
@@ -67,7 +70,7 @@ func TestCheckRunUnsetEnvironment(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if code, _ := diag.Of(CheckRun([]*spec.Spec{suite})); code != diag.UnsetEnvironment {
+		if code, _ := diag.Of(checkRun([]*spec.Spec{suite})); code != diag.UnsetEnvironment {
 			t.Errorf("exec: %s with an unset variable accepted", exec)
 		}
 	}
@@ -129,13 +132,13 @@ func TestCheckArtifacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, artifacts := range []string{specDir, link, filepath.Join(link, "__screens__", "test-8x8"), filepath.Join(specDir, "__screens__", "missing", "deeper"), traced} {
-		err := CheckArtifacts([]*spec.Spec{suite}, artifacts)
+		err := CheckArtifacts([]Job{{Suite: suite}}, artifacts)
 		if code, _ := diag.Of(err); code != diag.Invocation || !strings.Contains(err.Error(), "approved images") {
 			t.Errorf("%s: %v", artifacts, err)
 		}
 	}
 	for _, artifacts := range []string{filepath.Join(dir, ".kago"), filepath.Join(specDir, ".kago"), dir} {
-		if err := CheckArtifacts([]*spec.Spec{suite}, artifacts); err != nil {
+		if err := CheckArtifacts([]Job{{Suite: suite}}, artifacts); err != nil {
 			t.Errorf("%s: %v", artifacts, err)
 		}
 	}
@@ -174,8 +177,8 @@ func TestCheckDirectoriesDecodesNamesAsSpecsDo(t *testing.T) {
 
 // TestDirectoriesNamedLikePatterns reads a spec directory whose name holds
 // the characters of a file name pattern, such as a web framework's [id]
-// route: sibling specs and extra approved images are found there, and an
-// unclosed bracket fails nothing.
+// route: sibling specs are found there, and an unclosed bracket fails
+// nothing. The engine's test of extra approved images reads such a directory too.
 func TestDirectoriesNamedLikePatterns(t *testing.T) {
 	for _, name := range []string{"[id]", "wip[", "a*b"} {
 		dir := filepath.Join(t.TempDir(), name)
@@ -191,12 +194,37 @@ func TestDirectoriesNamedLikePatterns(t *testing.T) {
 		if err := checkDirectories([]string{selected}); err == nil || !strings.Contains(err.Error(), "is also defined at") {
 			t.Errorf("%s: sibling collision: %v", name, err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, "stale.png"), nil, 0600); err != nil {
+	}
+}
+
+// minimalSpec is a spec with one scenario and one shot.
+const minimalSpec = `version: "1"
+app: {command: app, size: [320, 240]}
+scenarios:
+  - name: test
+    steps:
+      - shot: initial
+`
+
+// TestFIFOSiblingSpec skips a sibling spec that is a FIFO with no writer
+// instead of blocking on it.
+func TestFIFOSiblingSpec(t *testing.T) {
+	dir := t.TempDir()
+	selected := filepath.Join(dir, "selected.kago.yaml")
+	if err := os.WriteFile(selected, []byte("version: '1'\napp: {command: app, size: [8, 8]}\nscenarios: [{name: smoke, steps: [{shot: initial}]}]\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := process.Run(context.Background(), "", os.Environ(), "mkfifo", filepath.Join(dir, "blocked.kago.yaml")); err != nil {
+		t.Fatalf("mkfifo: %v: %s", err, out)
+	}
+	done := make(chan error, 1)
+	go func() { done <- checkDirectories([]string{selected}) }()
+	select {
+	case err := <-done:
+		if err != nil {
 			t.Fatal(err)
 		}
-		images := newApprovedImages(dir, "", false)
-		if err := images.extra(); err == nil || !strings.Contains(err.Error(), "extra baseline: "+filepath.Join(dir, "stale.png")) {
-			t.Errorf("%s: extra baseline: %v", name, err)
-		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("blocked past five seconds on the FIFO")
 	}
 }

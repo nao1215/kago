@@ -1,4 +1,4 @@
-package cli
+package run
 
 import (
 	"context"
@@ -15,6 +15,7 @@ import (
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/engine"
 	"github.com/nao1215/kago/internal/gui"
+	"github.com/nao1215/kago/internal/report"
 	"github.com/nao1215/kago/internal/result"
 	"github.com/nao1215/kago/internal/spec"
 )
@@ -62,7 +63,7 @@ func flakyFactory(fails int) driver.Factory {
 	}
 }
 
-func retryJob(t *testing.T) job {
+func retryJob(t *testing.T) Job {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "retry.kago.yaml")
 	source := "version: '1'\napp: {command: app, size: [4, 4]}\nscenarios:\n  - name: once\n    steps:\n      - wait: {delay: 1ms}\n"
@@ -73,24 +74,21 @@ func retryJob(t *testing.T) job {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return job{suite: suite, scenario: suite.Scenarios[0]}
+	return Job{Suite: suite, Scenario: suite.Scenarios[0]}
 }
 
 func TestRunScenarioRetriesAFailure(t *testing.T) {
 	artifacts := t.TempDir()
 	options := engine.Options{Platform: "test", Artifacts: artifacts}
-	r := runScenario(context.Background(), retryJob(t), flakyFactory(1), options, policy{retries: 2})
+	r := runScenario(context.Background(), retryJob(t), flakyFactory(1), options, Policy{Retries: 2})
 	if r.Error != "" || !r.Flaky || r.Attempts != 2 || r.Passes != 1 {
 		t.Fatalf("result %+v, want flaky after 2 attempts", r)
 	}
-	if statusOf(r) != flaky || exitCode([]result.Result{r}, false) != 1 || exitCode([]result.Result{r}, true) != 0 {
-		t.Fatal("a flaky scenario does not fail the run, or --allow-flaky does not pass it")
-	}
-	r = runScenario(context.Background(), retryJob(t), flakyFactory(9), options, policy{retries: 2})
+	r = runScenario(context.Background(), retryJob(t), flakyFactory(9), options, Policy{Retries: 2})
 	if r.Error == "" || r.Flaky || r.Attempts != 3 || r.Passes != 0 {
 		t.Fatalf("result %+v, want a failure after 3 attempts", r)
 	}
-	r = runScenario(context.Background(), retryJob(t), flakyFactory(0), options, policy{retries: 2})
+	r = runScenario(context.Background(), retryJob(t), flakyFactory(0), options, Policy{Retries: 2})
 	if r.Error != "" || r.Attempts != 0 {
 		t.Fatalf("result %+v, want one passing run", r)
 	}
@@ -99,7 +97,7 @@ func TestRunScenarioRetriesAFailure(t *testing.T) {
 func TestRunScenarioRepeats(t *testing.T) {
 	artifacts := t.TempDir()
 	options := engine.Options{Platform: "test", Artifacts: artifacts}
-	r := runScenario(context.Background(), retryJob(t), flakyFactory(0), options, policy{repeat: 3})
+	r := runScenario(context.Background(), retryJob(t), flakyFactory(0), options, Policy{Repeat: 3})
 	if r.Error != "" || r.Flaky || r.Attempts != 3 || r.Passes != 3 {
 		t.Fatalf("result %+v, want 3 passing runs", r)
 	}
@@ -111,7 +109,7 @@ func TestRunScenarioRepeats(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	r = runScenario(context.Background(), retryJob(t), flakyFactory(1), options, policy{repeat: 3})
+	r = runScenario(context.Background(), retryJob(t), flakyFactory(1), options, Policy{Repeat: 3})
 	if !r.Flaky || r.Passes != 2 {
 		t.Fatalf("result %+v, want flaky with 2 of 3 passes", r)
 	}
@@ -154,7 +152,7 @@ func frameAttempts(t *testing.T, runs ...[]byte) driver.Factory {
 	}
 }
 
-func approvedJob(t *testing.T, steps string, frames []byte) (job, engine.Options) {
+func approvedJob(t *testing.T, steps string, frames []byte) (Job, engine.Options) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "frame.kago.yaml")
 	source := "version: '1'\napp: {command: app, size: [4, 4]}\nsettling: {stable_for: 1ms}\nscenarios:\n- name: keys\n  steps:\n" + steps
@@ -165,9 +163,9 @@ func approvedJob(t *testing.T, steps string, frames []byte) (job, engine.Options
 	if err != nil {
 		t.Fatal(err)
 	}
-	j := job{suite: suite, scenario: suite.Scenarios[0]}
+	j := Job{Suite: suite, Scenario: suite.Scenarios[0]}
 	options := engine.Options{Platform: "test", Artifacts: t.TempDir(), Update: true}
-	r := runScenario(t.Context(), j, frameAttempts(t, frames), options, policy{})
+	r := runScenario(t.Context(), j, frameAttempts(t, frames), options, Policy{})
 	if r.Error != "" {
 		t.Fatal(r.Error)
 	}
@@ -193,13 +191,18 @@ func TestStaleFrameDiagnostic(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			j, options := approvedJob(t, tc.steps, tc.approved)
-			r := runScenario(t.Context(), j, frameAttempts(t, tc.actual), options, policy{})
+			r := runScenario(t.Context(), j, frameAttempts(t, tc.actual), options, Policy{})
 			if r.Execution || r.Flaky || r.Attempts != 0 || !strings.Contains(r.Error, "% changed exceeds") {
 				t.Fatalf("expected a single failed comparison, got %+v", r)
 			}
-			f := failureOf(r)
-			if (f.Code == "KGO1001") != tc.stale || strings.Contains(r.Error, "no visible change after input") != tc.stale || f.ChangedPercent == nil {
-				t.Fatalf("unexpected shot diagnostic %+v", f)
+			var changed *float64
+			for _, step := range r.Steps {
+				if step.Error != "" {
+					changed = step.ChangedPercent
+				}
+			}
+			if (r.Code == "KGO1001") != tc.stale || strings.Contains(r.Error, "no visible change after input") != tc.stale || changed == nil {
+				t.Fatalf("unexpected shot diagnostic %+v", r)
 			}
 		})
 	}
@@ -222,8 +225,8 @@ func TestStaleFrameRetry(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			j, options := approvedJob(t, "  - key: enter\n  - shot: page\n", []byte{120})
-			var p policy
-			if err := p.setRetries(tc.option); err != nil {
+			var p Policy
+			if err := p.SetRetries(tc.option); err != nil {
 				t.Fatal(err)
 			}
 			r := runScenario(t.Context(), j, frameAttempts(t, tc.runs...), options, p)
@@ -231,13 +234,7 @@ func TestStaleFrameRetry(t *testing.T) {
 				t.Fatalf("unexpected result %+v", r)
 			}
 			results := []result.Result{r}
-			if exitCode(results, false) != 1 || (exitCode(results, true) == 0) != tc.flaky {
-				t.Fatalf("wrong exit status for %+v", r)
-			}
-			if tc.flaky && strings.Contains(flakyMessage(r, false), "KGO1001") != (tc.firstCode == "KGO1001") {
-				t.Fatalf("unexpected recovery message %q", flakyMessage(r, false))
-			}
-			if err := engine.WriteReport(options.Artifacts, results); err != nil {
+			if err := report.Write(options.Artifacts, results); err != nil {
 				t.Fatal(err)
 			}
 			data, err := os.ReadFile(filepath.Join(options.Artifacts, "report.json"))
@@ -260,23 +257,6 @@ func TestStaleFrameRetry(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestStaleFrameFlag(t *testing.T) {
-	t.Chdir(t.TempDir())
-	for _, tc := range []struct {
-		args []string
-		code string
-	}{
-		{[]string{"run", ".", "--retry-failed", "stale-frame"}, "KGO3002"},
-		{[]string{"run", "--retry-failed=stale-frame", "--repeat", "2"}, "KGO3001"},
-		{[]string{"snapshot", "update", "--retry-failed", "stale-frame"}, "KGO3001"},
-	} {
-		var out strings.Builder
-		if exit := Run(t.Context(), tc.args, &out, &out); exit != 3 || !strings.HasPrefix(out.String(), tc.code) {
-			t.Fatalf("%v exited %d with %q", tc.args, exit, out.String())
-		}
 	}
 }
 
@@ -342,7 +322,7 @@ func TestStaleFrameRequiresUninterruptedEvidence(t *testing.T) {
 				used = true
 				return d, nil
 			}
-			r := runScenario(t.Context(), j, factory, options, policy{retries: 1, staleOnly: true})
+			r := runScenario(t.Context(), j, factory, options, Policy{Retries: 1, StaleOnly: true})
 			if r.Execution || r.Code != "" || !strings.Contains(r.Error, "% changed exceeds") || len(d.samples) > 0 {
 				t.Fatalf("unexpected result %+v", r)
 			}

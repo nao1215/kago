@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/nao1215/kago/internal/artifact"
+	"github.com/nao1215/kago/internal/fsutil"
 	"github.com/nao1215/kago/internal/process"
 	"github.com/nao1215/kago/internal/spec"
 )
@@ -41,10 +43,6 @@ type outputMark struct {
 	offset int
 }
 
-// applicationLog is the name of the application's output in a scenario's
-// artifacts directory.
-const applicationLog = "application.log"
-
 // writeApplicationLog writes what the application wrote to its standard
 // output and error during the scenario, with a line where each step started
 // and its time on the flight recording's clock, so a run's output can be read
@@ -54,7 +52,7 @@ func (e *execution) writeApplicationLog() error {
 	if output == "" {
 		return nil
 	}
-	return writeBytes(e.evidence.path(applicationLog), []byte(markSteps(output, e.evidence.marks)))
+	return fsutil.WriteBytes(e.evidence.path(artifact.ApplicationLog), []byte(markSteps(output, e.evidence.marks)))
 }
 
 // markSteps inserts a line before the output of each step. The output keeps

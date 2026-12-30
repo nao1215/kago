@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nao1215/kago/internal/artifact"
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/process"
 	"github.com/nao1215/kago/internal/spec"
@@ -46,7 +47,7 @@ func TestWaitOutputWaitsForTheApplicationToWrite(t *testing.T) {
 				}
 				// The passed scenario keeps the output, with where each step started.
 				// #nosec G304 -- The log is in the test's artifacts directory.
-				log, err := os.ReadFile(filepath.Join(options.Artifacts, "test", applicationLog))
+				log, err := os.ReadFile(filepath.Join(options.Artifacts, "test", artifact.ApplicationLog))
 				if err != nil || !regexp.MustCompile(`(?s)^--- kago: step 1 at [0-9]+ms ---\n.*saved 3 files\n.*--- kago: step 2 at`).Match(log) {
 					t.Fatalf("application log %q: %v", log, err)
 				}

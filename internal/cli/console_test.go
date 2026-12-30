@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/result"
+	"github.com/nao1215/kago/internal/run"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -126,7 +127,7 @@ func TestFailureBlocks(t *testing.T) {
 }
 
 func TestWriteReport(t *testing.T) {
-	jobs := []job{{suite: &spec.Spec{Suite: spec.Suite{Name: "demo"}}}, {suite: &spec.Spec{}}}
+	jobs := []run.Job{{Suite: &spec.Spec{Suite: spec.Suite{Name: "demo"}}}, {Suite: &spec.Spec{}}}
 	results := []result.Result{{Name: "ok", Spec: "a.kago.yaml"}, {Name: "bad", Spec: "b.kago.yaml", Error: "changed"}}
 	var out bytes.Buffer
 	dir := filepath.Join(string(filepath.Separator), "trace")

@@ -11,6 +11,7 @@ import (
 
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/result"
+	"github.com/nao1215/kago/internal/run"
 )
 
 // The machine reports follow atago's --report json, junit, gha and tap: the
@@ -63,20 +64,20 @@ func parseFormat(value string) (reportFormat, error) {
 type suiteResult struct {
 	label   string
 	path    string
-	jobs    []job
+	jobs    []run.Job
 	results []result.Result
 }
 
 // groupSuites groups the results by spec file in the order the files were selected.
-func groupSuites(jobs []job, results []result.Result) []suiteResult {
+func groupSuites(jobs []run.Job, results []result.Result) []suiteResult {
 	var suites []suiteResult
 	index := map[string]int{}
 	for i, j := range jobs {
-		at, ok := index[j.suite.Path]
+		at, ok := index[j.Suite.Path]
 		if !ok {
 			at = len(suites)
-			index[j.suite.Path] = at
-			suites = append(suites, suiteResult{label: j.suite.Suite.Name, path: filepath.ToSlash(j.suite.Path)})
+			index[j.Suite.Path] = at
+			suites = append(suites, suiteResult{label: j.Suite.Suite.Name, path: filepath.ToSlash(j.Suite.Path)})
 		}
 		suites[at].jobs = append(suites[at].jobs, j)
 		suites[at].results = append(suites[at].results, results[i])
@@ -114,7 +115,7 @@ func (s suiteResult) duration() time.Duration {
 }
 
 // renderReport writes a machine report for format to w.
-func renderReport(w io.Writer, format reportFormat, jobs []job, results []result.Result, s summary) error {
+func renderReport(w io.Writer, format reportFormat, jobs []run.Job, results []result.Result, s summary) error {
 	suites := groupSuites(jobs, results)
 	switch format {
 	case formatJSON:
@@ -137,12 +138,12 @@ func renderReport(w io.Writer, format reportFormat, jobs []job, results []result
 // diagCode finds the diagnostic code an execution error starts with.
 var diagCode = regexp.MustCompile(`^KGO\d{4}`)
 
-type artifact struct{ role, path string }
+type evidenceFile struct{ role, path string }
 
 // evidence lists a step's shot images in atago's role order.
-func evidence(t *result.Trace) []artifact {
-	var out []artifact
-	for _, a := range []artifact{{"approved", t.Approved}, {"actual", t.Actual}, {"diff", t.Diff}} {
+func evidence(t *result.Trace) []evidenceFile {
+	var out []evidenceFile
+	for _, a := range []evidenceFile{{"approved", t.Approved}, {"actual", t.Actual}, {"diff", t.Diff}} {
 		if a.path != "" {
 			out = append(out, a)
 		}
@@ -184,8 +185,8 @@ func ghaText(suites []suiteResult, dir string, allowFlaky bool) string {
 	total, updated := 0, 0
 	for _, s := range suites {
 		for i, r := range s.results {
-			title := scenarioLabel(s.jobs[i].suite, r.Name)
-			location := fmt.Sprintf("file=%s,line=%d", ghaEscapeProp(s.path), s.jobs[i].line)
+			title := scenarioLabel(s.jobs[i].Suite, r.Name)
+			location := fmt.Sprintf("file=%s,line=%d", ghaEscapeProp(s.path), s.jobs[i].Line)
 			switch statusOf(r) {
 			case failed:
 				_, _ = fmt.Fprintf(&b, "::error %s,title=%s::%s\n", location, ghaEscapeProp(title), ghaEscapeData(firstLine(r.Error)+" — "+oneLine(detailText(r, dir))))
@@ -278,7 +279,7 @@ func tapText(suites []suiteResult, dir string, allowFlaky bool) string {
 	for _, s := range suites {
 		for i, r := range s.results {
 			n++
-			name := tapInline(scenarioLabel(s.jobs[i].suite, r.Name))
+			name := tapInline(scenarioLabel(s.jobs[i].Suite, r.Name))
 			updated += r.SnapshotsUpdated
 			if statusOf(r) == flaky && allowFlaky {
 				_, _ = fmt.Fprintf(&b, "ok %d - %s # flaky\n", n, name)

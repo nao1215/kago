@@ -1,4 +1,4 @@
-package engine
+package run
 
 import (
 	"errors"
@@ -7,20 +7,11 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/nao1215/kago/internal/artifact"
 	"github.com/nao1215/kago/internal/diag"
-	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/fsutil"
 	"github.com/nao1215/kago/internal/spec"
 )
-
-// scenarioLayout places the files of one scenario run: approved images beside
-// the spec under __screens__/<platform>-<width>x<height>[@<scale>]/<scenario>, captured
-// images in the same layout under the artifacts directory, and the trace under
-// <artifacts>/<scenario>. The scenario name alone keys every path, which is
-// why CheckRun rejects a name that repeats in a run or in a spec directory.
-func scenarioLayout(specPath, artifacts, platform string, scale driver.Scale, size []int, scenario string) (baselines, screens, trace string) {
-	shots := filepath.Join("__screens__", fmt.Sprintf("%s-%dx%d%s", platform, size[0], size[1], scale.Suffix()), scenario)
-	return filepath.Join(filepath.Dir(specPath), shots), filepath.Join(artifacts, shots), filepath.Join(artifacts, scenario)
-}
 
 // CheckArtifacts rejects an artifacts directory whose writes land among the
 // approved images of a spec: the artifacts directory, its __screens__ copy or
@@ -29,18 +20,18 @@ func scenarioLayout(specPath, artifacts, platform string, scale driver.Scale, si
 // there would replace approved images, or create missing ones, in a run that
 // does not approve, and then compare equal to themselves. It runs before any
 // scenario writes.
-func CheckArtifacts(specs []*spec.Spec, artifacts string) error {
+func CheckArtifacts(jobs []Job, artifacts string) error {
 	artifacts, err := filepath.Abs(artifacts)
 	if err != nil {
 		return err
 	}
-	for _, suite := range specs {
+	for _, suite := range suites(jobs) {
 		dir, err := filepath.Abs(filepath.Dir(suite.Path))
 		if err != nil {
 			return err
 		}
-		approved := resolvedPath(filepath.Join(dir, "__screens__"))
-		targets := []string{artifacts, filepath.Join(artifacts, "__screens__")}
+		approved := resolvedPath(filepath.Join(dir, artifact.Screens))
+		targets := []string{artifacts, filepath.Join(artifacts, artifact.Screens)}
 		for _, s := range suite.Scenarios {
 			targets = append(targets, filepath.Join(artifacts, s.Name))
 		}
@@ -71,12 +62,12 @@ func resolvedPath(path string) string {
 	}
 }
 
-// CheckRun rejects guarded ${env:NAME} references to unset variables, and
+// checkRun rejects guarded ${env:NAME} references to unset variables, and
 // scenario names and metric names that repeat across the specs of one run or
 // among the spec files of one directory: the layout keys every artifact and
 // approved image by the scenario name alone, and the metrics output keys every
 // metric by its name.
-func CheckRun(specs []*spec.Spec) error {
+func checkRun(specs []*spec.Spec) error {
 	paths := make([]string, len(specs))
 	for i, s := range specs {
 		paths[i] = s.Path
@@ -113,7 +104,7 @@ func CheckRun(specs []*spec.Spec) error {
 // checkDirectories rejects a scenario name defined by two spec files of one
 // directory, for every directory that holds one of paths. The spec files of a
 // directory share the approved images under __screens__/<platform>/<scenario>
-// (see scenarioLayout), so such scenarios would compare with, overwrite and
+// (see artifact.Layout), so such scenarios would compare with, overwrite and
 // prune each other's images. Every *.kago.yaml and *.kago.yml file of the
 // directory counts, selected for the run or not, and so does every selected
 // file of another name; a file that is not YAML is left to its own run.
@@ -125,7 +116,7 @@ func checkDirectories(paths []string) error {
 		}
 	}
 	for _, dir := range dirs {
-		files, err := filesNamed(dir, ".kago.yaml", ".kago.yml")
+		files, err := fsutil.FilesNamed(dir, artifact.SpecYAML, artifact.SpecYML)
 		if err != nil && !errors.Is(err, fs.ErrPermission) {
 			// The selected files of a directory kago may not list still count.
 			return err
@@ -139,7 +130,7 @@ func checkDirectories(paths []string) error {
 		defined := map[string]string{}
 		for _, file := range files {
 			// A sibling that cannot be read, such as a FIFO, is left to its own run.
-			data, err := readRegular(file, unbounded)
+			data, err := fsutil.ReadRegular(file, fsutil.Unbounded)
 			if err != nil {
 				continue
 			}

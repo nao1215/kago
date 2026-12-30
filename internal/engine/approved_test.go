@@ -78,3 +78,22 @@ func TestApprovedImagesExtra(t *testing.T) {
 		}
 	}
 }
+
+// TestApprovedImagesExtraInADirectoryNamedLikeAPattern finds an extra
+// approved image in a directory whose name holds the characters of a file
+// name pattern, such as a web framework's [id] route.
+func TestApprovedImagesExtraInADirectoryNamedLikeAPattern(t *testing.T) {
+	for _, name := range []string{"[id]", "wip[", "a*b"} {
+		dir := filepath.Join(t.TempDir(), name)
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			continue // Windows has no such name.
+		}
+		if err := os.WriteFile(filepath.Join(dir, "stale.png"), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		images := newApprovedImages(dir, "", false)
+		if err := images.extra(); err == nil || !strings.Contains(err.Error(), "extra baseline: "+filepath.Join(dir, "stale.png")) {
+			t.Errorf("%s: extra baseline: %v", name, err)
+		}
+	}
+}

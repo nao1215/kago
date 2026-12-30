@@ -11,6 +11,7 @@ import (
 
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/frame"
+	"github.com/nao1215/kago/internal/fsutil"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -50,7 +51,7 @@ func (e *execution) copiedPicture(name string) (driver.Clipboard, error) {
 	if err != nil {
 		return driver.Clipboard{}, err
 	}
-	data, err := readRegular(path, maxPicture)
+	data, err := fsutil.ReadRegular(path, maxPicture)
 	if err != nil {
 		return driver.Clipboard{}, fmt.Errorf("clipboard.image: %w", err)
 	}

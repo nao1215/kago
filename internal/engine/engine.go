@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/nao1215/kago/internal/artifact"
 	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/result"
 	"github.com/nao1215/kago/internal/spec"
@@ -96,7 +97,7 @@ func Run(ctx context.Context, suite *spec.Spec, scenario spec.Scenario, factory 
 		e.scale = scaled.Scale()
 	}
 	// The images of a scale other than 100% have a directory of their own.
-	baselines, screens, artifacts := scenarioLayout(e.suite.Path, e.options.Artifacts, e.options.Platform, e.scale, e.app.Size, e.scenario.Name)
+	baselines, screens, artifacts := artifact.Layout(e.suite.Path, e.options.Artifacts, e.options.Platform, e.app.Size, e.scale.Suffix(), e.scenario.Name)
 	e.images = newApprovedImages(baselines, screens, e.options.Update)
 	e.evidence.dir, e.evidence.scenario = artifacts, e.scenario.Name
 	e.attach(device)

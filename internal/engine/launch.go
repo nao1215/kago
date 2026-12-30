@@ -48,7 +48,7 @@ func (e *execution) fixture(f spec.Fixture) error {
 		if err != nil {
 			return err
 		}
-		data, err = readRegular(from, unbounded)
+		data, err = fsutil.ReadRegular(from, fsutil.Unbounded)
 		if err != nil {
 			return fmt.Errorf("fixture %q: copy from %q: %w", f.Path, f.From, err)
 		}
@@ -278,7 +278,7 @@ func (w *workdir) readProbe(path string, limit int64) (data []byte, absent strin
 	if err != nil {
 		return nil, "", errors.Join(err, file.Close())
 	}
-	data, err = readLimited(file, path, limit)
+	data, err = fsutil.ReadLimited(file, path, limit)
 	return data, "", err
 }
 
@@ -302,7 +302,7 @@ func (w *workdir) write(path string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	return escaped(path, writeIn(w.root, name, func(out io.Writer) error {
+	return escaped(path, fsutil.WriteIn(w.root, name, func(out io.Writer) error {
 		_, err := out.Write(data)
 		return err
 	}))

@@ -11,6 +11,7 @@ import (
 
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/result"
+	"github.com/nao1215/kago/internal/run"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -132,10 +133,10 @@ type summary struct {
 
 // writeReport writes a block for every failed, errored or forcibly stopped
 // scenario, then atago's tally line and the trace location.
-func writeReport(w *output, jobs []job, results []result.Result, s summary) {
+func writeReport(w *output, jobs []run.Job, results []result.Result, s summary) {
 	var b strings.Builder
 	for i, r := range results {
-		writeDetail(&b, s, jobs[i].suite, r)
+		writeDetail(&b, s, jobs[i].Suite, r)
 	}
 	writeSummary(&b, s, results)
 	_, _ = fmt.Fprintf(&b, "Trace: %s\n", filepath.Join(s.dir, "report.html"))

@@ -94,7 +94,7 @@ func buildJUnit(suites []suiteResult, dir string, allowFlaky bool) junitTestsuit
 			ts.Name = s.path
 		}
 		for i, r := range s.results {
-			tc := junitTestcase{SystemOut: timingText(r), Name: r.Name, File: s.path, Line: s.jobs[i].line, Time: junitSeconds(r.Duration.Seconds())}
+			tc := junitTestcase{SystemOut: timingText(r), Name: r.Name, File: s.path, Line: s.jobs[i].Line, Time: junitSeconds(r.Duration.Seconds())}
 			switch statusOf(r) {
 			case failed:
 				tc.Failure = &junitMessage{Message: firstLine(r.Error), Body: detailText(r, dir)}

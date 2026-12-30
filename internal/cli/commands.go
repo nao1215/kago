@@ -6,6 +6,7 @@ import (
 	"io"
 
 	"github.com/nao1215/kago/internal/diag"
+	"github.com/nao1215/kago/internal/run"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -49,7 +50,7 @@ func format(args []string, out, stderr *output) int {
 	if *resolved {
 		print = spec.FormatResolved
 	}
-	files, err := specTargets(paths)
+	files, err := run.Files(paths)
 	if err != nil {
 		return emit(stderr, diag.Ensure(err, diag.Selection))
 	}

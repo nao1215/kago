@@ -7,25 +7,17 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"io/fs"
-	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"runtime/debug"
-	"slices"
-	"strconv"
-	"strings"
-	"sync"
 	"time"
 
 	"github.com/nao1215/kago/internal/driver/platform"
-	"github.com/nao1215/kago/internal/gui"
+	"github.com/nao1215/kago/internal/report"
 	"github.com/nao1215/kago/internal/result"
-	"github.com/nao1215/kago/internal/spec"
+	"github.com/nao1215/kago/internal/run"
 
 	"github.com/nao1215/kago/internal/diag"
-	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/engine"
 )
 
@@ -150,9 +142,9 @@ func dispatch(ctx context.Context, args []string, out, stderr *output) int {
 		if len(args) < 2 || args[1] != "update" {
 			return emit(stderr, diag.Invocation.Errorf("usage: kago snapshot update [paths]"))
 		}
-		return run(ctx, "kago snapshot update", args[2:], true, out, stderr)
+		return runSpecs(ctx, "kago snapshot update", args[2:], true, out, stderr)
 	case "run":
-		return run(ctx, "kago run", args[1:], false, out, stderr)
+		return runSpecs(ctx, "kago run", args[1:], false, out, stderr)
 	default:
 		return emit(stderr, diag.Invocation.Errorf("unknown command %q", args[0]))
 	}
@@ -170,34 +162,24 @@ const maxDefaultParallel = 4
 // half of them, at least one and at most maxDefaultParallel.
 func defaultParallel(cpus int) int { return max(1, min(cpus/2, maxDefaultParallel)) }
 
-// selectJobs keeps the jobs whose scenario names match the --run regular
-// expression; an empty one keeps every job, and one that keeps none is an
-// invocation error, so a mistyped name does not pass an empty run.
-func selectJobs(jobs []job, pattern string) ([]job, error) {
-	if pattern == "" {
-		return jobs, nil
+// checkPolicy rejects --retry-failed and --repeat values that cannot run
+// together, or with kago snapshot update.
+func checkPolicy(p run.Policy, update bool) error {
+	if p.Retries < 0 || p.Repeat < 1 {
+		return diag.Invocation.Errorf("--retry-failed takes a nonnegative count or stale-frame. --repeat must be at least 1")
 	}
-	re, err := regexp.Compile(pattern)
-	if err != nil {
-		return nil, diag.Invocation.Errorf("--run: %w", err)
+	if p.StaleOnly && p.Repeat > 1 {
+		return diag.Invocation.Errorf("--retry-failed stale-frame cannot be combined with --repeat above 1")
 	}
-	kept := slices.DeleteFunc(slices.Clone(jobs), func(j job) bool { return !re.MatchString(j.scenario.Name) })
-	if len(kept) == 0 {
-		return nil, diag.Invocation.Errorf("--run %q matches no scenario name", pattern)
+	if update && (p.Retries > 0 || p.Repeat > 1) {
+		return diag.Invocation.Errorf("--retry-failed and --repeat apply to kago run; kago snapshot update approves what one run captures")
 	}
-	return kept, nil
+	return nil
 }
 
-type job struct {
-	suite    *spec.Spec
-	scenario spec.Scenario
-	// line is the scenario's line in its spec file.
-	line int
-}
-
-// run executes the selected specs; with update it approves the captured
+// runSpecs executes the selected specs; with update it approves the captured
 // checkpoints instead of comparing them, as kago snapshot update.
-func run(ctx context.Context, command string, args []string, update bool, out, stderr *output) int {
+func runSpecs(ctx context.Context, command string, args []string, update bool, out, stderr *output) int {
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	parallel := flags.Int("parallel", defaultParallel(runtime.NumCPU()), "isolated concurrent scenarios")
@@ -205,13 +187,13 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	keep := flags.Bool("keep-shots", false, "keep passing captured PNGs")
 	metrics := flags.String("metrics-out", "", "write himorime metrics and force serial execution")
 	artifacts := flags.String("artifacts-dir", ".kago", "trace report directory")
-	report := flags.String("report", string(formatConsole), "report format written to stdout")
+	reportFlag := flags.String("report", string(formatConsole), "report format written to stdout")
 	display := flags.String("display", platform.DisplayX11, "Linux display server: x11 or wayland")
 	block := flags.Bool("block-input", false, "block the keyboard and mouse while scenarios run (Windows, elevated)")
-	var p policy
-	flags.Func("retry-failed", "retry any failure N times or one possible stale frame once", p.setRetries)
+	var p run.Policy
+	flags.Func("retry-failed", "retry any failure N times or one possible stale frame once", p.SetRetries)
 	allowFlaky := flags.Bool("allow-flaky", false, "pass the run when scenarios are flaky")
-	flags.IntVar(&p.repeat, "repeat", 1, "run every scenario N times to find flaky ones")
+	flags.IntVar(&p.Repeat, "repeat", 1, "run every scenario N times to find flaky ones")
 	only := flags.String("run", "", "run only the scenarios whose names match this regular expression")
 	paths, err := parseAnywhere(flags, args)
 	if err != nil {
@@ -224,16 +206,10 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	if *parallel < 1 {
 		return emit(stderr, diag.Invocation.Errorf("--parallel must be positive"))
 	}
-	if p.retries < 0 || p.repeat < 1 {
-		return emit(stderr, diag.Invocation.Errorf("--retry-failed takes a nonnegative count or stale-frame. --repeat must be at least 1"))
+	if err := checkPolicy(p, update); err != nil {
+		return emit(stderr, err)
 	}
-	if p.staleOnly && p.repeat > 1 {
-		return emit(stderr, diag.Invocation.Errorf("--retry-failed stale-frame cannot be combined with --repeat above 1"))
-	}
-	if update && (p.retries > 0 || p.repeat > 1) {
-		return emit(stderr, diag.Invocation.Errorf("--retry-failed and --repeat apply to kago run; kago snapshot update approves what one run captures"))
-	}
-	format, err := parseFormat(*report)
+	format, err := parseFormat(*reportFlag)
 	if err != nil {
 		return emit(stderr, err)
 	}
@@ -246,22 +222,22 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	if *parallel, err = parallelism(selected, *parallel, set["parallel"], *metrics != ""); err != nil {
 		return emit(stderr, err)
 	}
-	jobs, err := loadJobs(paths, selected.Display)
+	jobs, err := run.Load(paths, selected.Display)
 	if err != nil {
 		return emit(stderr, diag.Ensure(err, diag.Selection))
 	}
-	if jobs, err = selectJobs(jobs, *only); err != nil {
+	if jobs, err = run.Select(jobs, *only); err != nil {
 		return emit(stderr, err)
 	}
 	dir, err := filepath.Abs(*artifacts)
 	if err != nil {
 		return emit(stderr, diag.Invocation.Errorf("%w", err))
 	}
-	if err := engine.CheckArtifacts(suites(jobs), dir); err != nil {
+	if err := run.CheckArtifacts(jobs, dir); err != nil {
 		return emit(stderr, diag.Ensure(err, diag.Invocation))
 	}
 	if *metrics != "" {
-		if err := engine.CheckMetrics(*metrics); err != nil {
+		if err := report.CheckMetrics(*metrics); err != nil {
 			return emit(stderr, diag.Output.Errorf("metrics: %w", err))
 		}
 	}
@@ -271,14 +247,14 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 		progress = newProgress(out)
 	}
 	start := time.Now()
-	results := execute(ctx, jobs, *parallel, selected.Factory, engine.Options{Platform: selected.Name, Update: update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir}, p, progress.scenario)
+	results := run.Execute(ctx, jobs, *parallel, selected.Factory, engine.Options{Platform: selected.Name, Update: update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir}, p, progress.scenario)
 	elapsed := time.Since(start)
 	progress.done()
-	if err := engine.WriteReport(dir, results); err != nil {
+	if err := report.Write(dir, results); err != nil {
 		return emit(stderr, diag.Output.Errorf("%w", err))
 	}
 	if *metrics != "" {
-		if err := engine.WriteMetrics(*metrics, results); err != nil {
+		if err := report.WriteMetrics(*metrics, results); err != nil {
 			return emit(stderr, diag.Output.Errorf("metrics: %w", err))
 		}
 	}
@@ -313,149 +289,6 @@ func exitCode(results []result.Result, allowFlaky bool) int {
 		}
 	}
 	return code
-}
-
-// execute runs the jobs on parallel workers and calls finished with each
-// result as its scenario ends, in completion order.
-func execute(ctx context.Context, jobs []job, parallel int, factory driver.Factory, options engine.Options, p policy, finished func(result.Result)) []result.Result {
-	results := make([]result.Result, len(jobs))
-	queue := make(chan int)
-	var workers sync.WaitGroup
-	for range min(parallel, len(jobs)) {
-		workers.Go(func() {
-			for i := range queue {
-				j := jobs[i]
-				results[i] = runScenario(ctx, j, factory, options, p)
-				finished(results[i])
-			}
-		})
-	}
-	for i := range jobs {
-		queue <- i
-	}
-	close(queue)
-	workers.Wait()
-	return results
-}
-
-// suites returns the specs of jobs, each once, in job order.
-func suites(jobs []job) []*spec.Spec {
-	var out []*spec.Spec
-	for _, j := range jobs {
-		if !slices.Contains(out, j.suite) {
-			out = append(out, j.suite)
-		}
-	}
-	return out
-}
-
-// loadJobs loads every selected spec, with its coordinate expressions
-// evaluated for display, before any scenario runs.
-func loadJobs(paths []string, display gui.Display) ([]job, error) {
-	files, err := specTargets(paths)
-	if err != nil {
-		return nil, err
-	}
-	specs := make([]*spec.Spec, 0, len(files))
-	lines := make([][]int, 0, len(files))
-	for _, path := range files {
-		suite, located, err := spec.LoadLines(path, display)
-		if err != nil {
-			return nil, err
-		}
-		specs = append(specs, suite)
-		lines = append(lines, located)
-	}
-	if err := engine.CheckRun(specs); err != nil {
-		return nil, err
-	}
-	var jobs []job
-	for i, suite := range specs {
-		for k, s := range suite.Scenarios {
-			jobs = append(jobs, job{suite, s, lines[i][k]})
-		}
-	}
-	return jobs, nil
-}
-
-// collectSpecFiles resolves targets the way atago does: a file is taken as
-// given, a directory is searched recursively with no directory skipped, a
-// trailing "..." is tolerated, and the result keeps the given order without duplicates.
-func collectSpecFiles(targets []string) ([]string, error) {
-	seen := map[string]bool{}
-	var out []string
-	add := func(p string) {
-		if !seen[p] {
-			seen[p] = true
-			out = append(out, p)
-		}
-	}
-	for _, t := range targets {
-		t = strings.TrimSuffix(t, "...")
-		t = strings.TrimSuffix(t, string(os.PathSeparator))
-		if t == "" {
-			t = "."
-		}
-		info, err := os.Stat(t)
-		if err != nil {
-			return nil, fmt.Errorf("cannot access %q: %w", t, statReason(err))
-		}
-		if !info.IsDir() {
-			add(filepath.Clean(t))
-			continue
-		}
-		if err := walkSpecDir(t, add); err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
-}
-
-// walkSpecDir collects every spec file under dir. The separator after dir
-// makes the walk enter a dir that is a symbolic link; without it WalkDir
-// takes the link for a file and finds nothing.
-func walkSpecDir(dir string, add func(string)) error {
-	return filepath.WalkDir(dir+string(filepath.Separator), func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return fmt.Errorf("cannot search %q for spec files: %w", dir, err)
-		}
-		if !d.IsDir() && isSpecFile(path) {
-			add(filepath.Clean(path))
-		}
-		return nil
-	})
-}
-
-func isSpecFile(p string) bool {
-	return strings.HasSuffix(p, ".kago.yaml") || strings.HasSuffix(p, ".kago.yml")
-}
-
-// statReason drops the path and syscall prefix that the message already names.
-func statReason(err error) error {
-	var pe *fs.PathError
-	if errors.As(err, &pe) {
-		return pe.Err
-	}
-	return err
-}
-
-// specTargets defaults to the current directory and refuses an empty selection.
-func specTargets(targets []string) ([]string, error) {
-	if len(targets) == 0 {
-		targets = []string{"."}
-	}
-	files, err := collectSpecFiles(targets)
-	if err != nil {
-		return nil, err
-	}
-	if len(files) == 0 {
-		quoted := make([]string, len(targets))
-		for i, t := range targets {
-			quoted[i] = strconv.Quote(t)
-		}
-		return nil, fmt.Errorf("no *.kago.yaml (or *.kago.yml) files found in %s", strings.Join(quoted, ", "))
-	}
-	return files, nil
 }
 
 // parallelism returns how many scenarios a run starts at once: parallel,

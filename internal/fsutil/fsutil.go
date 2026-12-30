@@ -1,5 +1,8 @@
-// Package fsutil holds file system operations whose behavior differs by
-// operating system in a way kago has to absorb.
+// Package fsutil holds the file system operations kago does in one way
+// everywhere: the atomic, private replacement of an output, the open of a
+// file for reading that does not block on a FIFO, and the removal of a
+// directory, whose behavior differs by operating system in a way kago has
+// to absorb.
 //
 // Its only wait is Windows deletion's: a file or directory stays in use for
 // a moment after the process that held it ended, as Go's testing package
