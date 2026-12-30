@@ -114,17 +114,7 @@ func (s *session) stillShown(ctx context.Context, w appWindow) bool {
 // stack returns target and then, bottom to top, the shown windows above it,
 // the frontmost first in windows, that overlap its client area.
 func stack(target appWindow, windows []appWindow) []appWindow {
-	above := windows
-	if i := slices.IndexFunc(windows, func(w appWindow) bool { return w.id == target.id }); i >= 0 {
-		above = windows[:i]
-	}
-	layers := []appWindow{target}
-	for _, w := range slices.Backward(above) {
-		if w.shown && w.frame.Overlaps(target.client) {
-			layers = append(layers, w)
-		}
-	}
-	return layers
+	return kit.Stack(target, windows, func(w appWindow) bool { return w.id == target.id }, func(w appWindow) bool { return w.shown && w.frame.Overlaps(target.client) })
 }
 
 // shoot captures the frame of w, without its shadow, as RGBA of the
