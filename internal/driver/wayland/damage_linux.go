@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"sync/atomic"
 
-	"github.com/nao1215/kago/internal/driver/linuxhost"
+	"github.com/nao1215/kago/internal/driver/internal/linuxhost"
 	"github.com/nao1215/kago/internal/wlwire"
 )
 

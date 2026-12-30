@@ -12,6 +12,7 @@ import (
 
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/internal/kit"
 	"github.com/nao1215/kago/internal/gui"
 )
 
@@ -44,7 +45,7 @@ func (s *session) checkScale(ctx context.Context) (display, error) {
 		d   display
 		err error
 	}
-	got, err := driver.Call(ctx, windowServer, func() read {
+	got, err := kit.Call(ctx, windowServer, func() read {
 		d, err := mainDisplay()
 		return read{d, err}
 	})

@@ -15,7 +15,8 @@ import (
 
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
-	"github.com/nao1215/kago/internal/driver/linuxhost"
+	"github.com/nao1215/kago/internal/driver/internal/kit"
+	"github.com/nao1215/kago/internal/driver/internal/linuxhost"
 	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/process"
 	"github.com/nao1215/kago/internal/wlwire"
@@ -262,7 +263,7 @@ const ipcSocket = "sway-ipc.sock"
 // waitSockets waits for sway's Wayland display and IPC sockets in the
 // private runtime directory.
 func (s *session) waitSockets(ctx context.Context) (display, ipcPath string, err error) {
-	err = driver.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
+	err = kit.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		select {
 		case <-s.Compositor.Done():
 			return false, errors.Join(errors.New("sway exited during startup: "+s.Log.String()), s.Compositor.Wait())
@@ -288,7 +289,7 @@ func (s *session) waitSockets(ctx context.Context) (display, ipcPath string, err
 
 // awaitOutput waits until the output has the size the session asked for.
 func (s *session) awaitOutput(ctx context.Context) error {
-	return driver.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
+	return kit.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		root, err := s.ipc.tree(ctx)
 		if err != nil {
 			return false, err

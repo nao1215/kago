@@ -61,29 +61,21 @@ func TestSleep(t *testing.T) { rule(t, "K002") }
 func TestSleepGuard(t *testing.T) {
 	guard(t, "K002", "internal/engine/engine.go", "package engine\nimport clock \"time\"\nfunc f(){clock.Sleep(1)}")
 	for _, timer := range []string{"NewTicker(1)", "Tick(1)", "NewTimer(1)", "After(1)"} {
-		guard(t, "K002", "internal/driver/linux/window_linux.go", "package linux\nimport \"time\"\nvar _ = time."+timer)
+		guard(t, "K002", "internal/driver/x11/window_linux.go", "package x11\nimport \"time\"\nvar _ = time."+timer)
 		guard(t, "K002", "internal/driver/wayland/session_linux.go", "package wayland\nimport \"time\"\nvar _ = time."+timer)
 		guard(t, "K002", "internal/driver/windows/window_windows.go", "package windows\nimport \"time\"\nvar _ = time."+timer)
 	}
 	guard(t, "K002", "internal/driver/driver.go", "package driver\nimport \"time\"\nvar _ = time.NewTicker(1)")
 	guard(t, "K002", "internal/driver/macos/input_darwin.go", "package macos\nimport \"time\"\nvar _ = time.NewTimer(1)")
-	if got := Check(t.TempDir(), pollFile, []byte("package driver\nimport \"time\"\nvar _ = time.NewTicker(1)")); len(got["K002"]) != 0 {
+	if got := Check(t.TempDir(), pollFile, []byte("package kit\nimport \"time\"\nvar _ = time.NewTicker(1)")); len(got["K002"]) != 0 {
 		t.Fatal("K002 rejected the poll helper", got["K002"])
 	}
 	for _, wait := range []string{"<-time.After(d)", "t := time.NewTimer(d); <-t.C", "time.AfterFunc(d, func() {})", "for range time.Tick(d) {}"} {
 		guard(t, "K002", "internal/engine/shot.go", "package engine\nimport \"time\"\nfunc (e *execution) shot(d time.Duration) { "+wait+" }")
 	}
-	const driverImport = "\"github.com/nao1215/kago/internal/driver\""
-	for _, call := range []string{"driver.Poll(ctx, d, nil, nil)", "driver.Pause(ctx, d)"} {
-		guard(t, "K002", "internal/engine/launch.go", "package engine\nimport (\"context\"; \"time\"; "+driverImport+")\nfunc f(ctx context.Context, d time.Duration) { _ = "+call+" }")
-	}
-	guard(t, "K002", "internal/engine/launch.go", "package engine\nimport (\"context\"; \"time\"; dev "+driverImport+")\nfunc f(ctx context.Context, d time.Duration) { _ = dev.Pause(ctx, d) }")
-	guard(t, "K002", "internal/engine/launch.go", "package engine\nimport (\"context\"; \"time\"; . "+driverImport+")\nfunc f(ctx context.Context, d time.Duration) { _ = Pause(ctx, d) }")
-	if got := Check(t.TempDir(), "internal/driver/linux/window_linux.go", []byte("package linux\nimport (\"context\"; \"time\"; "+driverImport+")\nfunc f(ctx context.Context, d time.Duration) { _ = driver.Pause(ctx, d) }")); len(got["K002"]) != 0 {
+	const kitImport = "\"github.com/nao1215/kago/internal/driver/internal/kit\""
+	if got := Check(t.TempDir(), "internal/driver/x11/window_linux.go", []byte("package x11\nimport (\"context\"; \"time\"; "+kitImport+")\nfunc f(ctx context.Context, d time.Duration) { _ = kit.Pause(ctx, d) }")); len(got["K002"]) != 0 {
 		t.Fatal("K002 rejected a driver's own wait", got["K002"])
-	}
-	if got := Check(t.TempDir(), "internal/engine/launch_test.go", []byte("package engine\nimport (\"context\"; \"time\"; "+driverImport+")\nfunc f(ctx context.Context, d time.Duration) { _ = driver.Pause(ctx, d) }")); len(got["K002"]) != 0 {
-		t.Fatal("K002 rejected a test's wait", got["K002"])
 	}
 	for name := range engineTimers {
 		if got := Check(t.TempDir(), "internal/engine/wait.go", []byte("package engine\nimport \"time\"\nfunc "+name+"(d time.Duration) { t := time.NewTimer(d); <-t.C }")); len(got["K002"]) != 0 {
@@ -159,7 +151,7 @@ func TestArchitectureContract(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	files := map[string]string{"internal/spec/spec.go": "package spec\n", "internal/engine/engine.go": "package engine\n", "internal/driver/linux/linux.go": "package linux\n", "internal/process/process.go": "package process\n", "internal/dev/testapp/main.go": "package main\n", "internal/dev/integration/integration.go": "package integration\n", "internal/dev/hygiene/hygiene.go": "package hygiene\n"}
+	files := map[string]string{"internal/spec/spec.go": "package spec\n", "internal/engine/engine.go": "package engine\n", "internal/driver/x11/x11.go": "package x11\n", "internal/process/process.go": "package process\n", "internal/dev/testapp/main.go": "package main\n", "internal/dev/integration/integration.go": "package integration\n", "internal/dev/hygiene/hygiene.go": "package hygiene\n"}
 	write := func(path, data string) {
 		target := filepath.Join(tmp, path)
 		if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
@@ -252,7 +244,7 @@ func TestDepguardContract(t *testing.T) {
 func TestSizeLimits(t *testing.T) { rule(t, "K024") }
 func TestSizeLimitsGuard(t *testing.T) {
 	for _, limit := range []string{"8192", "32_000_000"} {
-		guard(t, "K024", "internal/driver/linux/capture_linux.go", "package linux\nfunc ok(w int) bool { return w <= "+limit+" }")
+		guard(t, "K024", "internal/driver/x11/capture_linux.go", "package x11\nfunc ok(w int) bool { return w <= "+limit+" }")
 		guard(t, "K024", "internal/driver/driver.go", "package driver\nconst side = "+limit)
 	}
 }
@@ -265,7 +257,7 @@ func TestPlatformWiringGuard(t *testing.T) {
 			for _, header := range []string{"", "//go:build e2e\n\n", "//go:build " + family.goos + " || freebsd\n\n", "//go:build e2e && (linux || windows)\n\n"} {
 				guard(t, "K025", "internal/cli/cli.go", header+"package cli\nimport _ \""+imp+"\"\n")
 			}
-			for path, header := range map[string]string{"internal/cli/platform_" + family.goos + ".go": "", "internal/dev/integration/integration.go": "//go:build e2e && " + family.goos + "\n\n"} {
+			for path, header := range map[string]string{"internal/driver/platform/platform_" + family.goos + ".go": "", "internal/dev/integration/integration.go": "//go:build e2e && " + family.goos + "\n\n"} {
 				if got := Check(t.TempDir(), path, []byte(header+"package cli\nimport _ \""+imp+"\"\n")); len(got["K025"]) != 0 {
 					t.Fatal("K025 rejected a file of its system", path, got["K025"])
 				}
@@ -273,7 +265,7 @@ func TestPlatformWiringGuard(t *testing.T) {
 		}
 	}
 	// A Linux file importing the Windows driver is still wired wrong.
-	guard(t, "K025", "internal/cli/platform_linux.go", "package cli\nimport _ \""+importPath("internal/driver/windows/")+"\"\n")
+	guard(t, "K025", "internal/driver/platform/platform_linux.go", "package platform\nimport _ \""+importPath("internal/driver/windows/")+"\"\n")
 }
 
 // TestDriverFamiliesGuard proves that a new driver directory left out of
@@ -282,8 +274,8 @@ func TestPlatformWiringGuard(t *testing.T) {
 func TestDriverFamiliesGuard(t *testing.T) {
 	files := fstest.MapFS{
 		"internal/driver/driver.go":                   {},
-		"internal/driver/linux/linux_linux.go":        {},
-		"internal/driver/linux/linux_linux_test.go":   {},
+		"internal/driver/x11/x11_linux.go":            {},
+		"internal/driver/x11/x11_linux_test.go":       {},
 		"internal/driver/wlroots/session_linux.go":    {},
 		"internal/driver/darwin/darwin_darwin.go":     {},
 		"internal/driver/portable/portable.go":        {},
@@ -292,11 +284,11 @@ func TestDriverFamiliesGuard(t *testing.T) {
 		"internal/driver/win/session_windows.go":      {},
 		"internal/driver/win/session_windows_test.go": {},
 	}
-	issues := CheckDriverFamily(files, "linux", []string{"internal/driver/linux/", "internal/driver/wlroots/"})
+	issues := CheckDriverFamily(files, "linux", []string{"internal/driver/x11/", "internal/driver/wlroots/"})
 	if len(issues) != 0 {
 		t.Fatal("the matching list rejected:", issues)
 	}
-	issues = CheckDriverFamily(files, "linux", []string{"internal/driver/linux/", "internal/driver/portable/"})
+	issues = CheckDriverFamily(files, "linux", []string{"internal/driver/x11/", "internal/driver/portable/"})
 	if len(issues) != 2 || !strings.HasPrefix(issues[0], "internal/driver/wlroots/ ") || !strings.HasPrefix(issues[1], "internal/driver/portable/ ") {
 		t.Fatal("a missing or wrong entry accepted:", issues)
 	}
@@ -305,6 +297,14 @@ func TestDriverFamiliesGuard(t *testing.T) {
 	}
 	if issues := CheckDriverFamily(files, "windows", nil); len(issues) != 1 || !strings.HasPrefix(issues[0], "internal/driver/win/ holds only windows files") {
 		t.Fatal("a Windows driver missing from its family accepted:", issues)
+	}
+	files["internal/driver/internal/host/host_linux.go"] = &fstest.MapFile{}
+	files["internal/driver/internal/kit/kit.go"] = &fstest.MapFile{}
+	if issues := CheckDriverFamily(files, "linux", []string{"internal/driver/x11/", "internal/driver/wlroots/"}); len(issues) != 1 || !strings.HasPrefix(issues[0], "internal/driver/internal/host/ holds only linux files") {
+		t.Fatal("a Linux part under driver/internal missing from its family accepted:", issues)
+	}
+	if issues := CheckDriverFamily(files, "linux", []string{"internal/driver/x11/", "internal/driver/wlroots/", "internal/driver/internal/host/"}); len(issues) != 0 {
+		t.Fatal("the list with the part under driver/internal rejected:", issues)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/importer"
@@ -69,12 +70,12 @@ func checkPlatformTerms(path string, f *ast.File, add func(string, string)) {
 	})
 }
 
-// unixPackage names signals; a driver reaches it through driver.Stop.
+// unixPackage names signals; a driver reaches it through kit.Stop.
 const unixPackage = "golang.org/x/sys/unix"
 
 // checkDriverParity rejects, in a driver, a driver.Exit it builds, a signal
 // it names with unix.SignalName and an exit status it reads with OwnStatus:
-// driver.Stop and process.Child.Ended do all three for every driver, so they
+// kit.Stop and process.Child.Ended do all three for every driver, so they
 // report an application's end alike.
 func checkDriverParity(path string, f *ast.File, add func(string, string)) {
 	if strings.HasSuffix(path, "_test.go") || familyOf(path) == nil {
@@ -93,41 +94,46 @@ func checkDriverParity(path string, f *ast.File, add func(string, string)) {
 		switch v := n.(type) {
 		case *ast.CompositeLit:
 			if isExit(v.Type) {
-				add("K034", "builds driver.Exit; return driver.Stop's")
+				add("K034", "builds driver.Exit; return kit.Stop's")
 			}
 		case *ast.ValueSpec:
 			if isExit(v.Type) {
-				add("K034", "declares a driver.Exit; return driver.Stop's")
+				add("K034", "declares a driver.Exit; return kit.Stop's")
 			}
 		case *ast.SelectorExpr:
 			if x, ok := v.X.(*ast.Ident); ok && aliases[x.Name] == unixPackage && v.Sel.Name == "SignalName" {
-				add("K034", "names a signal with unix.SignalName; driver.Stop reports it")
+				add("K034", "names a signal with unix.SignalName; kit.Stop reports it")
 			}
 			if v.Sel.Name == "OwnStatus" {
-				add("K034", "reads the exit status with OwnStatus; driver.Stop reports it")
+				add("K034", "reads the exit status with OwnStatus; kit.Stop reports it")
 			}
 		}
 		return true
 	})
 }
 
-// driverDir holds the driver contract and, one directory each, the drivers.
-const driverDir = "internal/driver/"
+// driverDirs hold, one directory each, the drivers and the parts only the
+// drivers import.
+var driverDirs = []string{"internal/driver/", "internal/driver/internal/"}
 
 // CheckDriverFamily compares listed, the driver directories of goos that
-// K002 and K025 cover, with the directories under driverDir of fsys whose Go
+// K002 and K025 cover, with the directories under driverDirs of fsys whose Go
 // files all build only for goos, and reports each one missing from either side.
 func CheckDriverFamily(fsys fs.FS, goos string, listed []string) []string {
-	entries, err := fs.ReadDir(fsys, strings.TrimSuffix(driverDir, "/"))
-	if err != nil {
-		return []string{err.Error()}
+	var dirs []string
+	for _, parent := range driverDirs {
+		entries, err := fs.ReadDir(fsys, strings.TrimSuffix(parent, "/"))
+		if err != nil && (parent == driverDirs[0] || !errors.Is(err, fs.ErrNotExist)) {
+			return []string{err.Error()}
+		}
+		for _, entry := range entries {
+			if entry.IsDir() {
+				dirs = append(dirs, parent+entry.Name()+"/")
+			}
+		}
 	}
 	var found []string
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-		dir := driverDir + entry.Name() + "/"
+	for _, dir := range dirs {
 		files, err := fs.Glob(fsys, dir+"*.go")
 		if err != nil {
 			return []string{err.Error()}
@@ -236,7 +242,7 @@ func UncalledMethods(fset *token.FileSet, files []*ast.File, imports types.Impor
 			if !ok {
 				continue
 			}
-			// A type constraint, such as driver.Application, holds no value,
+			// A type constraint, such as the application constraint of kit.Stop, holds no value,
 			// so no driver implements it as part of the contract.
 			contract, ok := typeName.Type().Underlying().(*types.Interface)
 			if !ok || !contract.IsMethodSet() {
@@ -277,17 +283,17 @@ func checkHostOS(path string, f *ast.File, add func(string, string)) {
 }
 
 // checkDragPath rejects a drag interpolated by hand in a driver, a product
-// over the step counter i divided by the step count: driver.DragPath gives
+// over the step counter i divided by the step count: kit.DragPath gives
 // every driver the same points.
 func checkDragPath(path string, f *ast.File, add func(string, string)) {
-	if strings.HasSuffix(path, "_test.go") || !strings.HasPrefix(path, "internal/driver/") || path == "internal/driver/drag.go" {
+	if strings.HasSuffix(path, "_test.go") || !strings.HasPrefix(path, "internal/driver/") || path == "internal/driver/internal/kit/drag.go" {
 		return
 	}
 	isI := func(e ast.Expr) bool { id, ok := e.(*ast.Ident); return ok && id.Name == "i" }
 	ast.Inspect(f, func(n ast.Node) bool {
 		if q, ok := n.(*ast.BinaryExpr); ok && q.Op == token.QUO {
 			if m, ok := q.X.(*ast.BinaryExpr); ok && m.Op == token.MUL && (isI(m.X) || isI(m.Y)) {
-				add("K042", "interpolates a drag by hand; move through driver.DragPath")
+				add("K042", "interpolates a drag by hand; move through kit.DragPath")
 			}
 		}
 		return true

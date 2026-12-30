@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nao1215/kago/internal/driver/platform"
 	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/spec"
 
@@ -204,7 +205,7 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	metrics := flags.String("metrics-out", "", "write himorime metrics and force serial execution")
 	artifacts := flags.String("artifacts-dir", ".kago", "trace report directory")
 	report := flags.String("report", string(formatConsole), "report format written to stdout")
-	display := flags.String("display", displayX11, "Linux display server: x11 or wayland")
+	display := flags.String("display", platform.DisplayX11, "Linux display server: x11 or wayland")
 	block := flags.Bool("block-input", false, "block the keyboard and mouse while scenarios run (Windows, elevated)")
 	var p policy
 	flags.Func("retry-failed", "retry any failure N times or one possible stale frame once", p.setRetries)
@@ -237,17 +238,14 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 	}
 	set := map[string]bool{}
 	flags.Visit(func(f *flag.Flag) { set[f.Name] = true })
-	selected, err := platformDriver(platformOptions{display: *display, displaySet: set["display"], blockInput: *block})
+	selected, err := platform.Select(platform.Options{Display: *display, DisplaySet: set["display"], BlockInput: *block})
 	if err != nil {
 		return emit(stderr, err)
 	}
-	if *metrics != "" || selected.serial && !set["parallel"] {
-		*parallel = 1
+	if *parallel, err = parallelism(selected, *parallel, set["parallel"], *metrics != ""); err != nil {
+		return emit(stderr, err)
 	}
-	if selected.serial && *parallel > 1 {
-		return emit(stderr, diag.Invocation.Errorf("--parallel %d: this driver sends real input to the one interactive desktop, so it runs one scenario at a time; run specs in parallel as separate CI jobs, such as a job matrix", *parallel))
-	}
-	jobs, err := loadJobs(paths, selected.display)
+	jobs, err := loadJobs(paths, selected.Display)
 	if err != nil {
 		return emit(stderr, diag.Ensure(err, diag.Selection))
 	}
@@ -272,7 +270,7 @@ func run(ctx context.Context, command string, args []string, update bool, out, s
 		progress = newProgress(out)
 	}
 	start := time.Now()
-	results := execute(ctx, jobs, *parallel, selected.factory, engine.Options{Platform: selected.name, Update: update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir}, p, progress.scenario)
+	results := execute(ctx, jobs, *parallel, selected.Factory, engine.Options{Platform: selected.Name, Update: update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir}, p, progress.scenario)
 	elapsed := time.Since(start)
 	progress.done()
 	if err := engine.WriteReport(dir, results); err != nil {
@@ -459,31 +457,18 @@ func specTargets(targets []string) ([]string, error) {
 	return files, nil
 }
 
-// platformOptions are the run options that select and configure a driver.
-type platformOptions struct {
-	// display is --display; displaySet reports that the command line gave it.
-	display    string
-	displaySet bool
-	// blockInput is --block-input.
-	blockInput bool
+// parallelism returns how many scenarios a run starts at once: parallel,
+// or 1 when metrics are written or a serial driver runs without --parallel.
+// A serial driver refuses more than one.
+func parallelism(selected platform.Selected, parallel int, given, metrics bool) (int, error) {
+	if metrics || selected.Serial && !given {
+		parallel = 1
+	}
+	if selected.Serial && parallel > 1 {
+		return 0, diag.Invocation.Errorf("--parallel %d: this driver sends real input to the one interactive desktop, so it runs one scenario at a time; run specs in parallel as separate CI jobs, such as a job matrix", parallel)
+	}
+	return parallel, nil
 }
-
-// platform is the driver a run uses.
-type platform struct {
-	// name is the baseline namespace of the driver's approved images.
-	name    string
-	factory driver.Factory
-	// serial reports a driver that drives one shared desktop, one scenario at a time.
-	serial bool
-	// display is the key of the driver's values in a spec's vars.
-	display gui.Display
-}
-
-// The --display values: the Linux display server a run drives.
-const (
-	displayX11     = "x11"
-	displayWayland = "wayland"
-)
 
 // emit writes err to w and returns its exit code; an error without a
 // diagnostic is an internal error.

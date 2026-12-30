@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/nao1215/kago/internal/driver"
-	"github.com/nao1215/kago/internal/driver/linuxhost"
+	"github.com/nao1215/kago/internal/driver/internal/kit"
+	"github.com/nao1215/kago/internal/driver/internal/linuxhost"
 )
 
 // Wayland has no request a client answers after it handled its input, as
@@ -63,7 +63,7 @@ func (s *session) awaitHandled(ctx context.Context) error {
 	samples := []cpuSample{{at: time.Now()}}
 	wait, cancel := context.WithTimeout(ctx, handleWait)
 	defer cancel()
-	err = driver.Poll(wait, linuxhost.PollInterval, func() (bool, error) {
+	err = kit.Poll(wait, linuxhost.PollInterval, func() (bool, error) {
 		now := cpuTimes("/proc", members)
 		last := samples[len(samples)-1]
 		samples = append(samples, cpuSample{at: time.Now(), ns: last.ns + cpuGrowth(before, now)})

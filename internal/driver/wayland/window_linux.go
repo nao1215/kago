@@ -11,7 +11,8 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
-	"github.com/nao1215/kago/internal/driver/linuxhost"
+	"github.com/nao1215/kago/internal/driver/internal/kit"
+	"github.com/nao1215/kago/internal/driver/internal/linuxhost"
 	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/process"
 )
@@ -180,7 +181,7 @@ func (s *session) fit(ctx context.Context, id int64) error {
 	}
 	want := rect{Width: s.Width, Height: s.Height}
 	var got rect
-	err := driver.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
+	err := kit.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		v, ok, err := s.view(ctx, id)
 		if err != nil || !ok {
 			return false, err
@@ -225,7 +226,7 @@ func (s *session) SelectWindow(ctx context.Context, target gui.Window) error {
 			return fmt.Errorf("unknown window selection %q", target)
 		}
 		var views []node
-		return driver.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
+		return kit.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 			var err error
 			if views, err = s.applicationViews(ctx); err != nil {
 				return false, err
@@ -288,7 +289,7 @@ func (s *session) ActiveClient() uint64 {
 // output first.
 func (s *session) target(ctx context.Context) (rect, error) {
 	var v node
-	err := driver.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
+	err := kit.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		found, ok, err := s.locate(ctx)
 		if err != nil || ok {
 			v = found
@@ -318,7 +319,7 @@ func (s *session) target(ctx context.Context) (rect, error) {
 // Stop asks the application's windows to close unless the engine asked
 // the application to quit, waits for its process group, then signals it.
 func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, error) {
-	return driver.Stop(ctx, s.App, quit, closeRequest, func() (int, error) { return s.closeWindows(ctx) })
+	return kit.Stop(ctx, s.App, quit, closeRequest, func() (int, error) { return s.closeWindows(ctx) })
 }
 
 // closeWindows sends the close request to the windows of the application's

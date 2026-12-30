@@ -28,14 +28,14 @@ var Decisions = []Decision{
 	{"K045", "exported-use", "Two reviews of the code found product packages exporting names no other package used, so a caller could start to depend on what was meant to stay inside; deadcode does not see them because the package itself calls them", "Unexport the name, or list it in .exported-allow with the reason it stays exported", "TestExportedUse/TestExportedUseGuard"},
 	{"K044", "regular-open", "The spec and the engine each opened files for reading without blocking and checked for a regular file, in two copies that could drift", "Open a file by name for reading through fsutil.OpenRegular", "TestRegularOpen/TestRegularOpenGuard"},
 	{"K043", "struct-size", "A struct past 16 fields holds several responsibilities, as the drivers' sessions and the test application's clients came to, and every field it gains makes the split harder", "Split the struct by responsibility; list a struct whose fields mirror an outside vocabulary in mirrorStructs with the reason", "TestStructSize/TestStructSizeGuard"},
-	{"K042", "drag-path", "Every driver moved a drag through the same five points, written out in each; a change to one would have made drags differ between systems", "Move through driver.DragPath instead of interpolating the drag in the driver", "TestDragPathRule/TestDragPathRuleGuard"},
+	{"K042", "drag-path", "Every driver moved a drag through the same five points, written out in each; a change to one would have made drags differ between systems", "Move through kit.DragPath instead of interpolating the drag in the driver", "TestDragPathRule/TestDragPathRuleGuard"},
 	{"K041", "host-os", "The unit tests run on Linux only, so a spec or engine branch on runtime.GOOS for Windows or macOS went untested; the private home and the shell of shell: true take the system from a host value instead", "Read the system through the host in internal/spec/platform.go and pass it to a function a test can call for every system", "TestHostOS/TestHostOSGuard"},
 	{"K040", "gui-workflows", "A workflow that ran kago against applications with a plain build left its drivers' code out of the coverage number, and without a weekly run a changed runner image first broke an unrelated pull request", "Build kago with make build-cover, upload GOCOVERDIR as a coverage-* artifact, add the workflow to coverage.yml's list and give it a weekly schedule", "TestGUIWorkflows/TestGUIWorkflowsGuard"},
 	{"K039", "output-quote", "A message that quoted the application's whole output could carry the megabyte a Log retains, while the engine quoted its last 500 bytes", "Quote the end of the output with Log.Tail or process.Tail(text, process.QuoteLimit) instead of passing appLog.String() to a format call", "TestOutputQuote/TestOutputQuoteGuard"},
 	{"K038", "step-walk", "Code that walked steps by hand and listed the input fields of a step missed the inputs of a burst, so a new step that holds others is walked in one place", "Walk steps with spec.EachStep and tell an input by Step.Input().Kind instead of reading Repeat.Steps or the key, type, click, move, drag and wheel fields", "TestStepWalk/TestStepWalkGuard"},
 	{"K037", "doc-examples", "A spec example in a hand-written document that no longer loads teaches users a spec kago rejects, so every yaml block says how it is verified and is loaded as kago run loads it", "Mark the block on the line above with <!-- verify: spec -->, <!-- verify: spec invalid -->, <!-- verify: part --> or <!-- verify: none: REASON -->, and correct an example that fails", "TestDocExamples/TestDocExamplesGuard"},
 	{"K035", "identical-shots", "Two shots of a scenario with input between them whose approved images hold the same pixels do not check that input, as the foot spec's click and wheel once did not; scan-shots warns about each such pair", "Make the input change what the second shot shows, or drop the shot that repeats the first", "TestInputBetweenShots/TestIdenticalShotsGuard"},
-	{"K034", "driver-parity", "Every driver stops an application and reports its end the same way, so the close grace, the signals and the exit status are handled once, in driver.Stop and process.Child.Ended", "Pass the driver's close request to driver.Stop and return its driver.Exit", "TestDriverParity/TestDriverParityGuard"},
+	{"K034", "driver-parity", "Every driver stops an application and reports its end the same way, so the close grace, the signals and the exit status are handled once, in kit.Stop and process.Child.Ended", "Pass the driver's close request to kit.Stop and return its driver.Exit", "TestDriverParity/TestDriverParityGuard"},
 	{"K036", "inspect-keys", "Every driver's state for --debug-steps and the flight recording names the same things with the same keys, so a trace reads alike on every system", "Add the key to the driver's Inspect, or to inspectKeys in internal/dev/hygiene/inspect.go when every driver gains it", "TestInspectKeys/TestInspectKeysGuard"},
 	{"K033", "platform-terms", "The spec, engine and diagnostics hold for every driver, so their messages, meanings and repairs do not name one driver's display stack", "Let the driver report the detail, as driver.Exit names the close request and a driver's error names its missing programs, and word the shared text without it", "TestPlatformTerms/TestPlatformTermsGuard"},
 	{"K032", "driver-methods", "Every method of the driver contract is called by the engine, so a new driver implements nothing unused", "Call the method from the engine, or remove it from the interface and keep it private to the driver that needs it", "TestDriverMethods/TestDriverMethodsGuard"},
@@ -45,7 +45,7 @@ var Decisions = []Decision{
 	{"K030", "expansion-table", "Word.Expands is the one list of fields whose ${name} references expand, so parsing checks exactly the fields running expands", "Expand through execution.expandField with the key as a literal, and set Expands on that word", "TestExpansionTable/TestExpansionTableGuard"},
 	{"K029", "checked-kinds", "Every value reaching a driver was checked while parsing, so a typo fails at load time and not inside a driver", "Give the kind a check in the kind table, or list it in uncheckedKinds with the reason free text is enough", "TestCheckedKinds/TestCheckedKindsGuard"},
 	{"K028", "wait-condition", "Which condition a wait selects is decided in one place, so execution and measurement cannot disagree", "Branch on Wait.Condition() instead of the Wait fields delay, stable_for, screen, file and output", "TestWaitCondition/TestWaitConditionGuard"},
-	{"K025", "platform-wiring", "Only a system's own builds import its drivers (Linux: linux, linuxhost, wayland; Windows: windows; macOS: macos), so kago still builds for every system", "Import a driver from a file named for its system (_linux.go, _windows.go, _darwin.go) or whose build constraint requires that system", "TestPlatformWiring/TestPlatformWiringGuard/TestDriverFamiliesGuard"},
+	{"K025", "platform-wiring", "Only a system's own builds import its drivers (Linux: x11, linuxhost, wayland; Windows: windows; macOS: macos), so kago still builds for every system", "Import a driver from a file named for its system (_linux.go, _windows.go, _darwin.go) or whose build constraint requires that system", "TestPlatformWiring/TestPlatformWiringGuard/TestDriverFamiliesGuard"},
 	{"K024", "size-limits", "The client and frame size limits are named once in the vocabulary the spec and the drivers share", "Use gui.MaxSide, gui.MaxPixels or gui.CheckSize", "TestSizeLimits/TestSizeLimitsGuard"},
 	{"K023", "atago-alignment", "A key kago shares with atago keeps atago's kind and meaning unless an exception says why, a key atago lacks records why a GUI test needs it, meanings do not name atago, and schema/atago-alignment.txt shows both meanings for review", "Rename the key to atago's word, or record the counterpart, exception or kago-only reason in atago.go, then run go tool kagodev generate", "TestAtagoAlignment/TestAtagoAlignmentGuard/TestAtagoKeysGuard/TestAtagoSnapshot"},
 	{"K022", "decision-tests", "Every decision names test functions that exist", "Correct the Tests list of the decision", "TestDecisionTests/TestDecisionTestsGuard"},
@@ -64,7 +64,7 @@ var Decisions = []Decision{
 	{"K011", "vocabulary-coverage", "Every key is exercised by an E2E spec that CI runs, so no key ships untested", "Exercise the key in a spec under e2e/", "TestVocabularyCoverage/TestVocabularyCoverageGuard"},
 	{"K012", "vocabulary-golden", "Vocabulary changes must be reviewable, and schema/since.json names the release of every key and diagnostic the website lists", "Run go tool kagodev generate and review schema/vocabulary.txt and schema/since.json", "TestVocabularyGolden/TestVocabularyGoldenGuard/TestSince/TestSinceGuard"},
 	{"K001", "dependencies", "Application code is parseable and lives under internal; package edges are checked only by go-arch-lint and external bans only by depguard", "Fix the syntax or move the package under internal; change edges in .go-arch-lint.yml and bans in .golangci.yml", "TestDependencies/TestDependenciesGuard/TestArchitectureContract/TestDepguardContract"},
-	{"K002", "sleep", "Engine waits must observe events, so its only timers are the ones a spec asks for (wait.delay, a settling quiet interval, a file's or screen's stable_for), and the drivers of each system poll in one place", "Use notifications, or driver.Poll and driver.Pause in internal/driver/poll.go", "TestSleep/TestSleepGuard/TestDriverFamiliesGuard"},
+	{"K002", "sleep", "Engine waits must observe events, so its only timers are the ones a spec asks for (wait.delay, a settling quiet interval, a file's or screen's stable_for), and the drivers of each system poll in one place", "Use notifications, or kit.Poll and kit.Pause in internal/driver/internal/kit/poll.go", "TestSleep/TestSleepGuard/TestDriverFamiliesGuard"},
 	{"K004", "cgo", "kago builds without a C toolchain on every system: the Windows driver calls Win32 through golang.org/x/sys/windows and the macOS driver calls the system frameworks through purego", "Call the system through golang.org/x/sys or purego instead of cgo", "TestCGO/TestCGOGuard"},
 	{"K005", "comments", "Comments use direct English", "Remove filler, stock phrases, non-English text and emoji", "TestComments/TestCommentsGuard"},
 	{"K006", "test-names", "Tests belong to their implementation; the end-to-end tests in internal/dev/integration name the area of the binary they cover; test functions are named in CamelCase like the rest of kago", "Extend the matching implementation test file, and name the test without underscores", "TestNames/TestNamesGuard"},
@@ -173,14 +173,13 @@ type driverFamily struct {
 // driverFamilies lists the drivers by system. Scan fails when a family's
 // directories differ from the driver directories holding only its files.
 var driverFamilies = []driverFamily{
-	{goos: "linux", dirs: []string{"internal/driver/linux/", "internal/driver/linuxhost/", "internal/driver/wayland/"}},
+	{goos: "linux", dirs: []string{"internal/driver/x11/", "internal/driver/internal/linuxhost/", "internal/driver/wayland/"}},
 	{goos: "windows", dirs: []string{"internal/driver/windows/"}},
 	{goos: "darwin", dirs: []string{"internal/driver/macos/"}},
 }
 
-// pollFile holds driver.Poll and driver.Pause, the only timers of every
-// driver.
-const pollFile = "internal/driver/poll.go"
+// pollFile holds kit.Poll and kit.Pause, the only timers of every driver.
+const pollFile = "internal/driver/internal/kit/poll.go"
 
 // familyOf returns the driver family whose package holds path, nil for none.
 func familyOf(path string) *driverFamily {
@@ -202,13 +201,10 @@ var timers = map[string]bool{"NewTicker": true, "Tick": true, "NewTimer": true, 
 // holdScreen times a screen wait's stable_for.
 var engineTimers = map[string]bool{"waitDuration": true, "settle": true, "newFileWait": true, "holdScreen": true}
 
-// driverWaits are the driver helpers that wait a fixed time: in the engine
-// they are fixed waits as much as a timer is.
-var driverWaits = map[string]bool{"Poll": true, "Pause": true}
-
 // checkWaits rejects time.Sleep outside pollFile, timers in a driver
-// outside pollFile, and timers and the driver's waits in the engine outside
-// engineTimers.
+// outside pollFile, and timers in the engine outside engineTimers. The
+// engine cannot call kit.Poll or kit.Pause: kit is internal to the drivers,
+// so the compiler refuses the import.
 func checkWaits(path string, aliases map[string]string, f *ast.File, add func(string, string)) {
 	if path == pollFile {
 		return
@@ -216,13 +212,6 @@ func checkWaits(path string, aliases map[string]string, f *ast.File, add func(st
 	production := !strings.HasSuffix(path, "_test.go")
 	driver := production && strings.HasPrefix(path, "internal/driver/")
 	engine := production && strings.HasPrefix(path, "internal/engine/")
-	if engine {
-		for _, imp := range f.Imports {
-			if imp.Name != nil && imp.Name.Name == "." && stringLit(imp.Path) == driverPackage {
-				add("K002", "dot-imported driver hides driver.Poll and driver.Pause")
-			}
-		}
-	}
 	for _, decl := range f.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
 		allowed := ok && engineTimers[fn.Name.Name]
@@ -235,10 +224,6 @@ func checkWaits(path string, aliases map[string]string, f *ast.File, add func(st
 			if !ok {
 				return true
 			}
-			if engine && !allowed && aliases[ident.Name] == driverPackage && driverWaits[s.Sel.Name] {
-				add("K002", "driver."+s.Sel.Name+" in the engine is a fixed wait; wait on a change notification, a file or an approved image")
-				return true
-			}
 			if aliases[ident.Name] != "time" {
 				return true
 			}
@@ -246,7 +231,7 @@ func checkWaits(path string, aliases map[string]string, f *ast.File, add func(st
 			case s.Sel.Name == "Sleep":
 				add("K002", "time.Sleep outside polling fallback")
 			case driver && timers[s.Sel.Name]:
-				add("K002", "time."+s.Sel.Name+" outside poll; use driver.Poll or driver.Pause in "+pollFile)
+				add("K002", "time."+s.Sel.Name+" outside poll; use kit.Poll or kit.Pause in "+pollFile)
 			case engine && !allowed && timers[s.Sel.Name]:
 				add("K002", "time."+s.Sel.Name+" is a fixed wait; wait on a change notification, a file or an approved image")
 			}

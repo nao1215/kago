@@ -17,6 +17,7 @@ import (
 
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/internal/kit"
 	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/process"
 )
@@ -84,7 +85,7 @@ type session struct {
 	sel     selection
 	// sampling runs watch, which signals Changes, as the monitor's window
 	// events and interrupt do.
-	sampling driver.Watch
+	sampling kit.Watch
 	closed   chan struct{}
 }
 
@@ -102,7 +103,7 @@ func New(ctx context.Context, width, height int, options Options) (driver.Driver
 	if err != nil {
 		return nil, diag.Platform.Errorf("reading the display scale: %w", err)
 	}
-	s := &session{width: width, height: height, dpi: dpi, scale: driver.ScaleOfDPI(dpi), timeout: driver.OperationTimeout(ctx), options: options, appLog: process.NewLog(), sampling: driver.NewWatch(), closed: make(chan struct{})}
+	s := &session{width: width, height: height, dpi: dpi, scale: driver.ScaleOfDPI(dpi), timeout: driver.OperationTimeout(ctx), options: options, appLog: process.NewLog(), sampling: kit.NewWatch(), closed: make(chan struct{})}
 	if s.job, err = newJob(); err != nil {
 		return nil, err
 	}
@@ -186,11 +187,11 @@ func (s *session) Memory(ctx context.Context) (rss uint64, err error) {
 const closeRequest = "WM_CLOSE"
 
 // Stop posts closeRequest to the application's shown windows unless the
-// engine asked it to quit, then ends it as driver.Stop does: it terminates
+// engine asked it to quit, then ends it as kit.Stop does: it terminates
 // the job after the grace. It still runs after human input stopped the
 // session, so the application ends the same way.
 func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, error) {
-	return driver.Stop(ctx, s.app, quit, closeRequest, s.closeWindows)
+	return kit.Stop(ctx, s.app, quit, closeRequest, s.closeWindows)
 }
 
 // closeWindows posts closeRequest to every shown window of the job and

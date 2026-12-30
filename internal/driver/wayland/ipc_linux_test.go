@@ -21,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nao1215/kago/internal/driver/linuxhost"
+	"github.com/nao1215/kago/internal/driver/internal/linuxhost"
 )
 
 // closing closes with close when the test ends; closing something the

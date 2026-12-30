@@ -21,6 +21,7 @@ import (
 
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/internal/kit"
 	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/process"
 )
@@ -68,7 +69,7 @@ type session struct {
 	// input tells kago's input from a person's.
 	input inputSource
 	// sampling runs watch, which signals Changes.
-	sampling driver.Watch
+	sampling kit.Watch
 	closed   chan struct{}
 }
 
@@ -97,7 +98,7 @@ func New(ctx context.Context, width, height int) (driver.Driver, error) {
 	if err != nil {
 		return nil, errors.Join(diag.Platform.Errorf("%w", err), os.RemoveAll(dir))
 	}
-	s := &session{width: width, height: height, scale: driver.Scale(100 * pixels), timeout: driver.OperationTimeout(ctx), dir: dir, appLog: process.NewLog(), insets: map[uint32]int{}, sampling: driver.NewWatch(), closed: make(chan struct{})}
+	s := &session{width: width, height: height, scale: driver.Scale(100 * pixels), timeout: driver.OperationTimeout(ctx), dir: dir, appLog: process.NewLog(), insets: map[uint32]int{}, sampling: kit.NewWatch(), closed: make(chan struct{})}
 	s.input.hidBaseline = readHID()
 	s.slowCapture.Store(!haveCGWindowListCreateImage)
 	s.sampling.Start(ctx, s.watch)
@@ -173,10 +174,10 @@ func (s *session) Memory(ctx context.Context) (rss uint64, err error) {
 const closeRequest = "AXPress of the close button"
 
 // Stop presses the close button of the application's windows unless the
-// engine asked it to quit, then ends it as driver.Stop does: SIGTERM, then
+// engine asked it to quit, then ends it as kit.Stop does: SIGTERM, then
 // SIGKILL, to its process group after the grace.
 func (s *session) Stop(ctx context.Context, quit time.Duration) (driver.Exit, error) {
-	return driver.Stop(ctx, s.app, quit, closeRequest, s.closeWindows)
+	return kit.Stop(ctx, s.app, quit, closeRequest, s.closeWindows)
 }
 
 // closeWindows presses the close button of every window of the group and

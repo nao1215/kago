@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/internal/kit"
 	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/process"
 )
@@ -60,7 +61,7 @@ func (s *session) listed(ctx context.Context, onScreen bool) ([]appWindow, error
 	if err != nil || len(pids) == 0 {
 		return nil, err
 	}
-	return driver.Call(ctx, windowServer, func() []appWindow { return systemWindows(pids, onScreen) })
+	return kit.Call(ctx, windowServer, func() []appWindow { return systemWindows(pids, onScreen) })
 }
 
 // listWindows returns the windows of the group's processes, the frontmost

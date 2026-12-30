@@ -15,7 +15,7 @@ import (
 
 	win "golang.org/x/sys/windows"
 
-	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/internal/kit"
 	"github.com/nao1215/kago/internal/gui"
 )
 
@@ -246,7 +246,7 @@ func (s *session) pointer(ctx context.Context, w appWindow, in gui.Input) error 
 			s.pointerEvent(ctx, "drag release")
 			return err
 		}
-		for i, q := range driver.DragPath(p) {
+		for i, q := range kit.DragPath(p) {
 			if err := s.moveTo(ctx, at(q.X, q.Y)); err != nil {
 				return errors.Join(err, release())
 			}
@@ -268,7 +268,7 @@ func (s *session) pointer(ctx context.Context, w appWindow, in gui.Input) error 
 		// with a fresh attachment: a fence through the attachment made
 		// before the drag stalled inside DoDragDrop, and a rest alone did
 		// not let Qt Designer drop (run 48667158702).
-		if err := driver.Pause(ctx, releaseGap); err != nil {
+		if err := kit.Pause(ctx, releaseGap); err != nil {
 			return errors.Join(err, release())
 		}
 		err := s.input.do(ctx, s.input.detach)

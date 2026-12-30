@@ -6,7 +6,7 @@ name: Mutation
 #
 # The whole module is mutated, with the same environment as the unit job of
 # ci.yml: no display. Code whose tests need a compositor or a real application,
-# such as the X11 capture in internal/driver/linux, is reached by no unit test
+# such as the X11 capture in internal/driver/x11, is reached by no unit test
 # there, and cmd/internal/kagodev has no tests; their mutants count as not
 # covered and do not lower the score.
 #

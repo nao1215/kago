@@ -9,7 +9,7 @@ import (
 	"image"
 	"time"
 
-	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/internal/kit"
 	"github.com/nao1215/kago/internal/gui"
 )
 
@@ -27,7 +27,7 @@ func (s *session) dragRead(ctx context.Context) error {
 	if err := s.fence(ctx); err != nil {
 		return err
 	}
-	return driver.Pause(ctx, dragGap)
+	return kit.Pause(ctx, dragGap)
 }
 
 // clickGap is the time, in milliseconds, between the application's reading
@@ -78,7 +78,7 @@ func (s *session) pointer(ctx context.Context, w appWindow, in gui.Input, flags 
 		if len(p) != 4 {
 			return fmt.Errorf("drag needs four coordinates")
 		}
-		return s.drag(ctx, start, driver.DragPath(p), at, flags)
+		return s.drag(ctx, start, kit.DragPath(p), at, flags)
 	case gui.Wheel:
 		if len(p) != 3 {
 			return fmt.Errorf("wheel needs three values")
@@ -137,7 +137,7 @@ func (s *session) click(ctx context.Context, clicks [][]event) error {
 			if err := awaitClickRead(ctx, s.fence); err != nil {
 				return err
 			}
-			if err := driver.Pause(ctx, clickGap*time.Millisecond); err != nil {
+			if err := kit.Pause(ctx, clickGap*time.Millisecond); err != nil {
 				return err
 			}
 		}

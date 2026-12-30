@@ -11,13 +11,14 @@ import (
 
 	"github.com/ebitengine/purego/objc"
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/driver/internal/kit"
 )
 
 // SetClipboard puts c on the general pasteboard, the one of the desktop kago
 // runs on.
 func (s *session) SetClipboard(ctx context.Context, c driver.Clipboard) error {
 	return s.bounded(ctx, func(ctx context.Context) error {
-		failed, err := driver.Call(ctx, pasteboard, func() error { return copyToPasteboard(ctx, c) })
+		failed, err := kit.Call(ctx, pasteboard, func() error { return copyToPasteboard(ctx, c) })
 		if err := errors.Join(failed, err); err != nil {
 			return fmt.Errorf("clipboard: %w", err)
 		}
@@ -27,7 +28,7 @@ func (s *session) SetClipboard(ctx context.Context, c driver.Clipboard) error {
 
 // pasteboard bounds the calls to the pasteboard, which belongs to another
 // process. One at a time, so a call given up on does not mix with the next.
-var pasteboard = driver.NewGuard("the pasteboard server", 1)
+var pasteboard = kit.NewGuard("the pasteboard server", 1)
 
 // copyToPasteboard makes everything first and replaces the pasteboard last,
 // unless ctx ended meanwhile: a late copy would be the next scenario's.

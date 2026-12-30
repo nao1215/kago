@@ -10,8 +10,8 @@ import (
 // the state of --debug-steps and of the flight recording, each followed by
 // the directories of the code its Inspect shares.
 var inspectDrivers = [][]string{
-	{"internal/driver/linux", "internal/driver/linuxhost"},
-	{"internal/driver/wayland", "internal/driver/linuxhost"},
+	{"internal/driver/x11", "internal/driver/internal/linuxhost"},
+	{"internal/driver/wayland", "internal/driver/internal/linuxhost"},
 	{"internal/driver/windows"},
 	{"internal/driver/macos"},
 }
