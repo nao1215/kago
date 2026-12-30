@@ -23,7 +23,7 @@ func (e *execution) restart(ctx context.Context) error {
 	}
 	var files []string
 	if e.app.Quit != nil {
-		path, err := e.resolvePath("app.quit.file", "workdir_file", e.expandField("file", e.app.Quit.File))
+		path, err := e.quitFile()
 		if err != nil {
 			return err
 		}
