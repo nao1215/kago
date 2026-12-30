@@ -46,7 +46,7 @@ deps:
   cmd: {mayDependOn: [cli]}
   devcmd: {mayDependOn: [hygiene, process, spec, frame]}
   displaymode: {mayDependOn: [driver]}
-  cli: {mayDependOn: [spec, engine, run, result, report, platform, diag]}
+  cli: {mayDependOn: [spec, run, result, report, platform, diag]}
   spec: {mayDependOn: [gui, frame, diag, fsutil]}
   result: {mayDependOn: [spec]}
   report: {mayDependOn: [spec, result, fsutil]}

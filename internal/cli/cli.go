@@ -18,7 +18,6 @@ import (
 	"github.com/nao1215/kago/internal/run"
 
 	"github.com/nao1215/kago/internal/diag"
-	"github.com/nao1215/kago/internal/engine"
 )
 
 const help = `kago — GUI regression spec runner
@@ -247,7 +246,7 @@ func runSpecs(ctx context.Context, command string, args []string, update bool, o
 		progress = newProgress(out)
 	}
 	start := time.Now()
-	results := run.Execute(ctx, jobs, *parallel, selected.Factory, engine.Options{Platform: selected.Name, Update: update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir}, p, progress.scenario)
+	results := run.Execute(ctx, jobs, *parallel, selected.Factory, run.Options{Platform: selected.Name, Update: update, KeepShots: *keep, DebugSteps: *debug, Artifacts: dir}, p, progress.scenario)
 	elapsed := time.Since(start)
 	progress.done()
 	if err := report.Write(dir, results); err != nil {
