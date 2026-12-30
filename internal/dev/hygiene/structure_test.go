@@ -192,3 +192,17 @@ func TestStructSizeGuard(t *testing.T) {
 		t.Fatal("K043 rejected a mirror struct", got["K043"])
 	}
 }
+
+func TestTextKeys(t *testing.T) { rule(t, "K049") }
+func TestTextKeysGuard(t *testing.T) {
+	for _, path := range []string{"internal/driver/x11/keymap_linux.go", "internal/driver/wayland/keyboard_linux.go", "internal/driver/windows/input_windows.go", "internal/driver/macos/input_darwin.go"} {
+		guard(t, "K049", path, "package d\nfunc f(r rune) string {\n\tif r == '\\n' {\n\t\treturn \"Return\"\n\t}\n\treturn \"\"\n}\n")
+	}
+	guard(t, "K049", "internal/driver/x11/keymap_linux.go", "package d\nvar keys = map[rune]string{'\\t': \"Tab\"}\n")
+	allowed := "package d\nfunc f(r rune) bool { return r == '\\n' }\n"
+	for _, path := range []string{"internal/driver/x11/keymap_linux_test.go", "internal/driver/internal/kit/text.go", "internal/engine/input.go"} {
+		if got := Check(t.TempDir(), path, []byte(allowed)); len(got["K049"]) != 0 {
+			t.Fatal("K049 rejected", path, got["K049"])
+		}
+	}
+}
