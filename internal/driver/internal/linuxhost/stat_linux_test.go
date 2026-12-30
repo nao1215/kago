@@ -56,25 +56,36 @@ func agree(t *testing.T, buf *[]byte, path string) {
 	}
 }
 
-// TestReadStatAgreesWithTheReference reads every process of this machine and
-// written stat files, valid and broken, with one buffer, as snapshot does,
-// and compares each with the reference reader.
+// TestReadStatAgreesWithTheReference reads the stat files of every process
+// of this machine and written ones, valid and broken, with one buffer, as
+// snapshot does, and compares each with the reference reader. A live stat
+// file changes between two reads, so each is copied once and both readers
+// read the copy.
 func TestReadStatAgreesWithTheReference(t *testing.T) {
 	var buf []byte
+	dir := t.TempDir()
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if _, err := strconv.Atoi(entry.Name()); err == nil {
-			path := filepath.Join("/proc", entry.Name(), "stat")
-			if _, err := os.Stat(path); err == nil {
-				agree(t, &buf, path)
-			}
+		if _, err := strconv.Atoi(entry.Name()); err != nil {
+			continue
 		}
+		// #nosec G304 -- The path is the stat file of a process.
+		data, err := os.ReadFile(filepath.Join("/proc", entry.Name(), "stat"))
+		if err != nil {
+			// The process exited.
+			continue
+		}
+		path := filepath.Join(dir, "proc-"+entry.Name())
+		// #nosec G703 -- The copy goes to the test's temporary directory under a numeric name.
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		agree(t, &buf, path)
 	}
 	fields := "S 1 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 123 0 7"
-	dir := t.TempDir()
 	texts := []string{"", "1 missing fields", "1 (short) S 0", "1 (a) " + fields, "1 (a) b) Z" + fields[1:] + "\n",
 		"1 (tab\tname)\t" + strings.ReplaceAll(fields, " ", "\t"), "1 (x) " + strings.Replace(fields, "1", "x", 1),
 		"1 (x) " + strings.Replace(fields, " 7", " -7", 1), "1 (x) " + strings.Repeat("9 ", 4000), "1 (x)\u00a0" + fields,
