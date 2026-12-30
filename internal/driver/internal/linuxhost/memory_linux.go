@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"syscall"
 
 	"github.com/nao1215/kago/internal/driver"
@@ -33,6 +32,7 @@ func snapshot(ctx context.Context, root string) (map[int]residentProcess, error)
 		return nil, err
 	}
 	processes := map[int]residentProcess{}
+	var buf []byte
 	for _, entry := range entries {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -41,7 +41,7 @@ func snapshot(ctx context.Context, root string) (map[int]residentProcess, error)
 		if err != nil || !entry.IsDir() {
 			continue
 		}
-		p, err := readResident(filepath.Join(root, entry.Name(), "stat"))
+		p, err := readStat(filepath.Join(root, entry.Name(), "stat"), &buf)
 		if os.IsNotExist(err) || errors.Is(err, syscall.ESRCH) {
 			continue
 		}
@@ -170,31 +170,8 @@ func Resident(ctx context.Context, pid int) (uint64, error) {
 	return residentTree(ctx, "/proc", pid, uint64(os.Getpagesize()))
 }
 
+// readResident reads the stat file of one process at path.
 func readResident(path string) (residentProcess, error) {
-	// #nosec G304 -- The path selects a numeric process directory in the supplied proc filesystem.
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return residentProcess{}, err
-	}
-	end := strings.LastIndexByte(string(data), ')')
-	if end < 0 {
-		return residentProcess{}, fmt.Errorf("malformed process stat %s", path)
-	}
-	fields := strings.Fields(string(data[end+1:]))
-	if len(fields) < 22 {
-		return residentProcess{}, fmt.Errorf("short process stat %s", path)
-	}
-	parent, err := strconv.Atoi(fields[1])
-	if err != nil {
-		return residentProcess{}, err
-	}
-	pages, err := strconv.ParseUint(fields[21], 10, 64)
-	if err != nil {
-		return residentProcess{}, err
-	}
-	group, err := strconv.Atoi(fields[2])
-	if err != nil {
-		return residentProcess{}, err
-	}
-	return residentProcess{zombie: fields[0] == "Z", parent: parent, group: group, pages: pages, started: fields[19]}, nil
+	var buf []byte
+	return readStat(path, &buf)
 }
