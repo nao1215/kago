@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/nao1215/kago/internal/fsutil"
 	"github.com/nao1215/kago/internal/process"
 	"github.com/nao1215/kago/internal/spec"
 )
@@ -54,7 +55,7 @@ func (e *execution) writeApplicationLog() error {
 	if output == "" {
 		return nil
 	}
-	return writeBytes(e.evidence.path(applicationLog), []byte(markSteps(output, e.evidence.marks)))
+	return fsutil.WriteBytes(e.evidence.path(applicationLog), []byte(markSteps(output, e.evidence.marks)))
 }
 
 // markSteps inserts a line before the output of each step. The output keeps

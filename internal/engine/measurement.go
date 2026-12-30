@@ -139,7 +139,7 @@ func WriteMetrics(path string, results []result.Result) error {
 	if err != nil {
 		return err
 	}
-	return writeBytes(path, append(data, '\n'))
+	return fsutil.WriteBytes(path, append(data, '\n'))
 }
 
 // CheckMetrics rejects a metrics output WriteMetrics would refuse, so a run
