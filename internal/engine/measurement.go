@@ -30,7 +30,7 @@ type metric struct {
 // completes: at the until condition, or through automatic settling without
 // one. Completion must be observed after the input.
 func (e *execution) recordedInput(ctx context.Context, s spec.Step, trace *result.Trace) (err error) {
-	before, err := e.device.Capture(ctx)
+	before, err := e.capture(ctx)
 	if err != nil {
 		return err
 	}
@@ -232,7 +232,7 @@ func (e *execution) recordEnd(ctx context.Context, s spec.Step, before *image.RG
 			stability = until.Settle(e.settling)
 		}
 	}
-	return settle(ctx, e.device.Changes(), e.device.Capture, e.device.FrameChanges, e.scale.Rectangles(stability.Masks), stability.Quiet, stability.Timeout, before, start)
+	return settle(ctx, e.device.Changes(), e.capture, e.frames.sampled, e.scale.Rectangles(stability.Masks), stability.Quiet, stability.Timeout, before, start)
 }
 
 // recordFile starts watching the file of a file until before the recorded

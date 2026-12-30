@@ -55,7 +55,7 @@ func (e *execution) writeApplicationLog() error {
 	if output == "" {
 		return nil
 	}
-	return writeBytes(filepath.Join(e.artifacts, applicationLog), []byte(markSteps(output, e.marks)))
+	return writeBytes(filepath.Join(e.artifacts, applicationLog), []byte(markSteps(output, e.recording.marks)))
 }
 
 // markSteps inserts a line before the output of each step. The output keeps

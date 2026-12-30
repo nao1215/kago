@@ -45,28 +45,13 @@ func (e *execution) deviceSize() image.Point {
 	return image.Pt(e.scale.Length(e.app.Size[0]), e.scale.Length(e.app.Size[1]))
 }
 
-// frameStamp tracks both captured frames and changes sampled between captures.
-type frameStamp struct {
-	frame   uint64
-	sampled uint64
-}
-
-func (r *stepRecording) frameStamp() frameStamp {
-	sampled, _ := r.SampledChanges()
-	return frameStamp{frame: r.FrameID(), sampled: sampled}
-}
-
-func (r *stepRecording) unchangedAfterInput() bool {
-	return r.inputSinceShot && r.lastShot.frame != 0 && r.lastShot == r.frameStamp()
-}
-
 // shot checks a checkpoint against its baseline or approves it.
 func (e *execution) shot(ctx context.Context, s spec.Shot, t *result.Trace, subject bool) error {
-	cur, err := e.device.Capture(driver.WithWitness(ctx))
+	cur, err := e.capture(driver.WithWitness(ctx))
 	if err != nil {
 		return err
 	}
-	captured := e.recording.frameStamp()
+	captured := e.frames.stamp()
 	if err := e.admissible(s, cur, t, subject); err != nil {
 		return err
 	}
@@ -104,8 +89,7 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *result.Trace, subj
 	}
 	if loadErr == nil && compareErr == nil && comparison.Match {
 		if subject {
-			e.recording.lastShot = captured
-			e.recording.inputSinceShot = false
+			e.frames.settled(captured)
 		}
 		if e.options.KeepShots {
 			return e.artifact(s.Name+"-actual.png", cur, &t.Actual)
@@ -173,7 +157,7 @@ func (e *execution) awaitScreen(ctx context.Context, u spec.Wait, before *image.
 	}
 	var last image.Point
 	closest := -1.0
-	return holdScreen(ctx, frameWatch{changes: e.device.Changes(), capture: e.device.Capture, first: true, expired: func(err error) error {
+	return holdScreen(ctx, frameWatch{changes: e.device.Changes(), capture: e.capture, first: true, expired: func(err error) error {
 		if last != old.Rect.Size() {
 			return assertion{fmt.Sprintf("wait.screen %s: the capture is %dx%d, the approved image %dx%d: %v%s", u.Screen, last.X, last.Y, old.Rect.Dx(), old.Rect.Dy(), err, e.clues())}
 		}

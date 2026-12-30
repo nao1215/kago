@@ -1,0 +1,126 @@
+package engine
+
+import (
+	"bytes"
+	"context"
+	"image"
+	"sync/atomic"
+	"time"
+
+	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/flight"
+)
+
+// attach makes d, recording its calls into a new flight recording, the
+// driver the execution drives, and resolves the optional interfaces of d
+// once: the frame count, the posting time and the state.
+func (e *execution) attach(d driver.Driver) {
+	if watcher, ok := d.(driver.FrameWatcher); ok {
+		e.frames.samples = watcher.FrameCounter()
+	}
+	if poster, ok := d.(driver.Poster); ok {
+		e.poster = poster
+	}
+	e.recording.Recorder = flight.New()
+	if inspector, ok := d.(driver.Inspector); ok {
+		e.recording.inspector = inspector
+	}
+	if recordable, ok := d.(driver.Recordable); ok {
+		recordable.Record(e.recording.Event)
+	}
+	e.device = flight.Wrap(d, e.recording.Recorder)
+}
+
+// capture returns the selected window's frame. A frame that differs from
+// the one before becomes the screen's frame and goes into the recording.
+// Every capture of the engine goes through it, or a shot cannot tell an
+// input that changed nothing.
+func (e *execution) capture(ctx context.Context) (*image.RGBA, error) {
+	start := time.Now()
+	img, err := e.device.Capture(ctx)
+	var kept *image.RGBA
+	if img != nil && e.frames.observe(img) {
+		kept = e.frames.last
+	}
+	e.recording.Captured(start, err, img, kept)
+	return img, err
+}
+
+// posted returns when the driver began posting the last input, when it
+// reports that.
+func (e *execution) posted() (time.Time, bool) {
+	if e.poster == nil {
+		return time.Time{}, false
+	}
+	return e.poster.Posted()
+}
+
+// inspect returns the driver's state when the driver offers it.
+func (e *execution) inspect(ctx context.Context) (map[string]any, error) {
+	if e.recording.inspector == nil {
+		return nil, nil
+	}
+	return e.recording.inspector.Inspect(ctx)
+}
+
+// frames follows the frames the engine captured, for a shot to tell an
+// input that changed nothing on the screen from one whose change it has not
+// seen yet. Only the engine's goroutine uses it.
+type frames struct {
+	// last is a copy of the last capture that differed from the one before.
+	last *image.RGBA
+	// serial counts the captures that differed from the one before.
+	serial uint64
+	// samples is the count of a driver that samples frames between
+	// captures, or nil.
+	samples *atomic.Uint64
+	// shot is the stamp of the settled launch frame or of the last matching
+	// subject shot, zero when unknown.
+	shot frameStamp
+	// inputSinceShot records input delivered since that frame.
+	inputSinceShot bool
+}
+
+// frameStamp tracks both captured frames and changes sampled between captures.
+type frameStamp struct {
+	frame   uint64
+	sampled uint64
+}
+
+// observe makes a copy of img the last frame when it differs from it, and
+// reports whether it did. A different stride or size counts as a
+// difference: the same bytes can show other pixels.
+func (f *frames) observe(img *image.RGBA) bool {
+	if prev := f.last; prev != nil && prev.Rect == img.Rect && prev.Stride == img.Stride && bytes.Equal(prev.Pix, img.Pix) {
+		return false
+	}
+	f.last = &image.RGBA{Pix: bytes.Clone(img.Pix), Stride: img.Stride, Rect: img.Rect}
+	f.serial++
+	return true
+}
+
+// sampled reads the count of a driver that samples frames.
+func (f *frames) sampled() (uint64, bool) {
+	if f.samples == nil {
+		return 0, false
+	}
+	return f.samples.Load(), true
+}
+
+// stamp identifies the screen now.
+func (f *frames) stamp() frameStamp {
+	sampled, _ := f.sampled()
+	return frameStamp{frame: f.serial, sampled: sampled}
+}
+
+// settled marks captured as the frame later input is expected to change.
+func (f *frames) settled(captured frameStamp) {
+	f.shot = captured
+	f.inputSinceShot = false
+}
+
+// unchangedAfterInput reports input since the settled frame that left the
+// screen as that frame showed it.
+func (f *frames) unchangedAfterInput() bool {
+	return f.inputSinceShot && f.shot.frame != 0 && f.shot == f.stamp()
+}

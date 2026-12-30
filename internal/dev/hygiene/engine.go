@@ -467,3 +467,24 @@ func wholeLog(e ast.Expr) bool {
 	}
 	return false
 }
+
+// engineCapture is the one engine file that captures from the device
+// itself; everything else captures through execution.capture.
+const engineCapture = "internal/engine/frames.go"
+
+// checkEngineCapture rejects an engine file that captures from the device
+// directly: such a capture neither counts as the screen's frame for the
+// stale-frame judgement nor goes into the flight recording.
+func checkEngineCapture(path string, f *ast.File, add func(string, string)) {
+	if !strings.HasPrefix(path, "internal/engine/") || strings.HasSuffix(path, "_test.go") || path == engineCapture {
+		return
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "Capture" {
+			if device, ok := sel.X.(*ast.SelectorExpr); ok && device.Sel.Name == "device" {
+				add("K048", "captures from the device directly; capture through execution.capture")
+			}
+		}
+		return true
+	})
+}

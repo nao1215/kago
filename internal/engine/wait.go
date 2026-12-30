@@ -236,12 +236,12 @@ func reason(c spec.Condition) string {
 func (e *execution) stable(ctx context.Context, s spec.Settle) error {
 	var last *image.RGBA
 	_, err := settle(ctx, e.device.Changes(), func(ctx context.Context) (*image.RGBA, error) {
-		frame, err := e.device.Capture(ctx)
+		frame, err := e.capture(ctx)
 		if err == nil {
 			last = frame
 		}
 		return frame, err
-	}, e.device.FrameChanges, e.scale.Rectangles(s.Masks), s.Quiet, s.Timeout, nil, time.Now())
+	}, e.frames.sampled, e.scale.Rectangles(s.Masks), s.Quiet, s.Timeout, nil, time.Now())
 	if err != nil && last != nil {
 		var path string
 		if writeErr := e.artifact("unstable-actual.png", last, &path); writeErr != nil {
@@ -262,7 +262,7 @@ func (e *execution) stable(ctx context.Context, s spec.Settle) error {
 func (e *execution) awaitPaint(ctx context.Context) error {
 	wait, cancel := context.WithTimeout(ctx, e.settling.Timeout)
 	defer cancel()
-	err := watchFrames(wait, frameWatch{changes: e.device.Changes(), capture: e.device.Capture, first: true, expired: func(error) error {
+	err := watchFrames(wait, frameWatch{changes: e.device.Changes(), capture: e.capture, first: true, expired: func(error) error {
 		return ctx.Err()
 	}, judge: func(img *image.RGBA, _ bool) (bool, error) {
 		return !frame.Blank(img), nil

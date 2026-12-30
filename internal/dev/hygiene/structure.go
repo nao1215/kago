@@ -223,7 +223,7 @@ func UncalledMethods(fset *token.FileSet, files []*ast.File, imports types.Impor
 		return nil, err
 	}
 	// A method is the same object through every interface that embeds the
-	// one declaring it, such as flight.Device, so a call through any counts.
+	// one declaring it, such as the engine's deviceDriver, so a call through any counts.
 	used := map[types.Object]bool{}
 	for _, s := range info.Selections {
 		if s.Obj().Pkg() != nil && s.Obj().Pkg().Path() == driverPackage {

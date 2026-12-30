@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync/atomic"
 	"time"
 
 	"github.com/nao1215/kago/internal/gui"
@@ -40,14 +39,16 @@ type assertion struct{ message string }
 func (a assertion) Error() string { return a.message }
 
 type execution struct {
-	samples   map[string]int
-	suite     *spec.Spec
-	scenario  spec.Scenario
-	app       spec.App
-	settling  spec.Settle
-	idle      *spec.Probe
-	options   Options
-	device    flight.Device
+	samples  map[string]int
+	suite    *spec.Spec
+	scenario spec.Scenario
+	app      spec.App
+	settling spec.Settle
+	idle     *spec.Probe
+	options  Options
+	device   driver.Driver
+	// poster is the device when it reports when it began posting input.
+	poster    driver.Poster
 	work      *workdir
 	vars      spec.Variables
 	baselines string
@@ -62,23 +63,23 @@ type execution struct {
 	// updated counts the approved images this scenario wrote.
 	updated   int
 	recording stepRecording
-	// marks are where each step started in the application's output.
-	marks []outputMark
+	// frames follows the captured frames for the stale-frame judgement.
+	frames frames
 	// scale is the display scale the driver captures at, driver.Unscaled
 	// for a driver that is not driver.Scaled. Other scales keep approved
 	// images of their own, and masks and the subject's size convert to it.
 	scale driver.Scale
 }
 
-// stepRecording tracks the evidence for a failed step and its shot comparison.
+// stepRecording tracks the evidence for a failed step.
 type stepRecording struct {
 	*flight.Recorder
 	// stepStart marks the start of the preceding step in the flight recording.
 	stepStart time.Time
-	// lastShot identifies the settled launch frame or last matching subject shot.
-	lastShot frameStamp
-	// inputSinceShot records input delivered since that frame.
-	inputSinceShot bool
+	// marks are where each step started in the application's output.
+	marks []outputMark
+	// inspector is the device when it reports its state.
+	inspector driver.Inspector
 }
 
 // Run executes one isolated scenario and always closes its driver.
@@ -113,15 +114,7 @@ func Run(ctx context.Context, suite *spec.Spec, scenario spec.Scenario, factory 
 	}
 	// The images of a scale other than 100% have a directory of their own.
 	e.baselines, e.screens, e.artifacts = scenarioLayout(e.suite.Path, e.options.Artifacts, e.options.Platform, e.scale, e.app.Size, e.scenario.Name)
-	var samples *atomic.Uint64
-	if watcher, ok := device.(driver.FrameWatcher); ok {
-		samples = watcher.FrameCounter()
-	}
-	e.recording.Recorder = flight.New(samples)
-	if recordable, ok := device.(driver.Recordable); ok {
-		recordable.Record(e.recording.Event)
-	}
-	e.device = flight.Wrap(device, e.recording.Recorder)
+	e.attach(device)
 	defer func() { out.cleanup(device.Close()) }()
 	if err := e.launch(ctx); err != nil {
 		out.fail(err)
@@ -220,7 +213,7 @@ func (e *execution) step(ctx context.Context, index int, s spec.Step) (trace res
 	trace.Step = s
 	e.recording.Note("step", map[string]any{"step": index + 1, "action": s})
 	output, _ := e.device.Output()
-	e.marks = append(e.marks, outputMark{step: index + 1, millis: e.recording.Elapsed(), offset: len(output)})
+	e.recording.marks = append(e.recording.marks, outputMark{step: index + 1, millis: e.recording.Elapsed(), offset: len(output)})
 	defer func() {
 		trace.Duration = time.Since(start)
 		if err != nil {
@@ -234,7 +227,7 @@ func (e *execution) step(ctx context.Context, index int, s spec.Step) (trace res
 		err = errors.Join(err, e.writeFlight(ctx, index, from, &trace))
 	}()
 	if s.Window == gui.Active {
-		e.recording.lastShot = frameStamp{}
+		e.frames.shot = frameStamp{}
 	}
 	if err := e.device.SelectWindow(ctx, s.Window); err != nil {
 		return trace, err
@@ -258,7 +251,7 @@ func (e *execution) step(ctx context.Context, index int, s spec.Step) (trace res
 		}
 		return trace, fmt.Errorf("trace capture: %w", captureErr)
 	}
-	if trace.ChangedPercent != nil && e.recording.unchangedAfterInput() {
+	if trace.ChangedPercent != nil && e.frames.unchangedAfterInput() {
 		err = diag.StaleFrame.Errorf("%w (no visible change after input)", err)
 	}
 	if err == nil && s.Window == gui.Active {
@@ -355,10 +348,10 @@ func (e *execution) deliver(ctx context.Context, s spec.Step, t *result.Trace) (
 	e.unread = true
 	err := e.device.Input(ctx, in)
 	if err == nil {
-		e.recording.inputSinceShot = true
+		e.frames.inputSinceShot = true
 	}
 	t.InputDuration = time.Since(start)
-	if posted, ok := e.device.Posted(); ok && posted.After(start) {
+	if posted, ok := e.posted(); ok && posted.After(start) {
 		start = posted
 	}
 	return start, err

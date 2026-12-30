@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
-	"github.com/nao1215/kago/internal/flight"
 	"github.com/nao1215/kago/internal/frame"
 	"github.com/nao1215/kago/internal/frame/frametest"
 	"github.com/nao1215/kago/internal/gui"
@@ -591,7 +590,7 @@ func TestScreenWaitTimeoutSaysHowCloseItCame(t *testing.T) {
 
 // captureSchedule records when the engine asks for a frame or sends input.
 type captureSchedule struct {
-	flight.Device
+	driver.Driver
 	start time.Time
 	calls []string
 }
@@ -602,29 +601,24 @@ func (d *captureSchedule) note(call string) {
 
 func (d *captureSchedule) Capture(ctx context.Context) (*image.RGBA, error) {
 	d.note("capture")
-	return d.Device.Capture(ctx)
+	return d.Driver.Capture(ctx)
 }
 
 func (d *captureSchedule) Input(ctx context.Context, in gui.Input) error {
 	d.note("input")
-	return d.Device.Input(ctx, in)
-}
-
-func (d *captureSchedule) FrameChanges() (uint64, bool) {
-	d.note("sample")
-	return d.Device.FrameChanges()
+	return d.Driver.Input(ctx, in)
 }
 
 func TestStaleEvidencePreservesCaptureSchedule(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		suite, options := makeSpec(t)
-		rec := flight.New(nil)
 		fake := newFake()
 		defer close(fake.changes)
-		d := &captureSchedule{Device: flight.Wrap(fake, rec), start: time.Now()}
-		e := execution{suite: suite, app: suite.App, device: d, recording: stepRecording{Recorder: rec},
+		e := execution{suite: suite, app: suite.App,
 			seen: map[string]bool{}, settling: suite.Settling.Settle(), artifacts: options.Artifacts,
 			screens: t.TempDir(), baselines: t.TempDir()}
+		d := &captureSchedule{Driver: fake, start: time.Now()}
+		e.attach(d)
 		for name, img := range map[string]*image.RGBA{"first": fake.frame, "next": painted(color.RGBA{R: 255, A: 255})} {
 			if err := savePNG(filepath.Join(e.baselines, name+".png"), img); err != nil {
 				t.Fatal(err)
@@ -638,7 +632,7 @@ func TestStaleEvidencePreservesCaptureSchedule(t *testing.T) {
 		// Before, shot and after at each checkpoint. Settling polls at the first
 		// capture, the input damage notification and the quiet deadline.
 		want := []string{"capture@0", "capture@0", "capture@0",
-			"capture@0", "input@0", "capture@0", "sample@0", "capture@0", "sample@0", "capture@1", "sample@1", "capture@1",
+			"capture@0", "input@0", "capture@0", "capture@0", "capture@1", "capture@1",
 			"capture@1", "capture@1", "capture@1"}
 		if !slices.Equal(d.calls, want) {
 			t.Fatalf("driver calls %v, want %v", d.calls, want)

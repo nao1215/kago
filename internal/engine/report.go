@@ -67,7 +67,7 @@ func (e *execution) writeFlight(ctx context.Context, index int, from time.Time, 
 	if err := e.recording.Write(dir, from); err != nil {
 		return unsaved(err)
 	}
-	state, err := e.device.Inspect(driver.WithoutWindowWait(ctx))
+	state, err := e.inspect(driver.WithoutWindowWait(ctx))
 	if err != nil {
 		// A driver whose display ended returns what it still knows.
 		if state == nil {
@@ -92,9 +92,9 @@ func (e *execution) writeFlight(ctx context.Context, index int, from time.Time, 
 func (e *execution) traceFrame(ctx context.Context, index int, phase string, t *result.Trace) error {
 	start := time.Now()
 	defer func() { t.CaptureDuration += time.Since(start) }()
-	frame, err := e.device.Capture(driver.WithoutWindowWait(ctx))
+	frame, err := e.capture(driver.WithoutWindowWait(ctx))
 	if err != nil {
-		e.recording.lastShot = frameStamp{}
+		e.frames.shot = frameStamp{}
 		if errors.Is(err, driver.ErrWindowUnavailable) {
 			return nil
 		}
@@ -118,7 +118,7 @@ func (e *execution) traceFrame(ctx context.Context, index int, phase string, t *
 		return unsaved(err)
 	}
 	debug := filepath.Join(e.scenario.Name, name)
-	state, err := e.device.Inspect(ctx)
+	state, err := e.inspect(ctx)
 	if err != nil {
 		return err
 	}
