@@ -44,6 +44,37 @@ func TestHeadlessUnicodeDelivery(t *testing.T) {
 	}
 }
 
+// TestHeadlessLateReactionToInput checks that a shot after an input waits
+// for an application that shows its reaction after the settling quiet
+// interval: the test application's d key changes the window 250 ms after it
+// read the key, past a 100 ms quiet interval, to the state y shows at once.
+// On CI, Swing and Qt applications reacted to ctrl-a that late.
+func TestHeadlessLateReactionToInput(t *testing.T) {
+	app := os.Getenv("KAGO_TESTAPP")
+	if app == "" {
+		t.Fatal("KAGO_TESTAPP must identify the built test application")
+	}
+	dir := t.TempDir()
+	retainFailure(t, dir)
+	path := filepath.Join(dir, "late.kago.yaml")
+	write := func(key string) {
+		t.Helper()
+		source := fmt.Sprintf("version: '1'\napp: {command: %q, size: [320, 240]}\nsettling: {stable_for: 100ms, timeout: 10s}\nscenarios:\n  - name: late\n    steps:\n      - key: %s\n      - shot: changed\n", app, key)
+		// #nosec G703 -- The YAML path is inside the test-owned temporary directory.
+		if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("y")
+	if code := approve(t, path, filepath.Join(dir, "approve")); code != 0 {
+		t.Fatalf("approval exit %d", code)
+	}
+	write("d")
+	if code := kago(t, []string{"run"}, path, filepath.Join(dir, "check")); code != 0 {
+		t.Fatalf("the shot compared the frame from before the late reaction: exit %d", code)
+	}
+}
+
 // TestHeadlessBurstWhileBusy checks that a burst's inputs reach an
 // application that is not reading events, in order and none lost: the test
 // application's b key keeps it from reading events for 1.2s, and the burst

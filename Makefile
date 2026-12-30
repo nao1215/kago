@@ -105,7 +105,7 @@ e2e-cli-core: build
 WAYLAND_ARTIFACTS ?= $(CURDIR)/plan/verify/wayland-artifacts
 # "snapshot update" approves instead of comparing.
 WAYLAND_RUN ?= run
-WAYLAND_E2E = ^(TestWayland.*|TestHeadless(Contracts|AnimationAfterInput|ApplicationExit|Exec|BusyApplicationReadsInputLate|Stop|DoubleClickGap|Measurements|ActiveWhileSubjectHidden|InputThatHidesTheSubject|FenceReachesTheFocusedHelper|WindowLifecycle))$$
+WAYLAND_E2E = ^(TestWayland.*|TestHeadless(Contracts|AnimationAfterInput|ApplicationExit|Exec|BusyApplicationReadsInputLate|Stop|DoubleClickGap|Measurements|ActiveWhileSubjectHidden|InputThatHidesTheSubject|FenceReachesTheFocusedHelper|WindowLifecycle|LateReactionToInput))$$
 e2e-wayland: build
 	$(GO) build -o bin/kago-testapp ./internal/dev/testapp
 	bin/kago $(WAYLAND_RUN) --display wayland --debug-steps --artifacts-dir $(WAYLAND_ARTIFACTS) e2e/wayland/foot.kago.yaml

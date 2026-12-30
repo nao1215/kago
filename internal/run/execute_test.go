@@ -155,7 +155,7 @@ func frameAttempts(t *testing.T, runs ...[]byte) driver.Factory {
 func approvedJob(t *testing.T, steps string, frames []byte) (Job, engine.Options) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "frame.kago.yaml")
-	source := "version: '1'\napp: {command: app, size: [4, 4]}\nsettling: {stable_for: 1ms}\nscenarios:\n- name: keys\n  steps:\n" + steps
+	source := "version: '1'\napp: {command: app, size: [4, 4]}\nsettling: {stable_for: 1ms, timeout: 200ms}\nscenarios:\n- name: keys\n  steps:\n" + steps
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}

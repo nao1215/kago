@@ -79,6 +79,10 @@ type frames struct {
 	shot frameStamp
 	// inputSinceShot records input delivered since that frame.
 	inputSinceShot bool
+	// reaction is the settling of the step before, when that step was a
+	// subject input that settled; the next step reads it, and every step
+	// clears it.
+	reaction *pendingReaction
 }
 
 // frameStamp tracks both captured frames and changes sampled between captures.

@@ -319,22 +319,6 @@ func (d *resizingDriver) Launch(ctx context.Context, a driver.App) error {
 	return d.fakeDriver.Launch(ctx, a)
 }
 
-func (d *resizingDriver) Input(context.Context, gui.Input) error {
-	d.grow()
-	return nil
-}
-
-func (d *resizingDriver) Capture(context.Context) (*image.RGBA, error) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if d.grown {
-		return painted(color.RGBA{G: 255, A: 255}), nil
-	}
-	small := frametest.Solid(4, 4, color.RGBA{R: 255, A: 255})
-	small.SetRGBA(3, 3, color.RGBA{G: 255, B: 255, A: 255})
-	return small, nil
-}
-
 // TestScreenWaitTreatsAnotherSizeAsNotMatchedYet proves a frame of another
 // size than the approved image is a screen that has not matched yet, both in
 // a plain wait.screen and as the until of a record, while an invalid
@@ -600,19 +584,12 @@ func (d *captureSchedule) note(call string) {
 	d.calls = append(d.calls, fmt.Sprintf("%s@%d", call, time.Since(d.start).Milliseconds()))
 }
 
-func (d *captureSchedule) Capture(ctx context.Context) (*image.RGBA, error) {
-	d.note("capture")
-	return d.Driver.Capture(ctx)
-}
-
-func (d *captureSchedule) Input(ctx context.Context, in gui.Input) error {
-	d.note("input")
-	return d.Driver.Input(ctx, in)
-}
-
 func TestStaleEvidencePreservesCaptureSchedule(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		suite, options := makeSpec(t)
+		// The mismatching shot waits for a late reaction until the input's
+		// settling timeout ends; a short one keeps the schedule short.
+		suite.Settling.Timeout = dur("5ms")
 		fake := newFake()
 		defer close(fake.changes)
 		e := execution{suite: suite, app: suite.App,
@@ -631,10 +608,13 @@ func TestStaleEvidencePreservesCaptureSchedule(t *testing.T) {
 			t.Fatalf("expected a classified mismatch, got %v", err)
 		}
 		// Before, shot and after at each checkpoint. Settling polls at the first
-		// capture, the input damage notification and the quiet deadline.
+		// capture, the input damage notification and the quiet deadline. The
+		// mismatching shot then polls each quiet interval for a late reaction
+		// until the input's settling timeout, 5 ms after the input, before the
+		// after frame.
 		want := []string{"capture@0", "capture@0", "capture@0",
 			"capture@0", "input@0", "capture@0", "capture@0", "capture@1", "capture@1",
-			"capture@1", "capture@1", "capture@1"}
+			"capture@1", "capture@1", "capture@2", "capture@3", "capture@4", "capture@5", "capture@5"}
 		if !slices.Equal(d.calls, want) {
 			t.Fatalf("driver calls %v, want %v", d.calls, want)
 		}
@@ -652,25 +632,6 @@ type openingDialog struct {
 func (d *openingDialog) SelectWindow(_ context.Context, w gui.Window) error {
 	d.active = w == gui.Active
 	return nil
-}
-
-func (d *openingDialog) Input(_ context.Context, in gui.Input) error {
-	if in.Text == "ctrl-f" {
-		d.ready = time.Now().Add(55 * time.Millisecond)
-	}
-	return nil
-}
-
-func (d *openingDialog) Capture(context.Context) (*image.RGBA, error) {
-	if d.active {
-		if time.Now().Before(d.ready) {
-			shifted := image.NewRGBA(d.dialog.Rect)
-			draw.Draw(shifted, shifted.Rect, d.dialog, image.Pt(-5, -25), draw.Src)
-			return shifted, nil
-		}
-		return d.dialog, nil
-	}
-	return d.frame, nil
 }
 
 func TestJEditShotWaitsForDialogLayout(t *testing.T) {
@@ -709,15 +670,6 @@ type witnessDriver struct {
 	checked, plain int
 }
 
-func (w *witnessDriver) Capture(ctx context.Context) (*image.RGBA, error) {
-	if driver.WantsWitness(ctx) {
-		w.checked++
-	} else {
-		w.plain++
-	}
-	return w.fakeDriver.Capture(ctx)
-}
-
 // TestOnlyShotsAskForAWitness proves that the frame a shot compares or
 // approves is checked against the screen, and that settling's captures are
 // not, as the check would make them late.
@@ -731,4 +683,58 @@ func TestOnlyShotsAskForAWitness(t *testing.T) {
 			t.Errorf("update %t: %d captures checked and %d plain, want 1 checked", update, d.checked, d.plain)
 		}
 	}
+}
+
+func (d *resizingDriver) Input(context.Context, gui.Input) error {
+	d.grow()
+	return nil
+}
+
+func (d *resizingDriver) Capture(context.Context) (*image.RGBA, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.grown {
+		return painted(color.RGBA{G: 255, A: 255}), nil
+	}
+	small := frametest.Solid(4, 4, color.RGBA{R: 255, A: 255})
+	small.SetRGBA(3, 3, color.RGBA{G: 255, B: 255, A: 255})
+	return small, nil
+}
+
+func (d *captureSchedule) Capture(ctx context.Context) (*image.RGBA, error) {
+	d.note("capture")
+	return d.Driver.Capture(ctx)
+}
+
+func (d *captureSchedule) Input(ctx context.Context, in gui.Input) error {
+	d.note("input")
+	return d.Driver.Input(ctx, in)
+}
+
+func (d *openingDialog) Input(_ context.Context, in gui.Input) error {
+	if in.Text == "ctrl-f" {
+		d.ready = time.Now().Add(55 * time.Millisecond)
+	}
+	return nil
+}
+
+func (d *openingDialog) Capture(context.Context) (*image.RGBA, error) {
+	if d.active {
+		if time.Now().Before(d.ready) {
+			shifted := image.NewRGBA(d.dialog.Rect)
+			draw.Draw(shifted, shifted.Rect, d.dialog, image.Pt(-5, -25), draw.Src)
+			return shifted, nil
+		}
+		return d.dialog, nil
+	}
+	return d.frame, nil
+}
+
+func (w *witnessDriver) Capture(ctx context.Context) (*image.RGBA, error) {
+	if driver.WantsWitness(ctx) {
+		w.checked++
+	} else {
+		w.plain++
+	}
+	return w.fakeDriver.Capture(ctx)
 }
