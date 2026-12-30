@@ -8,8 +8,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"slices"
-	"strings"
 )
 
 // Unbounded is the limit of ReadRegular for a file read whole, such as a
@@ -37,11 +35,11 @@ func ReadLimited(file *os.File, path string, limit int64) (data []byte, err erro
 	return data, err
 }
 
-// FilesNamed lists the entries of dir whose names end in one of suffixes,
-// sorted by name; a dir that does not exist has none. It reads dir instead
+// FilesNamed lists the entries of dir whose names match accepts, sorted by
+// name; a dir that does not exist has none. It reads dir instead
 // of globbing it, because dir can hold the characters of a pattern, such as
 // a route directory named [id].
-func FilesNamed(dir string, suffixes ...string) ([]string, error) {
+func FilesNamed(dir string, match func(name string) bool) ([]string, error) {
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -51,7 +49,7 @@ func FilesNamed(dir string, suffixes ...string) ([]string, error) {
 	}
 	var paths []string
 	for _, entry := range entries {
-		if slices.ContainsFunc(suffixes, func(suffix string) bool { return strings.HasSuffix(entry.Name(), suffix) }) {
+		if match(entry.Name()) {
 			paths = append(paths, filepath.Join(dir, entry.Name()))
 		}
 	}

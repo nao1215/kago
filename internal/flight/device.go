@@ -35,7 +35,7 @@ func Wrap(d driver.Driver, r *Recorder) driver.Driver {
 func (d *device) Launch(ctx context.Context, app driver.App) error {
 	start := time.Now()
 	err := d.Driver.Launch(ctx, app)
-	d.rec.Call("launch", start, err, nil)
+	d.rec.call("launch", start, err, nil)
 	return err
 }
 
@@ -68,7 +68,7 @@ func (d *device) Input(ctx context.Context, in gui.Input) error {
 		// The time the driver spent finding and raising the window first.
 		delivered = map[string]any{"posted_ms": millis(posted.Sub(start))}
 	}
-	d.rec.Call("input delivered", start, err, delivered)
+	d.rec.call("input delivered", start, err, delivered)
 	return err
 }
 
@@ -77,7 +77,7 @@ func (d *device) Input(ctx context.Context, in gui.Input) error {
 func (d *device) SetClipboard(ctx context.Context, c driver.Clipboard) error {
 	start := time.Now()
 	err := d.Driver.SetClipboard(ctx, c)
-	d.rec.Call("set clipboard", start, err, map[string]any{"text_bytes": len(c.Text), "png_bytes": len(c.PNG), "files": len(c.Files)})
+	d.rec.call("set clipboard", start, err, map[string]any{"text_bytes": len(c.Text), "png_bytes": len(c.PNG), "files": len(c.Files)})
 	return err
 }
 
@@ -85,7 +85,7 @@ func (d *device) SetClipboard(ctx context.Context, c driver.Clipboard) error {
 func (d *device) AwaitInputRead(ctx context.Context) error {
 	start := time.Now()
 	err := d.Driver.AwaitInputRead(ctx)
-	d.rec.Call("input read", start, err, nil)
+	d.rec.call("input read", start, err, nil)
 	return err
 }
 
@@ -94,7 +94,7 @@ func (d *device) SelectWindow(ctx context.Context, w gui.Window) error {
 	start := time.Now()
 	err := d.Driver.SelectWindow(ctx, w)
 	if w != "" || err != nil {
-		d.rec.Call("select window", start, err, map[string]any{"window": string(w)})
+		d.rec.call("select window", start, err, map[string]any{"window": string(w)})
 	}
 	return err
 }
@@ -122,7 +122,7 @@ func (d *device) Changes() <-chan struct{} {
 func (d *device) Stop(ctx context.Context, quit time.Duration) (driver.Exit, error) {
 	start := time.Now()
 	exit, err := d.Driver.Stop(ctx, quit)
-	d.rec.Call("stop", start, err, map[string]any{"signal": exit.Signal, "code": exit.Code})
+	d.rec.call("stop", start, err, map[string]any{"signal": exit.Signal, "code": exit.Code})
 	return exit, err
 }
 

@@ -64,7 +64,7 @@ func (a *approvedImages) approvesLater(name string) bool {
 // extra fails on an approved image no step of the run read, or removes it
 // in update mode.
 func (a *approvedImages) extra() error {
-	paths, err := fsutil.FilesNamed(a.dir, ".png")
+	paths, err := fsutil.FilesNamed(a.dir, func(name string) bool { return strings.HasSuffix(name, ".png") })
 	if err != nil {
 		return err
 	}

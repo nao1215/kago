@@ -93,7 +93,7 @@ func runScenario(ctx context.Context, j Job, factory driver.Factory, options eng
 	var codes map[int]string
 	var duration time.Duration
 	for {
-		r := engine.Run(ctx, j.Suite, j.Scenario, factory, options)
+		r := engine.Run(ctx, j.Suite, j.scenario, factory, options)
 		total++
 		duration += r.Duration
 		if r.Error == "" {
@@ -103,7 +103,7 @@ func runScenario(ctx context.Context, j Job, factory driver.Factory, options eng
 			folded = r
 			break
 		}
-		dir, err := keepRun(options.Artifacts, j.Scenario.Name, total)
+		dir, err := keepRun(options.Artifacts, j.scenario.Name, total)
 		if err != nil {
 			r.Error = fmt.Sprintf("%s\nkeep run %d: %v", r.Error, total, err)
 			r.Output = true

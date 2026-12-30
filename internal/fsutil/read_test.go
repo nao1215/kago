@@ -38,12 +38,15 @@ func TestFilesNamedReadsADirectoryNamedLikeAPattern(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := FilesNamed(dir, ".kago.yaml", ".kago.yml")
+	spec := func(name string) bool {
+		return strings.HasSuffix(name, ".kago.yaml") || strings.HasSuffix(name, ".kago.yml")
+	}
+	got, err := FilesNamed(dir, spec)
 	want := []string{filepath.Join(dir, "a.kago.yaml"), filepath.Join(dir, "b.kago.yml")}
 	if err != nil || !slices.Equal(got, want) {
 		t.Fatalf("FilesNamed = %v, %v; want %v", got, err, want)
 	}
-	if got, err := FilesNamed(filepath.Join(dir, "missing"), ".png"); err != nil || got != nil {
+	if got, err := FilesNamed(filepath.Join(dir, "missing"), spec); err != nil || got != nil {
 		t.Fatalf("missing directory: %v, %v", got, err)
 	}
 }

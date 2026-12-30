@@ -221,12 +221,9 @@ func runSpecs(ctx context.Context, command string, args []string, update bool, o
 	if *parallel, err = parallelism(selected, *parallel, set["parallel"], *metrics != ""); err != nil {
 		return emit(stderr, err)
 	}
-	jobs, err := run.Load(paths, selected.Display)
+	jobs, err := run.Load(paths, selected.Display, *only)
 	if err != nil {
 		return emit(stderr, diag.Ensure(err, diag.Selection))
-	}
-	if jobs, err = run.Select(jobs, *only); err != nil {
-		return emit(stderr, err)
 	}
 	dir, err := filepath.Abs(*artifacts)
 	if err != nil {

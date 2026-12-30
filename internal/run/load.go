@@ -22,10 +22,10 @@ import (
 	"github.com/nao1215/kago/internal/spec"
 )
 
-// Select keeps the jobs whose scenario names match the --run regular
+// selectJobs keeps the jobs whose scenario names match the --run regular
 // expression; an empty one keeps every job, and one that keeps none is an
 // invocation error, so a mistyped name does not pass an empty run.
-func Select(jobs []Job, pattern string) ([]Job, error) {
+func selectJobs(jobs []Job, pattern string) ([]Job, error) {
 	if pattern == "" {
 		return jobs, nil
 	}
@@ -33,7 +33,7 @@ func Select(jobs []Job, pattern string) ([]Job, error) {
 	if err != nil {
 		return nil, diag.Invocation.Errorf("--run: %w", err)
 	}
-	kept := slices.DeleteFunc(slices.Clone(jobs), func(j Job) bool { return !re.MatchString(j.Scenario.Name) })
+	kept := slices.DeleteFunc(slices.Clone(jobs), func(j Job) bool { return !re.MatchString(j.scenario.Name) })
 	if len(kept) == 0 {
 		return nil, diag.Invocation.Errorf("--run %q matches no scenario name", pattern)
 	}
@@ -44,8 +44,8 @@ func Select(jobs []Job, pattern string) ([]Job, error) {
 type Job struct {
 	// Suite is the spec the scenario belongs to.
 	Suite *spec.Spec
-	// Scenario is the scenario to run.
-	Scenario spec.Scenario
+	// scenario is the scenario to run.
+	scenario spec.Scenario
 	// Line is the scenario's line in its spec file.
 	Line int
 }
@@ -62,8 +62,9 @@ func suites(jobs []Job) []*spec.Spec {
 }
 
 // Load loads every selected spec, with its coordinate expressions
-// evaluated for display, before any scenario runs.
-func Load(paths []string, display gui.Display) ([]Job, error) {
+// evaluated for display, before any scenario runs, and keeps the scenarios
+// whose names match pattern, the --run regular expression.
+func Load(paths []string, display gui.Display, pattern string) ([]Job, error) {
 	files, err := Files(paths)
 	if err != nil {
 		return nil, err
@@ -87,7 +88,7 @@ func Load(paths []string, display gui.Display) ([]Job, error) {
 			jobs = append(jobs, Job{suite, s, lines[i][k]})
 		}
 	}
-	return jobs, nil
+	return selectJobs(jobs, pattern)
 }
 
 // collectSpecFiles resolves targets the way atago does: a file is taken as

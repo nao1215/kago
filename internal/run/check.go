@@ -116,7 +116,7 @@ func checkDirectories(paths []string) error {
 		}
 	}
 	for _, dir := range dirs {
-		files, err := fsutil.FilesNamed(dir, artifact.SpecYAML, artifact.SpecYML)
+		files, err := fsutil.FilesNamed(dir, artifact.IsSpec)
 		if err != nil && !errors.Is(err, fs.ErrPermission) {
 			// The selected files of a directory kago may not list still count.
 			return err
