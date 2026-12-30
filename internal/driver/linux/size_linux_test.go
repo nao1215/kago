@@ -11,7 +11,8 @@ import (
 
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
-	"github.com/nao1215/kago/internal/driver"
+
+	"github.com/nao1215/kago/internal/gui"
 )
 
 func TestSizeUsesCallerDeadline(t *testing.T) {
@@ -49,7 +50,7 @@ func TestSizeFailureDiagnostic(t *testing.T) {
 	err := awaitSize(ctx, 640, 480, func() (*xproto.GetGeometryReply, error) {
 		return &xproto.GetGeometryReply{Width: 640, Height: 666}, nil
 	})
-	var size *driver.SizeError
+	var size *gui.SizeError
 	if !errors.As(err, &size) || size.Requested != [2]int{640, 480} || size.Observed != [2]int{640, 666} || size.Hint != "" || size.Fits() != [2]int{640, 666} {
 		t.Fatalf("size error lost the sizes: %#v", err)
 	}
@@ -91,7 +92,7 @@ func TestMinimumSizeHints(t *testing.T) {
 func TestImpossibleSizeFailsBeforeWaiting(t *testing.T) {
 	geometry := &xproto.GetGeometryReply{Width: 640, Height: 666}
 	err := checkMinimum(640, 480, geometry, [2]int{640, 666})
-	var size *driver.SizeError
+	var size *gui.SizeError
 	if !errors.As(err, &size) || size.Requested != [2]int{640, 480} || size.Minimum != [2]int{640, 666} || size.Hint != "WM_NORMAL_HINTS" || size.Fits() != [2]int{640, 666} {
 		t.Fatalf("size error lost the minimum: %#v", err)
 	}

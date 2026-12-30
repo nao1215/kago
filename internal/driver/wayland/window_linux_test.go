@@ -16,6 +16,7 @@ import (
 
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/linuxhost"
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/process"
 )
 
@@ -157,14 +158,14 @@ func TestHiddenSubjectIsNotReplacedByTheDialogOverIt(t *testing.T) {
 	s := fakeSession(t, sway, app, 2*time.Second)
 	sway.set(dialog)
 	ctx := context.Background()
-	if err := s.SelectWindow(ctx, driver.Active); err != nil {
+	if err := s.SelectWindow(ctx, gui.Active); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.target(ctx)
 	if err != nil || got != clientOf(dialog) {
 		t.Fatalf("window: active addressed %+v, %v; want the dialog %+v", got, err, clientOf(dialog))
 	}
-	if err := s.SelectWindow(ctx, driver.Subject); err != nil {
+	if err := s.SelectWindow(ctx, gui.Subject); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.target(driver.WithoutWindowWait(ctx)); !errors.Is(err, driver.ErrWindowUnavailable) {
@@ -211,7 +212,7 @@ func TestSelectedWindowThatLeftFallsBackToTheSubject(t *testing.T) {
 	sway.set(main, dialog)
 	s := fakeSession(t, sway, app, 2*time.Second)
 	ctx := context.Background()
-	if err := s.SelectWindow(ctx, driver.Active); err != nil {
+	if err := s.SelectWindow(ctx, gui.Active); err != nil {
 		t.Fatal(err)
 	}
 	sway.set(main)
@@ -231,7 +232,7 @@ func TestSelectActiveFailsWhenTheApplicationExits(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := time.Now()
-	err := s.SelectWindow(context.Background(), driver.Active)
+	err := s.SelectWindow(context.Background(), gui.Active)
 	if err == nil || !strings.Contains(err.Error(), "exited") {
 		t.Fatalf("SelectWindow returned %v, want an exit error", err)
 	}
@@ -315,7 +316,7 @@ func TestWindowOutsideTheProcessGroupIsTheApplication(t *testing.T) {
 		t.Fatalf("subject = %d, want the detached process's window %d", s.windows.subject, main.ID)
 	}
 	ctx := context.Background()
-	if err := s.SelectWindow(ctx, driver.Active); err != nil {
+	if err := s.SelectWindow(ctx, gui.Active); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := s.target(ctx); err != nil || got != clientOf(dialog) {

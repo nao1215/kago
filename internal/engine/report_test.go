@@ -17,6 +17,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nao1215/kago/internal/frame"
+	"github.com/nao1215/kago/internal/frame/frametest"
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/spec"
 
 	"github.com/nao1215/kago/internal/driver"
@@ -214,7 +217,7 @@ func (d *debugDriver) Inspect(context.Context) (map[string]any, error) {
 	return map[string]any{"inspection": d.inspections}, nil
 }
 
-func checkFramePNG(t *testing.T, path string, frame *image.RGBA, level png.CompressionLevel) {
+func checkFramePNG(t *testing.T, path string, want *image.RGBA, level png.CompressionLevel) {
 	t.Helper()
 	data, err := readRegular(path, unbounded)
 	if err != nil {
@@ -222,17 +225,17 @@ func checkFramePNG(t *testing.T, path string, frame *image.RGBA, level png.Compr
 	}
 	var expected bytes.Buffer
 	enc := png.Encoder{CompressionLevel: level}
-	if err := enc.Encode(&expected, frame); err != nil {
+	if err := enc.Encode(&expected, want); err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(data, expected.Bytes()) {
 		t.Errorf("%s: bytes differ from compression level %d", filepath.Base(path), level)
 	}
-	decoded, err := DecodePNG(bytes.NewReader(data))
+	decoded, err := frame.DecodePNG(bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if decoded.Rect != frame.Rect || !bytes.Equal(decoded.Pix, frame.Pix) {
+	if decoded.Rect != want.Rect || !bytes.Equal(decoded.Pix, want.Pix) {
 		t.Errorf("%s: decoded pixels changed", path)
 	}
 }
@@ -301,8 +304,8 @@ type failedFlightDriver struct {
 	artifacts string
 }
 
-func (d *failedFlightDriver) SelectWindow(ctx context.Context, window driver.Window) error {
-	if window != driver.Active {
+func (d *failedFlightDriver) SelectWindow(ctx context.Context, window gui.Window) error {
+	if window != gui.Active {
 		return d.fakeDriver.SelectWindow(ctx, window)
 	}
 	dir := filepath.Join(d.artifacts, "test")
@@ -324,7 +327,7 @@ func TestCachedFlightWriteFailure(t *testing.T) {
 	suite, options := makeSpec(t)
 	options.DebugSteps = true
 	key := "red"
-	suite.Scenarios[0].Steps = []spec.Step{{Key: &key}, {Window: driver.Active, Key: &key}}
+	suite.Scenarios[0].Steps = []spec.Step{{Key: &key}, {Window: gui.Active, Key: &key}}
 	device := &failedFlightDriver{fakeDriver: newFake(), artifacts: options.Artifacts}
 	r := Run(t.Context(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
 	if len(r.Steps) != 2 || r.Steps[0].Flight == "" {
@@ -342,7 +345,7 @@ func TestCachedFlightWriteFailure(t *testing.T) {
 }
 
 func TestThumbnailMatchesReferenceWithoutPerPixelAllocations(t *testing.T) {
-	img := paddedFrame(321, 199, 3)
+	img := frametest.Padded(321, 199, 3)
 	for y := range img.Rect.Dy() {
 		for x := range img.Rect.Dx() {
 			c := color.RGBA{R: byte(x & 127), G: byte(y & 127), B: byte((x ^ y) & 127), A: 128}
@@ -383,7 +386,7 @@ func TestThumbnailMatchesReferenceWithoutPerPixelAllocations(t *testing.T) {
 
 func BenchmarkTraceThumbnail(b *testing.B) {
 	e := execution{artifacts: b.TempDir()}
-	img := solid(1280, 800, color.RGBA{B: 7, A: 255})
+	img := frametest.Solid(1280, 800, color.RGBA{B: 7, A: 255})
 	b.ReportAllocs()
 	for b.Loop() {
 		if _, err := e.thumbnail(0, "before", img); err != nil {

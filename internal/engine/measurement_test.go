@@ -16,11 +16,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/spec"
 
-	"github.com/nao1215/kago/internal/driver"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"pgregory.net/rapid"
+
+	"github.com/nao1215/kago/internal/driver"
 )
 
 func TestMetricsContract(t *testing.T) {
@@ -126,7 +128,7 @@ type measuredDriver struct {
 	inputAt time.Time
 }
 
-func (d *measuredDriver) Input(_ context.Context, _ driver.Input) error {
+func (d *measuredDriver) Input(_ context.Context, _ gui.Input) error {
 	d.inputAt = time.Now()
 	d.value++
 	d.changes <- struct{}{}
@@ -274,7 +276,7 @@ type changingDriver struct {
 	writes chan error
 }
 
-func (d *changingDriver) Input(ctx context.Context, in driver.Input) error {
+func (d *changingDriver) Input(ctx context.Context, in gui.Input) error {
 	if err := d.measuredDriver.Input(ctx, in); err != nil {
 		return err
 	}
@@ -394,7 +396,7 @@ type delayedScreenDriver struct {
 	painted atomic.Bool
 }
 
-func (d *delayedScreenDriver) Input(context.Context, driver.Input) error {
+func (d *delayedScreenDriver) Input(context.Context, gui.Input) error {
 	time.AfterFunc(25*time.Millisecond, func() {
 		d.painted.Store(true)
 		d.changes <- struct{}{}
@@ -486,7 +488,7 @@ type lateDriver struct {
 	mu   sync.Mutex
 }
 
-func (d *lateDriver) Input(context.Context, driver.Input) error {
+func (d *lateDriver) Input(context.Context, gui.Input) error {
 	time.AfterFunc(d.late, func() {
 		d.mu.Lock()
 		d.value++
@@ -535,7 +537,7 @@ type preparingDriver struct {
 	posted  time.Time
 }
 
-func (d *preparingDriver) Input(ctx context.Context, in driver.Input) error {
+func (d *preparingDriver) Input(ctx context.Context, in gui.Input) error {
 	<-time.After(d.prepare)
 	d.posted = time.Now()
 	return d.measuredDriver.Input(ctx, in)

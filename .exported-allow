@@ -3,7 +3,7 @@
 internal/cli.Version | the release build sets it with -ldflags -X
 internal/diag.Code | refactor S1 reviews the spec and diag surfaces
 internal/diag.Entry | refactor S1 reviews the spec and diag surfaces
-internal/driver.Alt | refactor S1/S2 splits driver into gui, the interfaces and driver/internal
+internal/gui.Alt | one of the modifier constants: Modifiers lists it, and the spec reads every modifier through that list
 internal/driver.Application | refactor S1/S2 splits driver into gui, the interfaces and driver/internal
 internal/driver.CloseGrace | refactor S1/S2 splits driver into gui, the interfaces and driver/internal
 internal/driver.Guard | refactor S1/S2 splits driver into gui, the interfaces and driver/internal
@@ -12,7 +12,6 @@ internal/driver/linuxhost.AppDefaults | refactor S2 moves linuxhost under driver
 internal/driver/linuxhost.HostEnvironment | refactor S2 moves linuxhost under driver/internal
 internal/driver/linuxhost.LogTail | refactor S2 moves linuxhost under driver/internal
 internal/driver/linuxhost.SocketPathLimit | refactor S2 moves linuxhost under driver/internal
-internal/engine.Comparison | refactor S4 moves the result types out of the engine
 internal/engine.Measurement | refactor S4 moves the result types out of the engine
 internal/engine.Metric | refactor S4 moves the result types out of the engine
 internal/flight.Event | refactor S4 separates flight from the engine

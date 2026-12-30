@@ -9,9 +9,11 @@ import (
 	"time"
 	"unsafe"
 
+	win "golang.org/x/sys/windows"
+
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
-	win "golang.org/x/sys/windows"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // TestHumanInputStopsTheSession runs the test client on the desktop, holds
@@ -67,7 +69,7 @@ func TestHumanInputStopsTheSession(t *testing.T) {
 	if code, ok := diag.Of(err); !ok || code != diag.HumanInput {
 		t.Fatalf("Capture after human input: %v", err)
 	}
-	if err := s.Input(ctx, driver.Input{Kind: driver.Key, Text: "x"}); err == nil {
+	if err := s.Input(ctx, gui.Input{Kind: gui.Key, Text: "x"}); err == nil {
 		t.Fatal("Input after human input succeeded")
 	} else if code, ok := diag.Of(err); !ok || code != diag.HumanInput {
 		t.Fatalf("Input after human input: %v", err)

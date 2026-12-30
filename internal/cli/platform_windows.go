@@ -4,8 +4,8 @@ package cli
 
 import (
 	"github.com/nao1215/kago/internal/diag"
-	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/windows"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // platformDriver returns the Windows driver, which sends real input to the
@@ -17,5 +17,5 @@ func platformDriver(o platformOptions) (platform, error) {
 	if o.blockInput && !windows.Elevated() {
 		return platform{}, diag.Invocation.Errorf("--block-input needs kago to run elevated (as administrator): Windows lets only an elevated process keep the keyboard and mouse from every application")
 	}
-	return platform{name: windows.Platform, factory: windows.Factory(windows.Options{BlockInput: o.blockInput}), serial: true, display: driver.DisplayWindows}, nil
+	return platform{name: windows.Platform, factory: windows.Factory(windows.Options{BlockInput: o.blockInput}), serial: true, display: gui.DisplayWindows}, nil
 }

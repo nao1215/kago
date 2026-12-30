@@ -11,8 +11,10 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/nao1215/kago/internal/driver"
 	win "golang.org/x/sys/windows"
+
+	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // TestFitWaitsForItsPlacement sizes windows whose thread starts reading
@@ -66,7 +68,7 @@ func TestFitReportsLogicalSizes(t *testing.T) {
 	defer cancel()
 	s := &session{width: 320, height: 240, scale: 125}
 	_, err := s.fit(ctx, h)
-	var size *driver.SizeError
+	var size *gui.SizeError
 	if !errors.As(err, &size) {
 		t.Fatalf("fit = %v, want a SizeError", err)
 	}

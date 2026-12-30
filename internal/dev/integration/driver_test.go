@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // startSession starts a driver with start at 320x240 and launches the test
@@ -42,7 +43,7 @@ func checkMemoryGrowth(t *testing.T, ctx context.Context, session driver.Driver)
 	if err != nil || before == 0 {
 		t.Fatalf("memory before %d: %v", before, err)
 	}
-	input(t, ctx, session, driver.Input{Kind: driver.Key, Text: "l"})
+	input(t, ctx, session, gui.Input{Kind: gui.Key, Text: "l"})
 	for {
 		after, err := session.Memory(ctx)
 		if err != nil {

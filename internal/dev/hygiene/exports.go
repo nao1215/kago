@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/nao1215/kago/internal/process"
 )
@@ -158,6 +159,9 @@ type importerFunc func(path string) (*types.Package, error)
 
 // Import returns the package at path.
 func (f importerFunc) Import(path string) (*types.Package, error) { return f(path) }
+
+// exportsTimeout bounds CheckExports.
+const exportsTimeout = 5 * time.Minute
 
 // CheckExports reports the exported names that every system of
 // exportSystems whose build declares them leaves unused, unless

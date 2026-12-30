@@ -7,8 +7,10 @@ import (
 
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
+
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/linuxhost"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 func (s *session) configureTarget(ctx context.Context) error {
@@ -23,7 +25,7 @@ func (s *session) configureTarget(ctx context.Context) error {
 
 // resize fixes the client dimensions and waits for geometry confirmation.
 func (s *session) resize(ctx context.Context, width, height int) error {
-	if err := driver.CheckSize(width, height); err != nil {
+	if err := gui.CheckSize(width, height); err != nil {
 		return err
 	}
 	if _, err := s.sizeObservation(width, height); err != nil {
@@ -54,7 +56,7 @@ func awaitSize(ctx context.Context, width, height int, query func() (*xproto.Get
 		observed = [2]int{int(geometry.Width), int(geometry.Height)}
 		return observed == [2]int{width, height}, nil
 	}, func(err error) error {
-		return &driver.SizeError{Requested: [2]int{width, height}, Observed: observed, Err: err}
+		return &gui.SizeError{Requested: [2]int{width, height}, Observed: observed, Err: err}
 	})
 }
 
@@ -85,5 +87,5 @@ func checkMinimum(width, height int, actual *xproto.GetGeometryReply, minimum [2
 	if width >= minimum[0] && height >= minimum[1] {
 		return nil
 	}
-	return &driver.SizeError{Requested: [2]int{width, height}, Observed: [2]int{int(actual.Width), int(actual.Height)}, Minimum: minimum, Hint: "WM_NORMAL_HINTS"}
+	return &gui.SizeError{Requested: [2]int{width, height}, Observed: [2]int{int(actual.Width), int(actual.Height)}, Minimum: minimum, Hint: "WM_NORMAL_HINTS"}
 }

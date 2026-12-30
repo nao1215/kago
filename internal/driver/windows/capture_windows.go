@@ -13,8 +13,10 @@ import (
 	"slices"
 	"unsafe"
 
-	"github.com/nao1215/kago/internal/driver"
 	win "golang.org/x/sys/windows"
+
+	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // Capture returns the client area of the addressed window with the
@@ -135,7 +137,7 @@ func differingInside(a, b *image.RGBA) int {
 // it in z order that overlap it, at the monitor's dpi. A window above it
 // that closed or hid meanwhile is left out.
 func composite(ctx context.Context, target appWindow, windows []appWindow, dpi int) (*image.RGBA, error) {
-	if err := driver.CheckSize(target.client.Dx(), target.client.Dy()); err != nil {
+	if err := gui.CheckSize(target.client.Dx(), target.client.Dy()); err != nil {
 		return nil, fmt.Errorf("window %#x client area: %w", target.hwnd, err)
 	}
 	frame := image.NewRGBA(image.Rectangle{Max: target.client.Size()})

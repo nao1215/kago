@@ -9,11 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/spec"
 
 	"pgregory.net/rapid"
-
-	"github.com/nao1215/kago/internal/driver"
 )
 
 func TestVocabularyNames(t *testing.T) {
@@ -140,7 +139,7 @@ func TestFormatProperties(t *testing.T) {
 			case 5:
 				s.Steps = append(s.Steps, spec.Step{Drag: literals(0, 0, x, y)})
 			case 6:
-				s.Steps = append(s.Steps, spec.Step{Wheel: literals(x, y, rapid.IntRange(-5, 5).Filter(func(n int) bool { return n != 0 }).Draw(t, "notches")), Mods: []driver.Modifier{driver.Ctrl}})
+				s.Steps = append(s.Steps, spec.Step{Wheel: literals(x, y, rapid.IntRange(-5, 5).Filter(func(n int) bool { return n != 0 }).Draw(t, "notches")), Mods: []gui.Modifier{gui.Ctrl}})
 			case 7:
 				channel := rapid.IntRange(0, 255).Draw(t, "channel")
 				percent := float64(rapid.IntRange(0, 100).Draw(t, "percent"))

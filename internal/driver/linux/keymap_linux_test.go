@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -13,7 +14,8 @@ import (
 
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
-	"github.com/nao1215/kago/internal/driver"
+
+	"github.com/nao1215/kago/internal/gui"
 )
 
 func TestKeySymbols(t *testing.T) {
@@ -28,10 +30,10 @@ func TestKeySymbols(t *testing.T) {
 			t.Fatalf("unknown key %s accepted", name)
 		}
 	}
-	if len(keySymbols) != len(driver.NamedKeys) {
-		t.Fatalf("%d keysyms for %d named keys", len(keySymbols), len(driver.NamedKeys))
+	if len(keySymbols) != len(gui.NamedKeys) {
+		t.Fatalf("%d keysyms for %d named keys", len(keySymbols), len(gui.NamedKeys))
 	}
-	for _, name := range driver.NamedKeys {
+	for _, name := range gui.NamedKeys {
 		if _, ok := keySymbols[name]; !ok {
 			t.Fatalf("named key %s has no keysym", name)
 		}
@@ -138,7 +140,7 @@ func TestMigratedKeySpellings(t *testing.T) {
 		"alt+t": "alt-t", "alt+n": "alt-n", "alt+i": "alt-i", "ctrl+shift+n": "ctrl-shift-n", "ctrl+shift+p": "ctrl-shift-p",
 		"ctrl+shift+e": "ctrl-shift-e", "x": "x", "A": "A", "2": "2", "+": "+", "minus": "-", "control+a": "ctrl-a",
 	} {
-		keys, err := driver.ParseChord(after)
+		keys, err := gui.ParseChord(after, runtime.GOOS)
 		if err != nil {
 			t.Fatalf("%s: %v", after, err)
 		}

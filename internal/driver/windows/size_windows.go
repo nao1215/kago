@@ -8,8 +8,10 @@ import (
 	"image"
 	"unsafe"
 
-	"github.com/nao1215/kago/internal/driver"
 	win "golang.org/x/sys/windows"
+
+	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // monitorDPI returns the DPI of the monitor that shows clientOrigin, where
@@ -73,7 +75,7 @@ func (s *session) fit(ctx context.Context, h win.HWND) (image.Rectangle, error) 
 	if err != nil {
 		err = fmt.Errorf("%w; the client area is %v in a frame of %v, kago last asked for the frame %v; window class %q, style %#x, extended style %#x, DPI %d", err, p.client, p.window, p.outer, className(h), style, exStyle, dpi)
 		// The diagnostic names app.size, so the sizes are logical; err keeps the device pixels.
-		return p.client, &driver.SizeError{Requested: [2]int{s.width, s.height}, Observed: [2]int{s.scale.Logical(p.client.Dx()), s.scale.Logical(p.client.Dy())}, Err: err}
+		return p.client, &gui.SizeError{Requested: [2]int{s.width, s.height}, Observed: [2]int{s.scale.Logical(p.client.Dx()), s.scale.Logical(p.client.Dy())}, Err: err}
 	}
 	return p.client, nil
 }

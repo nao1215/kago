@@ -21,6 +21,7 @@ import (
 
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/process"
 )
 
@@ -75,7 +76,7 @@ type session struct {
 // once the system grants the permissions kago needs, and starts the
 // sampling that signals Changes.
 func New(ctx context.Context, width, height int) (driver.Driver, error) {
-	if err := driver.CheckSize(width, height); err != nil {
+	if err := gui.CheckSize(width, height); err != nil {
 		return nil, err
 	}
 	if err := loadSystem(); err != nil {

@@ -17,8 +17,9 @@ import (
 	"time"
 
 	"github.com/jezek/xgb"
-	"github.com/nao1215/kago/internal/driver"
+
 	"github.com/nao1215/kago/internal/driver/linuxhost"
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/process"
 )
 
@@ -363,7 +364,7 @@ func fakeError(code byte, r fakeRequest) []byte {
 // fails before a display session is started.
 func TestNewRejectsUnsupportedSize(t *testing.T) {
 	for _, size := range [][2]int{{0, 240}, {320, -1}, {1 << 20, 240}} {
-		want := driver.CheckSize(size[0], size[1])
+		want := gui.CheckSize(size[0], size[1])
 		if want == nil {
 			t.Fatalf("%v is a supported size", size)
 		}

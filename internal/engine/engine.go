@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/spec"
 
 	"github.com/nao1215/kago/internal/diag"
@@ -231,13 +232,13 @@ func (e *execution) step(ctx context.Context, index int, s spec.Step) (trace Tra
 		e.recording.Note("step end", map[string]any{"step": index + 1, "reason": trace.Reason, "wait_ms": float64(trace.WaitDuration.Microseconds()) / 1000, "error": trace.Error})
 		err = errors.Join(err, e.writeFlight(ctx, index, from, &trace))
 	}()
-	if s.Window == driver.Active {
+	if s.Window == gui.Active {
 		e.recording.lastShot = frameStamp{}
 	}
 	if err := e.device.SelectWindow(ctx, s.Window); err != nil {
 		return trace, err
 	}
-	if s.Window == driver.Active && s.Shot != nil && !s.Shot.AllowBlank {
+	if s.Window == gui.Active && s.Shot != nil && !s.Shot.AllowBlank {
 		if err := e.awaitPaint(ctx); err != nil {
 			return trace, err
 		}
@@ -259,7 +260,7 @@ func (e *execution) step(ctx context.Context, index int, s spec.Step) (trace Tra
 	if trace.ChangedPercent != nil && e.recording.unchangedAfterInput() {
 		err = diag.StaleFrame.Errorf("%w (no visible change after input)", err)
 	}
-	if err == nil && s.Window == driver.Active {
+	if err == nil && s.Window == gui.Active {
 		// Selection is step-local: later memory samples and traces use the subject again.
 		err = e.device.SelectWindow(ctx, "")
 	}
@@ -298,7 +299,7 @@ func (e *execution) action(ctx context.Context, s spec.Step, t *Trace) error {
 		if err := timed(t, func() error { return e.awaitIdle(ctx, t) }); err != nil {
 			return err
 		}
-		return e.shot(ctx, *s.Shot, t, s.Window != driver.Active)
+		return e.shot(ctx, *s.Shot, t, s.Window != gui.Active)
 	}
 	return fmt.Errorf("missing action")
 }
@@ -343,7 +344,7 @@ func (e *execution) burst(ctx context.Context, s spec.Step, t *Trace) error {
 // the driver reports that.
 func (e *execution) deliver(ctx context.Context, s spec.Step, t *Trace) (time.Time, error) {
 	in := s.Input()
-	if in.Kind == driver.Type {
+	if in.Kind == gui.Type {
 		if err := e.vars.Guard("type", in.Text, false); err != nil {
 			return time.Now(), err
 		}
@@ -365,7 +366,7 @@ func (e *execution) deliver(ctx context.Context, s spec.Step, t *Trace) (time.Ti
 // executionError classifies an error that is not an assertion failure. A
 // driver's SizeError becomes the window-size diagnostic with the app.size that fits.
 func executionError(err error) error {
-	var size *driver.SizeError
+	var size *gui.SizeError
 	if _, coded := diag.Of(err); coded || !errors.As(err, &size) {
 		return diag.Ensure(err, diag.Execution)
 	}

@@ -13,8 +13,10 @@ import (
 
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
+
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/linuxhost"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // selection tracks which windows the session addresses.
@@ -242,23 +244,23 @@ func (s *session) refreshIdentity() (bool, error) {
 
 // SelectWindow freezes the subject or active application client for one
 // engine step. It waits for an active client, not for the subject.
-func (s *session) SelectWindow(ctx context.Context, target driver.Window) error {
+func (s *session) SelectWindow(ctx context.Context, target gui.Window) error {
 	return s.bounded(ctx, func(ctx context.Context) error { return s.selectWindow(ctx, target) })
 }
 
-func (s *session) selectWindow(ctx context.Context, target driver.Window) error {
+func (s *session) selectWindow(ctx context.Context, target gui.Window) error {
 	s.sel.explicit = false
 	if err := s.awaitShown(ctx); err != nil {
 		return err
 	}
-	if target == "" || target == driver.Subject {
+	if target == "" || target == gui.Subject {
 		// Selecting the subject, which also ends a step-local selection,
 		// does not wait for it: the subject can stay hidden while another
 		// client is active, and every operation that needs it waits for it.
 		_, err := s.refreshIdentity()
 		return err
 	}
-	if target != driver.Active {
+	if target != gui.Active {
 		return fmt.Errorf("unknown window selection %q", target)
 	}
 	// The subject can be hidden while another client is active, as a wizard
@@ -280,7 +282,7 @@ func (s *session) selectWindow(ctx context.Context, target driver.Window) error 
 		}
 		return false, err
 	}, func(err error) error {
-		return fmt.Errorf("window: %s found no active application client other than the subject (_NET_ACTIVE_WINDOW=%d, subject=%d, clients=%s): %w", driver.Active, s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW"), s.sel.subject, s.describeClients(), err)
+		return fmt.Errorf("window: %s found no active application client other than the subject (_NET_ACTIVE_WINDOW=%d, subject=%d, clients=%s): %w", gui.Active, s.propertyWindow(s.root, "_NET_ACTIVE_WINDOW"), s.sel.subject, s.describeClients(), err)
 	})
 	if err != nil {
 		return err

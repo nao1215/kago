@@ -7,13 +7,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // Every key name a chord accepts has a key code.
 func TestKeymapNamedKeysAllMapped(t *testing.T) {
 	var m keymap
-	for _, name := range driver.NamedKeys {
+	for _, name := range gui.NamedKeys {
 		if _, grew, err := m.lookup(name); err != nil || grew {
 			t.Errorf("%s: grew=%t err=%v", name, grew, err)
 		}
@@ -101,7 +101,7 @@ func TestShiftedNamedKeys(t *testing.T) {
 			t.Errorf("shifted(%q) = %t, want %t", name, got, want)
 		}
 	}
-	for _, name := range driver.NamedKeys {
+	for _, name := range gui.NamedKeys {
 		k, _, err := (&keymap{}).lookup(name)
 		if err != nil {
 			t.Fatal(err)

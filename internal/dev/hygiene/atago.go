@@ -6,12 +6,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/spec"
-
-	"github.com/nao1215/kago/internal/driver"
 )
 
 // AtagoSnapshotPath is the repository-relative snapshot of atago's vocabulary.
@@ -394,7 +394,7 @@ func scanAtago(root string) []string {
 		return []string{err.Error()}
 	}
 	issues := CheckAtagoAlignment(spec.Vocabulary(), spec.Kinds(), snapshot, atagoTables)
-	issues = append(issues, CheckAtagoKeys(snapshot, driver.ParseChord)...)
+	issues = append(issues, CheckAtagoKeys(snapshot, hostChord)...)
 	// #nosec G304 -- The reviewed alignment is inside the repository being checked.
 	got, err := os.ReadFile(filepath.Join(root, AlignmentPath))
 	var want []byte
@@ -443,6 +443,9 @@ func AtagoAlignment(words []spec.Word, atago AtagoVocabulary) []byte {
 
 // backticked finds the key names atago's documentation quotes as code.
 var backticked = regexp.MustCompile("`([^`]+)`")
+
+// hostChord parses a key chord as kago does on this machine.
+func hostChord(text string) ([]string, error) { return gui.ParseChord(text, runtime.GOOS) }
 
 // CheckAtagoKeys requires every key name atago documents for the counterpart of
 // kago's key to parse as a kago chord, so a key written for atago's send means

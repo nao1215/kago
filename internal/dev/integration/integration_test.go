@@ -18,6 +18,7 @@ import (
 
 	"github.com/nao1215/kago/internal/cli"
 	"github.com/nao1215/kago/internal/engine"
+	"github.com/nao1215/kago/internal/frame"
 	"github.com/nao1215/kago/internal/process"
 )
 
@@ -197,7 +198,7 @@ func verifyPixel(t *testing.T, path string, want color.RGBA) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	img, err := engine.DecodePNG(f)
+	img, err := frame.DecodePNG(f)
 	if closeErr := f.Close(); closeErr != nil {
 		t.Fatal(closeErr)
 	}
@@ -408,14 +409,14 @@ func verifyPopup(t *testing.T, path string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	frame, err := engine.DecodePNG(bytes.NewReader(data))
+	screen, err := frame.DecodePNG(bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if frame.RGBAAt(100, 100) != (color.RGBA{R: 0x27, G: 0xae, B: 0x60, A: 255}) {
+	if screen.RGBAAt(100, 100) != (color.RGBA{R: 0x27, G: 0xae, B: 0x60, A: 255}) {
 		t.Fatal("owned popup absent from capture")
 	}
-	if frame.RGBAAt(10, 100) != (color.RGBA{R: 0x18, G: 0x30, B: 0x46, A: 255}) {
+	if screen.RGBAAt(10, 100) != (color.RGBA{R: 0x18, G: 0x30, B: 0x46, A: 255}) {
 		t.Fatal("popup changed the surrounding client")
 	}
 }
@@ -444,7 +445,7 @@ func TestHeadlessShapedPopup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	frame, err := engine.DecodePNG(bytes.NewReader(data))
+	screen, err := frame.DecodePNG(bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -452,7 +453,7 @@ func TestHeadlessShapedPopup(t *testing.T) {
 		x, y int
 		want color.RGBA
 	}{{100, 100, color.RGBA{R: 0x27, G: 0xae, B: 0x60, A: 255}}, {140, 100, color.RGBA{R: 0x18, G: 0x30, B: 0x46, A: 255}}} {
-		if got := frame.RGBAAt(check.x, check.y); got != check.want {
+		if got := screen.RGBAAt(check.x, check.y); got != check.want {
 			t.Fatalf("pixel (%d, %d) = %v want %v", check.x, check.y, got, check.want)
 		}
 	}

@@ -13,7 +13,7 @@ import (
 
 	"github.com/goccy/go-yaml"
 
-	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -31,7 +31,7 @@ var exampleMarker = regexp.MustCompile(`^<!-- verify: (spec|spec invalid|part|no
 
 // exampleDisplays are the displays a spec example must load for, as kago run
 // evaluates its coordinates for the display it drives.
-var exampleDisplays = []driver.Display{driver.DisplayX11, driver.DisplayWayland, driver.DisplayWindows, driver.DisplayMacOS}
+var exampleDisplays = []gui.Display{gui.DisplayX11, gui.DisplayWayland, gui.DisplayWindows, gui.DisplayMacOS}
 
 // examplePart is the spec a part example completes: a top-level steps key
 // replaces the scenario's steps, an app mapping is merged key by key into

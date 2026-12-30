@@ -18,6 +18,8 @@ import (
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/wayland"
 	"github.com/nao1215/kago/internal/engine"
+	"github.com/nao1215/kago/internal/frame"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // waylandSession starts the Wayland driver with the test client.
@@ -37,24 +39,24 @@ func TestWaylandCapturePixels(t *testing.T) {
 	capture := func(size image.Point) {
 		t.Helper()
 		for {
-			frame, err := session.Capture(ctx)
+			screen, err := session.Capture(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}
-			mismatch := gridMismatch(frame, nil)
-			if frame.Rect.Size() == size && mismatch == "" {
+			mismatch := gridMismatch(screen, nil)
+			if screen.Rect.Size() == size && mismatch == "" {
 				return
 			}
 			select {
 			case <-ctx.Done():
-				t.Fatalf("capture %v never matched the grid of %v: %s", frame.Rect.Size(), size, mismatch)
+				t.Fatalf("capture %v never matched the grid of %v: %s", screen.Rect.Size(), size, mismatch)
 			case <-session.Changes():
 			}
 		}
 	}
 	capture(image.Pt(320, 240))
 	// F9 makes the client draw itself at 400x300 over a 320x240 output.
-	input(t, ctx, session, driver.Input{Kind: driver.Key, Text: "f9"})
+	input(t, ctx, session, gui.Input{Kind: gui.Key, Text: "f9"})
 	capture(image.Pt(320, 240))
 }
 
@@ -102,11 +104,11 @@ func TestWaylandKeys(t *testing.T) {
 	text := us.String() + "あいうえおかきくけこさしすせそ" + "あ"
 	// Key names of shifted characters, as rosier's help key question.
 	named := []string{"question", "plus", "less", "greater"}
-	inputs := []driver.Input{{Kind: driver.Type, Text: text}}
+	inputs := []gui.Input{{Kind: gui.Type, Text: text}}
 	for _, name := range named {
-		inputs = append(inputs, driver.Input{Kind: driver.Key, Text: name})
+		inputs = append(inputs, gui.Input{Kind: gui.Key, Text: name})
 	}
-	input(t, ctx, session, append(inputs, driver.Input{Kind: driver.Key, Text: "ctrl-shift-n"})...)
+	input(t, ctx, session, append(inputs, gui.Input{Kind: gui.Key, Text: "ctrl-shift-n"})...)
 	awaitLog(t, ctx, log, func(line string) bool { return line == "key 0x4e released mods=5" })
 	lines := awaitLog(t, ctx, log, func(line string) bool { return line == "key 0xffe3 released mods=4" })
 	// #nosec G304 -- The receipt is written inside the test-owned directory.
@@ -181,15 +183,15 @@ func TestWaylandPointer(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "input")
 	session := waylandSession(t, ctx, map[string]string{"KAGO_INPUT_LOG": log})
 	input(t, ctx, session,
-		driver.Input{Kind: driver.Click, Points: []int{50, 60}},
-		driver.Input{Kind: driver.Click, Points: []int{51, 61}, Button: driver.Right},
-		driver.Input{Kind: driver.Click, Points: []int{52, 62}, Button: driver.Middle},
-		driver.Input{Kind: driver.Click, Points: []int{70, 80}, Count: 2},
-		driver.Input{Kind: driver.Drag, Points: []int{20, 30, 120, 130}},
-		driver.Input{Kind: driver.Wheel, Points: []int{80, 80, -2}},
-		driver.Input{Kind: driver.Wheel, Points: []int{80, 80, 3}},
+		gui.Input{Kind: gui.Click, Points: []int{50, 60}},
+		gui.Input{Kind: gui.Click, Points: []int{51, 61}, Button: gui.Right},
+		gui.Input{Kind: gui.Click, Points: []int{52, 62}, Button: gui.Middle},
+		gui.Input{Kind: gui.Click, Points: []int{70, 80}, Count: 2},
+		gui.Input{Kind: gui.Drag, Points: []int{20, 30, 120, 130}},
+		gui.Input{Kind: gui.Wheel, Points: []int{80, 80, -2}},
+		gui.Input{Kind: gui.Wheel, Points: []int{80, 80, 3}},
 		// The client logs this motion after every scroll before it.
-		driver.Input{Kind: driver.Move, Points: []int{81, 81}},
+		gui.Input{Kind: gui.Move, Points: []int{81, 81}},
 	)
 	lines := awaitLog(t, ctx, log, func(line string) bool { return line == "motion 81 81" })
 	p := readPointerLog(lines)
@@ -226,15 +228,15 @@ func TestWaylandModifiedPointerToAnUnfocusedWindow(t *testing.T) {
 	defer cancel()
 	log := filepath.Join(t.TempDir(), "input")
 	session := waylandSession(t, ctx, map[string]string{"KAGO_INPUT_LOG": log})
-	input(t, ctx, session, driver.Input{Kind: driver.Key, Text: "f11"})
-	if err := session.SelectWindow(ctx, driver.Active); err != nil {
+	input(t, ctx, session, gui.Input{Kind: gui.Key, Text: "f11"})
+	if err := session.SelectWindow(ctx, gui.Active); err != nil {
 		t.Fatal(err)
 	}
-	if err := session.SelectWindow(ctx, driver.Subject); err != nil {
+	if err := session.SelectWindow(ctx, gui.Subject); err != nil {
 		t.Fatal(err)
 	}
-	input(t, ctx, session, driver.Input{Kind: driver.Wheel, Points: []int{300, 220, 1}, Modifiers: []driver.Modifier{"ctrl"}})
-	input(t, ctx, session, driver.Input{Kind: driver.Click, Points: []int{300, 220}, Modifiers: []driver.Modifier{"ctrl"}})
+	input(t, ctx, session, gui.Input{Kind: gui.Wheel, Points: []int{300, 220, 1}, Modifiers: []gui.Modifier{"ctrl"}})
+	input(t, ctx, session, gui.Input{Kind: gui.Click, Points: []int{300, 220}, Modifiers: []gui.Modifier{"ctrl"}})
 	lines := awaitLog(t, ctx, log, func(line string) bool { return strings.HasPrefix(line, "button 272 release") })
 	p := readPointerLog(lines)
 	if len(p.scrolls) != 3 || p.scrolls[1] != "axis 0 15 mods=4" {
@@ -255,15 +257,15 @@ func TestWaylandPointerEntersWithMotion(t *testing.T) {
 	defer cancel()
 	log := filepath.Join(t.TempDir(), "input")
 	session := waylandSession(t, ctx, map[string]string{"KAGO_INPUT_LOG": log})
-	input(t, ctx, session, driver.Input{Kind: driver.Click, Points: []int{10, 10}}, driver.Input{Kind: driver.Key, Text: "f7"})
-	if err := session.SelectWindow(ctx, driver.Active); err != nil {
+	input(t, ctx, session, gui.Input{Kind: gui.Click, Points: []int{10, 10}}, gui.Input{Kind: gui.Key, Text: "f7"})
+	if err := session.SelectWindow(ctx, gui.Active); err != nil {
 		t.Fatal(err)
 	}
-	input(t, ctx, session, driver.Input{Kind: driver.Click, Points: []int{40, 30}})
-	if err := session.SelectWindow(ctx, driver.Subject); err != nil {
+	input(t, ctx, session, gui.Input{Kind: gui.Click, Points: []int{40, 30}})
+	if err := session.SelectWindow(ctx, gui.Subject); err != nil {
 		t.Fatal(err)
 	}
-	input(t, ctx, session, driver.Input{Kind: driver.Click, Points: []int{300, 220}})
+	input(t, ctx, session, gui.Input{Kind: gui.Click, Points: []int{300, 220}})
 	lines := awaitLog(t, ctx, log, func(line string) bool { return strings.HasPrefix(line, "button 272 press 300 220 ") })
 	// A press on an unfocused window moves the keyboard focus first, so
 	// keyboard lines can come between the motion and the press.
@@ -302,7 +304,7 @@ func TestWaylandDragReachesBatchingClients(t *testing.T) {
 			defer cancel()
 			log := filepath.Join(t.TempDir(), "input")
 			session := waylandSession(t, ctx, map[string]string{"KAGO_INPUT_LOG": log, "KAGO_BATCHED_POINTER": batch})
-			input(t, ctx, session, driver.Input{Kind: driver.Drag, Points: []int{20, 30, 120, 130}})
+			input(t, ctx, session, gui.Input{Kind: gui.Drag, Points: []int{20, 30, 120, 130}})
 			lines := awaitLog(t, ctx, log, func(line string) bool { return strings.HasPrefix(line, "button 272 release") })
 			p := readPointerLog(lines)
 			if len(p.buttons) != 2 || !strings.HasPrefix(p.buttons[0], "button 272 press 20 30 ") || !strings.HasPrefix(p.buttons[1], "button 272 release 120 130 ") {
@@ -414,7 +416,7 @@ scenarios:
 		if err != nil {
 			t.Fatal(err)
 		}
-		frame, err := engine.DecodePNG(f)
+		screen, err := frame.DecodePNG(f)
 		if closeErr := f.Close(); err == nil {
 			err = closeErr
 		}
@@ -423,9 +425,9 @@ scenarios:
 		}
 		// The bottom-right pixel lies outside the second window, which sway
 		// centres, so a subject shot that captured it fails here.
-		got := frame.RGBAAt(want.size.X-1, want.size.Y-1)
-		if frame.Rect.Size() != want.size || [3]byte{got.R, got.G, got.B} != want.pixel {
-			t.Fatalf("%s is %v with corner %v, want %v with %v", name, frame.Rect.Size(), got, want.size, want.pixel)
+		got := screen.RGBAAt(want.size.X-1, want.size.Y-1)
+		if screen.Rect.Size() != want.size || [3]byte{got.R, got.G, got.B} != want.pixel {
+			t.Fatalf("%s is %v with corner %v, want %v with %v", name, screen.Rect.Size(), got, want.size, want.pixel)
 		}
 	}
 	subject := steps[0].AfterState["subject_window"]
@@ -450,7 +452,7 @@ func TestWaylandAwaitInputReadIgnoresAnIdleConnection(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	session := waylandSession(t, ctx, map[string]string{"KAGO_IDLE_CONNECTION": "1"})
-	if err := session.Input(ctx, driver.Input{Kind: driver.Key, Text: "x"}); err != nil {
+	if err := session.Input(ctx, gui.Input{Kind: gui.Key, Text: "x"}); err != nil {
 		t.Fatal(err)
 	}
 	read, stop := context.WithTimeout(ctx, 3*time.Second)
@@ -508,7 +510,7 @@ func TestWaylandDamageAnywhereIsAChange(t *testing.T) {
 		return n
 	}
 	before := count()
-	input(t, ctx, session, driver.Input{Kind: driver.Key, Text: "m"})
+	input(t, ctx, session, gui.Input{Kind: gui.Key, Text: "m"})
 	for count() == before {
 		select {
 		case <-ctx.Done():

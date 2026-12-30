@@ -17,6 +17,9 @@ import (
 
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/flight"
+	"github.com/nao1215/kago/internal/frame"
+	"github.com/nao1215/kago/internal/frame/frametest"
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -39,7 +42,7 @@ func TestBaselineLifecycle(t *testing.T) {
 	// A second stale baseline checks that pruning does not stop after the first.
 	second := filepath.Join(base, "older.png")
 	for _, path := range []string{extra, second} {
-		if err := savePNG(path, solid(8, 8, color.RGBA{A: 255})); err != nil {
+		if err := savePNG(path, frametest.Solid(8, 8, color.RGBA{A: 255})); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -56,7 +59,7 @@ func TestBaselineLifecycle(t *testing.T) {
 		}
 	}
 	options.Update = false
-	if err := savePNG(filepath.Join(base, "initial.png"), solid(4, 4, color.RGBA{A: 255})); err != nil {
+	if err := savePNG(filepath.Join(base, "initial.png"), frametest.Solid(4, 4, color.RGBA{A: 255})); err != nil {
 		t.Fatal(err)
 	}
 	if r := runFake(t, suite, options, newFake()); !strings.Contains(r.Error, "size") || r.Execution {
@@ -315,7 +318,7 @@ func (d *resizingDriver) Launch(ctx context.Context, a driver.App) error {
 	return d.fakeDriver.Launch(ctx, a)
 }
 
-func (d *resizingDriver) Input(context.Context, driver.Input) error {
+func (d *resizingDriver) Input(context.Context, gui.Input) error {
 	d.grow()
 	return nil
 }
@@ -326,7 +329,7 @@ func (d *resizingDriver) Capture(context.Context) (*image.RGBA, error) {
 	if d.grown {
 		return painted(color.RGBA{G: 255, A: 255}), nil
 	}
-	small := solid(4, 4, color.RGBA{R: 255, A: 255})
+	small := frametest.Solid(4, 4, color.RGBA{R: 255, A: 255})
 	small.SetRGBA(3, 3, color.RGBA{G: 255, B: 255, A: 255})
 	return small, nil
 }
@@ -442,7 +445,7 @@ func TestSnapshotUpdateApprovesScreenWaitTarget(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if comparison, err := compare(red, got, nil, 0, 0); err != nil || !comparison.Match {
+			if comparison, err := frame.Compare(red, got, nil, 0, 0); err != nil || !comparison.Match {
 				t.Fatal("the approved image is not the screen after the input", err)
 			}
 		})
@@ -601,7 +604,7 @@ func (d *captureSchedule) Capture(ctx context.Context) (*image.RGBA, error) {
 	return d.Device.Capture(ctx)
 }
 
-func (d *captureSchedule) Input(ctx context.Context, in driver.Input) error {
+func (d *captureSchedule) Input(ctx context.Context, in gui.Input) error {
 	d.note("input")
 	return d.Device.Input(ctx, in)
 }
@@ -650,12 +653,12 @@ type openingDialog struct {
 	dialog *image.RGBA
 }
 
-func (d *openingDialog) SelectWindow(_ context.Context, w driver.Window) error {
-	d.active = w == driver.Active
+func (d *openingDialog) SelectWindow(_ context.Context, w gui.Window) error {
+	d.active = w == gui.Active
 	return nil
 }
 
-func (d *openingDialog) Input(_ context.Context, in driver.Input) error {
+func (d *openingDialog) Input(_ context.Context, in gui.Input) error {
 	if in.Text == "ctrl-f" {
 		d.ready = time.Now().Add(55 * time.Millisecond)
 	}

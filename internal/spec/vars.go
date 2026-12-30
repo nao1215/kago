@@ -10,7 +10,8 @@ import (
 	"strings"
 
 	"github.com/goccy/go-yaml/ast"
-	"github.com/nao1215/kago/internal/driver"
+
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // varName is the spelling of a var's name.
@@ -26,13 +27,13 @@ type Var struct {
 	// value is the integer of every display; unused when displays is set.
 	value int
 	// displays holds the integer of each display; nil when value serves every display.
-	displays map[driver.Display]int
+	displays map[gui.Display]int
 }
 
 var varType = reflect.TypeFor[Var]()
 
 // on returns the var's value on display.
-func (v Var) on(display driver.Display) (int, bool) {
+func (v Var) on(display gui.Display) (int, bool) {
 	if v.displays == nil {
 		return v.value, true
 	}
@@ -43,7 +44,7 @@ func (v Var) on(display driver.Display) (int, bool) {
 // named lists the displays the var gives a value for, in driver.Displays order.
 func (v Var) named() []string {
 	var names []string
-	for _, d := range driver.Displays {
+	for _, d := range gui.Displays {
 		if _, ok := v.displays[d]; ok {
 			names = append(names, string(d))
 		}
@@ -53,8 +54,8 @@ func (v Var) named() []string {
 
 // displayNames lists every display key, in driver.Displays order.
 func displayNames() string {
-	names := make([]string, len(driver.Displays))
-	for i, d := range driver.Displays {
+	names := make([]string, len(gui.Displays))
+	for i, d := range gui.Displays {
 		names[i] = string(d)
 	}
 	return strings.Join(names, ", ")
@@ -70,20 +71,20 @@ func decodeVar(node ast.Node) (Var, error) {
 	if !ok {
 		return Var{}, nodeError(node, "expected an integer or a mapping of displays (%s) to integers", displayNames())
 	}
-	v := Var{displays: map[driver.Display]int{}}
+	v := Var{displays: map[gui.Display]int{}}
 	for it := mapping.MapRange(); it.Next(); {
 		key, ok := it.Key().(*ast.StringNode)
-		if !ok || !slices.Contains(driver.Displays, driver.Display(key.Value)) {
+		if !ok || !slices.Contains(gui.Displays, gui.Display(key.Value)) {
 			return Var{}, nodeError(it.Key(), "unknown display %q (want %s)", it.Key().GetToken().Value, displayNames())
 		}
-		if _, seen := v.displays[driver.Display(key.Value)]; seen {
+		if _, seen := v.displays[gui.Display(key.Value)]; seen {
 			return Var{}, nodeError(key, "duplicate key %q", key.Value)
 		}
 		value, err := decodeInteger(it.Value())
 		if err != nil {
 			return Var{}, err
 		}
-		v.displays[driver.Display(key.Value)] = value
+		v.displays[gui.Display(key.Value)] = value
 	}
 	if len(v.displays) == 0 {
 		return Var{}, nodeError(node, "a var's mapping names no display; write an integer or values for %s", displayNames())

@@ -18,6 +18,8 @@ import (
 
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/engine"
+	"github.com/nao1215/kago/internal/frame"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 func TestHeadlessSubjectWindow(t *testing.T) {
@@ -75,18 +77,18 @@ scenarios:
 		if err != nil {
 			t.Fatal(err)
 		}
-		frame, err := engine.DecodePNG(bytes.NewReader(data))
+		screen, err := frame.DecodePNG(bytes.NewReader(data))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if frame.Rect.Size() != want.size {
-			t.Fatalf("%s is %v, want %v", name, frame.Rect.Size(), want.size)
+		if screen.Rect.Size() != want.size {
+			t.Fatalf("%s is %v, want %v", name, screen.Rect.Size(), want.size)
 		}
 		// The bottom-right pixel lies outside the 160x120 secondary when the
 		// subject is captured. macOS rounds a window's corners, which are
 		// transparent in its capture, so the pixel moves inside them there.
 		inset := map[string]int{"macos": 20}[display]
-		if got := frame.RGBAAt(want.size.X-1-inset, want.size.Y-1-inset); got != want.pixel {
+		if got := screen.RGBAAt(want.size.X-1-inset, want.size.Y-1-inset); got != want.pixel {
 			t.Fatalf("%s corner pixel %v want %v; the captured client changed", name, got, want.pixel)
 		}
 	}
@@ -304,12 +306,12 @@ scenarios:
 		if err != nil {
 			t.Fatal(err)
 		}
-		frame, err := engine.DecodePNG(bytes.NewReader(data))
+		screen, err := frame.DecodePNG(bytes.NewReader(data))
 		if err != nil {
 			t.Fatal(err)
 		}
 		// (300, 220) lies outside the dialog at (60, 60, 160x120).
-		if got := frame.RGBAAt(300, 220); got != want {
+		if got := screen.RGBAAt(300, 220); got != want {
 			t.Fatalf("%s subject pixel %v want %v", name, got, want)
 		}
 	}
@@ -478,7 +480,7 @@ func TestHeadlessActiveShotAwaitsPaint(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	img, err := engine.DecodePNG(f)
+	img, err := frame.DecodePNG(f)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -513,12 +515,12 @@ func TestHeadlessSettlesAfterActivationChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	frame, err := engine.DecodePNG(bytes.NewReader(data))
+	screen, err := frame.DecodePNG(bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}
 	// The bottom-right corner lies outside the second window.
-	if got, want := frame.RGBAAt(319, 239), (color.RGBA{R: 0xee, G: 0xee, B: 0xee, A: 255}); got != want {
+	if got, want := screen.RGBAAt(319, 239), (color.RGBA{R: 0xee, G: 0xee, B: 0xee, A: 255}); got != want {
 		t.Fatalf("subject corner %v, want the inactive %v", got, want)
 	}
 }
@@ -544,7 +546,7 @@ func approvePixels(t *testing.T, name, source string, want map[string]color.RGBA
 }
 
 // input sends each action and waits until the client read it.
-func input(t *testing.T, ctx context.Context, session driver.Driver, actions ...driver.Input) {
+func input(t *testing.T, ctx context.Context, session driver.Driver, actions ...gui.Input) {
 	t.Helper()
 	for _, in := range actions {
 		if err := session.Input(ctx, in); err != nil {
@@ -590,13 +592,13 @@ func gridColor(x, y int) [3]byte {
 // gridMismatch returns the first pixel of frame that differs from the grid
 // at the same window coordinate, or "" when every pixel matches. Pixels for
 // which skip holds are not compared; skip may be nil.
-func gridMismatch(frame *image.RGBA, skip func(x, y int) bool) string {
-	for y := range frame.Rect.Dy() {
-		for x := range frame.Rect.Dx() {
+func gridMismatch(screen *image.RGBA, skip func(x, y int) bool) string {
+	for y := range screen.Rect.Dy() {
+		for x := range screen.Rect.Dx() {
 			if skip != nil && skip(x, y) {
 				continue
 			}
-			got := frame.RGBAAt(x, y)
+			got := screen.RGBAAt(x, y)
 			if want := gridColor(x, y); [3]byte{got.R, got.G, got.B} != want {
 				return fmt.Sprintf("(%d, %d) is %v, want %v", x, y, got, want)
 			}

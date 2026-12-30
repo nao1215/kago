@@ -15,23 +15,17 @@ import (
 	"testing"
 	"time"
 	"weak"
-)
 
-func solid(c color.RGBA, w, h int) *image.RGBA {
-	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	for i := 0; i < len(img.Pix); i += 4 {
-		img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = c.R, c.G, c.B, c.A
-	}
-	return img
-}
+	"github.com/nao1215/kago/internal/frame/frametest"
+)
 
 func TestRecorderKeepsAFrameOnlyWhenItChanged(t *testing.T) {
 	r := New(nil)
-	red, blue := solid(color.RGBA{R: 255, A: 255}, 4, 4), solid(color.RGBA{B: 255, A: 255}, 4, 4)
+	red, blue := frametest.Solid(4, 4, color.RGBA{R: 255, A: 255}), frametest.Solid(4, 4, color.RGBA{B: 255, A: 255})
 	for i, step := range []struct {
 		img  *image.RGBA
 		want bool
-	}{{red, true}, {red, false}, {blue, true}, {red, true}, {solid(color.RGBA{R: 255, A: 255}, 2, 8), true}} {
+	}{{red, true}, {red, false}, {blue, true}, {red, true}, {frametest.Solid(2, 8, color.RGBA{R: 255, A: 255}), true}} {
 		if got := r.keep(step.img); got != step.want {
 			t.Fatalf("frame %d: kept = %t, want %t", i, got, step.want)
 		}
@@ -45,7 +39,7 @@ func TestRecorderKeepsAFrameOnlyWhenItChanged(t *testing.T) {
 
 // A different stride can show different pixels from the same byte slice.
 func TestFrameIDTracksVisibleLayoutChanges(t *testing.T) {
-	img := solid(color.RGBA{A: 255}, 3, 2)
+	img := frametest.Solid(3, 2, color.RGBA{A: 255})
 	img.Rect.Max.X = 2
 	img.Pix[12] = 255
 	r := New(nil)
@@ -67,7 +61,7 @@ func TestRecorderDropsTheOldestFramesPastItsBound(t *testing.T) {
 	side := 1024
 	var oldest weak.Pointer[image.RGBA]
 	for i := range 30 {
-		r.keep(solid(color.RGBA{R: uint8(i), A: 255}, side, side))
+		r.keep(frametest.Solid(side, side, color.RGBA{R: uint8(i), A: 255}))
 		if i == 0 {
 			oldest = weak.Make(r.frames[0].img)
 			if err := r.Write(t.TempDir(), r.start); err != nil {
@@ -103,10 +97,10 @@ func TestRecorderDropsTheOldestEventsPastItsBound(t *testing.T) {
 func TestWriteKeepsTheWindowFromItsStart(t *testing.T) {
 	r := New(nil)
 	r.Note("before", nil)
-	r.keep(solid(color.RGBA{R: 255, A: 255}, 4, 4))
+	r.keep(frametest.Solid(4, 4, color.RGBA{R: 255, A: 255}))
 	from := time.Now()
 	r.Event("sample", map[string]any{"ms": 12.5})
-	r.keep(solid(color.RGBA{G: 255, A: 255}, 4, 4))
+	r.keep(frametest.Solid(4, 4, color.RGBA{G: 255, A: 255}))
 	r.Note("after", map[string]any{"step": 2})
 	dir := filepath.Join(t.TempDir(), "flight")
 	if err := r.Write(dir, from); err != nil {
@@ -173,16 +167,16 @@ func TestOverlappingRecordingsReusePNG(t *testing.T) {
 	count := &encodeCount{rec: r, t: t}
 	r.pngs.encoder.BufferPool = count
 	red, green, blue := color.RGBA{R: 255, A: 255}, color.RGBA{G: 255, A: 255}, color.RGBA{B: 255, A: 255}
-	r.keep(solid(red, 4, 4))
+	r.keep(frametest.Solid(4, 4, red))
 	r.Note("first input", nil)
-	r.keep(solid(green, 4, 4))
+	r.keep(frametest.Solid(4, 4, green))
 	first := t.TempDir()
 	if err := r.Write(first, r.start); err != nil {
 		t.Fatal(err)
 	}
 	from := time.Now()
 	r.Note("second input", nil)
-	r.keep(solid(blue, 4, 4))
+	r.keep(frametest.Solid(4, 4, blue))
 	second := t.TempDir()
 	if err := r.Write(second, from); err != nil {
 		t.Fatal(err)
@@ -245,7 +239,7 @@ func checkWindowPNGs(t *testing.T, dir, event string, colors ...color.RGBA) {
 }
 
 func TestRecordingCacheByteLimit(t *testing.T) {
-	a, b := solid(color.RGBA{A: 255}, 4, 4), solid(color.RGBA{A: 254}, 4, 4)
+	a, b := frametest.Solid(4, 4, color.RGBA{A: 255}), frametest.Solid(4, 4, color.RGBA{A: 254})
 	size := func(img *image.RGBA) int {
 		t.Helper()
 		var encoded bytes.Buffer
@@ -255,7 +249,7 @@ func TestRecordingCacheByteLimit(t *testing.T) {
 		}
 		return encoded.Len()
 	}
-	small := solid(color.RGBA{A: 255, R: 254}, 4, 4)
+	small := frametest.Solid(4, 4, color.RGBA{A: 255, R: 254})
 	limit := max(size(a), size(small))
 	if size(b) <= limit {
 		t.Fatal("oversized fixture fits the cache")
@@ -298,7 +292,7 @@ func TestRecordingCacheByteLimit(t *testing.T) {
 
 func TestFrameEvidenceDoesNotWaitForEventDelivery(t *testing.T) {
 	r := New(nil)
-	img := solid(color.RGBA{A: 255}, 2, 2)
+	img := frametest.Solid(2, 2, color.RGBA{A: 255})
 	r.keep(img)
 	r.mu.Lock()
 	defer r.mu.Unlock()

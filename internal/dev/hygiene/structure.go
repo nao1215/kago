@@ -262,7 +262,7 @@ const hostOSFile = "internal/spec/platform.go"
 // test on Linux covers the Windows and macOS branches, which the unit tests
 // never run on.
 func checkHostOS(path string, f *ast.File, add func(string, string)) {
-	if strings.HasSuffix(path, "_test.go") || path == hostOSFile || !strings.HasPrefix(path, "internal/spec/") && !strings.HasPrefix(path, "internal/engine/") {
+	if strings.HasSuffix(path, "_test.go") || path == hostOSFile || !strings.HasPrefix(path, "internal/spec/") && !strings.HasPrefix(path, "internal/engine/") && !strings.HasPrefix(path, "internal/gui/") {
 		return
 	}
 	aliases := importAliases(f)

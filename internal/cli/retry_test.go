@@ -14,6 +14,7 @@ import (
 
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/engine"
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -24,11 +25,11 @@ type stillDriver struct{ changes chan struct{} }
 // Exec runs nothing.
 func (*stillDriver) Exec(context.Context, driver.App) ([]byte, error) { return nil, nil }
 
-func (d *stillDriver) Launch(context.Context, driver.App) error          { return nil }
-func (d *stillDriver) Input(context.Context, driver.Input) error         { return nil }
-func (d *stillDriver) AwaitInputRead(context.Context) error              { return nil }
-func (d *stillDriver) ActiveClient() uint64                              { return 0 }
-func (d *stillDriver) SelectWindow(context.Context, driver.Window) error { return nil }
+func (d *stillDriver) Launch(context.Context, driver.App) error       { return nil }
+func (d *stillDriver) Input(context.Context, gui.Input) error         { return nil }
+func (d *stillDriver) AwaitInputRead(context.Context) error           { return nil }
+func (d *stillDriver) ActiveClient() uint64                           { return 0 }
+func (d *stillDriver) SelectWindow(context.Context, gui.Window) error { return nil }
 func (d *stillDriver) Capture(context.Context) (*image.RGBA, error) {
 	img := image.NewRGBA(image.Rect(0, 0, 4, 4))
 	for i := range img.Pix {
@@ -122,7 +123,7 @@ type inputFrames struct {
 	pixel byte
 }
 
-func (d *inputFrames) Input(context.Context, driver.Input) error {
+func (d *inputFrames) Input(context.Context, gui.Input) error {
 	if len(d.next) > 0 {
 		d.pixel, d.next = d.next[0], d.next[1:]
 	}
@@ -292,7 +293,7 @@ type sampledDriver struct {
 	count   atomic.Uint64
 }
 
-func (d *sampledDriver) Input(context.Context, driver.Input) error {
+func (d *sampledDriver) Input(context.Context, gui.Input) error {
 	d.sent = true
 	return nil
 }

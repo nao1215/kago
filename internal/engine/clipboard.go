@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/frame"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -53,7 +54,7 @@ func (e *execution) copiedPicture(name string) (driver.Clipboard, error) {
 	if err != nil {
 		return driver.Clipboard{}, fmt.Errorf("clipboard.image: %w", err)
 	}
-	if _, err := DecodePNG(bytes.NewReader(data)); err != nil {
+	if _, err := frame.DecodePNG(bytes.NewReader(data)); err != nil {
 		return driver.Clipboard{}, fmt.Errorf("clipboard.image %s is no PNG picture: %w", name, err)
 	}
 	return driver.Clipboard{PNG: data}, nil

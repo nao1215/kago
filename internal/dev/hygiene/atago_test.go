@@ -9,8 +9,6 @@ import (
 	"testing"
 
 	"github.com/nao1215/kago/internal/spec"
-
-	"github.com/nao1215/kago/internal/driver"
 )
 
 func TestAtagoSnapshot(t *testing.T) {
@@ -114,10 +112,10 @@ func TestAtagoKeysGuard(t *testing.T) {
 	if issues := strings.Join(CheckAtagoKeys(atago, plus), "\n"); !strings.Contains(issues, `"ctrl-a"`) || strings.Contains(issues, `"enter"`) {
 		t.Fatalf("'+'-joined chords not reported: %q", issues)
 	}
-	if issues := CheckAtagoKeys(atago, driver.ParseChord); len(issues) > 0 {
+	if issues := CheckAtagoKeys(atago, hostChord); len(issues) > 0 {
 		t.Fatal("atago chords rejected", issues)
 	}
-	if issues := CheckAtagoKeys(AtagoVocabulary{Atago: "v0.0.0"}, driver.ParseChord); len(issues) != 1 {
+	if issues := CheckAtagoKeys(AtagoVocabulary{Atago: "v0.0.0"}, hostChord); len(issues) != 1 {
 		t.Fatal("missing atago key documentation accepted", issues)
 	}
 }

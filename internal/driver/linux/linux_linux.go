@@ -18,8 +18,10 @@ import (
 	"github.com/jezek/xgb/damage"
 	"github.com/jezek/xgb/xproto"
 	"github.com/jezek/xgb/xtest"
+
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/linuxhost"
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/process"
 )
 
@@ -64,7 +66,7 @@ type session struct {
 
 // New starts an isolated compositor and XWayland server.
 func New(ctx context.Context, width, height int) (driver.Driver, error) {
-	if err := driver.CheckSize(width, height); err != nil {
+	if err := gui.CheckSize(width, height); err != nil {
 		return nil, err
 	}
 	icd, err := linuxhost.SoftwareVulkan()

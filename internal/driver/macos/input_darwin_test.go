@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 func TestChordEventsCarryTheHeldModifiers(t *testing.T) {
@@ -69,11 +69,11 @@ func TestTypeEvents(t *testing.T) {
 }
 
 func TestHeldFlags(t *testing.T) {
-	flags, codes, err := heldFlags([]driver.Modifier{driver.Ctrl, driver.Super})
+	flags, codes, err := heldFlags([]gui.Modifier{gui.Ctrl, gui.Super})
 	if err != nil || flags != flagControl|flagCommand || !reflect.DeepEqual(codes, []uint16{0x3B, 0x37}) {
 		t.Fatalf("flags %#x codes %v: %v", flags, codes, err)
 	}
-	if _, _, err := heldFlags([]driver.Modifier{"meta"}); err == nil {
+	if _, _, err := heldFlags([]gui.Modifier{"meta"}); err == nil {
 		t.Fatal("an unknown modifier was accepted")
 	}
 }

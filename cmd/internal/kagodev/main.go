@@ -16,10 +16,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nao1215/kago/internal/frame"
 	"github.com/nao1215/kago/internal/spec"
 
 	"github.com/nao1215/kago/internal/dev/hygiene"
-	"github.com/nao1215/kago/internal/engine"
 	"github.com/nao1215/kago/internal/process"
 )
 
@@ -362,7 +362,7 @@ func scanShots() error {
 		if err != nil {
 			return err
 		}
-		frame, decodeErr := engine.DecodePNG(file)
+		img, decodeErr := frame.DecodePNG(file)
 		closeErr := file.Close()
 		if decodeErr != nil {
 			return fmt.Errorf("%s: %w", path, decodeErr)
@@ -371,7 +371,7 @@ func scanShots() error {
 			return closeErr
 		}
 		count++
-		if !engine.BlankFrame(frame) {
+		if !frame.Blank(img) {
 			return nil
 		}
 		if allowed[specDir] == nil {

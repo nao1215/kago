@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // TestBlockInputIsWindowsOnly refuses --block-input on Linux, whose drivers
@@ -27,7 +27,7 @@ func TestBlockInputIsWindowsOnly(t *testing.T) {
 // vars, and refuses a spec whose var has no value for the selected display
 // before any scenario starts.
 func TestDisplayVars(t *testing.T) {
-	for display, want := range map[string]driver.Display{displayX11: driver.DisplayX11, displayWayland: driver.DisplayWayland} {
+	for display, want := range map[string]gui.Display{displayX11: gui.DisplayX11, displayWayland: gui.DisplayWayland} {
 		selected, err := platformDriver(platformOptions{display: display})
 		if err != nil || selected.display != want {
 			t.Fatalf("--display %s: %q %v", display, selected.display, err)

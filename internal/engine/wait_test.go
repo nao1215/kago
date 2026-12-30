@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -434,7 +435,7 @@ type lateReader struct {
 	deadlines []time.Time
 }
 
-func (l *lateReader) Input(context.Context, driver.Input) error { return nil }
+func (l *lateReader) Input(context.Context, gui.Input) error { return nil }
 
 // ActiveClient reports the active client. Each round of the settling after
 // input asks before its fence and after its quiet interval, so the first

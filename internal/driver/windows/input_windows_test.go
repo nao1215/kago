@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // TestChordEvents checks that a chord presses its keys in order and
@@ -46,7 +47,7 @@ func TestChordEvents(t *testing.T) {
 // TestPointerEvents checks the times of a double-click's presses and the
 // wheel's direction.
 func TestPointerEvents(t *testing.T) {
-	events := clickEvents(driver.Left, 2, 1000)
+	events := clickEvents(gui.Left, 2, 1000)
 	if len(events) != 4 || events[0].mouse.time != 1000-clickGap || events[2].mouse.time != 1000 || events[1].mouse.flags != mouseLeftUp {
 		t.Fatalf("double-click events %+v", events)
 	}
@@ -85,7 +86,7 @@ func TestAwaitInputReadFencesABusyApplication(t *testing.T) {
 	}
 	began := time.Now()
 	for _, key := range []string{"b", "x"} {
-		if err := d.Input(ctx, driver.Input{Kind: driver.Key, Text: key}); err != nil {
+		if err := d.Input(ctx, gui.Input{Kind: gui.Key, Text: key}); err != nil {
 			t.Fatal(err)
 		}
 	}

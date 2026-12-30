@@ -16,6 +16,7 @@ import (
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/linuxhost"
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/process"
 	"github.com/nao1215/kago/internal/wlwire"
 )
@@ -84,7 +85,7 @@ type watchLoops struct {
 
 // New starts a private headless sway session with one output of the given size.
 func New(ctx context.Context, width, height int) (driver.Driver, error) {
-	if err := driver.CheckSize(width, height); err != nil {
+	if err := gui.CheckSize(width, height); err != nil {
 		return nil, err
 	}
 	icd, err := linuxhost.SoftwareVulkan()

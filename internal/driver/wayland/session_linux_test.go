@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/linuxhost"
+	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/wlwire"
 )
 
@@ -263,7 +263,7 @@ func TestInspectReportsTheAddressedWindowAndPointer(t *testing.T) {
 	sway.set(main, dialog)
 	s := fakeSession(t, sway, app, 2*time.Second)
 	ctx := context.Background()
-	if err := s.SelectWindow(ctx, driver.Active); err != nil {
+	if err := s.SelectWindow(ctx, gui.Active); err != nil {
 		t.Fatal(err)
 	}
 	s.dev = &inputDevices{at: image.Pt(130, 70), moved: true}

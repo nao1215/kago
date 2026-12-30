@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"runtime"
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/linuxhost"
+	"github.com/nao1215/kago/internal/gui"
 )
 
 // clickGapMS is the event-time gap between the presses of a multi-click.
@@ -35,11 +37,11 @@ type lastInput struct {
 }
 
 // Input delivers one action to the selected window.
-func (s *session) Input(ctx context.Context, in driver.Input) error {
+func (s *session) Input(ctx context.Context, in gui.Input) error {
 	return s.bounded(ctx, func(ctx context.Context) error { return s.input(ctx, in) })
 }
 
-func (s *session) input(ctx context.Context, in driver.Input) (err error) {
+func (s *session) input(ctx context.Context, in gui.Input) (err error) {
 	client, err := s.target(ctx)
 	if err != nil {
 		return err
@@ -52,7 +54,7 @@ func (s *session) input(ctx context.Context, in driver.Input) (err error) {
 	// focus, and a click focuses its window only after kago pressed the
 	// modifiers, a scroll never. A pointer action with modifiers focuses its
 	// window first, so the window sees them as under X11.
-	if in.Kind == driver.Key || in.Kind == driver.Type || len(in.Modifiers) > 0 {
+	if in.Kind == gui.Key || in.Kind == gui.Type || len(in.Modifiers) > 0 {
 		if err := s.ipc.command(ctx, fmt.Sprintf("[con_id=%d] focus", s.windows.addressed())); err != nil {
 			return err
 		}
@@ -67,13 +69,13 @@ func (s *session) input(ctx context.Context, in driver.Input) (err error) {
 		held = append(held, k)
 	}
 	switch in.Kind {
-	case driver.Key:
-		keys, err := driver.ParseChord(in.Text)
+	case gui.Key:
+		keys, err := gui.ParseChord(in.Text, runtime.GOOS)
 		if err != nil {
 			return err
 		}
 		return s.press(ctx, keys)
-	case driver.Type:
+	case gui.Type:
 		for _, r := range in.Text {
 			if err := s.press(ctx, []string{string(r)}); err != nil {
 				return err
@@ -115,7 +117,7 @@ func (s *session) releaseKeys(keys []key) error {
 	return errors.Join(failures...)
 }
 
-func (s *session) pointer(ctx context.Context, client rect, in driver.Input) error {
+func (s *session) pointer(ctx context.Context, client rect, in gui.Input) error {
 	p := in.Points
 	if len(p) < 2 {
 		return errors.New("pointer action needs coordinates")
@@ -133,9 +135,9 @@ func (s *session) pointer(ctx context.Context, client rect, in driver.Input) err
 		return err
 	}
 	switch in.Kind {
-	case driver.Move:
+	case gui.Move:
 		return nil
-	case driver.Drag:
+	case gui.Drag:
 		if len(p) != 4 {
 			return errors.New("drag needs four coordinates")
 		}
@@ -158,12 +160,12 @@ func (s *session) pointer(ctx context.Context, client rect, in driver.Input) err
 			}
 			return driver.AwaitDrawn(ctx, linuxhost.PollInterval, s.loops.damage.count)
 		})
-	case driver.Wheel:
+	case gui.Wheel:
 		if len(p) != 3 {
 			return errors.New("wheel needs three values")
 		}
 		return s.dev.wheel(p[2])
-	case driver.Click:
+	case gui.Click:
 		return s.clicks(in)
 	default:
 		return fmt.Errorf("unknown input %q", in.Kind)
@@ -204,12 +206,12 @@ func entry(client rect, x, y int) (image.Point, bool) {
 	return image.Point{}, false
 }
 
-func (s *session) clicks(in driver.Input) error {
+func (s *session) clicks(in gui.Input) error {
 	button := uint32(btnLeft)
 	switch in.Button {
-	case driver.Right:
+	case gui.Right:
 		button = btnRight
-	case driver.Middle:
+	case gui.Middle:
 		button = btnMiddle
 	}
 	count := max(in.Count, 1)
