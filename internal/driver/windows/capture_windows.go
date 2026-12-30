@@ -16,6 +16,7 @@ import (
 
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/internal/kit"
+	"github.com/nao1215/kago/internal/frame"
 	"github.com/nao1215/kago/internal/gui"
 )
 
@@ -276,9 +277,7 @@ func withBitmap(width, height int, paint func(dc uintptr) error) (img *image.RGB
 	// #nosec G103 -- The section holds width*height 32-bit pixels.
 	pixels := unsafe.Slice(bits, width*height*4)
 	img = image.NewRGBA(image.Rect(0, 0, width, height))
-	for i := 0; i < len(pixels); i += 4 {
-		img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = pixels[i+2], pixels[i+1], pixels[i], 0xff
-	}
+	frame.FromBGRA(img, pixels, width*4, false)
 	return img, nil
 }
 
