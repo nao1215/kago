@@ -20,6 +20,18 @@ func TestKeymapNamedKeysAllMapped(t *testing.T) {
 	}
 }
 
+// A line break, \n or \r, is the enter key and a tab the tab key, as on
+// Windows and macOS, without lending a spare key.
+func TestKeymapLineBreaksAndTabs(t *testing.T) {
+	var m keymap
+	for text, name := range map[string]string{"\n": "enter", "\r": "enter", "\t": "tab"} {
+		k, changed, err := m.lookup(text)
+		if err != nil || changed || k != namedCodes[name] {
+			t.Errorf("%q: %+v changed=%t err=%v, want the %s key %+v", text, k, changed, err, name, namedCodes[name])
+		}
+	}
+}
+
 // Printable ASCII is on the US layout, uppercase and symbols on its
 // shifted level, so typing it never grows the keymap.
 func TestKeymapASCIIOnUSLayout(t *testing.T) {
