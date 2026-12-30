@@ -216,9 +216,9 @@ func (s *session) inject(ctx context.Context, events []input) error {
 // pointer moves to the first point in the client area of w and clicks,
 // drags or scrolls there.
 func (s *session) pointer(ctx context.Context, w appWindow, in gui.Input) error {
-	p := in.Points
-	if len(p) < 2 {
-		return fmt.Errorf("pointer action needs coordinates")
+	p, err := kit.PointerPoints(in)
+	if err != nil {
+		return err
 	}
 	if s.sel.selected != 0 && !s.scale.Point(image.Pt(p[0], p[1])).In(image.Rectangle{Max: w.client.Size()}) {
 		return fmt.Errorf("pointer (%d, %d) is outside the selected window's client area of %dx%d device pixels at %d%% scale", p[0], p[1], w.client.Dx(), w.client.Dy(), s.scale)
@@ -231,9 +231,6 @@ func (s *session) pointer(ctx context.Context, w appWindow, in gui.Input) error 
 	case gui.Move:
 		return nil
 	case gui.Drag:
-		if len(p) != 4 {
-			return fmt.Errorf("drag needs four coordinates")
-		}
 		if err := s.inject(ctx, []input{button(mouseLeftDown, 0)}); err != nil {
 			return err
 		}
@@ -277,9 +274,6 @@ func (s *session) pointer(ctx context.Context, w appWindow, in gui.Input) error 
 		}
 		return release()
 	case gui.Wheel:
-		if len(p) != 3 {
-			return fmt.Errorf("wheel needs three values")
-		}
 		return s.inject(ctx, wheelEvents(p[2]))
 	case gui.Click:
 		err := s.inject(ctx, clickEvents(in.Button, in.Count, tickCount()))

@@ -213,15 +213,15 @@ func (s *session) view(ctx context.Context, id int64) (node, bool, error) {
 func (s *session) SelectWindow(ctx context.Context, target gui.Window) error {
 	return s.bounded(ctx, func(ctx context.Context) error {
 		s.windows.selected = 0
-		switch target {
-		case "", gui.Subject:
+		active, err := kit.SelectsActive(target)
+		if err != nil {
+			return err
+		}
+		if !active {
 			// The subject can stay hidden while another window is active;
 			// every operation that needs it waits for it.
 			_, _, err := s.locate(ctx)
 			return err
-		case gui.Active:
-		default:
-			return fmt.Errorf("unknown window selection %q", target)
 		}
 		var views []node
 		return kit.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
@@ -237,7 +237,7 @@ func (s *session) SelectWindow(ctx context.Context, target gui.Window) error {
 				}
 			}
 			if linuxhost.Gone(s.App) {
-				return false, driver.Exited(fmt.Sprintf("window: %s: application exited without a window other than the subject", gui.Active), s.App.Exit())
+				return false, kit.NoOtherWindow(s.App.Exit())
 			}
 			return false, nil
 		}, func(err error) error {

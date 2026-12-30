@@ -253,22 +253,23 @@ func (s *session) selectWindow(ctx context.Context, target gui.Window) error {
 	if err := s.awaitShown(ctx); err != nil {
 		return err
 	}
-	if target == "" || target == gui.Subject {
+	active, err := kit.SelectsActive(target)
+	if err != nil {
+		return err
+	}
+	if !active {
 		// Selecting the subject, which also ends a step-local selection,
 		// does not wait for it: the subject can stay hidden while another
 		// client is active, and every operation that needs it waits for it.
 		_, err := s.refreshIdentity()
 		return err
 	}
-	if target != gui.Active {
-		return fmt.Errorf("unknown window selection %q", target)
-	}
 	// The subject can be hidden while another client is active, as a wizard
 	// that replaces the main window: identify the subject without waiting
 	// for it to map. The window manager activates a newly mapped client
 	// asynchronously, so poll until it reports an application client other
 	// than the subject, then wait for that client.
-	err := kit.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
+	err = kit.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		if _, err := s.refreshIdentity(); err != nil {
 			return false, err
 		}

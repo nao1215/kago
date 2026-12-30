@@ -216,9 +216,9 @@ func (s *session) hold(ctx context.Context, button byte, delay uint32, during fu
 	return during()
 }
 func (s *session) pointer(ctx context.Context, in gui.Input) error {
-	p := in.Points
-	if len(p) < 2 {
-		return fmt.Errorf("pointer action needs coordinates")
+	p, err := kit.PointerPoints(in)
+	if err != nil {
+		return err
 	}
 	if err := s.move(ctx, p[0], p[1], s.warp); err != nil {
 		return err
@@ -227,9 +227,6 @@ func (s *session) pointer(ctx context.Context, in gui.Input) error {
 	case gui.Move:
 		return nil
 	case gui.Drag:
-		if len(p) != 4 {
-			return fmt.Errorf("drag needs four coordinates")
-		}
 		// Each event of the drag reaches the application before the next,
 		// as a mouse moved by hand sends them; the release waits until the
 		// application drew the last move.
@@ -248,12 +245,12 @@ func (s *session) pointer(ctx context.Context, in gui.Input) error {
 			return kit.AwaitDrawn(ctx, linuxhost.PollInterval, s.loop.damageEvents.Load)
 		})
 	case gui.Click, gui.Wheel:
-		return s.clicks(ctx, in)
+		return s.clicks(ctx, in, p)
 	default:
 		return fmt.Errorf("unknown input %q", in.Kind)
 	}
 }
-func (s *session) clicks(ctx context.Context, in gui.Input) error {
+func (s *session) clicks(ctx context.Context, in gui.Input, p []int) error {
 	button, count := byte(1), 1
 	switch in.Button {
 	case gui.Right:
@@ -266,10 +263,7 @@ func (s *session) clicks(ctx context.Context, in gui.Input) error {
 	}
 	switch in.Kind {
 	case gui.Wheel:
-		if len(in.Points) != 3 {
-			return fmt.Errorf("wheel needs three values")
-		}
-		count = in.Points[2]
+		count = p[2]
 		button = 5
 		if count < 0 {
 			count = -count

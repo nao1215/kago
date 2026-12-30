@@ -36,7 +36,7 @@ components:
   integration: {in: internal/dev/integration/**}
 deps:
   driver: {mayDependOn: [gui]}
-  kit: {mayDependOn: [driver]}
+  kit: {mayDependOn: [gui, driver]}
   platform: {mayDependOn: [gui, driver, diag, x11, wayland, windows, macos]}
   frame: {mayDependOn: [gui]}
   cmd: {mayDependOn: [cli]}
