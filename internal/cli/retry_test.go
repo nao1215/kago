@@ -15,6 +15,7 @@ import (
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/engine"
 	"github.com/nao1215/kago/internal/gui"
+	"github.com/nao1215/kago/internal/result"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -82,7 +83,7 @@ func TestRunScenarioRetriesAFailure(t *testing.T) {
 	if r.Error != "" || !r.Flaky || r.Attempts != 2 || r.Passes != 1 {
 		t.Fatalf("result %+v, want flaky after 2 attempts", r)
 	}
-	if statusOf(r) != flaky || exitCode([]engine.Result{r}, false) != 1 || exitCode([]engine.Result{r}, true) != 0 {
+	if statusOf(r) != flaky || exitCode([]result.Result{r}, false) != 1 || exitCode([]result.Result{r}, true) != 0 {
 		t.Fatal("a flaky scenario does not fail the run, or --allow-flaky does not pass it")
 	}
 	r = runScenario(context.Background(), retryJob(t), flakyFactory(9), options, policy{retries: 2})
@@ -229,7 +230,7 @@ func TestStaleFrameRetry(t *testing.T) {
 			if r.Attempts != tc.attempts || r.Flaky != tc.flaky || (r.Error == "") != tc.flaky || r.Code != tc.lastCode || r.EarlierCodes[1] != tc.firstCode {
 				t.Fatalf("unexpected result %+v", r)
 			}
-			results := []engine.Result{r}
+			results := []result.Result{r}
 			if exitCode(results, false) != 1 || (exitCode(results, true) == 0) != tc.flaky {
 				t.Fatalf("wrong exit status for %+v", r)
 			}

@@ -16,10 +16,10 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
-	"github.com/nao1215/kago/internal/flight"
 	"github.com/nao1215/kago/internal/frame"
 	"github.com/nao1215/kago/internal/frame/frametest"
 	"github.com/nao1215/kago/internal/gui"
+	"github.com/nao1215/kago/internal/result"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -242,9 +242,9 @@ func TestShotWithoutScaledDriver(t *testing.T) {
 	suite, options := makeSpec(t)
 	options.Update = true
 	f := newFake()
-	result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return unscaledDriver{f}, nil }, options)
-	if result.Error != "" {
-		t.Fatal(result.Error)
+	res := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return unscaledDriver{f}, nil }, options)
+	if res.Error != "" {
+		t.Fatal(res.Error)
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8", "test", "initial.png")); err != nil {
 		t.Fatal("approval without a scale:", err)
@@ -359,15 +359,15 @@ func TestScreenWaitTreatsAnotherSizeAsNotMatchedYet(t *testing.T) {
 				t.Fatal(err)
 			}
 			d := &resizingDriver{fakeDriver: newFake(), after: 200 * time.Millisecond, input: test.input}
-			result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
+			res := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return d, nil }, options)
 			if test.error == "" {
-				if result.Error != "" {
-					t.Fatal(result.Error)
+				if res.Error != "" {
+					t.Fatal(res.Error)
 				}
 				return
 			}
-			if !strings.Contains(result.Error, test.error) {
-				t.Fatalf("error %q, want %q", result.Error, test.error)
+			if !strings.Contains(res.Error, test.error) {
+				t.Fatalf("error %q, want %q", res.Error, test.error)
 			}
 		})
 	}
@@ -590,7 +590,7 @@ func TestScreenWaitTimeoutSaysHowCloseItCame(t *testing.T) {
 
 // captureSchedule records when the engine asks for a frame or sends input.
 type captureSchedule struct {
-	flight.Device
+	driver.Driver
 	start time.Time
 	calls []string
 }
@@ -601,43 +601,38 @@ func (d *captureSchedule) note(call string) {
 
 func (d *captureSchedule) Capture(ctx context.Context) (*image.RGBA, error) {
 	d.note("capture")
-	return d.Device.Capture(ctx)
+	return d.Driver.Capture(ctx)
 }
 
 func (d *captureSchedule) Input(ctx context.Context, in gui.Input) error {
 	d.note("input")
-	return d.Device.Input(ctx, in)
-}
-
-func (d *captureSchedule) FrameChanges() (uint64, bool) {
-	d.note("sample")
-	return d.Device.FrameChanges()
+	return d.Driver.Input(ctx, in)
 }
 
 func TestStaleEvidencePreservesCaptureSchedule(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		suite, options := makeSpec(t)
-		rec := flight.New(nil)
 		fake := newFake()
 		defer close(fake.changes)
-		d := &captureSchedule{Device: flight.Wrap(fake, rec), start: time.Now()}
-		e := execution{suite: suite, app: suite.App, device: d, recording: stepRecording{Recorder: rec},
+		e := execution{suite: suite, app: suite.App,
 			seen: map[string]bool{}, settling: suite.Settling.Settle(), artifacts: options.Artifacts,
 			screens: t.TempDir(), baselines: t.TempDir()}
+		d := &captureSchedule{Driver: fake, start: time.Now()}
+		e.attach(d)
 		for name, img := range map[string]*image.RGBA{"first": fake.frame, "next": painted(color.RGBA{R: 255, A: 255})} {
 			if err := savePNG(filepath.Join(e.baselines, name+".png"), img); err != nil {
 				t.Fatal(err)
 			}
 		}
 		steps := []spec.Step{{Shot: &spec.Shot{Name: "first"}}, {Key: new("left")}, {Shot: &spec.Shot{Name: "next"}}}
-		var result Result
-		if err := e.steps(t.Context(), steps, &result); err == nil || !strings.Contains(err.Error(), "KGO1001") {
+		var res result.Result
+		if err := e.steps(t.Context(), steps, &res); err == nil || !strings.Contains(err.Error(), "KGO1001") {
 			t.Fatalf("expected a classified mismatch, got %v", err)
 		}
 		// Before, shot and after at each checkpoint. Settling polls at the first
 		// capture, the input damage notification and the quiet deadline.
 		want := []string{"capture@0", "capture@0", "capture@0",
-			"capture@0", "input@0", "capture@0", "sample@0", "capture@0", "sample@0", "capture@1", "sample@1", "capture@1",
+			"capture@0", "input@0", "capture@0", "capture@0", "capture@1", "capture@1",
 			"capture@1", "capture@1", "capture@1"}
 		if !slices.Equal(d.calls, want) {
 			t.Fatalf("driver calls %v, want %v", d.calls, want)

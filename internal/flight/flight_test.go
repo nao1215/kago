@@ -19,45 +19,8 @@ import (
 	"github.com/nao1215/kago/internal/frame/frametest"
 )
 
-func TestRecorderKeepsAFrameOnlyWhenItChanged(t *testing.T) {
-	r := New(nil)
-	red, blue := frametest.Solid(4, 4, color.RGBA{R: 255, A: 255}), frametest.Solid(4, 4, color.RGBA{B: 255, A: 255})
-	for i, step := range []struct {
-		img  *image.RGBA
-		want bool
-	}{{red, true}, {red, false}, {blue, true}, {red, true}, {frametest.Solid(2, 8, color.RGBA{R: 255, A: 255}), true}} {
-		if got := r.keep(step.img); got != step.want {
-			t.Fatalf("frame %d: kept = %t, want %t", i, got, step.want)
-		}
-	}
-	// The kept frame is a copy: a later change of the capture does not reach it.
-	red.Pix[0] = 0
-	if r.frames[0].img.Pix[0] != 255 {
-		t.Fatal("the kept frame shares the capture's pixels")
-	}
-}
-
-// A different stride can show different pixels from the same byte slice.
-func TestFrameIDTracksVisibleLayoutChanges(t *testing.T) {
-	img := frametest.Solid(3, 2, color.RGBA{A: 255})
-	img.Rect.Max.X = 2
-	img.Pix[12] = 255
-	r := New(nil)
-	r.keep(img)
-	first := r.FrameID()
-	r.keep(img)
-	if first == 0 || r.FrameID() != first {
-		t.Fatal("a repeated capture needs the same nonzero ID")
-	}
-	img.Stride = 8
-	r.keep(img)
-	if r.FrameID() == first {
-		t.Fatal("a new second row kept the old frame ID")
-	}
-}
-
 func TestRecorderDropsTheOldestFramesPastItsBound(t *testing.T) {
-	r := New(nil)
+	r := New()
 	side := 1024
 	var oldest weak.Pointer[image.RGBA]
 	for i := range 30 {
@@ -85,7 +48,7 @@ func TestRecorderDropsTheOldestFramesPastItsBound(t *testing.T) {
 }
 
 func TestRecorderDropsTheOldestEventsPastItsBound(t *testing.T) {
-	r := New(nil)
+	r := New()
 	for i := range maxEvents + 10 {
 		r.Note("n", map[string]any{"i": i})
 	}
@@ -95,7 +58,7 @@ func TestRecorderDropsTheOldestEventsPastItsBound(t *testing.T) {
 }
 
 func TestWriteKeepsTheWindowFromItsStart(t *testing.T) {
-	r := New(nil)
+	r := New()
 	r.Note("before", nil)
 	r.keep(frametest.Solid(4, 4, color.RGBA{R: 255, A: 255}))
 	from := time.Now()
@@ -119,7 +82,7 @@ func TestWriteKeepsTheWindowFromItsStart(t *testing.T) {
 	var kinds []string
 	lines := bufio.NewScanner(f)
 	for lines.Scan() {
-		var e Event
+		var e event
 		if err := json.Unmarshal(lines.Bytes(), &e); err != nil {
 			t.Fatal(err)
 		}
@@ -163,7 +126,7 @@ func (c *encodeCount) Get() *png.EncoderBuffer {
 func (*encodeCount) Put(*png.EncoderBuffer) {}
 
 func TestOverlappingRecordingsReusePNG(t *testing.T) {
-	r := New(nil)
+	r := New()
 	count := &encodeCount{rec: r, t: t}
 	r.pngs.encoder.BufferPool = count
 	red, green, blue := color.RGBA{R: 255, A: 255}, color.RGBA{G: 255, A: 255}, color.RGBA{B: 255, A: 255}
@@ -263,7 +226,7 @@ func TestRecordingCacheByteLimit(t *testing.T) {
 		{"oversized", b, 3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := New(nil)
+			r := New()
 			count := &encodeCount{rec: r, t: t}
 			r.pngs.encoder.BufferPool = count
 			r.pngs.limit = limit
@@ -290,45 +253,22 @@ func TestRecordingCacheByteLimit(t *testing.T) {
 	}
 }
 
-func TestFrameEvidenceDoesNotWaitForEventDelivery(t *testing.T) {
-	r := New(nil)
-	img := frametest.Solid(2, 2, color.RGBA{A: 255})
-	r.keep(img)
+func TestKeepingFramesDoesNotWaitForEventDelivery(t *testing.T) {
+	r := New()
+	r.keep(frametest.Solid(2, 2, color.RGBA{A: 255}))
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	done := make(chan uint64, 1)
+	done := make(chan struct{})
 	go func() {
-		r.keep(img)
-		done <- r.FrameID()
+		r.keep(frametest.Solid(2, 2, color.RGBA{R: 1, A: 255}))
+		close(done)
 	}()
 	select {
-	case id := <-done:
-		if id != 1 {
-			t.Fatalf("frame ID %d, want 1", id)
+	case <-done:
+		if r.serial != 2 {
+			t.Fatalf("%d frames kept, want 2", r.serial)
 		}
 	case <-time.After(time.Second):
-		t.Error("recording stale-frame evidence blocked on the event log")
+		t.Error("keeping a frame blocked on the event log")
 	}
-}
-
-// BenchmarkKeep records 1280x800 frames, each differing from the last and all
-// equal, the comparison and copy every driver capture costs the recorder.
-func BenchmarkKeep(b *testing.B) {
-	frames := [2]*image.RGBA{image.NewRGBA(image.Rect(0, 0, 1280, 800)), image.NewRGBA(image.Rect(0, 0, 1280, 800))}
-	frames[1].Pix[len(frames[1].Pix)-1] = 1
-	b.Run("changed", func(b *testing.B) {
-		r := New(nil)
-		i := 0
-		for b.Loop() {
-			r.keep(frames[i%2])
-			i++
-		}
-	})
-	b.Run("unchanged", func(b *testing.B) {
-		r := New(nil)
-		r.keep(frames[0])
-		for b.Loop() {
-			r.keep(frames[0])
-		}
-	})
 }

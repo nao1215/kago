@@ -9,6 +9,7 @@ import (
 
 	"github.com/nao1215/kago/internal/frame"
 	"github.com/nao1215/kago/internal/frame/frametest"
+	"github.com/nao1215/kago/internal/result"
 )
 
 func TestPNGIO(t *testing.T) {
@@ -22,9 +23,9 @@ func TestPNGIO(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := frame.Compare(img, got, nil, 0, 0)
-	if err != nil || !result.Match || result.Percent != 0 {
-		t.Fatal(result, err)
+	res, err := frame.Compare(img, got, nil, 0, 0)
+	if err != nil || !res.Match || res.Percent != 0 {
+		t.Fatal(res, err)
 	}
 	if err := savePNG(filepath.Join(path, "child.png"), img); err == nil {
 		t.Fatal("failed I/O accepted")
@@ -53,7 +54,7 @@ func TestFIFOEntryPoints(t *testing.T) {
 	metrics := filepath.Join(dir, "metrics")
 	mkfifo(t, metrics)
 	rss := uint64(1)
-	if err := within(t, func() error { return WriteMetrics(metrics, []Result{{Name: "ok", RSSEnd: &rss}}) }); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+	if err := within(t, func() error { return WriteMetrics(metrics, []result.Result{{Name: "ok", RSSEnd: &rss}}) }); err == nil || !strings.Contains(err.Error(), "not a regular file") {
 		t.Fatalf("metrics output FIFO: %v", err)
 	}
 	baseline := filepath.Join(dir, "baseline.png")

@@ -13,13 +13,14 @@ import (
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/frame"
+	"github.com/nao1215/kago/internal/result"
 	"github.com/nao1215/kago/internal/spec"
 )
 
 // admissible rejects a capture that must not be compared or approved: a subject
 // checkpoint must have the app.size dimensions, because its baseline lives under
 // the app.size directory, and no checkpoint may be blank unless allowed.
-func (e *execution) admissible(s spec.Shot, cur *image.RGBA, t *Trace, subject bool) error {
+func (e *execution) admissible(s spec.Shot, cur *image.RGBA, t *result.Trace, subject bool) error {
 	if want := e.deviceSize(); subject && cur.Rect.Size() != want {
 		if err := e.artifact(s.Name+"-actual.png", cur, &t.Actual); err != nil {
 			return err
@@ -44,28 +45,13 @@ func (e *execution) deviceSize() image.Point {
 	return image.Pt(e.scale.Length(e.app.Size[0]), e.scale.Length(e.app.Size[1]))
 }
 
-// frameStamp tracks both captured frames and changes sampled between captures.
-type frameStamp struct {
-	frame   uint64
-	sampled uint64
-}
-
-func (r *stepRecording) frameStamp() frameStamp {
-	sampled, _ := r.SampledChanges()
-	return frameStamp{frame: r.FrameID(), sampled: sampled}
-}
-
-func (r *stepRecording) unchangedAfterInput() bool {
-	return r.inputSinceShot && r.lastShot.frame != 0 && r.lastShot == r.frameStamp()
-}
-
 // shot checks a checkpoint against its baseline or approves it.
-func (e *execution) shot(ctx context.Context, s spec.Shot, t *Trace, subject bool) error {
-	cur, err := e.device.Capture(driver.WithWitness(ctx))
+func (e *execution) shot(ctx context.Context, s spec.Shot, t *result.Trace, subject bool) error {
+	cur, err := e.capture(driver.WithWitness(ctx))
 	if err != nil {
 		return err
 	}
-	captured := e.recording.frameStamp()
+	captured := e.frames.stamp()
 	if err := e.admissible(s, cur, t, subject); err != nil {
 		return err
 	}
@@ -103,8 +89,7 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *Trace, subject boo
 	}
 	if loadErr == nil && compareErr == nil && comparison.Match {
 		if subject {
-			e.recording.lastShot = captured
-			e.recording.inputSinceShot = false
+			e.frames.settled(captured)
 		}
 		if e.options.KeepShots {
 			return e.artifact(s.Name+"-actual.png", cur, &t.Actual)
@@ -172,7 +157,7 @@ func (e *execution) awaitScreen(ctx context.Context, u spec.Wait, before *image.
 	}
 	var last image.Point
 	closest := -1.0
-	return holdScreen(ctx, frameWatch{changes: e.device.Changes(), capture: e.device.Capture, first: true, expired: func(err error) error {
+	return holdScreen(ctx, frameWatch{changes: e.device.Changes(), capture: e.capture, first: true, expired: func(err error) error {
 		if last != old.Rect.Size() {
 			return assertion{fmt.Sprintf("wait.screen %s: the capture is %dx%d, the approved image %dx%d: %v%s", u.Screen, last.X, last.Y, old.Rect.Dx(), old.Rect.Dy(), err, e.clues())}
 		}

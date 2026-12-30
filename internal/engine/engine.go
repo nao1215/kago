@@ -5,10 +5,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync/atomic"
 	"time"
 
 	"github.com/nao1215/kago/internal/gui"
+	"github.com/nao1215/kago/internal/result"
 	"github.com/nao1215/kago/internal/spec"
 
 	"github.com/nao1215/kago/internal/diag"
@@ -39,14 +39,16 @@ type assertion struct{ message string }
 func (a assertion) Error() string { return a.message }
 
 type execution struct {
-	samples   map[string]int
-	suite     *spec.Spec
-	scenario  spec.Scenario
-	app       spec.App
-	settling  spec.Settle
-	idle      *spec.Probe
-	options   Options
-	device    flight.Device
+	samples  map[string]int
+	suite    *spec.Spec
+	scenario spec.Scenario
+	app      spec.App
+	settling spec.Settle
+	idle     *spec.Probe
+	options  Options
+	device   driver.Driver
+	// poster is the device when it reports when it began posting input.
+	poster    driver.Poster
 	work      *workdir
 	vars      spec.Variables
 	baselines string
@@ -61,37 +63,37 @@ type execution struct {
 	// updated counts the approved images this scenario wrote.
 	updated   int
 	recording stepRecording
-	// marks are where each step started in the application's output.
-	marks []outputMark
+	// frames follows the captured frames for the stale-frame judgement.
+	frames frames
 	// scale is the display scale the driver captures at, driver.Unscaled
 	// for a driver that is not driver.Scaled. Other scales keep approved
 	// images of their own, and masks and the subject's size convert to it.
 	scale driver.Scale
 }
 
-// stepRecording tracks the evidence for a failed step and its shot comparison.
+// stepRecording tracks the evidence for a failed step.
 type stepRecording struct {
 	*flight.Recorder
 	// stepStart marks the start of the preceding step in the flight recording.
 	stepStart time.Time
-	// lastShot identifies the settled launch frame or last matching subject shot.
-	lastShot frameStamp
-	// inputSinceShot records input delivered since that frame.
-	inputSinceShot bool
+	// marks are where each step started in the application's output.
+	marks []outputMark
+	// inspector is the device when it reports its state.
+	inspector driver.Inspector
 }
 
 // Run executes one isolated scenario and always closes its driver.
-func Run(ctx context.Context, suite *spec.Spec, scenario spec.Scenario, factory driver.Factory, options Options) (result Result) {
+func Run(ctx context.Context, suite *spec.Spec, scenario spec.Scenario, factory driver.Factory, options Options) (res result.Result) {
 	start := time.Now()
-	result = Result{Name: scenario.Name, Spec: suite.Path}
+	res = result.Result{Name: scenario.Name, Spec: suite.Path}
 	var out outcome
 	defer func() {
-		out.apply(&result)
-		result.Duration = time.Since(start)
+		out.apply(&res)
+		res.Duration = time.Since(start)
 	}()
 	plan := suite.Resolve(scenario)
 	e := execution{suite: suite, scenario: scenario, app: plan.App, settling: plan.Settling, idle: plan.Probe, options: options, seen: map[string]bool{}, approved: map[string]bool{}}
-	defer func() { result.SnapshotsUpdated = e.updated }()
+	defer func() { res.SnapshotsUpdated = e.updated }()
 	defer func() {
 		if e.work != nil {
 			out.cleanup(e.work.remove())
@@ -99,45 +101,37 @@ func Run(ctx context.Context, suite *spec.Spec, scenario spec.Scenario, factory 
 	}()
 	if err := e.prepare(); err != nil {
 		out.fail(err)
-		return result
+		return res
 	}
 	ctx = driver.WithOperationTimeout(ctx, plan.Timeout)
 	device, err := factory(ctx, e.app.Size[0], e.app.Size[1])
 	if err != nil {
 		out.fail(err)
-		return result
+		return res
 	}
 	if scaled, ok := device.(driver.Scaled); ok {
 		e.scale = scaled.Scale()
 	}
 	// The images of a scale other than 100% have a directory of their own.
 	e.baselines, e.screens, e.artifacts = scenarioLayout(e.suite.Path, e.options.Artifacts, e.options.Platform, e.scale, e.app.Size, e.scenario.Name)
-	var samples *atomic.Uint64
-	if watcher, ok := device.(driver.FrameWatcher); ok {
-		samples = watcher.FrameCounter()
-	}
-	e.recording.Recorder = flight.New(samples)
-	if recordable, ok := device.(driver.Recordable); ok {
-		recordable.Record(e.recording.Event)
-	}
-	e.device = flight.Wrap(device, e.recording.Recorder)
+	e.attach(device)
 	defer func() { out.cleanup(device.Close()) }()
 	if err := e.launch(ctx); err != nil {
 		out.fail(err)
-		return result
+		return res
 	}
 	// Registered before the stop, so it runs after it: the log holds
 	// everything the application wrote, its last words on quitting included.
 	defer func() { out.cleanup(e.writeApplicationLog()) }()
 	defer func() {
 		note, err := e.stop(ctx)
-		result.Forced = note
+		res.Forced = note
 		out.fail(err)
 	}()
 	defer func() {
 		rss, err := device.Memory(ctx)
 		if err == nil {
-			result.RSSEnd = &rss
+			res.RSSEnd = &rss
 		}
 		// An application that exited, as a quit shortcut in the last step
 		// makes it, has no end RSS; Stop still fails an unclean exit.
@@ -145,16 +139,16 @@ func Run(ctx context.Context, suite *spec.Spec, scenario spec.Scenario, factory 
 			out.fail(err)
 		}
 	}()
-	if err := e.steps(ctx, scenario.Steps, &result); err != nil {
+	if err := e.steps(ctx, scenario.Steps, &res); err != nil {
 		out.fail(err)
-		return result
+		return res
 	}
-	if err := checkGrowth(scenario, result.Steps); err != nil {
+	if err := checkGrowth(scenario, res.Steps); err != nil {
 		out.fail(err)
-		return result
+		return res
 	}
 	out.fail(e.extraBaselines())
-	return result
+	return res
 }
 
 // outcome is a scenario's first failure and the cleanup failures after it.
@@ -185,23 +179,23 @@ func (o *outcome) cleanup(err error) {
 
 // apply sets the result's error and class from the first failure and lists
 // each cleanup failure on a line of its own after it.
-func (o outcome) apply(result *Result) {
+func (o outcome) apply(res *result.Result) {
 	if o.first == nil {
 		return
 	}
-	setFailure(result, o.first)
+	setFailure(res, o.first)
 	for _, err := range o.after {
-		result.Error += "\ncleanup: " + err.Error()
+		res.Error += "\ncleanup: " + err.Error()
 	}
 }
 
-func (e *execution) steps(ctx context.Context, steps []spec.Step, result *Result) error {
+func (e *execution) steps(ctx context.Context, steps []spec.Step, res *result.Result) error {
 	for _, s := range spec.ExpandRepeats(steps) {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		trace, err := e.step(ctx, len(result.Steps), s)
-		result.Steps = append(result.Steps, trace)
+		trace, err := e.step(ctx, len(res.Steps), s)
+		res.Steps = append(res.Steps, trace)
 		if err != nil {
 			return err
 		}
@@ -209,7 +203,7 @@ func (e *execution) steps(ctx context.Context, steps []spec.Step, result *Result
 	return nil
 }
 
-func (e *execution) step(ctx context.Context, index int, s spec.Step) (trace Trace, err error) {
+func (e *execution) step(ctx context.Context, index int, s spec.Step) (trace result.Trace, err error) {
 	start := time.Now()
 	from := e.recording.stepStart
 	if from.IsZero() {
@@ -219,7 +213,7 @@ func (e *execution) step(ctx context.Context, index int, s spec.Step) (trace Tra
 	trace.Step = s
 	e.recording.Note("step", map[string]any{"step": index + 1, "action": s})
 	output, _ := e.device.Output()
-	e.marks = append(e.marks, outputMark{step: index + 1, millis: e.recording.Elapsed(), offset: len(output)})
+	e.recording.marks = append(e.recording.marks, outputMark{step: index + 1, millis: e.recording.Elapsed(), offset: len(output)})
 	defer func() {
 		trace.Duration = time.Since(start)
 		if err != nil {
@@ -233,7 +227,7 @@ func (e *execution) step(ctx context.Context, index int, s spec.Step) (trace Tra
 		err = errors.Join(err, e.writeFlight(ctx, index, from, &trace))
 	}()
 	if s.Window == gui.Active {
-		e.recording.lastShot = frameStamp{}
+		e.frames.shot = frameStamp{}
 	}
 	if err := e.device.SelectWindow(ctx, s.Window); err != nil {
 		return trace, err
@@ -257,7 +251,7 @@ func (e *execution) step(ctx context.Context, index int, s spec.Step) (trace Tra
 		}
 		return trace, fmt.Errorf("trace capture: %w", captureErr)
 	}
-	if trace.ChangedPercent != nil && e.recording.unchangedAfterInput() {
+	if trace.ChangedPercent != nil && e.frames.unchangedAfterInput() {
 		err = diag.StaleFrame.Errorf("%w (no visible change after input)", err)
 	}
 	if err == nil && s.Window == gui.Active {
@@ -266,7 +260,7 @@ func (e *execution) step(ctx context.Context, index int, s spec.Step) (trace Tra
 	}
 	return trace, err
 }
-func (e *execution) action(ctx context.Context, s spec.Step, t *Trace) error {
+func (e *execution) action(ctx context.Context, s spec.Step, t *result.Trace) error {
 	if s.Input().Kind != "" {
 		if err := e.idleForInput(ctx); err != nil {
 			return err
@@ -305,7 +299,7 @@ func (e *execution) action(ctx context.Context, s spec.Step, t *Trace) error {
 }
 
 // timed runs wait and records its duration as the step's wait.
-func timed(t *Trace, wait func() error) error {
+func timed(t *result.Trace, wait func() error) error {
 	start := time.Now()
 	err := wait()
 	t.WaitDuration = time.Since(start)
@@ -314,7 +308,7 @@ func timed(t *Trace, wait func() error) error {
 
 // settleInput settles after the step's input unless the step or the
 // scenario turned that off.
-func (e *execution) settleInput(ctx context.Context, s spec.Step, t *Trace) error {
+func (e *execution) settleInput(ctx context.Context, s spec.Step, t *result.Trace) error {
 	if !e.settling.After(s) {
 		return nil
 	}
@@ -324,7 +318,7 @@ func (e *execution) settleInput(ctx context.Context, s spec.Step, t *Trace) erro
 
 // burst waits for app.idle once, sends the burst's inputs without waiting
 // between them, and settles once after the last, as an input step does.
-func (e *execution) burst(ctx context.Context, s spec.Step, t *Trace) error {
+func (e *execution) burst(ctx context.Context, s spec.Step, t *result.Trace) error {
 	if err := e.idleForInput(ctx); err != nil {
 		return err
 	}
@@ -342,7 +336,7 @@ func (e *execution) burst(ctx context.Context, s spec.Step, t *Trace) error {
 // deliver sends the step's input and returns when delivery started: when
 // the driver began posting it, after it found and raised the window, if
 // the driver reports that.
-func (e *execution) deliver(ctx context.Context, s spec.Step, t *Trace) (time.Time, error) {
+func (e *execution) deliver(ctx context.Context, s spec.Step, t *result.Trace) (time.Time, error) {
 	in := s.Input()
 	if in.Kind == gui.Type {
 		if err := e.vars.Guard("type", in.Text, false); err != nil {
@@ -354,10 +348,10 @@ func (e *execution) deliver(ctx context.Context, s spec.Step, t *Trace) (time.Ti
 	e.unread = true
 	err := e.device.Input(ctx, in)
 	if err == nil {
-		e.recording.inputSinceShot = true
+		e.frames.inputSinceShot = true
 	}
 	t.InputDuration = time.Since(start)
-	if posted, ok := e.device.Posted(); ok && posted.After(start) {
+	if posted, ok := e.posted(); ok && posted.After(start) {
 		start = posted
 	}
 	return start, err
@@ -377,15 +371,15 @@ func executionError(err error) error {
 	return diag.WindowSize.Errorf("%w; raise app.size to at least [%d, %d]", err, fit[0], fit[1])
 }
 
-func setFailure(result *Result, err error) {
+func setFailure(res *result.Result, err error) {
 	var fail assertion
-	result.Execution = !errors.As(err, &fail)
-	if result.Execution {
+	res.Execution = !errors.As(err, &fail)
+	if res.Execution {
 		err = executionError(err)
 	}
 	if code, ok := diag.Of(err); ok {
-		result.Code = code.String()
-		result.Output = result.Execution && code == diag.Output
+		res.Code = code.String()
+		res.Output = res.Execution && code == diag.Output
 	}
-	result.Error = err.Error()
+	res.Error = err.Error()
 }

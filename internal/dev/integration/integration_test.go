@@ -17,9 +17,9 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/cli"
-	"github.com/nao1215/kago/internal/engine"
 	"github.com/nao1215/kago/internal/frame"
 	"github.com/nao1215/kago/internal/process"
+	"github.com/nao1215/kago/internal/result"
 )
 
 // display names the driver the tests run: on Linux the --display from
@@ -238,7 +238,7 @@ func verifyTrace(t *testing.T, dir string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var results []engine.Result
+	var results []result.Result
 	if err := json.Unmarshal(data, &results); err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +328,7 @@ func cancellation(t *testing.T, signal os.Signal) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var results []engine.Result
+	var results []result.Result
 	if err := json.Unmarshal(data, &results); err != nil {
 		t.Fatal(err)
 	}
@@ -504,7 +504,7 @@ func TestHeadlessWindowLifecycle(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var results []engine.Result
+			var results []result.Result
 			if err := json.Unmarshal(data, &results); err != nil {
 				t.Fatal(err)
 			}
@@ -691,7 +691,7 @@ func TestHeadlessStop(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var results []engine.Result
+			var results []result.Result
 			if err := json.Unmarshal(data, &results); err != nil {
 				t.Fatal(err)
 			}
@@ -710,7 +710,7 @@ func TestHeadlessExec(t *testing.T) {
 	if app == "" {
 		t.Fatal("KAGO_TESTAPP must identify the built test application")
 	}
-	run := func(t *testing.T, exec string) (string, engine.Result) {
+	run := func(t *testing.T, exec string) (string, result.Result) {
 		t.Helper()
 		dir := t.TempDir()
 		retainFailure(t, dir)
@@ -727,7 +727,7 @@ func TestHeadlessExec(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var results []engine.Result
+		var results []result.Result
 		if err := json.Unmarshal(data, &results); err != nil {
 			t.Fatal(err)
 		}

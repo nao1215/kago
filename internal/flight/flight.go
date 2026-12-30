@@ -17,7 +17,6 @@ import (
 	"path/filepath"
 	"sort"
 	"sync"
-	"sync/atomic"
 	"time"
 )
 
@@ -31,8 +30,8 @@ const (
 	maxPNGBytes = 8 << 20
 )
 
-// Event is one thing the engine or the driver did or saw.
-type Event struct {
+// event is one thing the engine or the driver did or saw.
+type event struct {
 	// At is when the event happened.
 	At time.Time `json:"-"`
 	// Millis is At in milliseconds since the recording started.
@@ -58,20 +57,18 @@ type Recorder struct {
 	mu         sync.Mutex
 	framesMu   sync.Mutex
 	start      time.Time
-	events     []Event
+	events     []event
 	frames     []frame
 	frameBytes int
-	serial     atomic.Uint64
-	samples    *atomic.Uint64
+	serial     uint64
 	pngs       pngCache
 }
 
-// New starts a recording with the optional counter shared by the frame sampler.
-func New(samples *atomic.Uint64) *Recorder {
+// New starts a recording.
+func New() *Recorder {
 	return &Recorder{
-		start:   time.Now(),
-		samples: samples,
-		pngs:    pngCache{encoder: png.Encoder{CompressionLevel: png.BestSpeed}, limit: maxPNGBytes},
+		start: time.Now(),
+		pngs:  pngCache{encoder: png.Encoder{CompressionLevel: png.BestSpeed}, limit: maxPNGBytes},
 	}
 }
 
@@ -87,51 +84,60 @@ func (r *Recorder) Note(kind string, detail map[string]any) {
 	r.add("engine", kind, detail)
 }
 
+// Call records a call of the driver by the engine that took from start
+// until now, with the error it returned.
+func (r *Recorder) Call(kind string, start time.Time, err error, detail map[string]any) {
+	if detail == nil {
+		detail = map[string]any{}
+	}
+	detail["ms"] = millis(time.Since(start))
+	if err != nil {
+		detail["error"] = err.Error()
+	}
+	r.add("engine", kind, detail)
+}
+
 func (r *Recorder) add(source, kind string, detail map[string]any) {
 	now := time.Now()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.events = append(r.events, Event{At: now, Millis: millis(now.Sub(r.start)), Source: source, Kind: kind, Detail: detail})
+	r.events = append(r.events, event{At: now, Millis: millis(now.Sub(r.start)), Source: source, Kind: kind, Detail: detail})
 	if len(r.events) > maxEvents {
 		r.events = append(r.events[:0:0], r.events[len(r.events)-maxEvents:]...)
 	}
 }
 
-// keep stores a copy of img when it differs from the frame kept last, and
-// reports whether it did.
-func (r *Recorder) keep(img *image.RGBA) bool {
+// Captured records a capture by the engine that took from start until now:
+// img is what the driver returned, and kept is the copy that becomes the
+// screen when img differs from the frame before, or nil when it does not.
+func (r *Recorder) Captured(start time.Time, err error, img, kept *image.RGBA) {
+	detail := map[string]any{}
+	if img != nil {
+		detail["size"] = []int{img.Rect.Dx(), img.Rect.Dy()}
+		if kept != nil {
+			r.keep(kept)
+		}
+		detail["changed"] = kept != nil
+	}
+	r.Call("capture", start, err, detail)
+}
+
+// keep stores img, a frame that differs from the one kept before, as the
+// screen from now on. The recording holds img itself: the caller does not
+// change it afterwards.
+func (r *Recorder) keep(img *image.RGBA) {
 	now := time.Now()
-	// Comparing full frames must leave driver notifications free to wake settling.
+	// Keeping frames must leave driver notifications free to wake settling.
 	r.framesMu.Lock()
 	defer r.framesMu.Unlock()
-	if n := len(r.frames); n > 0 {
-		prev := r.frames[n-1].img
-		if prev.Rect == img.Rect && prev.Stride == img.Stride && bytes.Equal(prev.Pix, img.Pix) {
-			return false
-		}
-	}
-	clone := &image.RGBA{Pix: bytes.Clone(img.Pix), Stride: img.Stride, Rect: img.Rect}
-	r.frames = append(r.frames, frame{id: r.serial.Add(1), at: now, img: clone})
-	r.frameBytes += len(clone.Pix)
+	r.serial++
+	r.frames = append(r.frames, frame{id: r.serial, at: now, img: img})
+	r.frameBytes += len(img.Pix)
 	for r.frameBytes > maxFrameBytes && len(r.frames) > 1 {
 		r.frameBytes -= len(r.frames[0].img.Pix)
 		r.frames[0] = frame{}
 		r.frames = r.frames[1:]
 	}
-	return true
-}
-
-// FrameID identifies the last distinct capture, even after older frames expire.
-func (r *Recorder) FrameID() uint64 {
-	return r.serial.Load()
-}
-
-// SampledChanges reads the counter shared by a driver that samples frames.
-func (r *Recorder) SampledChanges() (uint64, bool) {
-	if r.samples == nil {
-		return 0, false
-	}
-	return r.samples.Load(), true
 }
 
 func millis(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
@@ -143,12 +149,12 @@ func (r *Recorder) Elapsed() float64 { return millis(time.Since(r.start)) }
 // window returns the events at or after from, and the frames from the one
 // shown at from on: a frame is kept only when it changed, so the screen at
 // from can be a frame kept before it.
-func (r *Recorder) window(from time.Time) ([]Event, []frame) {
+func (r *Recorder) window(from time.Time) ([]event, []frame) {
 	r.framesMu.Lock()
 	defer r.framesMu.Unlock()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	var events []Event
+	var events []event
 	for _, e := range r.events {
 		if !e.At.Before(from) {
 			events = append(events, e)

@@ -31,7 +31,7 @@ func clipboardRun(t *testing.T) (*execution, *fakeDriver, string) {
 			t.Error(err)
 		}
 	})
-	return &execution{device: flight.Wrap(device, flight.New(nil)), work: &workdir{dir: temp, root: root}, vars: spec.NewVariables(temp, filepath.Join(specdir, "a.kago.yaml"), "s")}, device, specdir
+	return &execution{device: flight.Wrap(device, flight.New()), work: &workdir{dir: temp, root: root}, vars: spec.NewVariables(temp, filepath.Join(specdir, "a.kago.yaml"), "s")}, device, specdir
 }
 
 func TestClipboardStepCopiesWhatItNames(t *testing.T) {

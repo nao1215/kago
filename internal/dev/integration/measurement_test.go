@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nao1215/kago/internal/engine"
+	"github.com/nao1215/kago/internal/result"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
@@ -46,7 +46,7 @@ func TestHeadlessMeasurements(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var results []engine.Result
+	var results []result.Result
 	if err := json.Unmarshal(data, &results); err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestHeadlessMeasuredAnimation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var results []engine.Result
+			var results []result.Result
 			if err := json.Unmarshal(data, &results); err != nil {
 				t.Fatal(err)
 			}
@@ -176,7 +176,7 @@ func TestHeadlessNoVisibleChangeMeasurement(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var results []engine.Result
+		var results []result.Result
 		if err := json.Unmarshal(data, &results); err != nil {
 			t.Fatal(err)
 		}

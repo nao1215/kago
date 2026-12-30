@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nao1215/kago/internal/engine"
+	"github.com/nao1215/kago/internal/result"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -21,34 +21,34 @@ var updateGolden = flag.Bool("update", false, "rewrite the report golden files")
 // reportCases are the runs every format is checked against.
 func reportCases() map[string]struct {
 	jobs    []job
-	results []engine.Result
+	results []result.Result
 } {
 	demo := &spec.Spec{Suite: spec.Suite{Name: "demo"}, Path: "e2e/app.kago.yaml"}
 	plain := &spec.Spec{Path: "e2e/other.kago.yaml"}
 	key, changed, limit := "Return", 0.5, 0.05
 	shot := spec.Step{Shot: &spec.Shot{Name: "state"}}
-	mismatch := engine.Result{Name: "pixels", Spec: demo.Path, Duration: 1500 * time.Millisecond, Error: "state: 0.5% changed exceeds 0.05%", Steps: []engine.Trace{
+	mismatch := result.Result{Name: "pixels", Spec: demo.Path, Duration: 1500 * time.Millisecond, Error: "state: 0.5% changed exceeds 0.05%", Steps: []result.Trace{
 		{Step: spec.Step{Key: &key}, Duration: 250 * time.Millisecond},
 		{Step: shot, Duration: 1250 * time.Millisecond, Error: "state: 0.5% changed exceeds 0.05%", Approved: "pixels/state-approved.png", Actual: "pixels/state-actual.png", Diff: "pixels/state-diff.png", ChangedPercent: &changed, ThresholdPercent: &limit},
 	}}
-	ok := engine.Result{Name: "launch", Spec: demo.Path, Duration: 750 * time.Millisecond, Steps: []engine.Trace{{Step: shot, Duration: 750 * time.Millisecond}}}
+	ok := result.Result{Name: "launch", Spec: demo.Path, Duration: 750 * time.Millisecond, Steps: []result.Trace{{Step: shot, Duration: 750 * time.Millisecond}}}
 	return map[string]struct {
 		jobs    []job
-		results []engine.Result
+		results []result.Result
 	}{
-		"failure": {[]job{{suite: demo, line: 6}, {suite: demo, line: 9}}, []engine.Result{ok, mismatch}},
+		"failure": {[]job{{suite: demo, line: 6}, {suite: demo, line: 9}}, []result.Result{ok, mismatch}},
 		"mixed": {
 			[]job{{suite: demo, line: 6}, {suite: plain, line: 4}, {suite: plain, line: 8}, {suite: demo, line: 9}},
-			[]engine.Result{
+			[]result.Result{
 				{Name: "quit", Spec: demo.Path, Duration: time.Second, Forced: "kago sent SIGTERM"},
 				{Name: "start #1, 100%: \x1b[31mred", Spec: plain.Path, Duration: 2 * time.Second, Execution: true, Error: "KGO4002: launch failed\nexec: \"app\": not found (kago explain KGO4002)", Forced: "kago sent SIGKILL"},
-				{Name: "wait", Spec: plain.Path, Duration: 3 * time.Second, Execution: true, Error: "KGO4002: timed out", Steps: []engine.Trace{
+				{Name: "wait", Spec: plain.Path, Duration: 3 * time.Second, Execution: true, Error: "KGO4002: timed out", Steps: []result.Trace{
 					{Step: spec.Step{Wait: &spec.Wait{}}, Duration: 3 * time.Second, Error: "KGO4002: timed out"},
 				}},
 				{Name: "growth", Spec: demo.Path, Duration: time.Second, Error: "assert.rss_growth: grew 3x"},
 			},
 		},
-		"update": {[]job{{suite: demo, line: 6}, {suite: demo, line: 9}}, []engine.Result{
+		"update": {[]job{{suite: demo, line: 6}, {suite: demo, line: 9}}, []result.Result{
 			{Name: "launch", Spec: demo.Path, Duration: time.Second, SnapshotsUpdated: 1},
 			{Name: "pixels", Spec: demo.Path, Duration: time.Second, SnapshotsUpdated: 2},
 		}},
@@ -155,9 +155,9 @@ func TestSanitizeControlBytes(t *testing.T) {
 func TestSuiteTotals(t *testing.T) {
 	a := &spec.Spec{Path: "a.kago.yaml"}
 	b := &spec.Spec{Path: "b.kago.yaml"}
-	broken := engine.Result{Name: "broken", Execution: true, Error: "KGO4002: launch failed"}
-	differs := engine.Result{Name: "differs", Error: "state: 1% changed exceeds 0%"}
-	suites := groupSuites([]job{{suite: a, line: 1}, {suite: a, line: 2}, {suite: b, line: 1}}, []engine.Result{broken, differs, broken})
+	broken := result.Result{Name: "broken", Execution: true, Error: "KGO4002: launch failed"}
+	differs := result.Result{Name: "differs", Error: "state: 1% changed exceeds 0%"}
+	suites := groupSuites([]job{{suite: a, line: 1}, {suite: a, line: 2}, {suite: b, line: 1}}, []result.Result{broken, differs, broken})
 	if got := suites[0].status(); got != errored {
 		t.Fatalf("suite with an error then a failure: %s", statusName(got))
 	}
@@ -171,8 +171,8 @@ func TestSuiteTotals(t *testing.T) {
 // exit code does, and records it without failing under --allow-flaky.
 func TestFlakyReports(t *testing.T) {
 	s := &spec.Spec{Path: "a.kago.yaml"}
-	recovered := engine.Result{Name: "recovered", Attempts: 2, Passes: 1, Flaky: true, EarlierRuns: []string{"recovered.attempt-1"}}
-	suites := groupSuites([]job{{suite: s, line: 3}}, []engine.Result{recovered})
+	recovered := result.Result{Name: "recovered", Attempts: 2, Passes: 1, Flaky: true, EarlierRuns: []string{"recovered.attempt-1"}}
+	suites := groupSuites([]job{{suite: s, line: 3}}, []result.Result{recovered})
 	for _, allow := range []bool{false, true} {
 		doc := buildJSON(suites, "/trace", allow)
 		if doc.Suites[0].Scenarios[0].Status != "flaky" || (len(doc.Suites[0].Failures) == 0) == !allow {
@@ -192,7 +192,7 @@ func TestFlakyReports(t *testing.T) {
 			t.Fatalf("allow %t: tap %q", allow, tap)
 		}
 		var console strings.Builder
-		writeSummary(&console, summary{allowFlaky: allow}, []engine.Result{recovered})
+		writeSummary(&console, summary{allowFlaky: allow}, []result.Result{recovered})
 		if strings.Contains(console.String(), "FAILED") == allow || !strings.Contains(console.String(), "0 passed, 0 failed, 0 errored, 0 skipped, 1 flaky") {
 			t.Fatalf("allow %t: console %q", allow, console.String())
 		}
@@ -202,7 +202,7 @@ func TestFlakyReports(t *testing.T) {
 // TestConsoleNamesEveryRunOfAFailure checks that a scenario that failed
 // every retry says so and points at each earlier run's trace.
 func TestConsoleNamesEveryRunOfAFailure(t *testing.T) {
-	failing := engine.Result{Name: "always", Error: "shot: 1% changed exceeds 0%", Attempts: 2, EarlierRuns: []string{"always.attempt-1"}}
+	failing := result.Result{Name: "always", Error: "shot: 1% changed exceeds 0%", Attempts: 2, EarlierRuns: []string{"always.attempt-1"}}
 	var b strings.Builder
 	writeDetail(&b, summary{dir: "/trace"}, &spec.Spec{Path: "a.kago.yaml"}, failing)
 	if !strings.Contains(b.String(), "failed all 2 runs") || !strings.Contains(b.String(), "earlier run: /trace/always.attempt-1") {

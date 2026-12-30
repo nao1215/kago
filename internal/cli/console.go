@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/diag"
-	"github.com/nao1215/kago/internal/engine"
+	"github.com/nao1215/kago/internal/result"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -43,7 +43,7 @@ const (
 	flaky
 )
 
-func statusOf(r engine.Result) status {
+func statusOf(r result.Result) status {
 	switch {
 	case r.Flaky:
 		return flaky
@@ -93,7 +93,7 @@ func newProgress(w *output) *progress {
 }
 
 // scenario prints the marker of one finished scenario; it is safe for concurrent use.
-func (p *progress) scenario(r engine.Result) {
+func (p *progress) scenario(r result.Result) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.count++
@@ -132,7 +132,7 @@ type summary struct {
 
 // writeReport writes a block for every failed, errored or forcibly stopped
 // scenario, then atago's tally line and the trace location.
-func writeReport(w *output, jobs []job, results []engine.Result, s summary) {
+func writeReport(w *output, jobs []job, results []result.Result, s summary) {
 	var b strings.Builder
 	for i, r := range results {
 		writeDetail(&b, s, jobs[i].suite, r)
@@ -145,7 +145,7 @@ func writeReport(w *output, jobs []job, results []engine.Result, s summary) {
 // writeDetail prints atago's FAILED or ERROR block for a scenario that did
 // not pass. A passing scenario kago had to stop by signal gets a FORCED STOP
 // block, as atago keeps an incomplete teardown loud without failing the run.
-func writeDetail(b *strings.Builder, s summary, suite *spec.Spec, r engine.Result) {
+func writeDetail(b *strings.Builder, s summary, suite *spec.Spec, r result.Result) {
 	header := func(label, code string) {
 		_, _ = fmt.Fprintf(b, "\n%s %s  (%s)\n", colorize(s.color, code+cBold, label), scenarioLabel(suite, r.Name), filepath.ToSlash(r.Spec))
 	}
@@ -206,7 +206,7 @@ func scenarioLabel(suite *spec.Spec, name string) string {
 }
 
 // failingStep returns the first trace that recorded an error and its index.
-func failingStep(r engine.Result) (*engine.Trace, int) {
+func failingStep(r result.Result) (*result.Trace, int) {
 	for i := range r.Steps {
 		if r.Steps[i].Error != "" {
 			return &r.Steps[i], i
@@ -239,7 +239,7 @@ func stepKind(s spec.Step) string {
 
 // writeSummary prints atago's tally line. kago has no skip condition, so the
 // skipped column is always 0; it stays so the line reads as atago's does.
-func writeSummary(b *strings.Builder, s summary, results []engine.Result) {
+func writeSummary(b *strings.Builder, s summary, results []result.Result) {
 	var counts [4]int
 	updated := 0
 	for _, r := range results {
@@ -281,7 +281,7 @@ func indent(s string) string {
 
 // flakyMessage says how a flaky scenario's runs ended and whether that fails
 // the run.
-func flakyMessage(r engine.Result, allowFlaky bool) string {
+func flakyMessage(r result.Result, allowFlaky bool) string {
 	message := fmt.Sprintf("passed %d of %d runs", r.Passes, r.Attempts)
 	for _, code := range r.EarlierCodes {
 		if code == diag.StaleFrame.String() {

@@ -495,9 +495,9 @@ func TestSettlingAfterInputWaitsForTheApplicationToReadIt(t *testing.T) {
 			key := "x"
 			suite.Scenarios[0].Steps = []spec.Step{{Key: &key}, {Shot: &spec.Shot{Name: "typed"}}}
 			device := &lateReader{fakeDriver: newFake(), refocus: test.refocus, restless: test.restless, active: 1}
-			result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
-			if result.Error != "" {
-				t.Fatal(result.Error)
+			res := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+			if res.Error != "" {
+				t.Fatal(res.Error)
 			}
 			frame, err := loadPNG(filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8", suite.Scenarios[0].Name, "typed.png"))
 			if err != nil {
@@ -520,9 +520,9 @@ func TestSettlingAfterInputSharesOneDeadline(t *testing.T) {
 	key := "x"
 	suite.Scenarios[0].Steps = []spec.Step{{Key: &key}, {Shot: &spec.Shot{Name: "typed"}}}
 	device := &lateReader{fakeDriver: newFake(), refocus: true, active: 1}
-	result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
-	if result.Error != "" {
-		t.Fatal(result.Error)
+	res := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+	if res.Error != "" {
+		t.Fatal(res.Error)
 	}
 	if device.fences != 2 || len(device.deadlines) < 3 {
 		t.Fatalf("fenced %d times, %d fences and captures; want a second round after the activation change", device.fences, len(device.deadlines))
@@ -543,9 +543,9 @@ func TestSettlingAfterInputFailsWhileActivationKeepsChanging(t *testing.T) {
 	key := "x"
 	suite.Scenarios[0].Steps = []spec.Step{{Key: &key}, {Shot: &spec.Shot{Name: "typed"}}}
 	device := &lateReader{fakeDriver: newFake(), restless: true, active: 1}
-	result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
-	if !strings.Contains(result.Error, context.DeadlineExceeded.Error()) {
-		t.Fatalf("error %q, want the settling timeout", result.Error)
+	res := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+	if !strings.Contains(res.Error, context.DeadlineExceeded.Error()) {
+		t.Fatalf("error %q, want the settling timeout", res.Error)
 	}
 	if device.fences < 4 {
 		t.Fatalf("fenced %d times; want the rounds to go on until the timeout", device.fences)

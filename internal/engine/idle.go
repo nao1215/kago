@@ -13,6 +13,7 @@ import (
 	"github.com/fsnotify/fsnotify"
 
 	"github.com/nao1215/kago/internal/process"
+	"github.com/nao1215/kago/internal/result"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -312,7 +313,7 @@ func fileEvent(event, path string) bool {
 // already read and settled, so a value left from before the input is the
 // application's current state; input sent without settling is fenced first.
 // The whole wait is bounded by app.idle's timeout.
-func (e *execution) awaitIdle(ctx context.Context, t *Trace) error {
+func (e *execution) awaitIdle(ctx context.Context, t *result.Trace) error {
 	if e.idle == nil {
 		return nil
 	}

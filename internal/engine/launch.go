@@ -105,8 +105,7 @@ func (e *execution) launch(ctx context.Context) error {
 	if err := e.stable(ctx, e.settling); err != nil {
 		return err
 	}
-	e.recording.lastShot = e.recording.frameStamp()
-	e.recording.inputSinceShot = false
+	e.frames.settled(e.frames.stamp())
 	return nil
 }
 

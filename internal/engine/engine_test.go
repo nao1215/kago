@@ -16,6 +16,7 @@ import (
 
 	"github.com/nao1215/kago/internal/frame/frametest"
 	"github.com/nao1215/kago/internal/gui"
+	"github.com/nao1215/kago/internal/result"
 	"github.com/nao1215/kago/internal/spec"
 
 	"github.com/nao1215/kago/internal/diag"
@@ -134,9 +135,9 @@ func makeSpec(t *testing.T) (*spec.Spec, Options) {
 	suite.Scenarios[0].Steps[0].Shot.AllowBlank = true
 	return suite, Options{Platform: "test", Artifacts: filepath.Join(dir, "artifacts")}
 }
-func runFake(t *testing.T, s *spec.Spec, o Options, f *fakeDriver) Result {
+func runFake(t *testing.T, s *spec.Spec, o Options, f *fakeDriver) result.Result {
 	t.Helper()
-	result := Run(context.Background(), s, s.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return f, nil }, o)
+	res := Run(context.Background(), s, s.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return f, nil }, o)
 	if !f.closed {
 		t.Fatal("driver leaked")
 	}
@@ -145,7 +146,7 @@ func runFake(t *testing.T, s *spec.Spec, o Options, f *fakeDriver) Result {
 			t.Fatal("scenario work directory leaked", err)
 		}
 	}
-	return result
+	return res
 }
 func TestInputUntilAndCleanup(t *testing.T) {
 	suite, options := makeSpec(t)
@@ -234,9 +235,9 @@ func TestStepWindowSelectionDoesNotLeak(t *testing.T) {
 	options.Update = true
 	suite.Scenarios[0].Steps = []spec.Step{{Shot: &spec.Shot{AllowBlank: true, Name: "subject"}}, {Window: "active", Shot: &spec.Shot{AllowBlank: true, Name: "secondary"}}, {Shot: &spec.Shot{AllowBlank: true, Name: "subject-again"}}}
 	device := &selectingDriver{fakeDriver: newFake()}
-	result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
-	if result.Error != "" {
-		t.Fatal(result.Error)
+	res := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+	if res.Error != "" {
+		t.Fatal(res.Error)
 	}
 	if !slices.Equal(device.selected, []gui.Window{"", gui.Active, "", ""}) {
 		t.Fatal("window selection persisted", device.selected)
@@ -248,8 +249,8 @@ func TestStepWindowSelectionDoesNotLeak(t *testing.T) {
 			t.Fatalf("%s selected wrong frame: %v", name, err)
 		}
 	}
-	if result := runFake(t, suite, options, newFake()); !result.Execution || !strings.Contains(result.Error, "has no window: active") {
-		t.Fatal(result)
+	if res := runFake(t, suite, options, newFake()); !res.Execution || !strings.Contains(res.Error, "has no window: active") {
+		t.Fatal(res)
 	}
 }
 
@@ -259,7 +260,7 @@ func TestDriverOperationTimeout(t *testing.T) {
 	suite.App.Timeout = dur("45s")
 	suite.App.WindowTitle = new("^Example$")
 	device := newFake()
-	result := Run(context.Background(), suite, suite.Scenarios[0], func(ctx context.Context, _, _ int) (driver.Driver, error) {
+	res := Run(context.Background(), suite, suite.Scenarios[0], func(ctx context.Context, _, _ int) (driver.Driver, error) {
 		if got := driver.OperationTimeout(ctx); got != 45*time.Second {
 			t.Fatalf("driver timeout %s", got)
 		}
@@ -268,8 +269,8 @@ func TestDriverOperationTimeout(t *testing.T) {
 		}
 		return device, nil
 	}, options)
-	if result.Error != "" {
-		t.Fatal(result.Error)
+	if res.Error != "" {
+		t.Fatal(res.Error)
 	}
 }
 
@@ -322,9 +323,9 @@ func TestStepStableForReplacesQuietInterval(t *testing.T) {
 		suite.App.Env = map[string]string{"READY": "${workdir}/ready"}
 		suite.Scenarios[0].Steps = []spec.Step{step, {Shot: &spec.Shot{Name: "loaded"}}}
 		device := &busyApp{fakeDriver: newFake(), work: 500 * time.Millisecond}
-		result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
-		if result.Error != "" {
-			t.Fatal(result.Error)
+		res := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+		if res.Error != "" {
+			t.Fatal(res.Error)
 		}
 		frame, err := loadPNG(filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8", suite.Scenarios[0].Name, "loaded.png"))
 		if err != nil {
@@ -410,12 +411,12 @@ func TestRunPassesAnApplicationThatQuits(t *testing.T) {
 	options.Update = true
 	suite.Scenarios[0].Steps = []spec.Step{{Key: &key, AfterInput: &noSettle}}
 	device := &failingDriver{fakeDriver: newFake(), captureAfterInput: driver.Exited("application exited without a window", nil), memoryErr: driver.ErrExited}
-	result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
-	if result.Error != "" || result.RSSEnd != nil {
-		t.Fatalf("a quitting application failed the scenario: %+v", result)
+	res := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+	if res.Error != "" || res.RSSEnd != nil {
+		t.Fatalf("a quitting application failed the scenario: %+v", res)
 	}
-	if len(result.Steps) != 1 || result.Steps[0].After != "" {
-		t.Fatalf("the step has an after frame of a quit application: %+v", result.Steps)
+	if len(res.Steps) != 1 || res.Steps[0].After != "" {
+		t.Fatalf("the step has an after frame of a quit application: %+v", res.Steps)
 	}
 }
 
@@ -446,18 +447,18 @@ func TestRunReportsDriverFailures(t *testing.T) {
 			if test.device != nil {
 				test.device.fakeDriver = newFake()
 			}
-			result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) {
+			res := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) {
 				if test.factory != nil {
 					return nil, test.factory
 				}
 				return test.device, nil
 			}, options)
-			if !result.Execution {
-				t.Fatalf("not an execution error: %+v", result)
+			if !res.Execution {
+				t.Fatalf("not an execution error: %+v", res)
 			}
 			for _, want := range test.want {
-				if !strings.Contains(result.Error, want) {
-					t.Errorf("%q lacks %q", result.Error, want)
+				if !strings.Contains(res.Error, want) {
+					t.Errorf("%q lacks %q", res.Error, want)
 				}
 			}
 			if test.device != nil && !test.device.closed {
@@ -474,9 +475,9 @@ func TestRunStopsWhenCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	f := newFake()
 	f.launchHook = func(driver.App) { cancel() }
-	result := Run(ctx, suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return f, nil }, options)
-	if !strings.Contains(result.Error, context.Canceled.Error()) || len(result.Steps) != 0 || result.SnapshotsUpdated != 0 {
-		t.Fatalf("canceled run: %+v", result)
+	res := Run(ctx, suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return f, nil }, options)
+	if !strings.Contains(res.Error, context.Canceled.Error()) || len(res.Steps) != 0 || res.SnapshotsUpdated != 0 {
+		t.Fatalf("canceled run: %+v", res)
 	}
 }
 
@@ -487,7 +488,7 @@ func TestRunStopsWhenCanceled(t *testing.T) {
 // failure on a line of its own. Without an earlier failure the cleanup
 // failure is the scenario's failure.
 func TestRunKeepsTheFirstFailureBeforeCleanupFailures(t *testing.T) {
-	exitCode := func(r Result) int {
+	exitCode := func(r result.Result) int {
 		if r.Execution {
 			return 4
 		}
@@ -601,7 +602,7 @@ func TestTraceCaptureDoesNotWaitForAHiddenWindow(t *testing.T) {
 	suite.App.Timeout = dur("300ms")
 	key, off := "x", false
 	suite.Scenarios[0].Steps = []spec.Step{{Key: &key, AfterInput: &off}, {Window: gui.Active, Shot: &spec.Shot{Name: "wizard"}}}
-	run := func() Result {
+	run := func() result.Result {
 		return Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) {
 			return &hidingDriver{fakeDriver: newFake()}, nil
 		}, options)
@@ -631,12 +632,12 @@ func TestBurstSendsInputsWithoutWaiting(t *testing.T) {
 		{Shot: &spec.Shot{Name: "loaded"}},
 	}
 	device := &busyApp{fakeDriver: newFake(), work: work, idle: true}
-	result := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
+	res := Run(context.Background(), suite, suite.Scenarios[0], func(context.Context, int, int) (driver.Driver, error) { return device, nil }, options)
 	if err := device.idleWriteError(); err != nil {
 		t.Fatal(err)
 	}
-	if result.Error != "" {
-		t.Fatal(result.Error)
+	if res.Error != "" {
+		t.Fatal(res.Error)
 	}
 	if len(device.inputs) != 3 || device.busyInputs != 2 {
 		t.Fatalf("%d inputs, %d of them while busy; want 3 and the 2 after load", len(device.inputs), device.busyInputs)
@@ -644,7 +645,7 @@ func TestBurstSendsInputsWithoutWaiting(t *testing.T) {
 	if gap := device.inputs[2].Sub(device.inputs[0]); gap >= work {
 		t.Fatalf("the burst's last input came %s after its first, not before the %s work ended", gap, work)
 	}
-	if len(result.Steps) != 2 || result.Steps[0].Reason != "stable after input" {
-		t.Fatalf("steps %+v, want the burst as one settled step and the shot", result.Steps)
+	if len(res.Steps) != 2 || res.Steps[0].Reason != "stable after input" {
+		t.Fatalf("steps %+v, want the burst as one settled step and the shot", res.Steps)
 	}
 }

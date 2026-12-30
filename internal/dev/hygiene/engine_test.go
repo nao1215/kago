@@ -82,3 +82,19 @@ func TestStepWalkGuard(t *testing.T) {
 	guard(t, "K038", "internal/dev/hygiene/shots.go", "package hygiene\nfunc walk(s spec.Step) []spec.Step { return s.Repeat.Steps }")
 	guard(t, "K038", "internal/cli/console.go", "package cli\nfunc input(s spec.Step) bool { return s.Key != nil || s.Click != nil }")
 }
+
+func TestEngineCapture(t *testing.T) { rule(t, "K048") }
+func TestEngineCaptureGuard(t *testing.T) {
+	direct := "package engine\nfunc (e *execution) f(ctx context.Context) { e.device.Capture(ctx) }\n"
+	guard(t, "K048", "internal/engine/shot.go", direct)
+	guard(t, "K048", "internal/engine/wait.go", "package engine\nfunc (e *execution) f() any { return frameWatch{capture: e.device.Capture} }\n")
+	for _, path := range []string{"internal/engine/frames.go", "internal/engine/shot_test.go", "internal/flight/flight.go"} {
+		if got := Check(t.TempDir(), path, []byte(direct)); len(got["K048"]) != 0 {
+			t.Fatal("K048 rejected", path, got["K048"])
+		}
+	}
+	through := "package engine\nfunc (e *execution) f(ctx context.Context) { e.capture(ctx) }\n"
+	if got := Check(t.TempDir(), "internal/engine/shot.go", []byte(through)); len(got["K048"]) != 0 {
+		t.Fatal("K048 rejected a capture through execution.capture", got["K048"])
+	}
+}
