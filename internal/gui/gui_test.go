@@ -73,3 +73,27 @@ func TestParseChord(t *testing.T) {
 		}
 	}
 }
+
+// TestPointerPoints accepts the values each pointer action needs and names
+// what is missing otherwise; a kind it does not know is left to the driver.
+func TestPointerPoints(t *testing.T) {
+	for _, tc := range []struct {
+		in   Input
+		want string
+	}{
+		{Input{Kind: Click}, "pointer action needs coordinates"},
+		{Input{Kind: Move, Points: []int{1}}, "pointer action needs coordinates"},
+		{Input{Kind: Drag, Points: []int{1, 2}}, "drag needs four coordinates"},
+		{Input{Kind: Wheel, Points: []int{1, 2}}, "wheel needs three values"},
+		{Input{Kind: Wheel, Points: []int{1, 2, 3, 4}}, "wheel needs three values"},
+		{Input{Kind: Click, Points: []int{1, 2}}, ""},
+		{Input{Kind: Drag, Points: []int{1, 2, 3, 4}}, ""},
+		{Input{Kind: Wheel, Points: []int{1, 2, -3}}, ""},
+		{Input{Kind: "hover", Points: []int{1, 2}}, ""},
+	} {
+		p, err := tc.in.PointerPoints()
+		if tc.want == "" && (err != nil || len(p) != len(tc.in.Points)) || tc.want != "" && (err == nil || err.Error() != tc.want) {
+			t.Errorf("%+v: %v %v, want %q", tc.in, p, err, tc.want)
+		}
+	}
+}

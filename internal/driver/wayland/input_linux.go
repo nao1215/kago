@@ -118,9 +118,9 @@ func (s *session) releaseKeys(keys []key) error {
 }
 
 func (s *session) pointer(ctx context.Context, client rect, in gui.Input) error {
-	p := in.Points
-	if len(p) < 2 {
-		return errors.New("pointer action needs coordinates")
+	p, err := in.PointerPoints()
+	if err != nil {
+		return err
 	}
 	moveTo := func(x, y int) error {
 		if x < 0 || y < 0 || x >= client.Width || y >= client.Height {
@@ -138,9 +138,6 @@ func (s *session) pointer(ctx context.Context, client rect, in gui.Input) error 
 	case gui.Move:
 		return nil
 	case gui.Drag:
-		if len(p) != 4 {
-			return errors.New("drag needs four coordinates")
-		}
 		// Each event of the drag reaches the application in a read of its
 		// own, as a mouse moved by hand sends them: a toolkit such as iced
 		// handles the events of one read at the pointer position after it,
@@ -161,9 +158,6 @@ func (s *session) pointer(ctx context.Context, client rect, in gui.Input) error 
 			return kit.AwaitDrawn(ctx, linuxhost.PollInterval, s.loops.damage.count)
 		})
 	case gui.Wheel:
-		if len(p) != 3 {
-			return errors.New("wheel needs three values")
-		}
 		return s.dev.wheel(p[2])
 	case gui.Click:
 		return s.clicks(in)

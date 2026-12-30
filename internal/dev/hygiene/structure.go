@@ -328,6 +328,20 @@ func checkClickGap(path string, f *ast.File, add func(string, string)) {
 	}
 }
 
+// checkPointerPoints rejects a driver that reads the Points of an input
+// instead of taking them from gui.Input.PointerPoints, which checks them.
+func checkPointerPoints(path string, f *ast.File, add func(string, string)) {
+	if strings.HasSuffix(path, "_test.go") || !strings.HasPrefix(path, "internal/driver/") {
+		return
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "Points" {
+			add("K047", "reads Points; take them from gui.Input.PointerPoints")
+		}
+		return true
+	})
+}
+
 // isSelector reports whether e is pkg.name.
 func isSelector(e ast.Expr, pkg, name string) bool {
 	sel, ok := e.(*ast.SelectorExpr)

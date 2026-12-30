@@ -141,6 +141,23 @@ func TestClickGapGuard(t *testing.T) {
 	}
 }
 
+func TestPointerPoints(t *testing.T) { rule(t, "K047") }
+func TestPointerPointsGuard(t *testing.T) {
+	for _, path := range []string{"internal/driver/x11/input_linux.go", "internal/driver/windows/input_windows.go", "internal/driver/macos/pointer_darwin.go", "internal/driver/wayland/input_linux.go"} {
+		guard(t, "K047", path, "package d\nimport \"github.com/nao1215/kago/internal/gui\"\nfunc f(in gui.Input) int { return len(in.Points) }\n")
+	}
+	allowed := "package d\nimport \"github.com/nao1215/kago/internal/gui\"\nfunc f(in gui.Input) int { p, _ := in.PointerPoints(); return len(p) }\n"
+	for _, path := range []string{"internal/driver/x11/input_linux.go", "internal/driver/x11/input_linux_test.go", "internal/engine/input.go"} {
+		source := allowed
+		if path != "internal/driver/x11/input_linux.go" {
+			source = "package d\nimport \"github.com/nao1215/kago/internal/gui\"\nfunc f(in gui.Input) int { return len(in.Points) }\n"
+		}
+		if got := Check(t.TempDir(), path, []byte(source)); len(got["K047"]) != 0 {
+			t.Fatal("K047 rejected", path, got["K047"])
+		}
+	}
+}
+
 func TestStructSize(t *testing.T) { rule(t, "K043") }
 func TestStructSizeGuard(t *testing.T) {
 	// fields declares n fields: one embedded, one pair a, b and single names.

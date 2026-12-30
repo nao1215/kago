@@ -59,9 +59,9 @@ func awaitClickRead(ctx context.Context, fence func(context.Context) error) erro
 // pointer moves to the first point in the client area of w and clicks,
 // drags or scrolls there, every event carrying flags.
 func (s *session) pointer(ctx context.Context, w appWindow, in gui.Input, flags uint64) error {
-	p := in.Points
-	if len(p) < 2 {
-		return fmt.Errorf("pointer action needs coordinates")
+	p, err := in.PointerPoints()
+	if err != nil {
+		return err
 	}
 	if s.sel.selected != 0 && !image.Pt(p[0], p[1]).In(image.Rectangle{Max: w.client.Size()}) {
 		return fmt.Errorf("pointer (%d, %d) is outside the selected window's client area %dx%d", p[0], p[1], w.client.Dx(), w.client.Dy())
@@ -75,14 +75,8 @@ func (s *session) pointer(ctx context.Context, w appWindow, in gui.Input, flags 
 	case gui.Move:
 		return nil
 	case gui.Drag:
-		if len(p) != 4 {
-			return fmt.Errorf("drag needs four coordinates")
-		}
 		return s.drag(ctx, start, kit.DragPath(p), at, flags)
 	case gui.Wheel:
-		if len(p) != 3 {
-			return fmt.Errorf("wheel needs three values")
-		}
 		return s.scroll(ctx, start, wheelEvents(p[2], flags))
 	case gui.Click:
 		return s.click(ctx, clickEvents(start, in.Button, in.Count, flags))
