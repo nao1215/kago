@@ -25,6 +25,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K049", "text-keys", "The X11 and Wayland drivers each mapped a typed line break to the enter key themselves and missed \\r, which the Windows and macOS drivers typed as enter through kit.TextKey", "Map a typed line break or tab through kit.TextKey instead of comparing the character in the driver", "TestTextKeys/TestTextKeysGuard"},
 	{"K048", "engine-capture", "A capture the engine took from the device itself would neither count as the screen's frame, so a shot could miss an input that changed nothing, nor reach the flight recording", "Capture through execution.capture", "TestEngineCapture/TestEngineCaptureGuard"},
 	{"K047", "pointer-points", "Every driver checked the values of a pointer action itself, with the same three messages written out in each; a change to one would have made the drivers accept different inputs", "Take the values from kit.PointerPoints instead of reading Input.Points", "TestPointerPoints/TestPointerPointsGuard"},
 	{"K046", "click-gap", "Every driver held its own 30 ms gap between the presses of a multi-click; a change to one would have made double clicks differ between systems", "Set the driver's gap from kit.ClickGap", "TestClickGap/TestClickGapGuard"},
@@ -113,6 +114,7 @@ func Check(root, path string, data []byte) map[string][]string {
 	checkDragPath(path, f, add)
 	checkClickGap(path, f, add)
 	checkPointerPoints(path, f, add)
+	checkTextKeys(path, f, add)
 	checkEngineCapture(path, f, add)
 	checkStructSize(path, f, add)
 	if strings.HasSuffix(path, "_test.go") {

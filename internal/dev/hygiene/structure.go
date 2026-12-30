@@ -342,6 +342,20 @@ func checkPointerPoints(path string, f *ast.File, add func(string, string)) {
 	})
 }
 
+// checkTextKeys rejects a line break or tab character in a driver outside
+// kit.TextKey, which decides the key each of them types.
+func checkTextKeys(path string, f *ast.File, add func(string, string)) {
+	if strings.HasSuffix(path, "_test.go") || !strings.HasPrefix(path, "internal/driver/") || path == "internal/driver/internal/kit/text.go" {
+		return
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.CHAR && slices.Contains([]string{`'\n'`, `'\r'`, `'\t'`}, lit.Value) {
+			add("K049", "names "+lit.Value+"; take its key from kit.TextKey")
+		}
+		return true
+	})
+}
+
 // isSelector reports whether e is pkg.name.
 func isSelector(e ast.Expr, pkg, name string) bool {
 	sel, ok := e.(*ast.SelectorExpr)
