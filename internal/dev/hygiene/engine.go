@@ -272,10 +272,10 @@ func workdirExpr(e ast.Expr) bool {
 // loads, before any scenario defines ${workdir}, and why.
 var loadExpansions = map[string]string{"checkSources": "loading reads each fixture source with ${specdir} and ${scenario} expanded, to report a missing source before a run"}
 
-// CheckExpansionTable requires the spec and engine sources in dirs to expand
+// checkExpansionTable requires the spec and engine sources in dirs to expand
 // references only through expandField with a literal key, and the keys
 // expanded to be exactly the words whose Expands is set.
-func CheckExpansionTable(words []spec.Word, dirs ...fs.FS) []string {
+func checkExpansionTable(words []spec.Word, dirs ...fs.FS) []string {
 	expanded := map[string]bool{}
 	var issues []string
 	for _, dir := range dirs {

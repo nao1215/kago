@@ -23,7 +23,7 @@ func TestDiagnostics(t *testing.T) {
 		if code < 2 {
 			t.Fatalf("fixture did not fail: %v", args)
 		}
-		if err := CheckDiagnostic(code, out.String()); err != nil {
+		if err := checkDiagnostic(code, out.String()); err != nil {
 			t.Fatal(args, err, out.String())
 		}
 	}
@@ -35,22 +35,22 @@ func TestDiagnostics(t *testing.T) {
 func TestDiagnosticsGuard(t *testing.T) {
 	guard(t, "K008", "internal/cli/cli.go", `package cli; import "fmt"; func bad(stderr io.Writer){fmt.Fprintln(stderr,"uncoded")}`)
 	for _, message := range []string{"plain error", "KGO9999: unregistered", "KGO4002: wrong class"} {
-		if CheckDiagnostic(3, message) == nil {
+		if checkDiagnostic(3, message) == nil {
 			t.Fatal("uncoded error accepted", message)
 		}
 	}
-	want, err := DiagnosticCatalog()
+	want, err := diagnosticCatalog()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if CheckDiagnosticCatalog(want, []byte("[]\n")) == nil {
+	if checkDiagnosticCatalog(want, []byte("[]\n")) == nil {
 		t.Fatal("catalogue drift accepted")
 	}
 }
 
 func TestErrorGolden(t *testing.T) {
 	root := repository(t)
-	if issues := CheckErrorGolden(filepath.Join(root, ErrorFixtures), os.DirFS(filepath.Join(root, "internal/spec"))); len(issues) > 0 {
+	if issues := checkErrorGolden(filepath.Join(root, errorFixtures), os.DirFS(filepath.Join(root, "internal/spec"))); len(issues) > 0 {
 		t.Fatal(strings.Join(issues, "\n"))
 	}
 }
@@ -67,7 +67,7 @@ func TestErrorGoldenGuard(t *testing.T) {
 		}
 	}
 	specDir := fstest.MapFS{"validate.go": {Data: []byte("package spec\nfunc validateX() error { return fmt.Errorf(\"never shown %s\", x) }")}, "validate_test.go": {Data: []byte("package spec\nfunc checkY() error { return fmt.Errorf(\"test only %s\", x) }")}}
-	issues := strings.Join(CheckErrorGolden(dir, specDir), "\n")
+	issues := strings.Join(checkErrorGolden(dir, specDir), "\n")
 	for _, want := range []string{"bad.kago.yaml prints", "valid.kago.yaml loads without an error", `no error fixture shows "never shown %s"`} {
 		if !strings.Contains(issues, want) {
 			t.Fatal("accepted:", want, issues)
@@ -85,18 +85,18 @@ func TestSpecDiagnostics(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := CheckSpecDiagnostics(data, os.DirFS(root)); err != nil {
+	if err := checkSpecDiagnostics(data, os.DirFS(root)); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestSpecDiagnosticsGuard(t *testing.T) {
-	if CheckSpecDiagnostics([]byte("scenarios: []"), fstest.MapFS{}) == nil {
+	if checkSpecDiagnostics([]byte("scenarios: []"), fstest.MapFS{}) == nil {
 		t.Fatal("missing diagnostic contracts accepted")
 	}
 	data := []byte("scenarios: [{steps: [{assert: {exit_code: 2, stderr: {snapshot: error.txt}}}]}]")
 	for _, text := range []string{"plain error", "KGO2001: no line", "KGO9999: bad.yaml:1: unknown"} {
-		if CheckSpecDiagnostics(data, fstest.MapFS{"error.txt": {Data: []byte(text)}}) == nil {
+		if checkSpecDiagnostics(data, fstest.MapFS{"error.txt": {Data: []byte(text)}}) == nil {
 			t.Fatal("invalid diagnostic snapshot accepted", text)
 		}
 	}

@@ -16,9 +16,9 @@ import (
 // spec key, in each scope, and each diagnostic code.
 const SincePath = "schema/since.json"
 
-// Unreleased marks an entry merged to main and not yet in a release; the
+// unreleased marks an entry merged to main and not yet in a release; the
 // release pull request replaces it with the new version.
-const Unreleased = "unreleased"
+const unreleased = "unreleased"
 
 // releaseTag matches a release version, vX.Y.Z.
 var releaseTag = regexp.MustCompile(`^v(\d+)\.(\d+)\.(\d+)$`)
@@ -60,7 +60,7 @@ func sinceEntries(vocabulary, catalog []byte) (keys, codes []string, err error) 
 // CurrentSinceSources returns the vocabulary reference and diagnostic
 // catalogue the spec and diagnostic packages generate now.
 func CurrentSinceSources() (vocabulary, catalog []byte, err error) {
-	catalog, err = DiagnosticCatalog()
+	catalog, err = diagnosticCatalog()
 	return spec.VocabularyReference(), catalog, err
 }
 
@@ -72,11 +72,11 @@ func ReleasedSince(tags []string, read func(tag, file string) ([]byte, error)) S
 	slices.SortFunc(tags, compareReleases)
 	found := Since{Keys: map[string]string{}, Diagnostics: map[string]string{}}
 	for _, tag := range tags {
-		vocabulary, err := read(tag, VocabularyPath)
+		vocabulary, err := read(tag, vocabularyPath)
 		if err != nil {
 			continue
 		}
-		catalog, err := read(tag, DiagnosticsPath)
+		catalog, err := read(tag, diagnosticsPath)
 		if err != nil {
 			continue
 		}
@@ -131,7 +131,7 @@ func syncEntries(old, released map[string]string, entries []string) map[string]s
 		case released[e] != "":
 			out[e] = released[e]
 		default:
-			out[e] = Unreleased
+			out[e] = unreleased
 		}
 	}
 	return out
@@ -144,7 +144,7 @@ func StampSince(s Since, version string) error {
 	}
 	for _, entries := range []map[string]string{s.Keys, s.Diagnostics} {
 		for e, v := range entries {
-			if v == Unreleased {
+			if v == unreleased {
 				entries[e] = version
 			}
 		}
@@ -170,9 +170,9 @@ func MarshalSince(s Since) ([]byte, error) {
 	return append(data, '\n'), err
 }
 
-// CheckSince requires since.json to hold exactly the entries of vocabulary
+// checkSince requires since.json to hold exactly the entries of vocabulary
 // and catalog, each a release version or Unreleased.
-func CheckSince(data, vocabulary, catalog []byte) []string {
+func checkSince(data, vocabulary, catalog []byte) []string {
 	s, err := ParseSince(data)
 	if err != nil {
 		return []string{err.Error()}
@@ -195,8 +195,8 @@ func checkSinceEntries(what string, got map[string]string, want []string) []stri
 	for _, e := range slices.Sorted(maps.Keys(got)) {
 		if !slices.Contains(want, e) {
 			issues = append(issues, fmt.Sprintf("%s: %s %s no longer exists; run go tool kagodev generate", SincePath, what, e))
-		} else if v := got[e]; v != Unreleased && !releaseTag.MatchString(v) {
-			issues = append(issues, fmt.Sprintf("%s: %s %s has %q, want vX.Y.Z or %s", SincePath, what, e, v, Unreleased))
+		} else if v := got[e]; v != unreleased && !releaseTag.MatchString(v) {
+			issues = append(issues, fmt.Sprintf("%s: %s %s has %q, want vX.Y.Z or %s", SincePath, what, e, v, unreleased))
 		}
 	}
 	return issues

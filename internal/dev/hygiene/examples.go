@@ -56,9 +56,9 @@ type docExample struct {
 	body string
 }
 
-// CheckDocExamples verifies every yaml block of the documents under roots
+// checkDocExamples verifies every yaml block of the documents under roots
 // by the marker above it, and reports a block without a known marker.
-func CheckDocExamples(fsys fs.FS, roots []string) []string {
+func checkDocExamples(fsys fs.FS, roots []string) []string {
 	var issues []string
 	for _, root := range roots {
 		err := fs.WalkDir(fsys, root, func(name string, d fs.DirEntry, err error) error {
@@ -198,8 +198,8 @@ func loadExample(body string) (err error) {
 	return nil
 }
 
-// SkillCommand is a kago command a page of the agent skill shows.
-type SkillCommand struct {
+// skillCommand is a kago command a page of the agent skill shows.
+type skillCommand struct {
 	// Line is the line of the command, or of the shell block that holds it.
 	Line int
 	// Args are the command's arguments after kago.
@@ -212,13 +212,13 @@ type SkillCommand struct {
 // skillInline matches a `kago ...` code span in running text.
 var skillInline = regexp.MustCompile("`(kago [^`]+)`")
 
-// SkillCommands returns the kago commands of a page of the agent skill:
+// skillCommands returns the kago commands of a page of the agent skill:
 // every kago line of a shell block, with the output a verify: output text
 // block right after the block gives its last command, and every inline
 // `kago ...` span outside the blocks. An output block that follows no
 // command comes back as a command without Args.
-func SkillCommands(text string) []SkillCommand {
-	var commands []SkillCommand
+func skillCommands(text string) []skillCommand {
+	var commands []skillCommand
 	last := -1
 	for _, block := range docExamples(text) {
 		switch {
@@ -227,14 +227,14 @@ func SkillCommands(text string) []SkillCommand {
 			for line := range strings.SplitSeq(block.body, "\n") {
 				line, _, _ = strings.Cut(line, " #")
 				if fields := strings.Fields(line); len(fields) > 0 && fields[0] == "kago" {
-					commands = append(commands, SkillCommand{Line: block.line, Args: fields[1:]})
+					commands = append(commands, skillCommand{Line: block.line, Args: fields[1:]})
 					last = len(commands) - 1
 				}
 			}
 		case block.info == "text" && block.marker == "<!-- verify: output -->":
 			// An output block with no command before it comes back without Args.
 			if last < 0 {
-				commands = append(commands, SkillCommand{Line: block.line})
+				commands = append(commands, skillCommand{Line: block.line})
 			}
 			commands[len(commands)-1].Output = strings.TrimSpace(block.body)
 			last = -1
@@ -244,7 +244,7 @@ func SkillCommands(text string) []SkillCommand {
 	}
 	for i, line := range strings.Split(outsideFences(text), "\n") {
 		for _, m := range skillInline.FindAllStringSubmatch(line, -1) {
-			commands = append(commands, SkillCommand{Line: i + 1, Args: strings.Fields(m[1])[1:]})
+			commands = append(commands, skillCommand{Line: i + 1, Args: strings.Fields(m[1])[1:]})
 		}
 	}
 	return commands

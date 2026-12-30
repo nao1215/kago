@@ -11,10 +11,10 @@ import (
 // coverageWorkflows reads the workflows coverage.yml waits for and merges.
 var coverageWorkflows = regexp.MustCompile(`for workflow in ([^;]+); do`)
 
-// CheckGUIWorkflows reports a workflow under .github/workflows that runs
+// checkGUIWorkflows reports a workflow under .github/workflows that runs
 // kago against applications but leaves its coverage out of coverage.yml's
 // number or has no weekly run to notice a changed runner image.
-func CheckGUIWorkflows(fsys fs.FS) []string {
+func checkGUIWorkflows(fsys fs.FS) []string {
 	const dir = ".github/workflows"
 	coverage, err := fs.ReadFile(fsys, path.Join(dir, "coverage.yml"))
 	if err != nil {

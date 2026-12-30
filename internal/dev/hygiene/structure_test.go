@@ -14,15 +14,15 @@ func TestFileSize(t *testing.T) { rule(t, "K031") }
 func TestFileSizeGuard(t *testing.T) {
 	long := "package engine\n" + strings.Repeat("\n", maxFileLines)
 	guard(t, "K031", "internal/engine/engine.go", long)
-	if got := Check(t.TempDir(), "internal/engine/engine.go", []byte(long[:len(long)-1])); len(got["K031"]) != 0 {
+	if got := check(t.TempDir(), "internal/engine/engine.go", []byte(long[:len(long)-1])); len(got["K031"]) != 0 {
 		t.Fatal("K031 rejected a file of exactly the limit", got["K031"])
 	}
-	if got := Check(t.TempDir(), "internal/engine/engine_test.go", []byte(long)); len(got["K031"]) != 0 {
+	if got := check(t.TempDir(), "internal/engine/engine_test.go", []byte(long)); len(got["K031"]) != 0 {
 		t.Fatal("K031 applied the implementation limit to a test file", got["K031"])
 	}
 	longTest := "package engine\n" + strings.Repeat("\n", maxTestFileLines)
 	guard(t, "K031", "internal/engine/engine_test.go", longTest)
-	if got := Check(t.TempDir(), "internal/engine/engine_test.go", []byte(longTest[:len(longTest)-1])); len(got["K031"]) != 0 {
+	if got := check(t.TempDir(), "internal/engine/engine_test.go", []byte(longTest[:len(longTest)-1])); len(got["K031"]) != 0 {
 		t.Fatal("K031 rejected a test file of exactly the limit", got["K031"])
 	}
 }
@@ -56,7 +56,7 @@ func TestDriverMethodsGuard(t *testing.T) {
 	named.AddMethod(types.NewFunc(token.NoPos, timePkg, "Stop", types.NewSignatureType(types.NewVar(token.NoPos, timePkg, "", types.NewPointer(named)), nil, nil, nil, nil, false)))
 	timePkg.Scope().Insert(timer)
 	timePkg.MarkComplete()
-	missing, err := UncalledMethods(fset, []*ast.File{engine}, fixedImporter{driverPackage: driverPkg, "time": timePkg})
+	missing, err := uncalledMethods(fset, []*ast.File{engine}, fixedImporter{driverPackage: driverPkg, "time": timePkg})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestPlatformTermsGuard(t *testing.T) {
 		"internal/diag/diag.go":                      "package diag\nvar fix = \"run kago on Windows or in Windows Sandbox; --block-input needs an elevated kago\"",
 		"internal/diag/diag_test.go":                 "package diag\nvar want = \"labwc\"",
 	} {
-		if got := Check(t.TempDir(), path, []byte(source)); len(got["K033"]) != 0 {
+		if got := check(t.TempDir(), path, []byte(source)); len(got["K033"]) != 0 {
 			t.Fatal("K033 rejected", path, got["K033"])
 		}
 	}
@@ -100,12 +100,12 @@ func TestDriverParityGuard(t *testing.T) {
 		}
 	}
 	aliased := "package d\nimport (\ncontract \"github.com/nao1215/kago/internal/driver\"\nsys \"golang.org/x/sys/unix\"\n)\nvar _ = contract.Exit{}\nvar _ = sys.SignalName"
-	if got := Check(t.TempDir(), "internal/driver/wayland/window_linux.go", []byte(aliased)); len(got["K034"]) != 2 {
+	if got := check(t.TempDir(), "internal/driver/wayland/window_linux.go", []byte(aliased)); len(got["K034"]) != 2 {
 		t.Fatal("K034 missed an aliased import", got["K034"])
 	}
 	allowed := "package d\nimport \"github.com/nao1215/kago/internal/driver\"\nfunc stop() driver.Exit { return driver.Exit{} }"
 	for _, path := range []string{"internal/driver/internal/kit/stop.go", "internal/driver/wayland/window_linux_test.go", "internal/engine/launch.go"} {
-		if got := Check(t.TempDir(), path, []byte(allowed)); len(got["K034"]) != 0 {
+		if got := check(t.TempDir(), path, []byte(allowed)); len(got["K034"]) != 0 {
 			t.Fatal("K034 rejected", path, got["K034"])
 		}
 	}
@@ -117,7 +117,7 @@ func TestHostOSGuard(t *testing.T) {
 		guard(t, "K041", path, "package p\nimport \"runtime\"\nvar goos = runtime.GOOS\n")
 		guard(t, "K041", path, "package p\nimport rt \"runtime\"\nfunc windows() bool { return rt.GOOS == \"windows\" }\n")
 	}
-	if got := Check(t.TempDir(), hostOSFile, []byte("package spec\nimport \"runtime\"\nvar goos = runtime.GOOS\n")); len(got["K041"]) != 0 {
+	if got := check(t.TempDir(), hostOSFile, []byte("package spec\nimport \"runtime\"\nvar goos = runtime.GOOS\n")); len(got["K041"]) != 0 {
 		t.Fatalf("the host file was rejected: %v", got["K041"])
 	}
 }
@@ -135,7 +135,7 @@ func TestClickGapGuard(t *testing.T) {
 	guard(t, "K046", "internal/driver/wayland/input_linux.go", "package wayland\nconst (\n\tother = 1\n\tclickGapMS = 30\n)\n")
 	allowed := "package d\nimport \"github.com/nao1215/kago/internal/driver/internal/kit\"\nconst clickGap = kit.ClickGap\n"
 	for path, source := range map[string]string{"internal/driver/windows/input_windows.go": allowed, "internal/driver/internal/kit/click.go": "package kit\nconst ClickGap = 30\n", "internal/driver/macos/pointer_darwin_test.go": "package macos\nconst clickGap = 30\n"} {
-		if got := Check(t.TempDir(), path, []byte(source)); len(got["K046"]) != 0 {
+		if got := check(t.TempDir(), path, []byte(source)); len(got["K046"]) != 0 {
 			t.Fatal("K046 rejected", path, got["K046"])
 		}
 	}
@@ -152,7 +152,7 @@ func TestPointerPointsGuard(t *testing.T) {
 		if path != "internal/driver/x11/input_linux.go" {
 			source = "package d\nimport \"github.com/nao1215/kago/internal/gui\"\nfunc f(in gui.Input) int { return len(in.Points) }\n"
 		}
-		if got := Check(t.TempDir(), path, []byte(source)); len(got["K047"]) != 0 {
+		if got := check(t.TempDir(), path, []byte(source)); len(got["K047"]) != 0 {
 			t.Fatal("K047 rejected", path, got["K047"])
 		}
 	}
@@ -175,7 +175,7 @@ func TestStructSizeGuard(t *testing.T) {
 		if strings.HasSuffix(path, "_test.go") {
 			source = fields(maxStructFields + 10)
 		}
-		if got := Check(t.TempDir(), path, []byte(source)); len(got["K043"]) != 0 {
+		if got := check(t.TempDir(), path, []byte(source)); len(got["K043"]) != 0 {
 			t.Fatal("K043 rejected", path, got["K043"])
 		}
 	}
@@ -183,12 +183,12 @@ func TestStructSizeGuard(t *testing.T) {
 		dot := strings.LastIndex(name, ".")
 		path, typeName := name[:dot]+"/"+name[dot+1:]+".go", name[dot+1:]
 		capped := func(n int) string { return strings.Replace(fields(n), "wide", typeName, 1) }
-		if got := Check(t.TempDir(), path, []byte(capped(limit))); len(got["K043"]) != 0 {
+		if got := check(t.TempDir(), path, []byte(capped(limit))); len(got["K043"]) != 0 {
 			t.Fatal("K043 rejected a struct at its cap", name, got["K043"])
 		}
 		guard(t, "K043", path, capped(limit+1))
 	}
-	if got := Check(t.TempDir(), "internal/spec/steps.go", []byte(strings.Replace(fields(40), "wide", "Step", 1))); len(got["K043"]) != 0 {
+	if got := check(t.TempDir(), "internal/spec/steps.go", []byte(strings.Replace(fields(40), "wide", "Step", 1))); len(got["K043"]) != 0 {
 		t.Fatal("K043 rejected a mirror struct", got["K043"])
 	}
 }

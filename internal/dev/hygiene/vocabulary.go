@@ -24,8 +24,8 @@ import (
 // keeps both of atago's spellings.
 var synonyms = [][]string{{"timeout", "deadline", "limit"}, {"wait", "pause", "sleep"}, {"mask", "masks", "ignore", "exclude"}, {"threshold", "tolerance"}, {"size", "dimensions"}, {"name", "id"}, {"equals", "is", "match"}}
 
-// CheckVocabulary rejects duplicate spellings, conflicting scope contracts and kinds outside the kind table.
-func CheckVocabulary(words []spec.Word, kinds []spec.Kind) map[string][]string {
+// checkVocabulary rejects duplicate spellings, conflicting scope contracts and kinds outside the kind table.
+func checkVocabulary(words []spec.Word, kinds []spec.Kind) map[string][]string {
 	findings := map[string][]string{}
 	seen := map[string]bool{}
 	table := map[string]spec.Kind{}
@@ -73,10 +73,10 @@ var singleValues = map[string]string{
 	"pixels":  "pixels selects the visual condition beside file and screen, and its value names the predicate, so stable_for only says how long it holds",
 }
 
-// CheckSingleValue rejects a key whose schema accepts exactly one value, a
+// checkSingleValue rejects a key whose schema accepts exactly one value, a
 // const or a one-element enum: a condition is chosen by a key, not by a flag
 // that can only be true.
-func CheckSingleValue(schema []byte, allowed map[string]string) []string {
+func checkSingleValue(schema []byte, allowed map[string]string) []string {
 	var doc struct {
 		Defs map[string]struct {
 			Properties map[string]map[string]any `json:"properties"`
@@ -107,10 +107,10 @@ var uncheckedKinds = map[string]string{
 	"spec_file": "the source must exist where the spec is loaded, so Load checks it beside the spec, not the kind",
 }
 
-// CheckCheckedKinds rejects a value kind without a check unless it is listed
+// checkCheckedKinds rejects a value kind without a check unless it is listed
 // as free text with a reason, so no unchecked value reaches a driver. Object
 // kinds are checked key by key.
-func CheckCheckedKinds(kinds []spec.Kind, allowed map[string]string) []string {
+func checkCheckedKinds(kinds []spec.Kind, allowed map[string]string) []string {
 	var issues []string
 	for _, k := range kinds {
 		if k.Checked || objectKind(k) {
@@ -127,9 +127,9 @@ func CheckCheckedKinds(kinds []spec.Kind, allowed map[string]string) []string {
 	return issues
 }
 
-// CheckDefaults requires every default to belong to a key the vocabulary binds
+// checkBoundDefaults requires every default to belong to a key the vocabulary binds
 // in that scope, so renaming a key cannot silently drop its schema default.
-func CheckDefaults(words []spec.Word, defaults map[string]map[string]any) []string {
+func checkBoundDefaults(words []spec.Word, defaults map[string]map[string]any) []string {
 	var issues []string
 	for scope, keys := range defaults {
 		for key := range keys {
@@ -146,8 +146,8 @@ func CheckDefaults(words []spec.Word, defaults map[string]map[string]any) []stri
 	return issues
 }
 
-// CheckCoverage requires every key to occur in the supplied spec collection.
-func CheckCoverage(words []spec.Word, sources [][]byte) []string {
+// checkCoverage requires every key to occur in the supplied spec collection.
+func checkCoverage(words []spec.Word, sources [][]byte) []string {
 	used := map[string]bool{}
 	for _, source := range sources {
 		tree, err := parser.ParseBytes(source, 0)
@@ -194,8 +194,8 @@ func collectWords(node ast.Node, scope string, words []spec.Word, used map[strin
 	}
 }
 
-// CheckGolden compares a generated file with the reviewed copy.
-func CheckGolden(want, got []byte) error {
+// checkGolden compares a generated file with the reviewed copy.
+func checkGolden(want, got []byte) error {
 	if !bytes.Equal(want, got) {
 		return fmt.Errorf("generated vocabulary drifted; run go tool kagodev generate and review the diff")
 	}
@@ -230,9 +230,9 @@ func objectKind(k spec.Kind) bool {
 	return t != nil && t.Kind() == reflect.Struct && t != reflect.TypeFor[spec.Coordinate]() && (k.JSON == "object" || k.JSON == "array")
 }
 
-// CheckNames requires every bound field to be named after its key, and every
+// checkNames requires every bound field to be named after its key, and every
 // object kind after the key holding it: Settling for settling, Fixture[] for fixtures.
-func CheckNames(words []spec.Word, kinds []spec.Kind) []string {
+func checkNames(words []spec.Word, kinds []spec.Kind) []string {
 	objects := map[string]bool{}
 	for _, k := range kinds {
 		objects[k.Name] = objectKind(k)
@@ -263,9 +263,9 @@ func CheckNames(words []spec.Word, kinds []spec.Kind) []string {
 	return issues
 }
 
-// CheckReportKeys requires a bound field's JSON tag to equal its key, and every
+// checkReportKeys requires a bound field's JSON tag to equal its key, and every
 // bound field of a serialized type (one with any JSON tag) to carry one.
-func CheckReportKeys(words []spec.Word, types map[string]reflect.Type) []string {
+func checkReportKeys(words []spec.Word, types map[string]reflect.Type) []string {
 	var issues []string
 	for _, w := range words {
 		for scope, name := range w.Bindings {
@@ -302,26 +302,26 @@ func serialized(typ reflect.Type) bool {
 
 func scanVocabulary(root string) map[string][]string {
 	words := spec.Vocabulary()
-	findings := CheckVocabulary(words, spec.Kinds())
+	findings := checkVocabulary(words, spec.Kinds())
 	schema, err := spec.JSONSchema()
 	single := []string{fmt.Sprint(err)}
 	if err == nil {
-		single = CheckSingleValue(schema, singleValues)
+		single = checkSingleValue(schema, singleValues)
 	}
 	if len(single) > 0 {
 		findings["K010"] = append(findings["K010"], single...)
 	}
-	if issues := CheckDefaults(words, spec.Defaults()); len(issues) > 0 {
+	if issues := checkBoundDefaults(words, spec.Defaults()); len(issues) > 0 {
 		findings["K017"] = issues
 	}
-	if issues := CheckCheckedKinds(spec.Kinds(), uncheckedKinds); len(issues) > 0 {
+	if issues := checkCheckedKinds(spec.Kinds(), uncheckedKinds); len(issues) > 0 {
 		findings["K029"] = issues
 	}
-	if issues := append(CheckBindingEquivalence(words, spec.Kinds(), spec.Parse), CheckResolve(words, spec.Kinds(), spec.Parse)...); len(issues) > 0 {
+	if issues := append(checkBindingEquivalence(words, spec.Kinds(), spec.Parse), checkResolve(words, spec.Kinds(), spec.Parse)...); len(issues) > 0 {
 		findings["K016"] = issues
 	}
 	checkE2ESpecs(root, words, findings)
-	if issues := append(CheckReportKeys(words, scopeTypes(spec.Kinds())), CheckNames(words, spec.Kinds())...); len(issues) > 0 {
+	if issues := append(checkReportKeys(words, scopeTypes(spec.Kinds())), checkNames(words, spec.Kinds())...); len(issues) > 0 {
 		findings["K021"] = issues
 	}
 	if err := checkGenerated(root); err != nil {
@@ -329,7 +329,7 @@ func scanVocabulary(root string) map[string][]string {
 	}
 	var output bytes.Buffer
 	exit := cli.Run(context.Background(), []string{"unknown"}, &output, &output)
-	if err := CheckDiagnostic(exit, output.String()); err != nil {
+	if err := checkDiagnostic(exit, output.String()); err != nil {
 		findings["K008"] = append(findings["K008"], err.Error())
 	}
 	if err := checkDiagnosticFile(root); err != nil {
@@ -339,7 +339,7 @@ func scanVocabulary(root string) map[string][]string {
 	// #nosec G304 -- The path selects the repository's atago contract fixture.
 	data, err := os.ReadFile(filepath.Join(contracts, "cli.atago.yaml"))
 	if err == nil {
-		err = CheckSpecDiagnostics(data, os.DirFS(contracts))
+		err = checkSpecDiagnostics(data, os.DirFS(contracts))
 	}
 	if err != nil {
 		findings["K008"] = append(findings["K008"], err.Error())
@@ -393,8 +393,8 @@ func checkBindings(w spec.Word, types map[string]reflect.Type, kinds map[string]
 	return issues
 }
 
-// CheckFormat rejects formatters that change the spec or fail to reach a fixed point.
-func CheckFormat(suite *spec.Spec, format func(*spec.Spec) ([]byte, error)) error {
+// checkFormat rejects formatters that change the spec or fail to reach a fixed point.
+func checkFormat(suite *spec.Spec, format func(*spec.Spec) ([]byte, error)) error {
 	data, err := format(suite)
 	if err != nil {
 		return err
@@ -435,13 +435,13 @@ func checkE2ESpecs(root string, words []spec.Word, findings map[string][]string)
 		sources = append(sources, data)
 		suite, err := spec.Parse(path, data)
 		if err == nil {
-			err = CheckFormat(suite, spec.Format)
+			err = checkFormat(suite, spec.Format)
 		}
 		if err != nil {
 			findings["K013"] = append(findings["K013"], err.Error())
 		}
 	}
-	for _, key := range CheckCoverage(words, sources) {
+	for _, key := range checkCoverage(words, sources) {
 		findings["K011"] = append(findings["K011"], "e2e: missing "+key)
 	}
 }

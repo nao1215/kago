@@ -17,12 +17,12 @@ func TestRetiredVocabularyGuard(t *testing.T) {
 	guard(t, "K026", "internal/spec/vocabulary.go", "package spec\nvar hint = \"write wait: {app_ready: true}\"")
 	guard(t, "K026", deprecationFile, "package spec\nvar deprecatedKeys = map[string]string{\"app_ready\": \"screen\"}")
 	guard(t, "K026", deprecationFile, "package spec\nfunc signalKey() {}")
-	if got := Check(t.TempDir(), deprecationFile, []byte("package spec\nvar deprecatedKeys = map[string]string{\"stable\": \"stable_for\"}\nfunc warnRenamed(key string) {}")); len(got["K026"]) != 0 {
+	if got := check(t.TempDir(), deprecationFile, []byte("package spec\nvar deprecatedKeys = map[string]string{\"stable\": \"stable_for\"}\nfunc warnRenamed(key string) {}")); len(got["K026"]) != 0 {
 		t.Fatal("K026 rejected the deprecation table of a released key", got["K026"])
 	}
 	repo := fstest.MapFS{"schema/vocabulary.txt": {Data: []byte("Wait on an approved image (signal).\n")}, "e2e/rosier/a.kago.yaml": {Data: []byte("env: {HOME: '{{work}}/home'}\n")}}
-	if len(CheckRetiredDocuments(repo)) != 2 {
-		t.Fatal("retired words in documents accepted", CheckRetiredDocuments(repo))
+	if len(checkRetiredDocuments(repo)) != 2 {
+		t.Fatal("retired words in documents accepted", checkRetiredDocuments(repo))
 	}
 }
 
@@ -30,11 +30,11 @@ func TestKeyReferences(t *testing.T) { rule(t, "K027") }
 
 func TestKeyReferencesGuard(t *testing.T) {
 	for _, text := range []string{"wait.app_ready requires app.idle", "raise settling.quiet", "fixtures[].file is missing", "app.idle.value"} {
-		if len(CheckKeyReferences(spec.Vocabulary(), spec.Kinds(), []string{text})) == 0 {
+		if len(checkKeyReferences(spec.Vocabulary(), spec.Kinds(), []string{text})) == 0 {
 			t.Error("stale key reference accepted:", text)
 		}
 	}
-	if issues := CheckKeyReferences(spec.Vocabulary(), spec.Kinds(), []string{"app.idle.file, fixtures[].from, rss_growth.record, shot.allow_blank, report.html, %s.stable_for"}); len(issues) > 0 {
+	if issues := checkKeyReferences(spec.Vocabulary(), spec.Kinds(), []string{"app.idle.file, fixtures[].from, rss_growth.record, shot.allow_blank, report.html, %s.stable_for"}); len(issues) > 0 {
 		t.Fatal(issues)
 	}
 }

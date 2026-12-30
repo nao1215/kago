@@ -16,7 +16,7 @@ import (
 )
 
 func TestVocabularyNames(t *testing.T) {
-	if issues := CheckVocabulary(spec.Vocabulary(), spec.Kinds())["K009"]; len(issues) > 0 {
+	if issues := checkVocabulary(spec.Vocabulary(), spec.Kinds())["K009"]; len(issues) > 0 {
 		t.Fatal(issues)
 	}
 }
@@ -26,42 +26,42 @@ func TestVocabularyNamesGuard(t *testing.T) {
 		w := words[0]
 		w.Key = key
 		words = append(words, w)
-		if len(CheckVocabulary(words, spec.Kinds())["K009"]) == 0 {
+		if len(checkVocabulary(words, spec.Kinds())["K009"]) == 0 {
 			t.Fatal("accepted", key)
 		}
 	}
 }
 func TestVocabularyMeaning(t *testing.T) {
-	if issues := CheckVocabulary(spec.Vocabulary(), spec.Kinds())["K010"]; len(issues) > 0 {
+	if issues := checkVocabulary(spec.Vocabulary(), spec.Kinds())["K010"]; len(issues) > 0 {
 		t.Fatal(issues)
 	}
 	schema, err := spec.JSONSchema()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if issues := CheckSingleValue(schema, singleValues); len(issues) > 0 {
+	if issues := checkSingleValue(schema, singleValues); len(issues) > 0 {
 		t.Fatal(issues)
 	}
 }
 func TestVocabularyMeaningGuard(t *testing.T) {
 	badKind := spec.Vocabulary()
 	badKind[0].Kind = "integer"
-	if len(CheckVocabulary(badKind, spec.Kinds())["K010"]) == 0 {
+	if len(checkVocabulary(badKind, spec.Kinds())["K010"]) == 0 {
 		t.Fatal("loader/schema drift accepted")
 	}
 	words := spec.Vocabulary()
 	words[0].Bindings["App"] = "Size"
-	if len(CheckVocabulary(words, spec.Kinds())["K010"]) == 0 {
+	if len(checkVocabulary(words, spec.Kinds())["K010"]) == 0 {
 		t.Fatal("conflicting types accepted")
 	}
 	for _, shape := range []string{`{"const": true}`, `{"enum": ["on"]}`} {
 		schema := []byte(`{"$defs": {"Wait": {"properties": {"ready": ` + shape + `}}}}`)
-		if len(CheckSingleValue(schema, singleValues)) == 0 {
+		if len(checkSingleValue(schema, singleValues)) == 0 {
 			t.Fatal("single-value kind accepted", shape)
 		}
 	}
 	unused := append(spec.Kinds(), spec.Kind{Name: "unused", Type: reflect.TypeFor[string]()})
-	if len(CheckVocabulary(spec.Vocabulary(), unused)["K010"]) == 0 {
+	if len(checkVocabulary(spec.Vocabulary(), unused)["K010"]) == 0 {
 		t.Fatal("unused kind accepted")
 	}
 }
@@ -82,12 +82,12 @@ func TestVocabularyCoverage(t *testing.T) {
 		}
 		sources = append(sources, data)
 	}
-	if missing := CheckCoverage(spec.Vocabulary(), sources); len(missing) > 0 {
+	if missing := checkCoverage(spec.Vocabulary(), sources); len(missing) > 0 {
 		t.Fatal("e2e", missing)
 	}
 }
 func TestVocabularyCoverageGuard(t *testing.T) {
-	if len(CheckCoverage(spec.Vocabulary(), [][]byte{[]byte("version: '1'\n")})) == 0 {
+	if len(checkCoverage(spec.Vocabulary(), [][]byte{[]byte("version: '1'\n")})) == 0 {
 		t.Fatal("missing keys accepted")
 	}
 }
@@ -97,7 +97,7 @@ func TestVocabularyGolden(t *testing.T) {
 	}
 }
 func TestVocabularyGoldenGuard(t *testing.T) {
-	if CheckGolden(spec.VocabularyReference(), []byte("changed")) == nil {
+	if checkGolden(spec.VocabularyReference(), []byte("changed")) == nil {
 		t.Fatal("drift accepted")
 	}
 }
@@ -146,7 +146,7 @@ func TestFormatProperties(t *testing.T) {
 				s.Steps = append(s.Steps, spec.Step{Shot: &spec.Shot{Name: fmt.Sprintf("shot-%d", len(s.Steps)), Threshold: spec.Threshold{Channel: &channel, Percent: &percent}}})
 			}
 		}
-		if err := CheckFormat(suite, spec.Format); err != nil {
+		if err := checkFormat(suite, spec.Format); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -162,7 +162,7 @@ func TestFormatPropertiesGuard(t *testing.T) {
 		copySpec.App.Command = new("changed")
 		return spec.Format(&copySpec)
 	}
-	if err := CheckFormat(suite, broken); err == nil || !strings.Contains(err.Error(), "changed spec") {
+	if err := checkFormat(suite, broken); err == nil || !strings.Contains(err.Error(), "changed spec") {
 		t.Fatalf("lossy formatter accepted: %v", err)
 	}
 	calls := 0
@@ -171,7 +171,7 @@ func TestFormatPropertiesGuard(t *testing.T) {
 		calls++
 		return append(data, []byte(strings.Repeat("\n", calls))...), err
 	}
-	if err := CheckFormat(suite, unstable); err == nil || !strings.Contains(err.Error(), "fixed point") {
+	if err := checkFormat(suite, unstable); err == nil || !strings.Contains(err.Error(), "fixed point") {
 		t.Fatalf("unstable formatter accepted: %v", err)
 	}
 }
@@ -227,19 +227,19 @@ func duration(t *rapid.T, text string) spec.Duration {
 func TestCheckedKinds(t *testing.T) { rule(t, "K029") }
 func TestCheckedKindsGuard(t *testing.T) {
 	kinds := append(spec.Kinds(), spec.Kind{Name: "names", Type: reflect.TypeFor[[]string](), JSON: "array"})
-	if len(CheckCheckedKinds(kinds, uncheckedKinds)) == 0 {
+	if len(checkCheckedKinds(kinds, uncheckedKinds)) == 0 {
 		t.Fatal("unchecked kind accepted")
 	}
-	if len(CheckCheckedKinds(spec.Kinds(), map[string]string{"string": "x", "strings": "x", "boolean": "x", "duration": " "})) == 0 {
+	if len(checkCheckedKinds(spec.Kinds(), map[string]string{"string": "x", "strings": "x", "boolean": "x", "duration": " "})) == 0 {
 		t.Fatal("unchecked kind without a reason accepted")
 	}
 }
 
 func TestReportKeys(t *testing.T) {
-	if issues := CheckReportKeys(spec.Vocabulary(), scopeTypes(spec.Kinds())); len(issues) > 0 {
+	if issues := checkReportKeys(spec.Vocabulary(), scopeTypes(spec.Kinds())); len(issues) > 0 {
 		t.Fatal(issues)
 	}
-	if issues := CheckNames(spec.Vocabulary(), spec.Kinds()); len(issues) > 0 {
+	if issues := checkNames(spec.Vocabulary(), spec.Kinds()); len(issues) > 0 {
 		t.Fatal(issues)
 	}
 }
@@ -257,7 +257,7 @@ func TestReportKeysGuard(t *testing.T) {
 	}
 	words := []spec.Word{{Key: "times", Bindings: map[string]string{"Step": "Times"}}}
 	for _, typ := range []reflect.Type{reflect.TypeFor[renamed](), reflect.TypeFor[untagged]()} {
-		if len(CheckReportKeys(words, map[string]reflect.Type{"Step": typ})) == 0 {
+		if len(checkReportKeys(words, map[string]reflect.Type{"Step": typ})) == 0 {
 			t.Fatal("report key drift accepted", typ)
 		}
 	}
@@ -268,7 +268,7 @@ func TestReportKeysGuard(t *testing.T) {
 		{Key: "settling", Kind: "Stability", Bindings: map[string]string{"Spec": "Settling"}},
 		{Key: "fixtures", Kind: "Item[]", Bindings: map[string]string{"App": "Fixtures"}},
 	} {
-		if len(CheckNames([]spec.Word{w}, kinds)) == 0 {
+		if len(checkNames([]spec.Word{w}, kinds)) == 0 {
 			t.Fatal("name drift accepted", w)
 		}
 	}

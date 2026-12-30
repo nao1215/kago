@@ -28,8 +28,8 @@ type coverageMatrix struct {
 
 var coverageRows = []string{"ascii", "japanese", "accented", "shortcut", "click", "double-click", "context-menu", "drag", "wheel", "menu", "dialog", "second-window", "animation", "delayed-redraw", "blinking-cursor", "splash", "child-process"}
 
-// CheckThirdparty requires concrete spec steps and checkpoints for matrix cells.
-func CheckThirdparty(root fs.FS) []string {
+// checkThirdparty requires concrete spec steps and checkpoints for matrix cells.
+func checkThirdparty(root fs.FS) []string {
 	data, err := fs.ReadFile(root, "matrix.yaml")
 	if err != nil {
 		return []string{err.Error()}

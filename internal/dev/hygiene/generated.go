@@ -12,10 +12,10 @@ import (
 
 // The files go tool kagodev generate writes, besides schema/since.json.
 const (
-	// VocabularyPath is the reviewed listing of every key.
-	VocabularyPath = "schema/vocabulary.txt"
-	// SchemaPath is the JSON Schema for editors.
-	SchemaPath = "schema/kago.schema.json"
+	// vocabularyPath is the reviewed listing of every key.
+	vocabularyPath = "schema/vocabulary.txt"
+	// schemaPath is the JSON Schema for editors.
+	schemaPath = "schema/kago.schema.json"
 )
 
 // generators are the generated files with the functions that make them from
@@ -25,15 +25,15 @@ var generators = []struct {
 	path string
 	make func(root string) ([]byte, error)
 }{
-	{SchemaPath, func(string) ([]byte, error) { return spec.JSONSchema() }},
-	{VocabularyPath, func(string) ([]byte, error) { return spec.VocabularyReference(), nil }},
-	{DiagnosticsPath, func(string) ([]byte, error) { return DiagnosticCatalog() }},
-	{AlignmentPath, func(root string) ([]byte, error) {
-		snapshot, err := LoadAtago(root)
+	{schemaPath, func(string) ([]byte, error) { return spec.JSONSchema() }},
+	{vocabularyPath, func(string) ([]byte, error) { return spec.VocabularyReference(), nil }},
+	{diagnosticsPath, func(string) ([]byte, error) { return diagnosticCatalog() }},
+	{alignmentPath, func(root string) ([]byte, error) {
+		snapshot, err := loadAtago(root)
 		if err != nil {
 			return nil, err
 		}
-		return AtagoAlignment(spec.Vocabulary(), snapshot), nil
+		return atagoAlignment(spec.Vocabulary(), snapshot), nil
 	}},
 }
 
@@ -65,7 +65,7 @@ func generated(root, path string) ([]byte, error) {
 // with the engine's output, and requires schema/since.json to hold exactly
 // their keys and the registered diagnostics.
 func checkGenerated(root string) error {
-	for _, name := range []string{VocabularyPath, SchemaPath} {
+	for _, name := range []string{vocabularyPath, schemaPath} {
 		want, err := generated(root, name)
 		if err != nil {
 			return err
@@ -75,7 +75,7 @@ func checkGenerated(root string) error {
 		if err != nil {
 			return err
 		}
-		if err := CheckGolden(want, got); err != nil {
+		if err := checkGolden(want, got); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
 	}
@@ -88,7 +88,7 @@ func checkGenerated(root string) error {
 	if err != nil {
 		return err
 	}
-	if issues := CheckSince(since, vocabulary, catalog); len(issues) > 0 {
+	if issues := checkSince(since, vocabulary, catalog); len(issues) > 0 {
 		return errors.New(strings.Join(issues, "\n"))
 	}
 	return nil

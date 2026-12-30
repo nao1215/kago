@@ -13,10 +13,10 @@ import (
 	"github.com/nao1215/kago/internal/spec"
 )
 
-// InputBetweenShots lists the pairs of consecutive shots of each scenario
+// inputBetweenShots lists the pairs of consecutive shots of each scenario
 // of suite that have an input step between them, as scenario/shot names.
 // The steps of a repeat count once, in place, and a burst's inputs are inputs.
-func InputBetweenShots(suite *spec.Spec) [][2]string {
+func inputBetweenShots(suite *spec.Spec) [][2]string {
 	var pairs [][2]string
 	for _, scenario := range suite.Scenarios {
 		previous, input := "", false
@@ -55,7 +55,7 @@ func IdenticalShots(dir string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		pairs = append(pairs, InputBetweenShots(suite)...)
+		pairs = append(pairs, inputBetweenShots(suite)...)
 	}
 	platforms, err := os.ReadDir(filepath.Join(dir, "__screens__"))
 	if err != nil && !os.IsNotExist(err) {

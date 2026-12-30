@@ -12,7 +12,7 @@ import (
 )
 
 func TestAtagoSnapshot(t *testing.T) {
-	snapshot, err := LoadAtago(repository(t))
+	snapshot, err := loadAtago(repository(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,14 +83,14 @@ func TestLoadAtagoRejectsIncompleteSnapshots(t *testing.T) {
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := LoadAtago(root); err == nil {
+		if _, err := loadAtago(root); err == nil {
 			t.Errorf("%s: snapshot accepted", name)
 		}
 		if issues := scanAtago(root); len(issues) != 1 {
 			t.Errorf("%s: want the load error alone, got %q", name, issues)
 		}
 	}
-	if _, err := LoadAtago(t.TempDir()); err == nil {
+	if _, err := loadAtago(t.TempDir()); err == nil {
 		t.Fatal("missing snapshot accepted")
 	}
 }
@@ -109,13 +109,13 @@ func TestAtagoKeysGuard(t *testing.T) {
 		}
 		return strings.Split(text, "+"), nil
 	}
-	if issues := strings.Join(CheckAtagoKeys(atago, plus), "\n"); !strings.Contains(issues, `"ctrl-a"`) || strings.Contains(issues, `"enter"`) {
+	if issues := strings.Join(checkAtagoKeys(atago, plus), "\n"); !strings.Contains(issues, `"ctrl-a"`) || strings.Contains(issues, `"enter"`) {
 		t.Fatalf("'+'-joined chords not reported: %q", issues)
 	}
-	if issues := CheckAtagoKeys(atago, hostChord); len(issues) > 0 {
+	if issues := checkAtagoKeys(atago, hostChord); len(issues) > 0 {
 		t.Fatal("atago chords rejected", issues)
 	}
-	if issues := CheckAtagoKeys(AtagoVocabulary{Atago: "v0.0.0"}, hostChord); len(issues) != 1 {
+	if issues := checkAtagoKeys(AtagoVocabulary{Atago: "v0.0.0"}, hostChord); len(issues) != 1 {
 		t.Fatal("missing atago key documentation accepted", issues)
 	}
 }
@@ -148,23 +148,23 @@ func TestAtagoAlignmentGuard(t *testing.T) {
 		"behaviour of an exception": {atago, map[string]string{"times": "pty.session.send"}, map[string]string{"size": sizeReason}, map[string]string{"size": timesBehaviour}, "size: a behaviour is recorded only for an atago counterpart"},
 		"stale behaviour":           {atago, map[string]string{"times": "pty.session.send"}, map[string]string{"size": sizeReason}, map[string]string{"gone": timesBehaviour}, "gone: listed for atago"},
 	} {
-		issues := strings.Join(CheckAtagoAlignment(words, kinds, c.atago, AtagoTables{Counterparts: c.counterparts, Exceptions: c.exceptions, Behaviours: c.behaviours}), "\n")
+		issues := strings.Join(checkAtagoAlignment(words, kinds, c.atago, atagoRelations{Counterparts: c.counterparts, Exceptions: c.exceptions, Behaviours: c.behaviours}), "\n")
 		if !strings.Contains(issues, c.want) {
 			t.Errorf("%s: %q not reported in %q", name, c.want, issues)
 		}
 	}
-	if issues := CheckAtagoAlignment(words, kinds, atago, AtagoTables{Counterparts: map[string]string{"times": "pty.session.send"}, Exceptions: map[string]string{"size": sizeReason}, Behaviours: map[string]string{"times": timesBehaviour}}); len(issues) > 0 {
+	if issues := checkAtagoAlignment(words, kinds, atago, atagoRelations{Counterparts: map[string]string{"times": "pty.session.send"}, Exceptions: map[string]string{"size": sizeReason}, Behaviours: map[string]string{"times": timesBehaviour}}); len(issues) > 0 {
 		t.Fatal("aligned fixture rejected", issues)
 	}
 	short := AtagoVocabulary{Atago: "v0.0.0", Keys: atago.Keys[:1]}
-	if issues := CheckAtagoAlignment(words, kinds, short, AtagoTables{Counterparts: map[string]string{"times": "pty.session.send"}, Only: map[string]string{"size": sizeReason}}); len(issues) > 0 {
+	if issues := checkAtagoAlignment(words, kinds, short, atagoRelations{Counterparts: map[string]string{"times": "pty.session.send"}, Only: map[string]string{"size": sizeReason}}); len(issues) > 0 {
 		t.Fatal("kago-only key with a reason rejected", issues)
 	}
 	words[0].Meaning = "Clicks, as atago's send does."
-	if issues := strings.Join(CheckAtagoAlignment(words, kinds, atago, AtagoTables{Counterparts: map[string]string{"times": "pty.session.send"}, Exceptions: map[string]string{"size": sizeReason}, Behaviours: map[string]string{"times": timesBehaviour}}), "\n"); !strings.Contains(issues, "the meaning names atago") {
+	if issues := strings.Join(checkAtagoAlignment(words, kinds, atago, atagoRelations{Counterparts: map[string]string{"times": "pty.session.send"}, Exceptions: map[string]string{"size": sizeReason}, Behaviours: map[string]string{"times": timesBehaviour}}), "\n"); !strings.Contains(issues, "the meaning names atago") {
 		t.Fatal("meaning naming atago accepted", issues)
 	}
-	if CheckGolden(AtagoAlignment(spec.Vocabulary(), atago), []byte("changed")) == nil {
+	if checkGolden(atagoAlignment(spec.Vocabulary(), atago), []byte("changed")) == nil {
 		t.Fatal("alignment drift accepted")
 	}
 }

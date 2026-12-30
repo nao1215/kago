@@ -168,9 +168,9 @@ func bindingSpec(scope, key, value string) (string, func(*spec.Spec) reflect.Val
 	return t.top.String(), locate, true
 }
 
-// CheckBindingEquivalence parses every boundary sample of a reused key's kind in
+// checkBindingEquivalence parses every boundary sample of a reused key's kind in
 // each scope binding it; acceptance and the decoded value must agree across scopes.
-func CheckBindingEquivalence(words []spec.Word, kinds []spec.Kind, parse func(string, []byte) (*spec.Spec, error)) []string {
+func checkBindingEquivalence(words []spec.Word, kinds []spec.Kind, parse func(string, []byte) (*spec.Spec, error)) []string {
 	samples := map[string][]string{}
 	for _, k := range kinds {
 		samples[k.Name] = k.Samples
@@ -201,10 +201,10 @@ func CheckBindingEquivalence(words []spec.Word, kinds []spec.Kind, parse func(st
 // sampleWorkdir stands for the scenario workdir when path samples are resolved.
 const sampleWorkdir = "/kago-sample-workdir"
 
-// CheckResolve requires every path sample a scope accepts while parsing to
+// checkResolve requires every path sample a scope accepts while parsing to
 // resolve at run time with its kind's resolver, so parsing never accepts a
 // path that running must refuse.
-func CheckResolve(words []spec.Word, kinds []spec.Kind, parse func(string, []byte) (*spec.Spec, error)) []string {
+func checkResolve(words []spec.Word, kinds []spec.Kind, parse func(string, []byte) (*spec.Spec, error)) []string {
 	table := map[string]spec.Kind{}
 	for _, k := range kinds {
 		table[k.Name] = k

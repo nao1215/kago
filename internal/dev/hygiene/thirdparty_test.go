@@ -11,7 +11,7 @@ import (
 )
 
 func TestThirdpartyMatrix(t *testing.T) {
-	if issues := CheckThirdparty(os.DirFS(filepath.Join(repository(t), "e2e/thirdparty"))); len(issues) != 0 {
+	if issues := checkThirdparty(os.DirFS(filepath.Join(repository(t), "e2e/thirdparty"))); len(issues) != 0 {
 		t.Fatal(issues)
 	}
 }
@@ -76,7 +76,7 @@ func TestThirdpartyMatrixGuard(t *testing.T) {
 				text = changeThirdpartyFile(change, path, text)
 				fixture[path] = &fstest.MapFile{Data: []byte(text)}
 			}
-			issues := CheckThirdparty(fixture)
+			issues := checkThirdparty(fixture)
 			if len(issues) == 0 {
 				t.Fatal("coverage violation accepted", change)
 			}
@@ -121,7 +121,7 @@ func changeThirdpartyFile(change, path, text string) string {
 }
 
 func TestThirdpartyMatrixMissing(t *testing.T) {
-	if issues := CheckThirdparty(fstest.MapFS{}); len(issues) != 1 || !strings.Contains(issues[0], "matrix.yaml") {
+	if issues := checkThirdparty(fstest.MapFS{}); len(issues) != 1 || !strings.Contains(issues[0], "matrix.yaml") {
 		t.Fatalf("missing matrix not reported alone: %q", issues)
 	}
 }

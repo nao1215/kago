@@ -89,8 +89,8 @@ func checkRetiredCode(path string, f *ast.File, add func(string, string)) {
 // schema/atago-alignment.txt is left out because it quotes atago's own meanings.
 var retiredDocuments = []string{"schema/vocabulary.txt", "schema/kago.schema.json", "e2e/*.kago.yaml", "e2e/*/*.kago.yaml", "e2e/atago/snapshots/*.txt"}
 
-// CheckRetiredDocuments rejects retired words in the repository's documents and specs.
-func CheckRetiredDocuments(repo fs.FS) []string {
+// checkRetiredDocuments rejects retired words in the repository's documents and specs.
+func checkRetiredDocuments(repo fs.FS) []string {
 	var issues []string
 	for _, pattern := range retiredDocuments {
 		paths, err := fs.Glob(repo, pattern)
@@ -115,9 +115,9 @@ func CheckRetiredDocuments(repo fs.FS) []string {
 // keyReference matches a dotted key path such as app.idle.file or fixtures[].path.
 var keyReference = regexp.MustCompile(`[a-z_]+(\[\])?(\.[a-z_]+(\[\])?)+`)
 
-// CheckKeyReferences requires every dotted key path in texts that starts with
+// checkKeyReferences requires every dotted key path in texts that starts with
 // an object key to continue with keys bound in that object's scope.
-func CheckKeyReferences(words []spec.Word, kinds []spec.Kind, texts []string) []string {
+func checkKeyReferences(words []spec.Word, kinds []spec.Kind, texts []string) []string {
 	objects := map[string]string{}
 	for _, k := range kinds {
 		if objectKind(k) {
@@ -200,5 +200,5 @@ func scanKeyReferences(root string) []string {
 			return true
 		})
 	}
-	return CheckKeyReferences(spec.Vocabulary(), spec.Kinds(), texts)
+	return checkKeyReferences(spec.Vocabulary(), spec.Kinds(), texts)
 }
