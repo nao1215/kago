@@ -7,6 +7,18 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-30
+
+### Fixed
+
+- On Linux X11 and Wayland, a `\r` in a `type` step presses the enter key, as it already did on Windows and macOS. X11 sent a key that applications ignore, and Wayland pressed a spare key in place of enter.
+- On Wayland, a `key` chord with a character outside the US layout, such as `ctrl-é`, keeps its modifiers. kago changed the keymap after it pressed Control, and a Qt application could read é without Control.
+- A shot right after input waits for an application that reacts late, up to the step's settling timeout, before it fails with KGO1001. On a slow machine, a shortcut such as `ctrl-a` could fail when the application redrew after the quiet interval ended.
+
+### Changed
+
+- On Wayland, scenarios run about 2% faster on a desktop with 700 processes. After each input kago reads the stat file of every process to find the application's connections, and that read now takes half as long.
+
 ## [0.17.0] - 2026-12-29
 
 ### Added
@@ -384,7 +396,8 @@ Initial release.
 - Runs on Linux only: X11 applications under a headless labwc and Xwayland. kago builds on macOS and Windows, but `kago run` stops there with KGO3003.
 - Release archives for Linux amd64 and arm64 and a .deb package, with a cosign-signed `checksums.txt`, an SPDX SBOM per archive and SLSA build provenance.
 
-[Unreleased]: https://github.com/nao1215/kago/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/nao1215/kago/compare/v0.17.1...HEAD
+[0.17.1]: https://github.com/nao1215/kago/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/nao1215/kago/compare/v0.16.2...v0.17.0
 [0.16.2]: https://github.com/nao1215/kago/compare/v0.16.1...v0.16.2
 [0.16.1]: https://github.com/nao1215/kago/compare/v0.16.0...v0.16.1
