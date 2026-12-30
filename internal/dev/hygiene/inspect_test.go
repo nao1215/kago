@@ -26,7 +26,7 @@ func TestInspectKeysGuard(t *testing.T) {
 	}
 	// A key the shared Linux host code names counts for both Linux drivers.
 	fsys["internal/driver/macos/session.go"] = &fstest.MapFile{Data: []byte(all)}
-	for _, dir := range []string{"internal/driver/linux", "internal/driver/wayland"} {
+	for _, dir := range []string{"internal/driver/x11", "internal/driver/wayland"} {
 		fsys[dir+"/session.go"] = &fstest.MapFile{Data: []byte(strings.Replace(all, `"processes"`, `"group_processes"`, 1))}
 	}
 	fsys["internal/driver/internal/linuxhost/session.go"] = &fstest.MapFile{Data: []byte(`state["processes"] = pids`)}

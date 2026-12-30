@@ -2,4 +2,4 @@
 # followed by | and the reason. The refactor stages remove these.
 internal/driver/internal/kit/poll.go internal/engine/wait.go | kit.Pause spaces the presses of a driver's input and engine.waitDuration runs the wait.delay a spec asks for; K002 keeps the engine's timers to those a spec asks for, and kit is internal to the drivers
 internal/driver/macos/capture_darwin.go internal/driver/windows/capture_windows.go | refactor S3 shares stack between the two desktop drivers
-internal/driver/linux/linux_linux.go internal/driver/wayland/window_linux.go | refactor S2 shares the Linux launch in linuxhost
+internal/driver/x11/x11_linux.go internal/driver/wayland/window_linux.go | refactor S2 shares the Linux launch in linuxhost

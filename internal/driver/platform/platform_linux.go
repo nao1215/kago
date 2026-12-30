@@ -4,8 +4,8 @@ package platform
 
 import (
 	"github.com/nao1215/kago/internal/diag"
-	"github.com/nao1215/kago/internal/driver/linux"
 	"github.com/nao1215/kago/internal/driver/wayland"
+	"github.com/nao1215/kago/internal/driver/x11"
 	"github.com/nao1215/kago/internal/gui"
 )
 
@@ -20,7 +20,7 @@ func Select(o Options) (Selected, error) {
 	}
 	switch o.Display {
 	case DisplayX11:
-		return Selected{Name: linux.Platform, Factory: linux.New, Display: gui.DisplayX11}, nil
+		return Selected{Name: x11.Platform, Factory: x11.New, Display: gui.DisplayX11}, nil
 	case displayWayland:
 		return Selected{Name: wayland.Platform, Factory: wayland.New, Display: gui.DisplayWayland}, nil
 	default:

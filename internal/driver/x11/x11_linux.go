@@ -1,7 +1,7 @@
 //go:build linux
 
-// Package linux runs applications on private headless XWayland displays.
-package linux
+// Package x11 runs applications on private headless XWayland displays.
+package x11
 
 import (
 	"context"

@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/nao1215/kago/internal/driver"
-	"github.com/nao1215/kago/internal/driver/linux"
+	"github.com/nao1215/kago/internal/driver/x11"
 	"github.com/nao1215/kago/internal/frame"
 	"github.com/nao1215/kago/internal/gui"
 )
@@ -77,7 +77,7 @@ func TestHeadlessCaptureActualSize(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	session, err := linux.New(ctx, 320, 240)
+	session, err := x11.New(ctx, 320, 240)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func presentedFrame(t *testing.T, app string) *image.RGBA {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	session, err := linux.New(ctx, 320, 240)
+	session, err := x11.New(ctx, 320, 240)
 	if err != nil {
 		t.Fatal(err)
 	}

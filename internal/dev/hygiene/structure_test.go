@@ -75,7 +75,7 @@ func TestPlatformTermsGuard(t *testing.T) {
 	}
 	guard(t, "K033", "internal/diag/diag.go", "package diag\nvar fix = \"sudo apt install labwc xwayland\"")
 	for path, source := range map[string]string{
-		"internal/driver/linux/linux_linux.go":       "package linux\nconst closeRequest = \"WM_DELETE_WINDOW\"",
+		"internal/driver/x11/x11_linux.go":           "package x11\nconst closeRequest = \"WM_DELETE_WINDOW\"",
 		"internal/driver/wayland/window_linux.go":    "package wayland\nconst closeRequest = \"xdg_toplevel.close\"",
 		"internal/driver/windows/session_windows.go": "package windows\nconst closeRequest = \"WM_CLOSE\"",
 		"internal/diag/diag.go":                      "package diag\nvar fix = \"run kago on Windows or in Windows Sandbox; --block-input needs an elevated kago\"",
@@ -95,7 +95,7 @@ func TestDriverParityGuard(t *testing.T) {
 		"func name(s unix.Signal) string { return unix.SignalName(s) }",
 		"func status(app *process.Child) { app.OwnStatus() }",
 	} {
-		for _, path := range []string{"internal/driver/linux/linux_linux.go", "internal/driver/wayland/window_linux.go", "internal/driver/internal/linuxhost/stop_linux.go", "internal/driver/windows/session_windows.go", "internal/driver/macos/session_darwin.go"} {
+		for _, path := range []string{"internal/driver/x11/x11_linux.go", "internal/driver/wayland/window_linux.go", "internal/driver/internal/linuxhost/stop_linux.go", "internal/driver/windows/session_windows.go", "internal/driver/macos/session_darwin.go"} {
 			guard(t, "K034", path, "package d\nimport (\n\"github.com/nao1215/kago/internal/driver\"\n\"github.com/nao1215/kago/internal/process\"\n\"golang.org/x/sys/unix\"\n)\n"+body)
 		}
 	}
@@ -124,7 +124,7 @@ func TestHostOSGuard(t *testing.T) {
 
 func TestDragPathRule(t *testing.T) { rule(t, "K042") }
 func TestDragPathRuleGuard(t *testing.T) {
-	for _, path := range []string{"internal/driver/linux/input_linux.go", "internal/driver/windows/input_windows.go", "internal/driver/macos/input_darwin.go"} {
+	for _, path := range []string{"internal/driver/x11/input_linux.go", "internal/driver/windows/input_windows.go", "internal/driver/macos/input_darwin.go"} {
 		guard(t, "K042", path, "package d\nfunc drag(p []int) {\n\tfor i := 1; i <= 5; i++ {\n\t\t_ = p[0] + (p[2]-p[0])*i/5\n\t}\n}\n")
 	}
 }

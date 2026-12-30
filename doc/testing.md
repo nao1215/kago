@@ -4,7 +4,7 @@
 
 ## Target
 
-Mutation runs on the whole module, without a display, as the unit job of `ci.yml` runs the tests. Code whose tests need a compositor or a real application, such as the X11 capture of `internal/driver/linux`, is reached by no unit test there, and `cmd/internal/kagodev` has no tests; their mutants count as not covered and stay out of the score. The E2E suites cover that code.
+Mutation runs on the whole module, without a display, as the unit job of `ci.yml` runs the tests. Code whose tests need a compositor or a real application, such as the X11 capture of `internal/driver/x11`, is reached by no unit test there, and `cmd/internal/kagodev` has no tests; their mutants count as not covered and stay out of the score. The E2E suites cover that code.
 
 Until 2026-12-15 the run covered only `internal/spec`, `internal/engine`, `internal/cli` and `internal/diag`. The whole module takes 23 minutes, which fits a weekly job. The tests of `internal/driver/wayland` failed under gomagi before any mutation: they placed their Unix sockets under `t.TempDir()`, whose name holds the test's, and under the deeper `TMPDIR` that gomagi gives each run the path passed the 108 bytes a socket address can hold. They now place them in a short directory of their own.
 
