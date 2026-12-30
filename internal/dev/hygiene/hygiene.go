@@ -303,7 +303,12 @@ func Scan(root string) (map[string][]string, error) {
 	if len(uncalled) > 0 {
 		all["K032"] = uncalled
 	}
-	exported, err := CheckExports(ctx, root)
+	// K045 compiles the export data of the module for three systems, which
+	// took past two minutes in the race job of CI while other packages
+	// built and ran, so it gets a budget of its own.
+	exportsCtx, cancelExports := context.WithTimeout(context.Background(), exportsTimeout)
+	defer cancelExports()
+	exported, err := CheckExports(exportsCtx, root)
 	if err != nil {
 		return all, err
 	}
