@@ -22,7 +22,6 @@ import (
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/internal/kit"
 	"github.com/nao1215/kago/internal/driver/internal/linuxhost"
-	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/process"
 )
 
@@ -40,7 +39,6 @@ type session struct {
 	driver.Recording
 	// Host holds the display's runtime, size, outputs and owned processes.
 	linuxhost.Host
-	icd  string
 	conn *xgb.Conn
 	root xproto.Window
 	// owner is kago's own window; see decorate.
@@ -67,21 +65,10 @@ type session struct {
 
 // New starts an isolated compositor and XWayland server.
 func New(ctx context.Context, width, height int) (driver.Driver, error) {
-	if err := gui.CheckSize(width, height); err != nil {
+	s := &session{atoms: atomTable{names: map[string]xproto.Atom{}}, windows: windowSets{watched: map[xproto.Window]bool{}, tracked: map[xproto.Window]bool{}}, loop: eventLoop{changes: make(chan struct{}, 1)}}
+	if err := s.Prepare(ctx, width, height, requirements); err != nil {
 		return nil, err
 	}
-	icd, err := linuxhost.SoftwareVulkan()
-	if err != nil {
-		return nil, err
-	}
-	if err := checkDependencies(process.CheckExecutable, icd); err != nil {
-		return nil, err
-	}
-	dir, err := linuxhost.NewRuntime()
-	if err != nil {
-		return nil, err
-	}
-	s := &session{Host: linuxhost.Host{Runtime: dir, Width: width, Height: height, Timeout: driver.OperationTimeout(ctx), Log: process.NewLog(), AppLog: process.NewLog()}, icd: icd, atoms: atomTable{names: map[string]xproto.Atom{}}, windows: windowSets{watched: map[xproto.Window]bool{}, tracked: map[xproto.Window]bool{}}, loop: eventLoop{changes: make(chan struct{}, 1)}}
 	if err := s.start(ctx); err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
@@ -267,13 +254,13 @@ func (s *session) decorate() error {
 // entries over it; display routing cannot be overridden by them.
 func (s *session) applicationEnvironment(entries map[string]string) []string {
 	env := process.Environment(s.Env, entries)
-	return process.Environment(env, map[string]string{"DISPLAY": s.Display, "WAYLAND_DISPLAY": "", "XDG_RUNTIME_DIR": s.Runtime, "VK_ICD_FILENAMES": s.icd, "GDK_BACKEND": "x11", "QT_QPA_PLATFORM": "xcb"})
+	return process.Environment(env, map[string]string{"DISPLAY": s.Display, "WAYLAND_DISPLAY": "", "XDG_RUNTIME_DIR": s.Runtime, "VK_ICD_FILENAMES": s.ICD, "GDK_BACKEND": "x11", "QT_QPA_PLATFORM": "xcb"})
 }
 
 // Exec runs a command with the application's environment in a process group
 // of its own.
 func (s *session) Exec(ctx context.Context, app driver.App) ([]byte, error) {
-	return process.RunWith(ctx, app.Dir, s.applicationEnvironment(app.Env), linuxhost.OwnedProcess(), app.Command, app.Args...)
+	return s.ExecWith(ctx, s.applicationEnvironment(app.Env), app)
 }
 
 // Launch discovers new client windows on the exclusively owned display.
@@ -298,11 +285,9 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 	s.sel.sized = map[xproto.Window]bool{}
 	s.windows.remapped = map[xproto.Window]bool{}
 	s.windows.abandoned = map[xproto.Window]bool{}
-	child, err := process.Start(ctx, app.Command, app.Args, s.applicationEnvironment(app.Env), app.Dir, s.AppLog, linuxhost.OwnedProcess())
-	if err != nil {
+	if err := s.StartApp(ctx, s.applicationEnvironment(app.Env), app); err != nil {
 		return err
 	}
-	s.App = child
 	if err := s.refreshTarget(timeout); err != nil {
 		pattern := ""
 		if s.sel.title != nil {

@@ -19,7 +19,6 @@ import (
 	"github.com/jezek/xgb/shape"
 	"github.com/jezek/xgb/xproto"
 	"github.com/jezek/xgb/xtest"
-	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver/internal/kit"
 	"github.com/nao1215/kago/internal/driver/internal/linuxhost"
 )
@@ -353,18 +352,6 @@ func compatibleLayout(name string, registered, current *xproto.QueryExtensionRep
 	return nil
 }
 
-func checkDependencies(find func(string) error, icd string) error {
-	var missing []string
-	for _, name := range []string{"labwc", "Xwayland", "wlr-randr"} {
-		if err := find(name); err != nil {
-			missing = append(missing, name)
-		}
-	}
-	if icd == "" {
-		missing = append(missing, "Mesa lavapipe ICD (mesa-vulkan-drivers)")
-	}
-	if len(missing) != 0 {
-		return diag.Dependencies.Errorf("missing: %s; Debian/Ubuntu: sudo apt install labwc xwayland wlr-randr mesa-vulkan-drivers", strings.Join(missing, ", "))
-	}
-	return nil
-}
+// requirements are the programs the X11 driver starts: labwc, Xwayland
+// inside it, and wlr-randr to size the output.
+var requirements = linuxhost.Requirements{Executables: []string{"labwc", "Xwayland", "wlr-randr"}, Packages: "labwc xwayland wlr-randr"}

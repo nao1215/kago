@@ -41,6 +41,9 @@ type Host struct {
 	Height int
 	// Timeout bounds one driver operation.
 	Timeout time.Duration
+	// ICD is the VK_ICD_FILENAMES of Mesa's software Vulkan driver, which
+	// every application gets so it renders the same on every machine.
+	ICD string
 	// Log holds the compositor's output.
 	Log *process.Log
 	// AppLog holds the application's output.
@@ -159,11 +162,11 @@ func CompositorEnvironment(runtime string, extra map[string]string) []string {
 // and lvp_icd.i686.json where Mesa is installed for both.
 const lavapipeICDs = "/usr/share/vulkan/icd.d/lvp_icd*.json"
 
-// SoftwareVulkan returns every lavapipe manifest as a VK_ICD_FILENAMES value,
+// softwareVulkan returns every lavapipe manifest as a VK_ICD_FILENAMES value,
 // "" when Mesa's software Vulkan driver is missing. The Vulkan loader skips a
 // manifest whose library does not fit the application, so a 64-bit
 // application finds its driver when an i686 manifest sorts first.
-func SoftwareVulkan() (string, error) { return icdList(lavapipeICDs) }
+func softwareVulkan() (string, error) { return icdList(lavapipeICDs) }
 
 // icdList joins the manifests pattern matches into a VK_ICD_FILENAMES value.
 func icdList(pattern string) (string, error) {
@@ -171,9 +174,9 @@ func icdList(pattern string) (string, error) {
 	return strings.Join(paths, string(filepath.ListSeparator)), err
 }
 
-// NewRuntime creates the private runtime directory of one display under
+// newRuntime creates the private runtime directory of one display under
 // TMPDIR, XDG_RUNTIME_DIR or /tmp, the first that holds socket paths.
-func NewRuntime() (string, error) {
+func newRuntime() (string, error) {
 	return socketDirectory([]string{os.TempDir(), os.Getenv("XDG_RUNTIME_DIR"), "/tmp"})
 }
 

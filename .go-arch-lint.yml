@@ -47,7 +47,7 @@ deps:
   engine: {mayDependOn: [gui, frame, spec, driver, diag, flight, process, fsutil]}
   flight: {mayDependOn: [gui, driver]}
   x11: {mayDependOn: [gui, driver, kit, linuxhost, process, diag]}
-  linuxhost: {mayDependOn: [driver, kit, process, diag, wlwire]}
+  linuxhost: {mayDependOn: [gui, driver, kit, process, diag, wlwire]}
   wayland: {mayDependOn: [gui, driver, kit, linuxhost, process, diag, wlwire]}
   windows: {mayDependOn: [gui, driver, kit, process, diag]}
   macos: {mayDependOn: [gui, driver, kit, process, diag]}

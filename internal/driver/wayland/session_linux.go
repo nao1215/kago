@@ -13,11 +13,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
 	"github.com/nao1215/kago/internal/driver/internal/kit"
 	"github.com/nao1215/kago/internal/driver/internal/linuxhost"
-	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/process"
 	"github.com/nao1215/kago/internal/wlwire"
 )
@@ -64,9 +62,6 @@ type session struct {
 	// lastInput records what the last input left for the next one and for
 	// AwaitInputRead.
 	lastInput lastInput
-	// icd is the VK_ICD_FILENAMES of Mesa's software Vulkan driver, which
-	// every application gets so it renders the same on every machine.
-	icd string
 }
 
 // watchLoops holds the loops of watch: sway's window events and the
@@ -86,41 +81,19 @@ type watchLoops struct {
 
 // New starts a private headless sway session with one output of the given size.
 func New(ctx context.Context, width, height int) (driver.Driver, error) {
-	if err := gui.CheckSize(width, height); err != nil {
+	s := &session{loops: watchLoops{changes: make(chan struct{}, 1)}}
+	if err := s.Prepare(ctx, width, height, requirements); err != nil {
 		return nil, err
 	}
-	icd, err := linuxhost.SoftwareVulkan()
-	if err != nil {
-		return nil, err
-	}
-	if err := checkDependencies(process.CheckExecutable, icd); err != nil {
-		return nil, err
-	}
-	dir, err := linuxhost.NewRuntime()
-	if err != nil {
-		return nil, err
-	}
-	s := &session{Host: linuxhost.Host{Runtime: dir, Width: width, Height: height, Timeout: driver.OperationTimeout(ctx), Log: process.NewLog(), AppLog: process.NewLog()}, loops: watchLoops{changes: make(chan struct{}, 1)}, icd: icd}
-	err = s.bounded(ctx, func(timeout context.Context) error { return s.start(ctx, timeout) })
+	err := s.bounded(ctx, func(timeout context.Context) error { return s.start(ctx, timeout) })
 	if err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
 	return s, nil
 }
 
-func checkDependencies(find func(string) error, icd string) error {
-	var missing []string
-	if err := find("sway"); err != nil {
-		missing = append(missing, "sway")
-	}
-	if icd == "" {
-		missing = append(missing, "Mesa lavapipe ICD (mesa-vulkan-drivers)")
-	}
-	if len(missing) != 0 {
-		return diag.Dependencies.Errorf("missing: %s; Debian/Ubuntu: sudo apt install sway mesa-vulkan-drivers", strings.Join(missing, ", "))
-	}
-	return nil
-}
+// requirements are the programs the Wayland driver starts: sway.
+var requirements = linuxhost.Requirements{Executables: []string{"sway"}, Packages: "sway"}
 
 // bounded runs one driver operation within the operation timeout. The
 // Wayland and sway IPC reads and writes of the operation fail once its
