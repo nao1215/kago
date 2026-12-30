@@ -128,6 +128,51 @@ func shifted(name string) bool {
 // the current bindings, so no client still decodes an event with them.
 func (m *keymap) release() { m.spares = [spareKeys]rune{} }
 
+// errChordTooWide reports a chord that needs more characters outside the
+// layout than the keymap has spare keys.
+var errChordTooWide = errors.New("a chord holds more characters outside the US layout than kago has spare keys")
+
+// withChord returns a copy of the keymap that binds every key of names
+// outside the layout, and whether that copy differs from m. When the spare
+// keys cannot hold the chord beside those already lent, it calls free, which
+// waits until the application read the input sent so far, and binds the
+// chord into freed spare keys, from its first key. A chord that needs more
+// spare keys than there are fails with errChordTooWide. m itself does not
+// change, so a failure leaves the keymap the compositor holds.
+func (m keymap) withChord(names []string, free func() error) (keymap, bool, error) {
+	next := m
+	changed, err := next.bindAll(names)
+	if errors.Is(err, errSparesTaken) {
+		if err := free(); err != nil {
+			return m, false, err
+		}
+		next.release()
+		if _, err = next.bindAll(names); errors.Is(err, errSparesTaken) {
+			return m, false, errChordTooWide
+		}
+		changed = true
+	}
+	if err != nil {
+		return m, false, err
+	}
+	return next, changed, nil
+}
+
+// bindAll binds every key of names that is outside the layout, and reports
+// whether the keymap changed. It returns errSparesTaken when the spare keys
+// cannot hold them all.
+func (m *keymap) bindAll(names []string) (bool, error) {
+	changed := false
+	for _, name := range names {
+		_, grew, err := m.lookup(name)
+		if err != nil {
+			return changed, err
+		}
+		changed = changed || grew
+	}
+	return changed, nil
+}
+
 func spare(i int) key {
 	// #nosec G115 -- i indexes spares, so it is below spareKeys.
 	return key{code: spareFirst + uint32(i)}

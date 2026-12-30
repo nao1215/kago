@@ -143,6 +143,26 @@ func (d *inputDevices) uploadKeymap() error {
 	return errors.Join(err, file.Close())
 }
 
+// prepare binds every key of names that is outside the US layout before
+// any of them is pressed, and sends the keymap once if that changed it. A
+// chord then presses its modifiers on the keymap its key uses: a client that
+// rebuilds its keyboard state on a new keymap, as Qt does, would read a key
+// sent after the replacement without the modifiers pressed before it, since
+// the compositor does not send them again.
+func (d *inputDevices) prepare(ctx context.Context, names []string, fence func(context.Context) error) error {
+	next, changed, err := d.keys.withChord(names, func() error { return fence(ctx) })
+	if err != nil || !changed {
+		return err
+	}
+	previous := d.keys
+	d.keys = next
+	if err := d.uploadKeymap(); err != nil {
+		d.keys = previous
+		return err
+	}
+	return nil
+}
+
 // key sends one key event for a key name or character, rebinding a spare
 // key first when the character is outside the US layout. When every spare
 // key is bound, fence waits until the application has read the input sent

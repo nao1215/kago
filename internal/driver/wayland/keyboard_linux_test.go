@@ -139,3 +139,43 @@ func TestModifierMasks(t *testing.T) {
 		}
 	}
 }
+
+// TestKeymapWithChordKeepsAChordTogether binds a chord's characters outside
+// the layout together: with one spare key left and two new characters it
+// frees the spare keys and binds the whole chord, so no key of it needs a
+// keymap change later. A chord wider than the spare keys fails and leaves
+// the keymap as it was, and a valid chord binds after it.
+func TestKeymapWithChordKeepsAChordTogether(t *testing.T) {
+	var m keymap
+	for i := range spareKeys - 1 {
+		if _, _, err := m.lookup(string(rune(0x4e00 + i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := m
+	freed := 0
+	free := func() error { freed++; return nil }
+	chord := []string{"ctrl", "é", "日"}
+	next, changed, err := m.withChord(chord, free)
+	if err != nil || !changed || freed != 1 || m != before {
+		t.Fatalf("changed=%t freed=%d err=%v, keymap changed in place: %t", changed, freed, err, m != before)
+	}
+	for _, name := range chord {
+		if _, grew, err := next.lookup(name); err != nil || grew {
+			t.Fatalf("%s needs a keymap change after the chord was bound: grew=%t err=%v", name, grew, err)
+		}
+	}
+	var wide []string
+	for i := range spareKeys + 1 {
+		wide = append(wide, string(rune(0x4f00+i)))
+	}
+	if _, _, err := m.withChord(wide, free); !errors.Is(err, errChordTooWide) || m != before {
+		t.Fatalf("a chord wider than the spare keys: %v, keymap changed: %t", err, m != before)
+	}
+	if _, changed, err := m.withChord([]string{"ctrl", "é"}, free); err != nil || !changed {
+		t.Fatalf("a valid chord after a rejected one: changed=%t err=%v", changed, err)
+	}
+	if _, _, err := m.withChord([]string{"é", "ü"}, func() error { return errSparesTaken }); !errors.Is(err, errSparesTaken) || m != before {
+		t.Fatalf("a failed wait: %v, keymap changed: %t", err, m != before)
+	}
+}

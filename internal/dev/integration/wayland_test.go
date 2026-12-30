@@ -10,6 +10,7 @@ import (
 	"image/color"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -134,6 +135,34 @@ func TestWaylandKeys(t *testing.T) {
 	}
 	if !released {
 		t.Fatal("a modifier stayed held after the chord")
+	}
+}
+
+// TestWaylandChordWithASpareKey checks that a chord whose key is outside
+// the US layout replaces the keymap before it presses the chord's modifier.
+// A client that rebuilds its keyboard state on a new keymap, as Qt does,
+// would otherwise read the key without Control: the compositor does not
+// send the modifiers again after the keymap.
+func TestWaylandChordWithASpareKey(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	dir := t.TempDir()
+	log, events := filepath.Join(dir, "input"), filepath.Join(dir, "events")
+	session := waylandSession(t, ctx, map[string]string{"KAGO_INPUT_LOG": log, "KAGO_EVENT_LOG": events, "KAGO_RECORD_ONLY": "1"})
+	input(t, ctx, session, gui.Input{Kind: gui.Key, Text: "ctrl-é"})
+	lines := awaitLog(t, ctx, log, func(line string) bool { return strings.HasPrefix(line, "key 0xffe3 released") })
+	if !slices.Contains(lines, "key 0xe9 pressed mods=4") {
+		t.Fatalf("é did not reach the client with Control held: %q", lines)
+	}
+	// #nosec G304 -- The receipt is written inside the test-owned directory.
+	data, err := os.ReadFile(events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	received := strings.Fields(string(data))
+	first := slices.Index(received, "key")
+	if first < 0 || slices.Contains(received[first:], "mapping") {
+		t.Fatalf("the keymap changed after the chord's first key: %q", received)
 	}
 }
 

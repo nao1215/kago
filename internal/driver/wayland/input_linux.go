@@ -87,9 +87,12 @@ func (s *session) input(ctx context.Context, in gui.Input) (err error) {
 	}
 }
 
-// press holds keys down in order, adding shift for a shifted character,
-// and releases them in reverse.
+// press binds the keys outside the layout first, then holds keys down in
+// order, adding shift for a shifted character, and releases them in reverse.
 func (s *session) press(ctx context.Context, names []string) (err error) {
+	if err := s.dev.prepare(ctx, names, s.awaitRead); err != nil {
+		return err
+	}
 	var pressed []key
 	defer func() { err = errors.Join(err, s.releaseKeys(pressed)) }()
 	for _, name := range names {
