@@ -30,10 +30,10 @@ func (e *execution) thumbnail(index int, phase string, img *image.RGBA) (string,
 		}
 	}
 	name := fmt.Sprintf("%03d-%s.jpg", index+1, phase)
-	err := writeFile(filepath.Join(e.artifacts, name), func(w io.Writer) error {
+	err := writeFile(e.evidence.path(name), func(w io.Writer) error {
 		return jpeg.Encode(w, thumb, &jpeg.Options{Quality: 75})
 	})
-	return filepath.Join(e.scenario.Name, name), unsaved(err)
+	return e.evidence.link(name), unsaved(err)
 }
 
 // WriteReport writes deterministic JSON and an offline HTML trace.
@@ -63,8 +63,8 @@ func (e *execution) writeFlight(ctx context.Context, index int, from time.Time, 
 		return nil
 	}
 	name := fmt.Sprintf("%03d-flight", index+1)
-	dir := filepath.Join(e.artifacts, name)
-	if err := e.recording.Write(dir, from); err != nil {
+	dir := e.evidence.path(name)
+	if err := e.evidence.Write(dir, from); err != nil {
 		return unsaved(err)
 	}
 	state, err := e.inspect(driver.WithoutWindowWait(ctx))
@@ -82,7 +82,7 @@ func (e *execution) writeFlight(ctx context.Context, index int, from time.Time, 
 	if err := writeBytes(filepath.Join(dir, "state.json"), data); err != nil {
 		return unsaved(err)
 	}
-	t.Flight = filepath.Join(e.scenario.Name, name, "index.html")
+	t.Flight = e.evidence.link(name, "index.html")
 	return nil
 }
 
@@ -114,10 +114,10 @@ func (e *execution) traceFrame(ctx context.Context, index int, phase string, t *
 	}
 	name = fmt.Sprintf("%03d-%s.png", index+1, phase)
 	encoder := png.Encoder{CompressionLevel: png.BestSpeed}
-	if err := writeFile(filepath.Join(e.artifacts, name), func(w io.Writer) error { return encoder.Encode(w, frame) }); err != nil {
+	if err := writeFile(e.evidence.path(name), func(w io.Writer) error { return encoder.Encode(w, frame) }); err != nil {
 		return unsaved(err)
 	}
-	debug := filepath.Join(e.scenario.Name, name)
+	debug := e.evidence.link(name)
 	state, err := e.inspect(ctx)
 	if err != nil {
 		return err
@@ -126,7 +126,7 @@ func (e *execution) traceFrame(ctx context.Context, index int, phase string, t *
 	if err != nil {
 		return err
 	}
-	if err := writeBytes(filepath.Join(e.artifacts, fmt.Sprintf("%03d-%s-state.json", index+1, phase)), data); err != nil {
+	if err := writeBytes(e.evidence.path(fmt.Sprintf("%03d-%s-state.json", index+1, phase)), data); err != nil {
 		return unsaved(err)
 	}
 	if phase == "before" {

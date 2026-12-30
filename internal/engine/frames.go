@@ -21,14 +21,14 @@ func (e *execution) attach(d driver.Driver) {
 	if poster, ok := d.(driver.Poster); ok {
 		e.poster = poster
 	}
-	e.recording.Recorder = flight.New()
+	e.evidence.Recorder = flight.New()
 	if inspector, ok := d.(driver.Inspector); ok {
-		e.recording.inspector = inspector
+		e.evidence.inspector = inspector
 	}
 	if recordable, ok := d.(driver.Recordable); ok {
-		recordable.Record(e.recording.Event)
+		recordable.Record(e.evidence.Event)
 	}
-	e.device = flight.Wrap(d, e.recording.Recorder)
+	e.device = flight.Wrap(d, e.evidence.Recorder)
 }
 
 // capture returns the selected window's frame. A frame that differs from
@@ -42,7 +42,7 @@ func (e *execution) capture(ctx context.Context) (*image.RGBA, error) {
 	if img != nil && e.frames.observe(img) {
 		kept = e.frames.last
 	}
-	e.recording.Captured(start, err, img, kept)
+	e.evidence.Captured(start, err, img, kept)
 	return img, err
 }
 
@@ -57,10 +57,10 @@ func (e *execution) posted() (time.Time, bool) {
 
 // inspect returns the driver's state when the driver offers it.
 func (e *execution) inspect(ctx context.Context) (map[string]any, error) {
-	if e.recording.inspector == nil {
+	if e.evidence.inspector == nil {
 		return nil, nil
 	}
-	return e.recording.inspector.Inspect(ctx)
+	return e.evidence.inspector.Inspect(ctx)
 }
 
 // frames follows the frames the engine captured, for a shot to tell an

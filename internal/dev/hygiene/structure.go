@@ -223,7 +223,7 @@ func UncalledMethods(fset *token.FileSet, files []*ast.File, imports types.Impor
 		return nil, err
 	}
 	// A method is the same object through every interface that embeds the
-	// one declaring it, such as the engine's deviceDriver, so a call through any counts.
+	// one declaring it, so a call through any counts.
 	used := map[types.Object]bool{}
 	for _, s := range info.Selections {
 		if s.Obj().Pkg() != nil && s.Obj().Pkg().Path() == driverPackage {
@@ -375,7 +375,6 @@ var pendingSplits = map[string]int{
 	"internal/dev/testapp.wlApp":       34,
 	"internal/dev/testapp.cocoaApp":    34,
 	"internal/driver/macos.session":    19,
-	"internal/engine.execution":        21,
 	"internal/dev/testapp.w32App":      20,
 }
 

@@ -244,7 +244,7 @@ func (e *execution) stable(ctx context.Context, s spec.Settle) error {
 	}, e.frames.sampled, e.scale.Rectangles(s.Masks), s.Quiet, s.Timeout, nil, time.Now())
 	if err != nil && last != nil {
 		var path string
-		if writeErr := e.artifact("unstable-actual.png", last, &path); writeErr != nil {
+		if writeErr := e.evidence.save("unstable-actual.png", last, &path); writeErr != nil {
 			return errors.Join(err, writeErr)
 		}
 		return fmt.Errorf("%w; last frame: %s", err, path)

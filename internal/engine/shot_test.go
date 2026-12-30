@@ -615,12 +615,12 @@ func TestStaleEvidencePreservesCaptureSchedule(t *testing.T) {
 		fake := newFake()
 		defer close(fake.changes)
 		e := execution{suite: suite, app: suite.App,
-			seen: map[string]bool{}, settling: suite.Settling.Settle(), artifacts: options.Artifacts,
-			screens: t.TempDir(), baselines: t.TempDir()}
+			settling: suite.Settling.Settle(), evidence: evidence{dir: options.Artifacts},
+			images: newApprovedImages(t.TempDir(), t.TempDir(), false)}
 		d := &captureSchedule{Driver: fake, start: time.Now()}
 		e.attach(d)
 		for name, img := range map[string]*image.RGBA{"first": fake.frame, "next": painted(color.RGBA{R: 255, A: 255})} {
-			if err := savePNG(filepath.Join(e.baselines, name+".png"), img); err != nil {
+			if err := savePNG(e.images.path(name), img); err != nil {
 				t.Fatal(err)
 			}
 		}

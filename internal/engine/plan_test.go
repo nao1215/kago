@@ -194,8 +194,8 @@ func TestDirectoriesNamedLikePatterns(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "stale.png"), nil, 0600); err != nil {
 			t.Fatal(err)
 		}
-		e := execution{baselines: dir}
-		if err := e.extraBaselines(); err == nil || !strings.Contains(err.Error(), "extra baseline: "+filepath.Join(dir, "stale.png")) {
+		images := newApprovedImages(dir, "", false)
+		if err := images.extra(); err == nil || !strings.Contains(err.Error(), "extra baseline: "+filepath.Join(dir, "stale.png")) {
 			t.Errorf("%s: extra baseline: %v", name, err)
 		}
 	}

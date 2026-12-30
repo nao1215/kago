@@ -13,7 +13,6 @@ import (
 
 	"github.com/nao1215/kago/internal/diag"
 	"github.com/nao1215/kago/internal/driver"
-	"github.com/nao1215/kago/internal/flight"
 )
 
 // Options controls baseline approval and artifact retention.
@@ -48,38 +47,22 @@ type execution struct {
 	options  Options
 	device   driver.Driver
 	// poster is the device when it reports when it began posting input.
-	poster    driver.Poster
-	work      *workdir
-	vars      spec.Variables
-	baselines string
-	screens   string
-	artifacts string
-	seen      map[string]bool
-	// approved names the images this run approved, in update mode.
-	approved map[string]bool
+	poster driver.Poster
+	work   *workdir
+	vars   spec.Variables
+	// images are the scenario's approved images and their use in this run.
+	images approvedImages
 	// unread reports input delivered since the application last proved it
 	// read its input, whether or not settling followed the input.
 	unread bool
-	// updated counts the approved images this scenario wrote.
-	updated   int
-	recording stepRecording
+	// evidence is what the scenario leaves for its failed or debugged steps.
+	evidence evidence
 	// frames follows the captured frames for the stale-frame judgement.
 	frames frames
 	// scale is the display scale the driver captures at, driver.Unscaled
 	// for a driver that is not driver.Scaled. Other scales keep approved
 	// images of their own, and masks and the subject's size convert to it.
 	scale driver.Scale
-}
-
-// stepRecording tracks the evidence for a failed step.
-type stepRecording struct {
-	*flight.Recorder
-	// stepStart marks the start of the preceding step in the flight recording.
-	stepStart time.Time
-	// marks are where each step started in the application's output.
-	marks []outputMark
-	// inspector is the device when it reports its state.
-	inspector driver.Inspector
 }
 
 // Run executes one isolated scenario and always closes its driver.
@@ -92,8 +75,8 @@ func Run(ctx context.Context, suite *spec.Spec, scenario spec.Scenario, factory 
 		res.Duration = time.Since(start)
 	}()
 	plan := suite.Resolve(scenario)
-	e := execution{suite: suite, scenario: scenario, app: plan.App, settling: plan.Settling, idle: plan.Probe, options: options, seen: map[string]bool{}, approved: map[string]bool{}}
-	defer func() { res.SnapshotsUpdated = e.updated }()
+	e := execution{suite: suite, scenario: scenario, app: plan.App, settling: plan.Settling, idle: plan.Probe, options: options}
+	defer func() { res.SnapshotsUpdated = e.images.updated }()
 	defer func() {
 		if e.work != nil {
 			out.cleanup(e.work.remove())
@@ -113,7 +96,9 @@ func Run(ctx context.Context, suite *spec.Spec, scenario spec.Scenario, factory 
 		e.scale = scaled.Scale()
 	}
 	// The images of a scale other than 100% have a directory of their own.
-	e.baselines, e.screens, e.artifacts = scenarioLayout(e.suite.Path, e.options.Artifacts, e.options.Platform, e.scale, e.app.Size, e.scenario.Name)
+	baselines, screens, artifacts := scenarioLayout(e.suite.Path, e.options.Artifacts, e.options.Platform, e.scale, e.app.Size, e.scenario.Name)
+	e.images = newApprovedImages(baselines, screens, e.options.Update)
+	e.evidence.dir, e.evidence.scenario = artifacts, e.scenario.Name
 	e.attach(device)
 	defer func() { out.cleanup(device.Close()) }()
 	if err := e.launch(ctx); err != nil {
@@ -147,7 +132,7 @@ func Run(ctx context.Context, suite *spec.Spec, scenario spec.Scenario, factory 
 		out.fail(err)
 		return res
 	}
-	out.fail(e.extraBaselines())
+	out.fail(e.images.extra())
 	return res
 }
 
@@ -205,15 +190,15 @@ func (e *execution) steps(ctx context.Context, steps []spec.Step, res *result.Re
 
 func (e *execution) step(ctx context.Context, index int, s spec.Step) (trace result.Trace, err error) {
 	start := time.Now()
-	from := e.recording.stepStart
+	from := e.evidence.stepStart
 	if from.IsZero() {
 		from = start
 	}
-	e.recording.stepStart = start
+	e.evidence.stepStart = start
 	trace.Step = s
-	e.recording.Note("step", map[string]any{"step": index + 1, "action": s})
+	e.evidence.Note("step", map[string]any{"step": index + 1, "action": s})
 	output, _ := e.device.Output()
-	e.recording.marks = append(e.recording.marks, outputMark{step: index + 1, millis: e.recording.Elapsed(), offset: len(output)})
+	e.evidence.marks = append(e.evidence.marks, outputMark{step: index + 1, millis: e.evidence.Elapsed(), offset: len(output)})
 	defer func() {
 		trace.Duration = time.Since(start)
 		if err != nil {
@@ -223,7 +208,7 @@ func (e *execution) step(ctx context.Context, index int, s spec.Step) (trace res
 			}
 			trace.Error = err.Error()
 		}
-		e.recording.Note("step end", map[string]any{"step": index + 1, "reason": trace.Reason, "wait_ms": float64(trace.WaitDuration.Microseconds()) / 1000, "error": trace.Error})
+		e.evidence.Note("step end", map[string]any{"step": index + 1, "reason": trace.Reason, "wait_ms": float64(trace.WaitDuration.Microseconds()) / 1000, "error": trace.Error})
 		err = errors.Join(err, e.writeFlight(ctx, index, from, &trace))
 	}()
 	if s.Window == gui.Active {

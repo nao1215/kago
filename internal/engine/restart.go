@@ -19,7 +19,7 @@ func (e *execution) restart(ctx context.Context) error {
 		return fmt.Errorf("restart: %w", err)
 	}
 	if note != "" {
-		e.recording.Note("restart", map[string]any{"forced_stop": note})
+		e.evidence.Note("restart", map[string]any{"forced_stop": note})
 	}
 	var files []string
 	if e.app.Quit != nil {
