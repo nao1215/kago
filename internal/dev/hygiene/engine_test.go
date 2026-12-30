@@ -55,6 +55,7 @@ func TestWaitConditionGuard(t *testing.T) {
 	guard(t, "K028", "internal/engine/engine.go", "package engine\nfunc (e *execution) wait(w spec.Wait) error { return nil }")
 	guard(t, "K028", "internal/engine/engine.go", "package engine\nfunc pick(w Wait) int { switch { case !w.Delay.IsZero(): return 1 }; return 0 }")
 	guard(t, "K028", "internal/spec/spec.go", "package spec\nfunc validate(w Wait) bool { if w.File != \"\" { return true }; return false }")
+	guard(t, "K028", "internal/engine/idle.go", "package engine\nfunc (e *execution) settle(w spec.Wait) bool { if w.Output != \"\" { return true }; return w.Condition() == spec.ConditionFile }")
 }
 
 func TestExpansionTable(t *testing.T) { rule(t, "K030") }

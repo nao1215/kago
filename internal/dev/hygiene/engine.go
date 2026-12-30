@@ -172,7 +172,7 @@ func nonzeroLiteral(e ast.Expr) bool {
 }
 
 // conditionFields are the Wait fields that select its condition.
-var conditionFields = map[string]bool{"Delay": true, "Pixels": true, "Screen": true, "File": true}
+var conditionFields = map[string]bool{"Delay": true, "Pixels": true, "Screen": true, "File": true, "Output": true}
 
 // conditionUsers are the engine functions that must branch on Wait.Condition().
 var conditionUsers = []string{"wait", "recordEnd"}
@@ -257,11 +257,25 @@ func checkWorkdirJoins(path string, f *ast.File, add func(string, string)) {
 		if pkg, ok := fun.X.(*ast.Ident); !ok || pkg.Name != "filepath" {
 			return true
 		}
-		if arg, ok := call.Args[0].(*ast.SelectorExpr); ok && arg.Sel.Name == "work" {
+		if workdirExpr(call.Args[0]) {
 			add("K016", "joins a path onto the workdir; resolve it with execution.resolvePath")
 		}
 		return true
 	})
+}
+
+// workdirExpr reports an expression naming the scenario work directory: the
+// workdir, as e.work, or its path, as e.work.dir.
+func workdirExpr(e ast.Expr) bool {
+	s, ok := e.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	if s.Sel.Name == "dir" {
+		inner, ok := s.X.(*ast.SelectorExpr)
+		return ok && inner.Sel.Name == "work"
+	}
+	return s.Sel.Name == "work"
 }
 
 // loadExpansions lists the functions that expand references while a spec

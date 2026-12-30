@@ -20,6 +20,7 @@ func TestResolveGuard(t *testing.T) {
 		t.Fatal("parse/run path drift accepted")
 	}
 	guard(t, "K016", "internal/engine/engine.go", "package engine\nimport \"path/filepath\"\nfunc (e *execution) quit() string { return filepath.Join(e.work, \"quit\") }")
+	guard(t, "K016", "internal/engine/engine.go", "package engine\nimport \"path/filepath\"\nfunc (e *execution) quit() string { return filepath.Join(e.work.dir, \"quit\") }")
 }
 
 func TestBindingEquivalence(t *testing.T) {
