@@ -588,8 +588,9 @@ func TestStaleEvidencePreservesCaptureSchedule(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		suite, options := makeSpec(t)
 		// The mismatching shot waits for a late reaction until the input's
-		// settling timeout ends; a short one keeps the schedule short.
-		suite.Settling.Timeout = dur("5ms")
+		// settling timeout ends; a short one keeps the schedule short. It
+		// falls between the 1 ms polls, so the deadline never ties a poll.
+		suite.Settling.Timeout = dur("5.5ms")
 		fake := newFake()
 		defer close(fake.changes)
 		e := execution{suite: suite, app: suite.App,
@@ -610,7 +611,7 @@ func TestStaleEvidencePreservesCaptureSchedule(t *testing.T) {
 		// Before, shot and after at each checkpoint. Settling polls at the first
 		// capture, the input damage notification and the quiet deadline. The
 		// mismatching shot then polls each quiet interval for a late reaction
-		// until the input's settling timeout, 5 ms after the input, before the
+		// until the input's settling timeout, 5.5 ms after the input, before the
 		// after frame.
 		want := []string{"capture@0", "capture@0", "capture@0",
 			"capture@0", "input@0", "capture@0", "capture@0", "capture@1", "capture@1",
