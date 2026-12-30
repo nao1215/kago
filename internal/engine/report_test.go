@@ -19,6 +19,7 @@ import (
 
 	"github.com/nao1215/kago/internal/frame"
 	"github.com/nao1215/kago/internal/frame/frametest"
+	"github.com/nao1215/kago/internal/fsutil"
 	"github.com/nao1215/kago/internal/gui"
 	"github.com/nao1215/kago/internal/result"
 	"github.com/nao1215/kago/internal/spec"
@@ -220,7 +221,7 @@ func (d *debugDriver) Inspect(context.Context) (map[string]any, error) {
 
 func checkFramePNG(t *testing.T, path string, want *image.RGBA, level png.CompressionLevel) {
 	t.Helper()
-	data, err := readRegular(path, unbounded)
+	data, err := fsutil.ReadRegular(path, fsutil.Unbounded)
 	if err != nil {
 		t.Fatal(err)
 	}

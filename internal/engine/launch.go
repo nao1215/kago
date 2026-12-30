@@ -48,7 +48,7 @@ func (e *execution) fixture(f spec.Fixture) error {
 		if err != nil {
 			return err
 		}
-		data, err = readRegular(from, unbounded)
+		data, err = fsutil.ReadRegular(from, fsutil.Unbounded)
 		if err != nil {
 			return fmt.Errorf("fixture %q: copy from %q: %w", f.Path, f.From, err)
 		}
@@ -278,7 +278,7 @@ func (w *workdir) readProbe(path string, limit int64) (data []byte, absent strin
 	if err != nil {
 		return nil, "", errors.Join(err, file.Close())
 	}
-	data, err = readLimited(file, path, limit)
+	data, err = fsutil.ReadLimited(file, path, limit)
 	return data, "", err
 }
 

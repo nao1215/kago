@@ -9,6 +9,7 @@ import (
 
 	"github.com/nao1215/kago/internal/artifact"
 	"github.com/nao1215/kago/internal/diag"
+	"github.com/nao1215/kago/internal/fsutil"
 	"github.com/nao1215/kago/internal/spec"
 )
 
@@ -115,7 +116,7 @@ func checkDirectories(paths []string) error {
 		}
 	}
 	for _, dir := range dirs {
-		files, err := filesNamed(dir, artifact.SpecYAML, artifact.SpecYML)
+		files, err := fsutil.FilesNamed(dir, artifact.SpecYAML, artifact.SpecYML)
 		if err != nil && !errors.Is(err, fs.ErrPermission) {
 			// The selected files of a directory kago may not list still count.
 			return err
@@ -129,7 +130,7 @@ func checkDirectories(paths []string) error {
 		defined := map[string]string{}
 		for _, file := range files {
 			// A sibling that cannot be read, such as a FIFO, is left to its own run.
-			data, err := readRegular(file, unbounded)
+			data, err := fsutil.ReadRegular(file, fsutil.Unbounded)
 			if err != nil {
 				continue
 			}
