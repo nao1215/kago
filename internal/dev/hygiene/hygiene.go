@@ -25,6 +25,7 @@ type Decision struct{ ID, Name, Reason, Fix, Tests string }
 
 // Decisions lists the enforced rules and their fixture tests.
 var Decisions = []Decision{
+	{"K045", "exported-use", "Two reviews of the code found product packages exporting names no other package used, so a caller could start to depend on what was meant to stay inside; deadcode does not see them because the package itself calls them", "Unexport the name, or list it in .exported-allow with the reason it stays exported", "TestExportedUse/TestExportedUseGuard"},
 	{"K044", "regular-open", "The spec and the engine each opened files for reading without blocking and checked for a regular file, in two copies that could drift", "Open a file by name for reading through fsutil.OpenRegular", "TestRegularOpen/TestRegularOpenGuard"},
 	{"K043", "struct-size", "A struct past 16 fields holds several responsibilities, as the drivers' sessions and the test application's clients came to, and every field it gains makes the split harder", "Split the struct by responsibility; list a struct whose fields mirror an outside vocabulary in mirrorStructs with the reason", "TestStructSize/TestStructSizeGuard"},
 	{"K042", "drag-path", "Every driver moved a drag through the same five points, written out in each; a change to one would have made drags differ between systems", "Move through driver.DragPath instead of interpolating the drag in the driver", "TestDragPathRule/TestDragPathRuleGuard"},
@@ -301,6 +302,13 @@ func Scan(root string) (map[string][]string, error) {
 	}
 	if len(uncalled) > 0 {
 		all["K032"] = uncalled
+	}
+	exported, err := CheckExports(ctx, root)
+	if err != nil {
+		return all, err
+	}
+	if len(exported) > 0 {
+		all["K045"] = exported
 	}
 	confined, err := os.OpenRoot(root)
 	if err != nil {
