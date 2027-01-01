@@ -147,3 +147,24 @@ func TestFitterReportsTheLastRefusalAtTheDeadline(t *testing.T) {
 		})
 	}
 }
+
+func TestResizeUsesTitleBarAndReportsRefusal(t *testing.T) {
+	screen := newFakeScreen()
+	screen.window.client.Min.Y += 28
+	s := &session{sel: selection{size: [2]int{420, 300}}, scale: 200}
+	f := screen.fitter()
+	f.want = s.frameFor
+	refusal := &frameRefused{window: screen.window.id, sized: -25206}
+	f.place = func(_ appWindow, want image.Rectangle) error {
+		if want.Min != frameOrigin || want.Size() != image.Pt(420, 328) {
+			t.Fatalf("frame %v", want)
+		}
+		return refusal
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	got, err := f.run(ctx, screen.window)
+	if !errors.Is(err, refusal) || got.client != screen.window.client {
+		t.Fatalf("window %+v, error %v", got, err)
+	}
+}

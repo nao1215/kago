@@ -34,6 +34,12 @@ func monitorDPI() (int, error) {
 	return int(x), nil
 }
 
+// clientArea is the current subject rectangle in screen pixels.
+func (s *session) clientArea() image.Rectangle {
+	size := s.sel.size
+	return image.Rectangle{Min: clientOrigin, Max: clientOrigin.Add(image.Pt(s.scale.Length(size[0]), s.scale.Length(size[1])))}
+}
+
 // fit places h so its client area starts at clientOrigin and has the
 // session's size, and waits until it does. The frame comes from the
 // window's styles; a window that draws its own frame, such as one that
@@ -44,7 +50,7 @@ func (s *session) fit(ctx context.Context, h win.HWND) (image.Rectangle, error) 
 	// The frame the window's own DPI gives. A window that reports 96 at
 	// 125% lands with a thicker frame; slack and the correction cover it.
 	dpi := value(procGetDpiForWindow, uintptr(h))
-	want := image.Rectangle{Min: clientOrigin, Max: clientOrigin.Add(image.Pt(s.scale.Length(s.width), s.scale.Length(s.height)))}
+	want := s.clientArea()
 	style, exStyle := windowLong(h, styleIndex), windowLong(h, exStyleIndex)
 	menu := value(procGetMenu, uintptr(h))
 	// #nosec G115 -- Screen coordinates are 32-bit.
@@ -75,7 +81,7 @@ func (s *session) fit(ctx context.Context, h win.HWND) (image.Rectangle, error) 
 	if err != nil {
 		err = fmt.Errorf("%w; the client area is %v in a frame of %v, kago last asked for the frame %v; window class %q, style %#x, extended style %#x, DPI %d", err, p.client, p.window, p.outer, className(h), style, exStyle, dpi)
 		// The diagnostic names app.size, so the sizes are logical; err keeps the device pixels.
-		return p.client, &gui.SizeError{Requested: [2]int{s.width, s.height}, Observed: [2]int{s.scale.Logical(p.client.Dx()), s.scale.Logical(p.client.Dy())}, Err: err}
+		return p.client, &gui.SizeError{Requested: s.sel.size, Observed: [2]int{s.scale.Logical(p.client.Dx()), s.scale.Logical(p.client.Dy())}, Err: err}
 	}
 	return p.client, nil
 }

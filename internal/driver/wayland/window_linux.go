@@ -32,6 +32,8 @@ type windows struct {
 	// selected is the window a step selected with window: active; 0
 	// addresses the subject.
 	selected int64
+	// size is the current subject client size in logical pixels.
+	size [2]int
 	// sized records the windows kago has moved and resized.
 	sized map[int64]bool
 }
@@ -134,7 +136,7 @@ func (s *session) Launch(ctx context.Context, app driver.App) error {
 }
 
 func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
-	s.windows = windows{sized: map[int64]bool{}}
+	s.windows = windows{size: [2]int{s.Width, s.Height}, sized: map[int64]bool{}}
 	if app.WindowTitle != "" {
 		pattern, err := regexp.Compile(app.WindowTitle)
 		if err != nil {
@@ -170,14 +172,17 @@ func (s *session) locate(ctx context.Context) (node, bool, error) {
 	return node{}, false, nil
 }
 
-// fit moves the window to the origin, sizes it to the output and waits
-// until its client area covers the output. It leaves the focus alone.
-func (s *session) fit(ctx context.Context, id int64) error {
-	command := fmt.Sprintf("[con_id=%d] floating enable, border none, resize set width %d px height %d px, move absolute position 0 0", id, s.Width, s.Height)
+// fit moves the client to the origin and confirms the requested size
+// without changing focus or the output.
+func (s *session) fit(ctx context.Context, id int64, want rect) error {
+	command := fmt.Sprintf("[con_id=%d] floating enable, border none, resize set width %d px height %d px, move absolute position 0 0", id, want.Width, want.Height)
 	if err := s.ipc.command(ctx, command); err != nil {
+		if v, ok, _ := s.view(ctx, id); ok {
+			got := v.client()
+			return &gui.SizeError{Requested: [2]int{want.Width, want.Height}, Observed: [2]int{got.Width, got.Height}, Err: err}
+		}
 		return err
 	}
-	want := rect{Width: s.Width, Height: s.Height}
 	var got rect
 	err := kit.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
 		v, ok, err := s.view(ctx, id)
@@ -188,7 +193,7 @@ func (s *session) fit(ctx context.Context, id int64) error {
 		return got == want, nil
 	}, nil)
 	if err != nil {
-		return &gui.SizeError{Requested: [2]int{s.Width, s.Height}, Observed: [2]int{got.Width, got.Height}, Err: err}
+		return &gui.SizeError{Requested: [2]int{want.Width, want.Height}, Observed: [2]int{got.Width, got.Height}, Err: err}
 	}
 	return nil
 }
@@ -283,8 +288,8 @@ func (s *session) ActiveClient() uint64 {
 // waits for the window to be in the tree, except under
 // driver.WithoutWindowWait, where a missing window returns
 // driver.ErrWindowUnavailable at once, and fails once the application exited.
-// A subject kago has not sized yet is moved to the origin and sized to the
-// output first.
+// A subject kago has not sized yet is moved to the origin and given the
+// current subject size first.
 func (s *session) target(ctx context.Context) (rect, error) {
 	var v node
 	err := kit.Poll(ctx, linuxhost.PollInterval, func() (bool, error) {
@@ -307,11 +312,12 @@ func (s *session) target(ctx context.Context) (rect, error) {
 	if v.ID != s.windows.subject || s.windows.sized[v.ID] {
 		return v.client(), nil
 	}
-	if err := s.fit(ctx, v.ID); err != nil {
+	want := rect{Width: s.windows.size[0], Height: s.windows.size[1]}
+	if err := s.fit(ctx, v.ID, want); err != nil {
 		return rect{}, err
 	}
 	s.windows.sized[v.ID] = true
-	return rect{Width: s.Width, Height: s.Height}, nil
+	return want, nil
 }
 
 // Stop asks the application's windows to close unless the engine asked
@@ -338,4 +344,18 @@ func (s *session) closeWindows(ctx context.Context) (sent int, err error) {
 		return nil
 	})
 	return sent, err
+}
+
+// Resize fits the subject and waits for its client area to reach the requested size.
+func (s *session) Resize(ctx context.Context, width, height int) error {
+	return s.bounded(ctx, func(ctx context.Context) error {
+		if width > s.Width || height > s.Height {
+			return fmt.Errorf("client %dx%d would extend beyond the %dx%d sway output", width, height, s.Width, s.Height)
+		}
+		s.windows.selected = 0
+		return kit.Resize(&s.windows.size, &s.windows.sized, width, height, func() error {
+			_, err := s.target(ctx)
+			return err
+		})
+	})
 }

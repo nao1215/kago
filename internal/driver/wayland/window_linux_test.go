@@ -119,7 +119,7 @@ func fakeSession(t *testing.T, sway *swayState, app *process.Child, timeout time
 		t.Fatal(err)
 	}
 	closing(t, c.close)
-	s := &session{Host: linuxhost.Host{Width: 640, Height: 400, Timeout: timeout, Log: process.NewLog(), AppLog: process.NewLog(), App: app}, ipc: c, loops: watchLoops{changes: make(chan struct{}, 1)}, windows: windows{sized: map[int64]bool{}}}
+	s := &session{Host: linuxhost.Host{Width: 640, Height: 400, Timeout: timeout, Log: process.NewLog(), AppLog: process.NewLog(), App: app}, ipc: c, loops: watchLoops{changes: make(chan struct{}, 1)}, windows: windows{size: [2]int{640, 400}, sized: map[int64]bool{}}}
 	if _, err := s.target(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +274,7 @@ func TestExitedApplicationFailsDiscovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	closing(t, c.close)
-	s := &session{Host: linuxhost.Host{Width: 640, Height: 400, Timeout: time.Second, App: exited(t)}, ipc: c, windows: windows{sized: map[int64]bool{}}}
+	s := &session{Host: linuxhost.Host{Width: 640, Height: 400, Timeout: time.Second, App: exited(t)}, ipc: c, windows: windows{size: [2]int{640, 400}, sized: map[int64]bool{}}}
 	for range 64 {
 		_, err := s.target(driver.WithoutWindowWait(context.Background()))
 		if err == nil || !strings.Contains(err.Error(), "exited without a window") {
@@ -347,5 +347,49 @@ func TestStopClosesOnlyTheProcessGroupsWindows(t *testing.T) {
 	}
 	if !detached.Running() {
 		t.Fatal("Stop signaled a process outside the application's group")
+	}
+}
+
+func TestResizeAndReplacementKeepOutputSize(t *testing.T) {
+	app := startProcess(t, "sleep", "60")
+	sway := &swayState{}
+	sway.set(window(10, app.PID(), "main", true, 0, 0, 640, 400))
+	s := fakeSession(t, sway, app, 2*time.Second)
+	if err := s.Resize(t.Context(), 420, 300); err != nil {
+		t.Fatal(err)
+	}
+	sway.set(window(11, app.PID(), "replacement", true, 0, 0, 640, 400))
+	got, err := s.target(t.Context())
+	if err != nil || got != (rect{Width: 420, Height: 300}) || s.Width != 640 || s.Height != 400 {
+		t.Fatalf("client %+v on %dx%d: %v", got, s.Width, s.Height, err)
+	}
+	if err := s.Resize(t.Context(), 640, 400); err != nil {
+		t.Fatal(err)
+	}
+	sent := sway.sent()
+	if len(sent) != 4 || !strings.Contains(sent[1], "[con_id=10] floating enable, border none, resize set width 420 px height 300 px") || !strings.Contains(sent[2], "[con_id=11]") || !strings.Contains(sent[3], "resize set width 640 px height 400 px") {
+		t.Fatal(sent)
+	}
+}
+
+func TestResizeWaitsForSwayClient(t *testing.T) {
+	app := startProcess(t, "sleep", "60")
+	sway := &swayState{}
+	main := window(10, app.PID(), "fixed", true, 0, 0, 640, 400)
+	sway.set(main)
+	s := fakeSession(t, sway, app, 2*time.Second)
+	sway.mu.Lock()
+	sway.fail = func(string) string {
+		// sway accepts the command but the client keeps its original size.
+		sway.windows[0] = main
+		return ""
+	}
+	sway.mu.Unlock()
+	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Millisecond)
+	defer cancel()
+	err := s.Resize(ctx, 420, 300)
+	var size *gui.SizeError
+	if !errors.As(err, &size) || size.Requested != [2]int{420, 300} || size.Observed != [2]int{640, 400} || s.windows.size != size.Observed {
+		t.Fatalf("fixed client: %v, retained size %v", err, s.windows.size)
 	}
 }

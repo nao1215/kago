@@ -105,3 +105,18 @@ func TestImpossibleSizeFailsBeforeWaiting(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestShrinkToMinimum(t *testing.T) {
+	geometry := &xproto.GetGeometryReply{Width: 960, Height: 720}
+	minimum := [2]int{420, 320}
+	for _, requested := range [][2]int{{419, 720}, {960, 319}} {
+		err := checkMinimum(requested[0], requested[1], geometry, minimum)
+		var size *gui.SizeError
+		if !errors.As(err, &size) || size.Observed != [2]int{960, 720} || size.Requested != requested || size.Minimum != minimum {
+			t.Fatalf("shrink to %v: %v", requested, err)
+		}
+	}
+	if err := checkMinimum(420, 320, geometry, minimum); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -16,7 +16,7 @@ import (
 
 func (s *session) configureTarget(ctx context.Context) error {
 	if s.sel.window == s.sel.subject && !s.sel.sized[s.sel.window] {
-		if err := s.resize(ctx, s.Width, s.Height); err != nil {
+		if err := s.resize(ctx, s.sel.size[0], s.sel.size[1]); err != nil {
 			return err
 		}
 		s.sel.sized[s.sel.window] = true
@@ -43,7 +43,6 @@ func (s *session) resize(ctx context.Context, width, height int) error {
 	}); err != nil {
 		return err
 	}
-	s.Width, s.Height = width, height
 	return nil
 }
 
@@ -89,4 +88,14 @@ func checkMinimum(width, height int, actual *xproto.GetGeometryReply, minimum [2
 		return nil
 	}
 	return &gui.SizeError{Requested: [2]int{width, height}, Observed: [2]int{int(actual.Width), int(actual.Height)}, Minimum: minimum, Hint: "WM_NORMAL_HINTS"}
+}
+
+// Resize confirms the subject's geometry without changing the Xwayland screen.
+func (s *session) Resize(ctx context.Context, width, height int) error {
+	return s.bounded(ctx, func(ctx context.Context) error {
+		s.sel.explicit = false
+		return kit.Resize(&s.sel.size, &s.sel.sized, width, height, func() error {
+			return s.refreshTarget(ctx)
+		})
+	})
 }

@@ -57,6 +57,11 @@ func (f *fakeDriver) SetClipboard(_ context.Context, c driver.Clipboard) error {
 	f.copied = append(f.copied, c)
 	return nil
 }
+func (f *fakeDriver) Resize(_ context.Context, width, height int) error {
+	f.frame = image.NewRGBA(image.Rect(0, 0, f.scale.Length(width), f.scale.Length(height)))
+	f.frame.SetRGBA(0, 0, color.RGBA{R: 255, A: 255})
+	return nil
+}
 func (f *fakeDriver) Input(_ context.Context, in gui.Input) error {
 	if in.Text == "red" {
 		f.frame = painted(color.RGBA{R: 255, A: 255})

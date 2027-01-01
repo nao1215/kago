@@ -282,6 +282,7 @@ func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
 	if err := s.excludeExisting(s.root); err != nil {
 		return err
 	}
+	s.sel.size = [2]int{s.Width, s.Height}
 	s.sel.sized = map[xproto.Window]bool{}
 	s.windows.remapped = map[xproto.Window]bool{}
 	s.windows.abandoned = map[xproto.Window]bool{}

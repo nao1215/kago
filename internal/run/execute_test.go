@@ -28,6 +28,7 @@ type stillDriver struct{ changes chan struct{} }
 func (*stillDriver) Exec(context.Context, driver.App) ([]byte, error) { return nil, nil }
 
 func (d *stillDriver) Launch(context.Context, driver.App) error       { return nil }
+func (d *stillDriver) Resize(context.Context, int, int) error         { return errors.ErrUnsupported }
 func (d *stillDriver) Input(context.Context, gui.Input) error         { return nil }
 func (d *stillDriver) AwaitInputRead(context.Context) error           { return nil }
 func (d *stillDriver) ActiveClient() uint64                           { return 0 }

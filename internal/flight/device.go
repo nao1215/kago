@@ -39,6 +39,14 @@ func (d *device) Launch(ctx context.Context, app driver.App) error {
 	return err
 }
 
+// Resize records the requested logical client size and the driver's result.
+func (d *device) Resize(ctx context.Context, width, height int) error {
+	start := time.Now()
+	err := d.Driver.Resize(ctx, width, height)
+	d.rec.call("resize", start, err, map[string]any{"width": width, "height": height})
+	return err
+}
+
 // Input delivers one action. Typed text is recorded by its length only: it
 // can hold a secret variable.
 func (d *device) Input(ctx context.Context, in gui.Input) error {
