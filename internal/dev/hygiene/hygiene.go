@@ -68,7 +68,7 @@ var Decisions = []Decision{
 	{"K011", "vocabulary-coverage", "Every key is exercised by an E2E spec that CI runs, so no key ships untested", "Exercise the key in a spec under e2e/", "TestVocabularyCoverage/TestVocabularyCoverageGuard"},
 	{"K012", "vocabulary-golden", "Vocabulary changes must be reviewable, and schema/since.json names the release of every key and diagnostic the website lists", "Run go tool kagodev generate and review schema/vocabulary.txt and schema/since.json", "TestVocabularyGolden/TestVocabularyGoldenGuard/TestSince/TestSinceGuard"},
 	{"K001", "dependencies", "Application code is parseable and lives under internal; package edges are checked only by go-arch-lint and external bans only by depguard", "Fix the syntax or move the package under internal; change edges in .go-arch-lint.yml and bans in .golangci.yml", "TestDependencies/TestDependenciesGuard/TestArchitectureContract/TestDepguardContract"},
-	{"K002", "sleep", "Engine waits must observe events, so its only timers are the ones a spec asks for (wait.delay, a settling quiet interval, a file's or screen's stable_for), and the drivers of each system poll in one place", "Use notifications, or kit.Poll and kit.Pause in internal/driver/internal/kit/poll.go", "TestSleep/TestSleepGuard/TestDriverFamiliesGuard"},
+	{"K002", "sleep", "Engine waits observe events. Timers run wait.delay, settling and stable_for. Only a file wait may reuse its timer to recheck the file in case it missed a notification. The drivers of each system poll in one place", "Use notifications, or kit.Poll and kit.Pause in internal/driver/internal/kit/poll.go", "TestSleep/TestSleepGuard/TestDriverFamiliesGuard"},
 	{"K004", "cgo", "kago builds without a C toolchain on every system: the Windows driver calls Win32 through golang.org/x/sys/windows and the macOS driver calls the system frameworks through purego", "Call the system through golang.org/x/sys or purego instead of cgo", "TestCGO/TestCGOGuard"},
 	{"K005", "comments", "Comments use direct English", "Remove filler, stock phrases, non-English text and emoji", "TestComments/TestCommentsGuard"},
 	{"K006", "test-names", "Tests belong to their implementation; the end-to-end tests in internal/dev/integration name the area of the binary they cover; test functions are named in CamelCase like the rest of kago", "Extend the matching implementation test file, and name the test without underscores", "TestNames/TestNamesGuard"},
@@ -203,10 +203,10 @@ func familyOf(path string) *driverFamily {
 // wait in the engine.
 var timers = map[string]bool{"NewTicker": true, "Tick": true, "NewTimer": true, "After": true, "AfterFunc": true}
 
-// engineTimers are the engine functions whose timer a spec asks for:
-// waitDuration runs wait.delay, settle times the settling quiet interval
-// after the last change, newFileWait times a probe file's stable_for, and
-// holdScreen times a screen wait's stable_for.
+// engineTimers lists the engine functions that may create timers.
+// waitDuration runs wait.delay, settle times the settling quiet interval,
+// and holdScreen and newFileWait time stable_for. Only newFileWait reuses
+// its timer to check a file again in case a notification was missed.
 var engineTimers = map[string]bool{"waitDuration": true, "settle": true, "newFileWait": true, "holdScreen": true}
 
 // checkWaits rejects time.Sleep outside pollFile, timers in a driver
