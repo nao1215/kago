@@ -16,7 +16,11 @@ def check(mode, flags):
         spec = root / 'wx-resize.kago.yaml'
         for name in (spec.name, 'wx_resize.py'):
             shutil.copyfile(Path(__file__).with_name(name), root / name)
-        command = ['bin/kago', *mode, *flags, '--artifacts-dir', str(trace), str(spec)]
+        # Windows looks for kago.exe when asked to start bin/kago, which has no extension.
+        kago = 'bin/kago'
+        if os.name == 'nt':
+            kago = str(shutil.copyfile(kago, root / 'kago.exe'))
+        command = [kago, *mode, *flags, '--artifacts-dir', str(trace), str(spec)]
         result = subprocess.run(command, env=dict(os.environ, KAGO_RESET_SCROLL='1'),
                                 capture_output=True, text=True)
         if result.returncode != 1:
