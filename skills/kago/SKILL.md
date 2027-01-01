@@ -49,9 +49,9 @@ If `kago` is not installed: `go install github.com/nao1215/kago/cmd/kago@latest`
 ## What every spec needs
 
 - `version: "1"`, an `app` with `command` and `size`, and `scenarios`. Each scenario has a `name` and `steps`.
-- A step does one thing: `key`, `type`, `click`, `move`, `drag`, `wheel`, `wait`, `shot`, `clipboard`, `exec`, `restart`, `repeat`, or `burst`.
+- A step does one thing: `key`, `type`, `click`, `move`, `drag`, `wheel`, `wait`, `resize`, `shot`, `remember`, `same_as`, `clipboard`, `exec`, `restart`, `repeat`, or `burst`.
 - Each scenario starts a fresh copy of the application in its own temporary working directory, `${workdir}`. `HOME` and the XDG directories point inside it and start empty, so the application starts with no saved settings. Ship input files with `app.fixtures`.
-- Positions are window coordinates: pixels from the top-left corner of the window's content, at the `size` you gave.
+- Positions are window coordinates: pixels from the top-left corner of the window's content, at its current logical size.
 - `kago fmt calc.kago.yaml` prints the spec in canonical form, and `kago fmt --resolved` shows each scenario with the defaults written out.
 
 The input steps, positions that differ by display, and fixtures are in references/minimal.md.
@@ -73,7 +73,7 @@ Never add `wait: {delay: ...}` to make a flaky step pass. Wait for something you
 | `4` | execution error: the application or its window did not appear, a wait timed out, a dependency is missing |
 | `5` | internal error: a bug in kago |
 
-- The console names the scenario, the step and why it failed. For a screenshot it lists the approved, actual and diff images under `.kago/<scenario>/`. Look at all three before you change anything.
+- The console names the scenario, the step and why it failed. For a failed comparison it lists the approved or reference image, the actual capture and the diff under `.kago/<scenario>/`. Look at all three before you change anything.
 - An error carries a code such as `KGO2002`. `kago explain KGO2002` says what it means and what to change. All codes: https://nao1215.github.io/kago/diagnostics/.
 - `.kago/report.html` shows every step with the screen before and after it.
 - A failed step leaves a flight recording in `.kago/<scenario>/NNN-flight/`: the driver calls, the changes the driver reported and every changed frame, from the start of the step before. It shows whether an input reached the window and when the screen moved.

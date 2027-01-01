@@ -73,7 +73,25 @@ steps:
   - shot: third-item-opened
 ```
 
-Positions are window coordinates, in pixels from the top-left corner of the window's content. To find one, approve a shot first and read the position off the approved image, which has the same size as `app.size`.
+Positions are window coordinates, in pixels from the top-left corner of the window's content. Read the position from a shot of the current layout, accounting for the display scale.
+
+## Resize and compare views
+
+Use `resize: [420, 620]` to change the subject's client size in logical pixels. Each dimension must fit inside `app.size`. The step waits for the new size and for settling. A restart restores the original size. Keep subject inputs inside the current size, including on later iterations of a repeat.
+
+To check that a view returns intact, capture it with `remember`, verify the intermediate screen, then use `same_as`.
+
+<!-- verify: part -->
+```yaml
+steps:
+  - remember: list
+  - key: enter
+  - shot: preview
+  - key: esc
+  - same_as: list
+```
+
+`same_as` uses the latest actual capture from an earlier `remember` or `shot` in this scenario attempt. They share a namespace and accept the same masks and thresholds. Only a `shot` creates an approved image or supplies `wait.screen`.
 
 ## Files the application reads
 

@@ -7,6 +7,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `resize` changes the main window's client size during a scenario and waits for the new layout to settle. Each dimension can grow back up to its launch value.
+- `remember` captures a view without an approved image. `same_as` compares the current view with an earlier `remember` or `shot` from the same run, including during `snapshot update`.
+
 ## [0.17.1] - 2026-12-31
 
 ### Fixed

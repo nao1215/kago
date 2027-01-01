@@ -101,6 +101,28 @@ In GitHub Actions, [setup-kago](https://github.com/nao1215/setup-kago) installs 
 
 GUI applications draw asynchronously, so kago waits after launch and after every input until the window stops changing. An application that can say when it is busy, as rosier does with its busy file, tells kago more precisely through `app.idle`. A step can also change what the application sees while it runs: `exec` runs a host command in the scenario workdir, `restart` starts the application again in the same workdir, and `wait: {output: ...}` waits for text the application prints. `quit` asks the application to exit cleanly when the scenario ends, which keeps coverage data and saved state; without it kago closes the windows, then sends SIGTERM, then SIGKILL, and reports the forced stop.
 
+## Check what survives a resize
+
+Shrink the main window after a search, then restore it and check that the results look as they did before. Here the application starts at `app.size: [960, 720]`.
+
+<!-- verify: part -->
+```yaml
+app: {size: [960, 720]}
+steps:
+  - key: cmdorctrl-f
+  - type: sunset
+  - wait: {screen: results}
+  - shot: results
+  - resize: [420, 620]
+  - shot: narrow-results
+  - resize: [960, 720]
+  - same_as: results
+```
+
+`resize` sets the client size in logical pixels and waits for the screen to settle. Each dimension can grow back up to its launch value. `same_as` compares with the actual capture from this run, even during `snapshot update`. Use `remember: results` in place of the first shot when the contents vary between runs and you need no approved image. In that case, use another readiness signal in place of `wait.screen`, which needs a shot.
+
+See the [guide to comparing views](https://nao1215.github.io/kago/getting-started/#compare-two-views-in-one-run) and the [wxPython example](./e2e/crossplatform/wx-resize.kago.yaml).
+
 ## Positions that differ by display
 
 When the application's content sits at another position on one display, for example because sway draws the window frame that the application draws itself under X11, define the offset once in `vars` (or in a file shared by `vars_from`) and use it in `click`, `move`, `drag`, `wheel` and `masks`:
@@ -146,7 +168,7 @@ The specs are in [e2e/thirdparty](./e2e/thirdparty). [rosier.yml](./.github/work
 | Command | What it does |
 |---|---|
 | `kago run [paths]` | Run `*.kago.yaml` files; directories are searched recursively |
-| `kago snapshot update [paths]` | Run and approve the captured screenshots |
+| `kago snapshot update [paths]` | Run and approve each `shot`. A failed `same_as` still fails the run |
 | `kago fmt [paths]` | Print specs in canonical form |
 | `kago explain CODE` | Describe a diagnostic such as `KGO4002` and how to fix it |
 

@@ -44,7 +44,7 @@ steps:
 
 ## Let the application say when it is busy
 
-An application you can change can write its state to a file. With `app.idle`, kago waits for the file before the first step, before every input and before every shot, which is more precise than watching pixels:
+An application you can change can write its state to a file. With `app.idle`, kago waits for the file before the first step, before every input, resize, shot, remember and same_as, which is more precise than watching pixels:
 
 <!-- verify: part -->
 ```yaml
