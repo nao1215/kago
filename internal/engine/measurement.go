@@ -19,7 +19,7 @@ func (e *execution) recordedInput(ctx context.Context, s spec.Step, trace *resul
 	if err != nil {
 		return err
 	}
-	file, err := e.recordFile(s.Record.Until)
+	file, err := e.recordFile(ctx, s.Record.Until)
 	if err != nil {
 		return err
 	}
@@ -102,7 +102,7 @@ func (e *execution) recordEnd(ctx context.Context, s spec.Step, before *image.RG
 
 // recordFile starts watching the file of a file until before the recorded
 // input is delivered, so no write after the input is missed.
-func (e *execution) recordFile(until *spec.Until) (*fileWait, error) {
+func (e *execution) recordFile(ctx context.Context, until *spec.Until) (*fileWait, error) {
 	if until == nil || spec.Wait(*until).Condition() != spec.ConditionFile {
 		return nil, nil
 	}
@@ -112,5 +112,5 @@ func (e *execution) recordFile(until *spec.Until) (*fileWait, error) {
 	if err != nil {
 		return nil, err
 	}
-	return newFileWait(e.work, p, true)
+	return openFileWait(ctx, e.work, p, true)
 }

@@ -210,6 +210,7 @@ func TestIdleTransitions(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "ready")
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+	start := time.Now()
 	res := make(chan error, 1)
 	go func() {
 		_, err := waitFile(ctx, testWorkdir(t, path), spec.Idle{File: path, Equals: new("idle"), StableFor: dur("30ms"), Timeout: dur("500ms")}.Probe())
@@ -218,19 +219,28 @@ func TestIdleTransitions(t *testing.T) {
 	if err := os.WriteFile(path, []byte("busy"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	type writeResult struct {
+		at  time.Time
+		err error
+	}
+	written := make(chan writeResult, 1)
+	scheduled := time.Now()
 	timer := time.AfterFunc(40*time.Millisecond, func() {
-		resultErr := os.WriteFile(path, []byte("idle\n"), 0600)
-		if resultErr != nil {
+		err := os.WriteFile(path, []byte("idle\n"), 0600)
+		written <- writeResult{time.Now(), err}
+		if err != nil {
 			cancel()
 		}
 	})
 	defer timer.Stop()
-	start := time.Now()
-	if err := <-res; err != nil {
-		t.Fatal(err)
+	err := <-res
+	returned := time.Now()
+	write := <-written
+	if err != nil || write.err != nil {
+		t.Fatalf("idle write finished at %s: %v, wait returned at %s: %v", write.at.Sub(start), write.err, returned.Sub(start), err)
 	}
-	if time.Since(start) < 60*time.Millisecond {
-		t.Fatal("ready hold duration not honored")
+	if returned.Sub(scheduled) < 60*time.Millisecond {
+		t.Fatalf("ready hold duration not honored: idle write finished at %s, wait returned at %s", write.at.Sub(start), returned.Sub(start))
 	}
 	if _, err := waitFile(ctx, testWorkdir(t, path), spec.Idle{File: path, Equals: new("busy"), Timeout: dur("40ms"), StableFor: dur("10ms")}.Probe()); err == nil {
 		t.Fatal("wrong file content accepted")
@@ -364,7 +374,7 @@ func TestFileWaitAfterInputRequiresChange(t *testing.T) {
 			if test.hold != "" {
 				probe.StableFor = dur(test.hold)
 			}
-			w, err := newFileWait(testWorkdir(t, path), probe.Probe(), true)
+			w, err := openFileWait(t.Context(), testWorkdir(t, path), probe.Probe(), true)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -651,7 +661,7 @@ func TestObserveAddsNoWatchForItsOwnFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	idle := "idle"
-	w, err := newFileWait(testWorkdir(t, dir), spec.Probe{Scope: "app.idle", Path: path, Equals: &idle, Hold: time.Second, Timeout: time.Second}, false)
+	w, err := openFileWait(t.Context(), testWorkdir(t, dir), spec.Probe{Scope: "app.idle", Path: path, Equals: &idle, Hold: time.Second, Timeout: time.Second}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -674,7 +684,7 @@ func TestRewatchAddsADirectoryOnce(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "state", "busy")
-	w, err := newFileWait(testWorkdir(t, dir), spec.Probe{Scope: "app.idle", Path: path, Hold: time.Second, Timeout: time.Second}, false)
+	w, err := openFileWait(t.Context(), testWorkdir(t, dir), spec.Probe{Scope: "app.idle", Path: path, Hold: time.Second, Timeout: time.Second}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -687,7 +697,7 @@ func TestRewatchAddsADirectoryOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.state.probe.Path = filepath.Join(dir, "busy")
-	if err := w.watch(); err != nil {
+	if err := w.watch(t.Context()); err != nil {
 		t.Errorf("a watched directory was added again: %v", err)
 	}
 	if err := w.observe(context.Background(), fsnotify.Event{Name: dir, Op: fsnotify.Create}); err != nil {

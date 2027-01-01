@@ -151,6 +151,7 @@ e2e-macos:
 	$(GO) build $(BUILD_FLAGS) -o bin/kago ./cmd/kago
 	$(GO) build -o bin/kago-testapp ./internal/dev/testapp
 	KAGO_TESTAPP=$(CURDIR)/bin/kago-testapp $(GO) test -count=1 $(E2E_TEST_FLAGS) ./internal/driver/macos ./internal/cli ./internal/process $(E2E_TEST_ARGS)
+	$(GO) test -v -count=1 -run '^Test(FileWait|Observe|Idle|ProbeHeld)' $(E2E_TEST_FLAGS) ./internal/engine $(E2E_TEST_ARGS)
 	rm -rf '$(MACOS_ARTIFACTS)/driver' && mkdir -p '$(MACOS_ARTIFACTS)/driver'
 	sed 's|command: kago-testapp|command: $(CURDIR)/bin/kago-testapp|' e2e/driver.kago.yaml > '$(MACOS_ARTIFACTS)/driver/driver.kago.yaml'
 	cp e2e/displays.kago-vars.yaml '$(MACOS_ARTIFACTS)/driver/'
