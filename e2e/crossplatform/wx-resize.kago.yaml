@@ -1,0 +1,29 @@
+# Identical on X11, Wayland, Windows and macOS. No approved images needed.
+version: '1'
+suite: {name: wx-resize}
+app:
+  command: ${env:PYTHON} wx_resize.py
+  cwd: ${specdir}
+  size: [800, 600]
+  timeout: 15s
+settling: {stable_for: 200ms, timeout: 10s}
+scenarios:
+- name: resize-results
+  steps:
+  - click: [120, 30]
+  - type: sunset
+  - resize: [420, 360]
+  - wait: {output: 'size 420x360 query sunset'}
+  # Row four holds item 4 in the narrow layout and items 7 and 8 in the wide one.
+  - click: [120, 228]
+  - wait: {output: 'selected sunset 4'}
+  - resize: [800, 600]
+  - wait: {output: 'size 800x600 query sunset selected 4'}
+  - wheel: [120, 228, 1]
+  - wait: {output: 'scrolled to 3'}
+  - remember: {name: scrolled, threshold: {channel: 0, percent: 0}}
+  - key: enter
+  - wait: {output: 'detail 4'}
+  - key: esc
+  - wait: {output: 'closed detail'}
+  - same_as: scrolled

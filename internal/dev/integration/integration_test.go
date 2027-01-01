@@ -742,7 +742,7 @@ func TestHeadlessExec(t *testing.T) {
 		for _, name := range []string{"DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "LC_ALL", "TZ"} {
 			t.Setenv(name, "kago-host")
 		}
-		if _, r := run(t, `{command: 'env | grep kago-host && exit 1; test "$LANG$TZ" = C.UTF-8UTC && test -n "$DISPLAY$WAYLAND_DISPLAY"', shell: true}`); r.Error != "" {
+		if _, r := run(t, `{command: 'env | grep "=kago-host$" && exit 1; test "$LANG$TZ" = C.UTF-8UTC && test -n "$DISPLAY$WAYLAND_DISPLAY"', shell: true}`); r.Error != "" {
 			t.Fatal(r.Error)
 		}
 	})
