@@ -29,6 +29,8 @@ type selection struct {
 	// selected when explicit is set.
 	window   xproto.Window
 	explicit bool
+	// size is the current subject client size in logical pixels.
+	size [2]int
 	// sized records the subjects kago placed and sized.
 	sized map[xproto.Window]bool
 	// captured is the window the last capture addressed.

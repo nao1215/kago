@@ -30,6 +30,7 @@ var defaults = map[string]map[string]any{
 	"Threshold": {"channel": defaultChannel, "percent": defaultPercent},
 	"Step":      {"button": "left", "times": 1},
 	"Shot":      {"allow_blank": false},
+	"Remember":  {"allow_blank": false},
 }
 
 // Defaults returns the schema default of each omitted key, by scope and key.

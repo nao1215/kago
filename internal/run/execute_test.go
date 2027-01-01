@@ -28,6 +28,7 @@ type stillDriver struct{ changes chan struct{} }
 func (*stillDriver) Exec(context.Context, driver.App) ([]byte, error) { return nil, nil }
 
 func (d *stillDriver) Launch(context.Context, driver.App) error       { return nil }
+func (d *stillDriver) Resize(context.Context, int, int) error         { return errors.ErrUnsupported }
 func (d *stillDriver) Input(context.Context, gui.Input) error         { return nil }
 func (d *stillDriver) AwaitInputRead(context.Context) error           { return nil }
 func (d *stillDriver) ActiveClient() uint64                           { return 0 }
@@ -327,5 +328,19 @@ func TestStaleFrameRequiresUninterruptedEvidence(t *testing.T) {
 				t.Fatalf("unexpected result %+v", r)
 			}
 		})
+	}
+}
+
+func TestSameAsPerAttempt(t *testing.T) {
+	const steps = "  - key: left\n  - remember: page\n  - key: enter\n  - same_as: page\n"
+	j, options := approvedJob(t, steps, []byte{0, 0})
+	r := runScenario(t.Context(), j, frameAttempts(t, []byte{10, 150}, []byte{240, 240}), options, Policy{Retries: 1})
+	if !r.Flaky || r.Attempts != 2 || r.Error != "" || r.Passes != 1 {
+		t.Fatal(r)
+	}
+	j, options = approvedJob(t, steps, []byte{0, 0})
+	r = runScenario(t.Context(), j, frameAttempts(t, []byte{10, 10}, []byte{240, 240}), options, Policy{Repeat: 2})
+	if r.Flaky || r.Passes != 2 || r.Error != "" {
+		t.Fatal(r)
 	}
 }

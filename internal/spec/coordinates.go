@@ -210,7 +210,8 @@ type coordinateKey struct {
 	// owner is the decoded object errors are located at.
 	owner any
 	// size is the client size an input to the subject must stay inside; nil otherwise.
-	size []int
+	size    []int
+	resized bool
 }
 
 // check applies the checks an integer in the key's place gets.
@@ -219,7 +220,7 @@ func (k coordinateKey) check() error {
 		return err
 	}
 	if k.size != nil {
-		return validatePoints(k.lists[0], k.size)
+		return validatePoints(k.lists[0], k.size, k.resized)
 	}
 	return nil
 }
@@ -243,9 +244,10 @@ func (s *Spec) eachCoordinateKey(visit func(coordinateKey) error) error {
 		if scenario.Settling != nil && scenario.Settling.Masks != nil {
 			err = visit(masksKey(scenario.Settling.Masks, scenario.Settling))
 		}
-		size := s.Resolve(*scenario).App.Size
-		for step := range EachStep(scenario.Steps) {
+		initial := s.Resolve(*scenario).App.Size
+		for step, size := range sizedSteps(scenario.Steps, initial) {
 			for _, k := range step.coordinateKeys(size) {
+				k.resized = [2]int(size) != [2]int(initial)
 				if err == nil {
 					err = visit(k)
 				}
@@ -259,7 +261,7 @@ func (s *Spec) eachCoordinateKey(visit func(coordinateKey) error) error {
 }
 
 // coordinateKeys lists the coordinate keys of the step: its pointer input
-// and the masks of its wait, its record's until and its shot.
+// and the masks of its wait, its record's until and its capture.
 func (s *Step) coordinateKeys(size []int) []coordinateKey {
 	var keys []coordinateKey
 	if key, points := s.pointerAction(); key != "" {
@@ -275,8 +277,8 @@ func (s *Step) coordinateKeys(size []int) []coordinateKey {
 			keys = append(keys, masksKey(w.Masks, w))
 		}
 	}
-	if s.Shot != nil && s.Shot.Masks != nil {
-		keys = append(keys, masksKey(s.Shot.Masks, s.Shot))
+	if capture := s.CaptureSettings(); capture != nil && capture.Masks != nil {
+		keys = append(keys, masksKey(capture.Masks, capture))
 	}
 	return keys
 }
@@ -379,4 +381,46 @@ func usedVars(used map[string]int) string {
 		names[i] = fmt.Sprintf("%s = %d", name, used[name])
 	}
 	return " (" + strings.Join(names, ", ") + ")"
+}
+
+// validatePoints keeps every known input position inside the client area of
+// size; a wheel's third value counts notches.
+func validatePoints(points []Coordinate, size []int, resized bool) error {
+	n := len(points)
+	if n == 3 {
+		n = 2
+	}
+	for i := range n {
+		if points[i].known() && points[i].Value >= size[i%2] {
+			source := "app.size"
+			if resized {
+				source = "resize"
+			}
+			return fmt.Errorf("input coordinate outside client area: %s %d is not below %s [%d, %d]", [2]string{"x", "y"}[i%2], points[i].Value, source, size[0], size[1])
+		}
+	}
+	return nil
+}
+
+// validateSizes checks known coordinates on every pass and ensures a
+// repeated subject shot always describes one size of approved image.
+func validateSizes(steps []Step, initial []int) error {
+	shots := map[string][2]int{}
+	for step, size := range sizedSteps(steps, initial) {
+		if step.Window == gui.Active {
+			continue
+		}
+		if key, points := step.pointerAction(); key != "" {
+			if err := validatePoints(points, size, [2]int(size) != [2]int(initial)); err != nil {
+				return at(step, err)
+			}
+		}
+		if shot := step.Shot; shot != nil {
+			if prev, seen := shots[shot.Name]; seen && prev != [2]int(size) {
+				return at(step, fmt.Errorf("repeated shot %s has multiple client sizes: %v and %v", shot.Name, prev, size))
+			}
+			shots[shot.Name] = [2]int(size)
+		}
+	}
+	return nil
 }

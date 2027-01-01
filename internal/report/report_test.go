@@ -137,3 +137,16 @@ func dur(text string) spec.Duration {
 	}
 	return d
 }
+
+func TestReferenceLabel(t *testing.T) {
+	dir := t.TempDir()
+	r := result.Result{Steps: []result.Trace{{Reference: "before.png", Actual: "after.png", Diff: "diff.png"}}}
+	if err := Write(dir, []result.Result{r}); err != nil {
+		t.Fatal(err)
+	}
+	// #nosec G304 -- The report is inside the test-owned directory.
+	data, err := os.ReadFile(filepath.Join(dir, "report.html"))
+	if err != nil || !strings.Contains(string(data), `href="before.png">Reference</a>`) || strings.Contains(string(data), ">Approved</a>") {
+		t.Fatalf("reference labeled as an approval: %s, %v", data, err)
+	}
+}

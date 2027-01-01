@@ -296,3 +296,40 @@ func TestOutputWait(t *testing.T) {
 		}
 	}
 }
+
+func TestSubjectSizeAndCaptureNames(t *testing.T) {
+	for steps, want := range map[string]string{
+		"{resize: [0, 1]}":                                                   "dimensions",
+		"{resize: [1, 0]}":                                                   "dimensions",
+		"{resize: [321, 1]}":                                                 "exceeds app.size",
+		"{resize: [1, 241]}":                                                 "exceeds app.size",
+		"{resize: [1, 1], window: active}":                                   "subject",
+		"{resize: [1, 1], record: a}":                                        "requires input",
+		"{resize: [1, 1], after_input: false}":                               "requires input",
+		"{resize: [1, 1], stable_for: 1s}":                                   "requires input",
+		"{burst: [{resize: [1, 1]}]}":                                        "resize",
+		"{resize: [1, 1]}, {click: [1, 0]}":                                  "outside client area",
+		"{resize: [10, 10]}, {burst: [{drag: [0, 0, 9, 10]}]}":               "outside client area",
+		"{repeat: {count: 2, steps: [{move: [20, 0]}, {resize: [20, 30]}]}}": "outside client area",
+		"{resize: [1, 1], window: subject}, {click: [0, 0]}, {resize: [120, 80]}, {wheel: [119, 79, 1]}, {resize: [320, 240]}, {click: [319, 239]}": "",
+		"{resize: [1, 1]}, {click: [20, 30], window: active}, {restart: {}}, {click: [319, 239]}":                                                   "",
+		"{repeat: {count: 2, steps: [{shot: a}, {resize: [20, 30]}]}}":                                                                              "multiple client sizes",
+		"{repeat: {count: 2, steps: [{shot: a, window: active}, {resize: [20, 30]}]}}":                                                              "",
+		"{repeat: {count: 2, steps: [{resize: [20, 30]}, {shot: a}, {restart: {}}]}}":                                                               "",
+		"{remember: a}, {shot: a}":                                   "duplicate",
+		"{shot: a}, {remember: a}":                                   "duplicate",
+		"{remember: a}, {remember: a}":                               "duplicate",
+		"{same_as: missing}":                                         "earlier",
+		"{same_as: a}, {remember: a}":                                "earlier",
+		"{same_as: a}, {shot: a}":                                    "earlier",
+		"{remember: a}, {wait: {screen: a}}":                         "names no shot",
+		"{remember: a}, {restart: {}}, {same_as: a, window: active}": "",
+		"{repeat: {count: 2, steps: [{remember: a}, {same_as: a}, {resize: [20, 30]}]}}": "",
+	} {
+		source := strings.Replace(minimalSpec, "steps:\n      - shot: initial", "steps: ["+steps+"]", 1)
+		_, err := Parse("subject.kago.yaml", []byte(source))
+		if (err == nil) != (want == "") || err != nil && !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: want %q, got %v", steps, want, err)
+		}
+	}
+}

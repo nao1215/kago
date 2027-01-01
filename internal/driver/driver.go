@@ -36,6 +36,9 @@ type Driver interface {
 	// returns its combined output once it exited. When the context ends
 	// first, Exec stops the command and the processes it started.
 	Exec(context.Context, App) ([]byte, error)
+	// Resize sets the subject client size in logical pixels, confirms the
+	// result and keeps that size for replacement subjects until Launch.
+	Resize(ctx context.Context, width, height int) error
 	// Input delivers one action to the discovered window.
 	Input(context.Context, gui.Input) error
 	// SetClipboard replaces what the clipboard of the display holds, as a

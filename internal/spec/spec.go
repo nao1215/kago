@@ -69,7 +69,7 @@ type App struct {
 	// Size is the logical client width and height.
 	Size []int
 	// Idle is an optional probe on a file the application writes while it
-	// is idle; it gates the first step, every input and every shot.
+	// is idle; it gates launch, inputs, resizes and checkpoints.
 	Idle *Idle
 	// Quit asks the application to exit cleanly when the scenario ends.
 	Quit *Quit

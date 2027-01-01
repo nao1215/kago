@@ -593,7 +593,7 @@ func TestStaleEvidencePreservesCaptureSchedule(t *testing.T) {
 		suite.Settling.Timeout = dur("5.5ms")
 		fake := newFake()
 		defer close(fake.changes)
-		e := execution{suite: suite, app: suite.App,
+		e := execution{suite: suite, app: suite.App, frames: frames{size: [2]int(suite.App.Size)},
 			settling: suite.Settling.Settle(), evidence: evidence{dir: options.Artifacts},
 			images: newApprovedImages(t.TempDir(), t.TempDir(), false)}
 		d := &captureSchedule{Driver: fake, start: time.Now()}

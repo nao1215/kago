@@ -31,7 +31,7 @@ scenarios:
 kago snapshot update calc.kago.yaml
 ```
 
-This runs the spec and writes every screenshot next to it, under `__screens__/<platform>/<scenario>/<shot>.png`:
+This runs the spec and writes each `shot` next to it, under `__screens__/<platform>/<scenario>/<shot>.png`:
 
 ```text
 __screens__/linux-x11-720x720/add/result.png
@@ -89,6 +89,59 @@ steps:
 
 A burst holds only `key`, `type`, `click`, `move`, `drag` and `wheel` inputs, with their `button`, `times` and `mods`.
 
+## Resize the main window
+
+Start a viewer at 960 by 720, type a search and check its narrow layout. Then restore the launch size and compare the view with the results captured before the change.
+
+<!-- verify: spec -->
+```yaml
+version: "1"
+app:
+  command: myviewer
+  size: [960, 720]
+scenarios:
+  - name: narrow-search
+    steps:
+      - key: cmdorctrl-f
+      - type: sunset
+      - wait: {screen: results}
+      - shot: results
+      - resize: [420, 620]
+      - shot: narrow-results
+      - resize: [960, 720]
+      - same_as: results
+```
+
+`resize` takes the width and height of the subject's client area in logical pixels, excluding the title bar. Both must be positive and within the corresponding dimensions of `app.size`. A later resize can enlarge the window again. A replacement subject gets the current size, and `restart` restores the launch size.
+
+kago waits for the application to read outstanding input and for `app.idle` when configured. It allows `app.timeout` for the size change and waits for `settling` afterwards. A window that refuses the size fails that step with KGO4005. The step applies only to the subject and takes no `window: active`, `record`, `after_input` or `stable_for`. Keep it outside a `burst`.
+
+Positions must fit the current client area on every pass through a `repeat`. A repeated subject `shot` must always have the same dimensions. The approved image directory uses the launch size throughout. On X11 the narrow image above measures 420 by 620 and lives at `__screens__/linux-x11-960x720/narrow-search/narrow-results.png`.
+
+## Compare two views in one run
+
+When the contents of a list change between runs, capture a reference with `remember`. Check that the detail view actually opened before comparing the restored list. Otherwise a missed Enter could leave both captures identical.
+
+<!-- verify: part -->
+```yaml
+steps:
+  - wheel: [300, 400, 5]
+  - remember:
+      name: scrolled
+      masks: [[700, 0, 100, 24]]
+      threshold: {channel: 0, percent: 0}
+  - key: enter
+  - shot: preview
+  - key: esc
+  - same_as: scrolled
+```
+
+Only `preview` needs approval. The short form `remember: scrolled` uses the same defaults as `shot`. Both accept `name`, `masks`, `threshold` and `allow_blank`. The two zeros above require an exact match outside the mask. Both `remember` and `same_as` wait for `app.idle` and accept `window: active` for a dialog.
+
+`same_as` takes the name of an earlier `remember` or `shot` in this scenario and uses its most recent actual capture, masks and threshold. Give each definition a unique name. A `repeat` refreshes the reference each time it executes the definition. References survive `restart` and expire with the scenario attempt, so retries and `--repeat` start fresh.
+
+Different image dimensions fail the comparison. The trace links the reference, actual and difference images. Even `snapshot update` checks `same_as`, and neither comparison step creates an approved image. Only `shot` defines an image for `wait.screen`.
+
 ## Positions that differ by display
 
 The same application can put its content at different positions on different displays. Under sway the compositor draws the window frame, so an application that draws its own 36 px title bar under X11 leaves it out, and everything near the top of the window moves up 36 px. Define the offset once in `vars` and use it in positions and masks instead of writing a spec per display:
@@ -138,7 +191,7 @@ steps:
 
 ## Let the application say when it is busy
 
-An application you can change can write its state to a file. With `app.idle`, kago waits for that file before the first step, before every input and before every screenshot:
+An application you can change can write its state to a file. With `app.idle`, kago waits for that file before the first step, before every input, resize and screenshot:
 
 <!-- verify: part -->
 ```yaml

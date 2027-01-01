@@ -181,10 +181,15 @@ jobs:
       - name: Compare with the approved images
         if: ${{ !inputs.approve }}
         run: bin/kago run --keep-shots --artifacts-dir "$RUNNER_TEMP/kago" e2e/crossplatform
+      - name: Check lost scroll position and comparison evidence
+        run: python e2e/crossplatform/check_resize.py
       # The clipboard of a Wayland session has no X server behind it.
-      - name: Paste under sway
+      - name: Paste and resize under sway
         if: ${{ !inputs.approve && runner.os == 'Linux' }}
-        run: bin/kago run --display wayland --keep-shots --artifacts-dir "$RUNNER_TEMP/kago-wayland" e2e/crossplatform/clipboard.kago.yaml
+        run: |
+          bin/kago run --display wayland --keep-shots --artifacts-dir "$RUNNER_TEMP/kago-wayland" e2e/crossplatform/clipboard.kago.yaml
+          bin/kago run --display wayland --artifacts-dir "$RUNNER_TEMP/kago-resize" e2e/crossplatform/wx-resize.kago.yaml
+          python e2e/crossplatform/check_resize.py --display wayland
       - name: Approve new images
         if: ${{ inputs.approve }}
         run: bin/kago snapshot update --keep-shots --artifacts-dir "$RUNNER_TEMP/kago" e2e/crossplatform

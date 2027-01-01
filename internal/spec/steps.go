@@ -41,6 +41,12 @@ type Step struct {
 	Mods []gui.Modifier `json:"mods,omitempty"`
 	// Wait selects one waiting contract.
 	Wait *Wait `json:"wait,omitempty"`
+	// Resize sets the subject's logical client width and height.
+	Resize []int `json:"resize,omitempty"`
+	// Remember names a capture for comparison in this execution.
+	Remember *Remember `json:"remember,omitempty"`
+	// SameAs compares with a previous remember or shot.
+	SameAs string `json:"same_as,omitempty"`
 	// Shot compares or approves a frame.
 	Shot *Shot `json:"shot,omitempty"`
 	// Exec runs a command on the host while the application keeps running.
@@ -78,16 +84,28 @@ func (s Step) Input() gui.Input {
 	return in
 }
 
-// Shot identifies a baseline and optional comparison overrides.
+// Shot identifies a capture and optional comparison overrides.
 type Shot struct {
 	// AllowBlank permits a uniform capture or an entirely transparent approved image.
 	AllowBlank bool `json:"allow_blank,omitempty"`
-	// Name identifies the approved PNG.
+	// Name identifies the capture within the scenario.
 	Name string `json:"name,omitempty"`
 	// Masks contains ignored [x,y,width,height] rectangles.
 	Masks Rectangles `json:"masks,omitempty"`
 	// Threshold overrides suite comparison settings.
 	Threshold Threshold `json:"threshold,omitempty"`
+}
+
+// Remember takes the same comparison settings as Shot without approving an image.
+type Remember Shot
+
+// CaptureSettings returns the settings of a shot or remember definition,
+// or nil for a step that defines no capture.
+func (s Step) CaptureSettings() *Shot {
+	if s.Remember != nil {
+		return (*Shot)(s.Remember)
+	}
+	return s.Shot
 }
 
 // Restart is a restart step: kago ends the application as it does when the
@@ -185,4 +203,50 @@ func eachStep(steps []Step, yield func(*Step) bool) bool {
 		}
 	}
 	return true
+}
+
+// sizedSteps visits steps in execution order with the subject size in force.
+// Call only after walkSteps has checked the expansion limit.
+func sizedSteps(steps []Step, initial []int) iter.Seq2[*Step, []int] {
+	return func(yield func(*Step, []int) bool) {
+		size := initial
+		for _, step := range expandedRefs(steps) {
+			switch {
+			case step.Resize != nil:
+				size = step.Resize
+			case step.Restart != nil:
+				size = initial
+			}
+			if !yield(step, size) {
+				return
+			}
+			for i := range step.Burst {
+				if !yield((*Step)(&step.Burst[i]), size) {
+					return
+				}
+			}
+		}
+	}
+}
+
+// validateCapture visits each definition once in written order. A repeat
+// always runs at least once, so even its first pass must have a reference.
+func validateCapture(step *Step, captures map[string]bool) error {
+	if name := step.SameAs; name != "" {
+		if _, ok := captures[name]; !ok {
+			return fmt.Errorf("same_as %s requires an earlier remember or shot in this scenario", name)
+		}
+	}
+	capture := step.CaptureSettings()
+	if capture == nil {
+		return nil
+	}
+	if shot, ok := captures[capture.Name]; ok {
+		if shot && step.Shot != nil {
+			return fmt.Errorf("duplicate shot %s", capture.Name)
+		}
+		return fmt.Errorf("duplicate shot or remember name %s", capture.Name)
+	}
+	captures[capture.Name] = step.Shot != nil
+	return nil
 }

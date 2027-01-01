@@ -83,7 +83,7 @@ func (s *session) fit(ctx context.Context, w appWindow) (appWindow, error) {
 		return w, err
 	}
 	if want := s.frameFor(w); want.Max.X > screen.W || want.Max.Y > screen.H {
-		return w, fmt.Errorf("a %dx%d client area with a %d point title bar at %v does not fit the %dx%d main display; macOS keeps windows on the screen, so choose a larger display mode", s.width, s.height, w.client.Min.Y-w.frame.Min.Y, frameOrigin, screen.W, screen.H)
+		return w, fmt.Errorf("a %dx%d client area with a %d point title bar at %v does not fit the %dx%d main display; macOS keeps windows on the screen, so choose a larger display mode", s.sel.size[0], s.sel.size[1], w.client.Min.Y-w.frame.Min.Y, frameOrigin, screen.W, screen.H)
 	}
 	f := fitter{list: s.listWindows, place: axPlace, want: s.frameFor}
 	w, err = f.run(ctx, w)
@@ -91,7 +91,7 @@ func (s *session) fit(ctx context.Context, w appWindow) (appWindow, error) {
 		return w, err
 	}
 	if err != nil {
-		return w, &gui.SizeError{Requested: [2]int{s.width, s.height}, Observed: [2]int{w.client.Dx(), w.client.Dy()}, Err: err}
+		return w, &gui.SizeError{Requested: s.sel.size, Observed: [2]int{w.client.Dx(), w.client.Dy()}, Err: err}
 	}
 	return w, nil
 }
@@ -157,7 +157,7 @@ func (f fitter) run(ctx context.Context, w appWindow) (appWindow, error) {
 // session's size under w's title bar.
 func (s *session) frameFor(w appWindow) image.Rectangle {
 	inset := w.client.Min.Y - w.frame.Min.Y
-	return image.Rectangle{Min: frameOrigin, Max: frameOrigin.Add(image.Pt(s.width, s.height+inset))}
+	return image.Rectangle{Min: frameOrigin, Max: frameOrigin.Add(image.Pt(s.sel.size[0], s.sel.size[1]+inset))}
 }
 
 // errLeftScreen reports that the window fit was sizing is gone or off screen.

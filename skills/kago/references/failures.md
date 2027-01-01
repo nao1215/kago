@@ -25,6 +25,8 @@ kago prints absolute paths; they are shortened here. Open the three images. The 
 - The actual image is right and the change was intended: approve it with `kago snapshot update calc.kago.yaml` and review the new image before you commit it.
 - The actual image was captured too early (a half-drawn window, a spinner, the screen before the input): the wait is wrong, not the image. See waiting.md.
 
+For a failed `same_as`, the Reference link opens the earlier capture in this run. Compare it with Actual and the difference. Verify that the application really returned to the same view at the same size. Running `snapshot update` still checks this comparison.
+
 ## A change that is too small to fail
 
 A shot passes when at most 0.05% of its pixels differ by more than 40 in any RGB channel. In a 720x720 window that is 259 pixels, and a one-digit change in a result field can stay under it: the calculator spec approved with `12+30=` passes with `12+31=`, because only 0.03% of the pixels differ. When a shot must catch a change that small, lower `percent` for that shot:
@@ -96,4 +98,4 @@ Use `--retry-failed stale-frame` for one retry of KGO1001. Kago saw input and a 
 
 ## In CI
 
-Screenshots depend on fonts, the Mesa version and the toolkit version, so approve them where they are compared. kago writes every captured screenshot to `.kago/__screens__/` in the same layout as the approved images. Upload `.kago` as an artifact, copy its `__screens__` over the approved ones, and review the diff. Details: https://nao1215.github.io/kago/ci/.
+Screenshots depend on fonts, the Mesa version and the toolkit version, so approve them where they are compared. kago copies each `shot` to `.kago/__screens__/` in the same layout as the approved images. Upload `.kago` as an artifact, copy its `__screens__` over the approved ones, and review the diff. Details: https://nao1215.github.io/kago/ci/.

@@ -148,6 +148,8 @@ type selection struct {
 	// the subject; selectedMark as subjectMark.
 	selected     win.HWND
 	selectedMark uint64
+	// size is the current subject client size in logical pixels.
+	size [2]int
 	// sized records the subjects kago placed and sized.
 	sized map[win.HWND]bool
 	// captured is the window the last capture addressed.
@@ -224,7 +226,7 @@ func (s *session) Launch(ctx context.Context, app driver.App) error {
 }
 
 func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
-	s.sel = selection{sized: map[win.HWND]bool{}}
+	s.sel = selection{size: [2]int{s.width, s.height}, sized: map[win.HWND]bool{}}
 	if app.WindowTitle != "" {
 		pattern, err := regexp.Compile(app.WindowTitle)
 		if err != nil {
@@ -436,4 +438,18 @@ func (s *session) raise(ctx context.Context, h win.HWND, tap bool) (refused, err
 		return nil, err
 	}
 	return attached, nil
+}
+
+// Resize fits the subject and waits for its client area to reach the requested size.
+func (s *session) Resize(ctx context.Context, width, height int) error {
+	return s.bounded(ctx, func(ctx context.Context) error {
+		if err := s.checkDPI(); err != nil {
+			return err
+		}
+		s.sel.selected = 0
+		return kit.Resize(&s.sel.size, &s.sel.sized, width, height, func() error {
+			_, err := s.target(ctx)
+			return err
+		})
+	})
 }

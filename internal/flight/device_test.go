@@ -23,6 +23,7 @@ func (f *fake) Input(_ context.Context, in gui.Input) error {
 	f.inputs = append(f.inputs, in)
 	return nil
 }
+func (f *fake) Resize(context.Context, int, int) error         { return nil }
 func (f *fake) AwaitInputRead(context.Context) error           { return errors.New("not read") }
 func (f *fake) SelectWindow(context.Context, gui.Window) error { return nil }
 func (f *fake) Changes() <-chan struct{}                       { return f.changes }
@@ -54,6 +55,12 @@ func TestWrapRecordsTheCallsWithoutTypedText(t *testing.T) {
 	}
 	if err := d.Input(ctx, gui.Input{Kind: gui.Click, Points: []int{3, 4}, Button: gui.Right, Count: 2, Modifiers: []gui.Modifier{"ctrl"}}); err != nil {
 		t.Fatal(err)
+	}
+	if err := d.Resize(ctx, 320, 240); err != nil {
+		t.Fatal(err)
+	}
+	if detail := eventsOf(r)["engine resize"].Detail; detail["width"] != 320 || detail["height"] != 240 {
+		t.Fatalf("resize: %v", detail)
 	}
 	if err := d.AwaitInputRead(ctx); err == nil {
 		t.Fatal("the driver's error was lost")

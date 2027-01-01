@@ -57,6 +57,11 @@ func (f *fakeDriver) SetClipboard(_ context.Context, c driver.Clipboard) error {
 	f.copied = append(f.copied, c)
 	return nil
 }
+func (f *fakeDriver) Resize(_ context.Context, width, height int) error {
+	f.frame = image.NewRGBA(image.Rect(0, 0, f.scale.Length(width), f.scale.Length(height)))
+	f.frame.SetRGBA(0, 0, color.RGBA{R: 255, A: 255})
+	return nil
+}
 func (f *fakeDriver) Input(_ context.Context, in gui.Input) error {
 	if in.Text == "red" {
 		f.frame = painted(color.RGBA{R: 255, A: 255})
@@ -622,7 +627,9 @@ func TestTraceCaptureDoesNotWaitForAHiddenWindow(t *testing.T) {
 // load makes the application busy for the work, and the inputs after it in
 // the burst arrive within that time. The burst is one step that settles once.
 func TestBurstSendsInputsWithoutWaiting(t *testing.T) {
-	work := 300 * time.Millisecond
+	// Long enough that -race on a slow runner still sends the rest within it:
+	// 300ms was once 399ms short.
+	work := time.Second
 	suite, options := readySpec(t)
 	suite.App.Idle.StableFor = dur("20ms")
 	suite.App.Idle.Timeout = dur("10s")

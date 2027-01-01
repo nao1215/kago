@@ -73,7 +73,7 @@ type jsonFailure struct {
 	Error string `json:"error,omitempty"`
 	// Code identifies a failure with a registered diagnostic.
 	Code string `json:"code,omitempty"`
-	// Artifacts lists the shot evidence of the failing step.
+	// Artifacts lists the comparison evidence of the failing step.
 	Artifacts []jsonArtifact `json:"artifacts,omitempty"`
 	// ChangedPercent is the changed share of a failed shot.
 	ChangedPercent *float64 `json:"changed_percent,omitempty"`

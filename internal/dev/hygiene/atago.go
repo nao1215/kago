@@ -218,6 +218,7 @@ var atagoCounterparts = map[string]string{
 // atagoExceptions lists kago keys that atago spells the same way with another
 // kind or meaning, and why kago keeps its own.
 var atagoExceptions = map[string]string{
+	"resize": "atago changes terminal columns and rows with an object. kago sets the subject window's client size in logical pixels with the same pair as app.size",
 	"size":   "atago's size is a file length in bytes; kago's size is the window's client [width, height]",
 	"window": "atago's window is the observation period of an images assertion; kago's window selects the subject or the active client for one step",
 	"text":   "atago's text is the content an assertion or a matcher reads; kago's text is what a clipboard step copies before the application pastes it",
@@ -256,6 +257,8 @@ var kagoOnly = map[string]string{
 	"wheel":        "GUI scrolling and zooming send wheel notches at a point; atago's terminal mouse events carry no notch count",
 	"allow_blank":  "a uniform GUI capture usually means the window has not painted yet, so kago rejects it unless the checkpoint declares the blank frame intended; text output has no such state",
 	"vars_from":    "terminal output has the same text on every system, so atago has no per-display values to share; GUI specs of one application share the coordinate offsets of each display, which one file beside the specs defines once for the whole suite",
+	"remember":     "a GUI test can capture the current view as a reference even when its content varies between executions",
+	"same_as":      "a GUI test can check that returning to a view restores its pixels by comparing two captures from one execution",
 	"shot":         "atago snapshots text; a GUI checkpoint captures the window as a PNG and compares it with an approved image under masks and thresholds",
 	"burst":        "atago's send writes its keys to a terminal in one go, and a terminal program reads them in order whenever it gets to them; kago settles after every GUI input, so input that reaches an application while it is still drawing, as a held key or fast typing does, needs a step that sends several inputs without settling between them",
 }

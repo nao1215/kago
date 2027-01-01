@@ -30,7 +30,7 @@ func TestFitWaitsForItsPlacement(t *testing.T) {
 	for delay := time.Duration(0); delay <= 60*time.Millisecond; delay += 5 * time.Millisecond {
 		h := slowWindow(t, delay)
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		s := &session{width: width, height: height}
+		s := &session{sel: selection{size: [2]int{width, height}}}
 		got, err := s.fit(ctx, h)
 		if err != nil || got != want {
 			cancel()
@@ -66,7 +66,7 @@ func TestFitReportsLogicalSizes(t *testing.T) {
 	h := slowWindow(t, 5*time.Second)
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
-	s := &session{width: 320, height: 240, scale: 125}
+	s := &session{sel: selection{size: [2]int{320, 240}}, scale: 125}
 	_, err := s.fit(ctx, h)
 	var size *gui.SizeError
 	if !errors.As(err, &size) {
@@ -245,4 +245,26 @@ func slowWindow(t *testing.T, delay time.Duration) win.HWND {
 		<-stopped
 	})
 	return h
+}
+
+// A custom frame can consume a different inset after relayout. Correct
+// both edges only once the new outer frame has landed and held.
+func TestResizeCustomFrameAt125(t *testing.T) {
+	s := &session{scale: 125, sel: selection{size: [2]int{420, 300}}}
+	want := s.clientArea()
+	if want.Size() != image.Pt(525, 375) {
+		t.Fatal(want)
+	}
+	p := placement{want: want, outer: want.Inset(-10)}
+	p.window, p.client = p.outer, p.outer.Inset(4)
+	if done, next := p.step(); done || next != nil {
+		t.Fatal("corrected an unsettled frame")
+	}
+	if done, next := p.step(); done || next == nil || *next != want.Inset(-4) {
+		t.Fatalf("adjusted frame: %v", next)
+	}
+	p.window, p.client = p.outer, want
+	if done, next := p.step(); !done || next != nil {
+		t.Fatal("adjusted frame did not settle")
+	}
 }

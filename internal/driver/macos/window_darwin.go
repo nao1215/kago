@@ -122,6 +122,8 @@ type selection struct {
 	subject uint32
 	// selected is the window a step selected with window: active, 0 for the subject.
 	selected uint32
+	// size is the current subject client size in logical pixels.
+	size [2]int
 	// sized records the subjects kago placed and sized.
 	sized map[uint32]bool
 	// committed is whether kago sent the subject input: until then the
@@ -193,7 +195,7 @@ func (s *session) Launch(ctx context.Context, app driver.App) error {
 }
 
 func (s *session) launch(ctx, timeout context.Context, app driver.App) error {
-	s.sel = selection{sized: map[uint32]bool{}}
+	s.sel = selection{size: [2]int{s.width, s.height}, sized: map[uint32]bool{}}
 	if app.WindowTitle != "" {
 		pattern, err := regexp.Compile(app.WindowTitle)
 		if err != nil {
@@ -393,4 +395,15 @@ func askSystemEvents(ctx context.Context, dir, statement string) error {
 // activate makes process pid the frontmost application.
 func activate(ctx context.Context, dir string, pid int) error {
 	return askSystemEvents(ctx, dir, "set frontmost of (first process whose unix id is "+strconv.Itoa(pid)+") to true")
+}
+
+// Resize fits the subject and waits for its client area to reach the requested size.
+func (s *session) Resize(ctx context.Context, width, height int) error {
+	return s.bounded(ctx, func(ctx context.Context) error {
+		s.sel.selected = 0
+		return kit.Resize(&s.sel.size, &s.sel.sized, width, height, func() error {
+			_, err := s.target(ctx)
+			return err
+		})
+	})
 }
