@@ -29,6 +29,6 @@ jobs:
       # Production code only (gosec skips tests by default); golangci-lint runs
       # gosec over the tests too. Suppress a finding with
       # `// #nosec G123 -- reason`, which both honor.
-      - uses: securego/gosec@e7685000124dacf6157870177d17bae6b10e4359 # v2.30.0 post-release action image fix
+      - uses: securego/gosec@c86fdfeb2a5213665d482b0debe0b44d586a8903 # v2.30.0 post-release action image fix
         with:
           args: "./..."
