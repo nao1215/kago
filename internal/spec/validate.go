@@ -127,11 +127,12 @@ func validateStepFields(s Step, app App, settling Settle) error {
 	if len(s.Mods) > 0 && !input.Kind.Pointer() {
 		return fmt.Errorf("mods require click, move, drag or wheel; hold modifiers of a key in its chord, as in key: ctrl-a")
 	}
-	// An active window has its own size, which the driver checks when the
-	// step selected it; app.size binds the subject only.
-	if key, points := s.pointerAction(); key != "" && s.Window != gui.Active {
-		if err := validatePoints(points, app.Size); err != nil {
-			return err
+	if s.Resize != nil {
+		if s.Window == gui.Active {
+			return fmt.Errorf("resize only applies to the subject")
+		}
+		if s.Resize[0] > app.Size[0] || s.Resize[1] > app.Size[1] {
+			return fmt.Errorf("resize [%d, %d] exceeds app.size [%d, %d]", s.Resize[0], s.Resize[1], app.Size[0], app.Size[1])
 		}
 	}
 	if (s.Button != "" || s.Times != 0) && s.Click == nil {
@@ -171,21 +172,6 @@ func validateSettlingOverride(s Step, settling Settle) error {
 	}
 	if settling.Of(s).Quiet > settling.Timeout {
 		return fmt.Errorf("stable_for on a step exceeds settling.timeout")
-	}
-	return nil
-}
-
-// validatePoints keeps every known input position inside the client area of
-// size; a wheel's third value counts notches.
-func validatePoints(points []Coordinate, size []int) error {
-	n := len(points)
-	if n == 3 {
-		n = 2
-	}
-	for i := range n {
-		if points[i].known() && points[i].Value >= size[i%2] {
-			return fmt.Errorf("input coordinate outside client area: %s %d is not below app.size [%d, %d]", [2]string{"x", "y"}[i%2], points[i].Value, size[0], size[1])
-		}
 	}
 	return nil
 }
@@ -234,17 +220,14 @@ func checkHold(scope string, stableFor, timeout time.Duration) error {
 // shots, screen waits naming a shot, record namespaces and rss_growth.
 func validateScenarioSteps(s Scenario, app App, settling Settle) error {
 	records := map[string]int{}
-	shots := map[string]bool{}
+	captures := map[string]bool{} // true for a shot, false for a remember
 	var screens []*Step
 	err := walkSteps(s.Steps, func(step *Step, times int) error {
 		if err := validateStep(step, app, settling); err != nil {
 			return err
 		}
-		if step.Shot != nil {
-			if shots[step.Shot.Name] {
-				return at(step, fmt.Errorf("duplicate shot %s", step.Shot.Name))
-			}
-			shots[step.Shot.Name] = true
+		if err := validateCapture(step, captures); err != nil {
+			return at(step, err)
 		}
 		if step.ScreenWait() != nil {
 			screens = append(screens, step)
@@ -258,9 +241,12 @@ func validateScenarioSteps(s Scenario, app App, settling Settle) error {
 		return err
 	}
 	for _, step := range screens {
-		if name := step.ScreenWait().Screen; !shots[name] {
+		if name := step.ScreenWait().Screen; !captures[name] {
 			return at(step, fmt.Errorf("wait.screen %s names no shot of this scenario; a screen wait compares with the approved image, masks and threshold of the shot of that name", name))
 		}
+	}
+	if err := validateSizes(s.Steps, app.Size); err != nil {
+		return err
 	}
 	if _, err := MetricNames(s); err != nil {
 		return err

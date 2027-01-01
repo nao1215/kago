@@ -13,6 +13,7 @@ command-metacharacter.kago.yaml KGO2002: command-metacharacter.kago.yaml:2: s: a
 command-missing.kago.yaml KGO2002: command-missing.kago.yaml:2: s: app.command is required
 coordinate-outside.kago.yaml KGO2002: coordinate-outside.kago.yaml:6: s: input coordinate outside client area: x 320 is not below app.size [320, 240]
 delay-timeout.kago.yaml KGO2002: delay-timeout.kago.yaml:6: s: wait.delay takes no timeout or stable_for; a fixed wait cannot time out or hold
+duplicate-remember.kago.yaml KGO2002: duplicate-remember.kago.yaml:7: s: duplicate shot or remember name a
 duplicate-scenario.kago.yaml KGO2002: duplicate-scenario.kago.yaml:6: duplicate scenario name "s"
 duplicate-shot.kago.yaml KGO2002: duplicate-shot.kago.yaml:8: s: duplicate shot a
 equals-without-file.kago.yaml KGO2002: equals-without-file.kago.yaml:6: s: wait.equals requires wait.file
@@ -31,12 +32,16 @@ ready-renamed.kago.yaml KGO2002: ready-renamed.kago.yaml:2: app.ready is app.idl
 record-until-delay.kago.yaml KGO2002: record-until-delay.kago.yaml:6: record.until takes file, screen or pixels; a delay observes no completion
 record-without-input.kago.yaml KGO2002: record-without-input.kago.yaml:6: s: record requires input
 record-without-settling.kago.yaml KGO2002: record-without-settling.kago.yaml:6: s: record: op measures through the input's automatic settling, which after_input: false turns off; add until
+resize-active.kago.yaml KGO2002: resize-active.kago.yaml:6: s: resize only applies to the subject
+resize-large.kago.yaml KGO2002: resize-large.kago.yaml:6: s: resize [321, 240] exceeds app.size [320, 240]
+resize-repeat.kago.yaml KGO2002: resize-repeat.kago.yaml:6: s: repeated shot a has multiple client sizes: [320 240] and [100 100]
 rss-growth-once.kago.yaml KGO2002: rss-growth-once.kago.yaml:5: s: rss_growth.record must name a record that runs at least twice
 rss-growth-until.kago.yaml KGO2002: rss-growth-until.kago.yaml:5: s: rss_growth.record names a record; until belongs on the recorded input
+same-as-forward.kago.yaml KGO2002: same-as-forward.kago.yaml:6: s: same_as a requires an earlier remember or shot in this scenario
 screen-without-shot.kago.yaml KGO2002: screen-without-shot.kago.yaml:7: s: wait.screen b names no shot of this scenario; a screen wait compares with the approved image, masks and threshold of the shot of that name
 settling-hold.kago.yaml KGO2002: settling-hold.kago.yaml:3: settling.stable_for exceeds settling.timeout
 size-missing.kago.yaml KGO2002: size-missing.kago.yaml:2: s: app.size is required: the window's content in logical pixels, such as size: [1280, 800]
-size-too-large.kago.yaml KGO2002: size-too-large.kago.yaml:2: size: app.size requires dimensions in 1..8192 and at most 32000000 pixels
+size-too-large.kago.yaml KGO2002: size-too-large.kago.yaml:2: size: requires dimensions in 1..8192 and at most 32000000 pixels
 step-stable-for-hold.kago.yaml KGO2002: step-stable-for-hold.kago.yaml:7: s: stable_for on a step exceeds settling.timeout
 step-stable-for-inherited-off.kago.yaml KGO2002: step-stable-for-inherited-off.kago.yaml:7: s: stable_for on a step sets the quiet interval of its automatic settling, which after_input: false turns off
 step-stable-for-recorded.kago.yaml KGO2002: step-stable-for-recorded.kago.yaml:6: s: record.until replaces the settling after this input; remove the step's stable_for and after_input

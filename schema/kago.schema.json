@@ -27,7 +27,7 @@
           "type": "array"
         },
         "idle": {
-          "description": "Probe on a file the application writes while it is idle: the steps start once the file is a non-empty regular file, or equals the given text; every input waits for it to hold, at once when it has held for stable_for since its last write, and every shot waits for it to hold again. In a scenario, false removes the suite's probe.",
+          "description": "Probe on a file the application writes while it is idle: the steps start once the file is a non-empty regular file, or equals the given text; every input waits for it to hold, at once when it has held for stable_for since its last write, and resize, shot, remember and same_as wait for it to hold again. In a scenario, false removes the suite's probe.",
           "oneOf": [
             {
               "$ref": "#/$defs/Idle"
@@ -54,7 +54,7 @@
           "type": "boolean"
         },
         "size": {
-          "description": "Logical client width and height.",
+          "description": "Initial client width and height in logical pixels. This size sets the approved image directory and the upper bounds for resize.",
           "items": {
             "type": "integer"
           },
@@ -490,6 +490,75 @@
         }
       ]
     },
+    "Remember": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "allow_blank": {
+              "default": false,
+              "description": "Explicitly permit a uniform checkpoint or an entirely transparent approved image; ignores masks when checking for blank frames.",
+              "type": "boolean"
+            },
+            "masks": {
+              "description": "Client rectangles excluded from visual changes: in settling, in a pixels wait, or in a shot or remember and comparisons using that capture.",
+              "items": {
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "pattern": "^\\s*([0-9]+|\\$\\{[a-zA-Z_][a-zA-Z0-9_]*\\})(\\s*[-+]\\s*([0-9]+|\\$\\{[a-zA-Z_][a-zA-Z0-9_]*\\}))*\\s*$",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "maxItems": 4,
+                "minItems": 4,
+                "prefixItems": [
+                  {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "name": {
+              "description": "Filesystem-safe identifier that labels the object. A record's name is a metric label, read in lowercase.",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
+              "type": "string"
+            },
+            "threshold": {
+              "$ref": "#/$defs/Threshold",
+              "description": "Allowed channel delta and changed-pixel percentage. A screen wait compares with the threshold of the shot it names."
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        },
+        {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
+          "type": "string"
+        }
+      ]
+    },
     "Repeat": {
       "additionalProperties": false,
       "properties": {
@@ -558,7 +627,7 @@
           "type": "boolean"
         },
         "masks": {
-          "description": "Client rectangles excluded from visual changes: in settling, in a pixels wait, or in a shot and every screen wait naming it.",
+          "description": "Client rectangles excluded from visual changes: in settling, in a pixels wait, or in a shot or remember and comparisons using that capture.",
           "items": {
             "items": {
               "oneOf": [
@@ -627,7 +696,7 @@
               "type": "boolean"
             },
             "masks": {
-              "description": "Client rectangles excluded from visual changes: in settling, in a pixels wait, or in a shot and every screen wait naming it.",
+              "description": "Client rectangles excluded from visual changes: in settling, in a pixels wait, or in a shot or remember and comparisons using that capture.",
               "items": {
                 "items": {
                   "oneOf": [
@@ -845,6 +914,21 @@
         },
         {
           "required": [
+            "resize"
+          ]
+        },
+        {
+          "required": [
+            "remember"
+          ]
+        },
+        {
+          "required": [
+            "same_as"
+          ]
+        },
+        {
+          "required": [
             "shot"
           ]
         }
@@ -855,7 +939,7 @@
           "type": "boolean"
         },
         "burst": {
-          "description": "Inputs sent back to back, for what an application does when input arrives faster than it draws: kago waits for app.idle once before the first input, settles once after the last, and sends the others without waiting between them. Each input is key, type, click, move, drag or wheel, with its button, times and mods; a wait, shot, exec, restart, repeat or another burst does not belong in one.",
+          "description": "Inputs sent back to back, for what an application does when input arrives faster than it draws: kago waits for app.idle once before the first input, settles once after the last, and sends the others without waiting between them. Each input is key, type, click, move, drag or wheel, with its button, times and mods; only these inputs belong in a burst.",
           "items": {
             "$ref": "#/$defs/Burst"
           },
@@ -991,13 +1075,41 @@
           "$ref": "#/$defs/Record",
           "description": "Records an input's latency and resident memory under a scenario-local metric label without the scenario prefix. record: NAME measures through the input's automatic settling; record: {name, until} ends at the until condition, which replaces that settling. Either way completion is observed after the input: the pixels change, the approved image appears only after the input, or the file is written, or read not holding, after the input before it holds for stable_for. In rss_growth it names the record whose first and last memory samples are compared."
         },
+        "remember": {
+          "$ref": "#/$defs/Remember",
+          "description": "Capture a reference for same_as after app.idle, without an approved image. Write a name or the same fields as shot. Both share one set of names per scenario."
+        },
         "repeat": {
           "$ref": "#/$defs/Repeat",
           "description": "Repeated action sequence."
         },
+        "resize": {
+          "description": "Set the subject client area to [width, height] in logical pixels, each at most its app.size value. Wait for app.idle before the change, allow app.timeout to reach the size, then wait for settling. The size holds until another resize or a restart, which restores app.size.",
+          "items": {
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "maximum": 8192,
+              "minimum": 1
+            },
+            {
+              "maximum": 8192,
+              "minimum": 1
+            }
+          ],
+          "type": "array"
+        },
         "restart": {
           "$ref": "#/$defs/Restart",
           "description": "Ends the application as kago does when the scenario ends, through app.quit or the close request, and starts it again in the same workdir, so a scenario can check what the application keeps across a restart: its saved state, its session, its database. kago removes the files of app.quit and app.idle first and waits for the restarted application as for the first launch. Write restart: {}."
+        },
+        "same_as": {
+          "description": "After app.idle, compare with the most recent actual capture of an earlier remember or shot in this scenario execution, using its masks and threshold. References survive restart. Different dimensions fail, and snapshot update still compares.",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
+          "type": "string"
         },
         "shot": {
           "$ref": "#/$defs/Shot",
@@ -1130,7 +1242,7 @@
           "type": "string"
         },
         "masks": {
-          "description": "Client rectangles excluded from visual changes: in settling, in a pixels wait, or in a shot and every screen wait naming it.",
+          "description": "Client rectangles excluded from visual changes: in settling, in a pixels wait, or in a shot or remember and comparisons using that capture.",
           "items": {
             "items": {
               "oneOf": [
@@ -1244,7 +1356,7 @@
           "type": "string"
         },
         "masks": {
-          "description": "Client rectangles excluded from visual changes: in settling, in a pixels wait, or in a shot and every screen wait naming it.",
+          "description": "Client rectangles excluded from visual changes: in settling, in a pixels wait, or in a shot or remember and comparisons using that capture.",
           "items": {
             "items": {
               "oneOf": [

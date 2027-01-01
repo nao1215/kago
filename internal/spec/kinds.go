@@ -267,6 +267,7 @@ var kinds = map[string]kind{
 	"Record":     ref("Record", reflect.TypeFor[Record](), `x`, `{name: x}`, `A-b`, `''`, `{}`, `.a`, `1`),
 	"Wait":       ref("Wait", reflect.TypeFor[Wait]()),
 	"Until":      ref("Until", reflect.TypeFor[Until]()),
+	"Remember":   ref("Remember", reflect.TypeFor[Remember]()),
 	"Shot":       ref("Shot", reflect.TypeFor[Shot]()),
 	"Restart":    ref("Restart", reflect.TypeFor[Restart](), `{}`, `{now: true}`, `true`, `x`),
 	"Exec":       ref("Exec", reflect.TypeFor[Exec](), `rm a.txt`, `{command: 'touch a.txt', timeout: 1s}`, `{command: 'chmod 000 a'}`, `{}`, `{shell: true}`, `[x]`),
@@ -299,7 +300,7 @@ func checkIdentifier(v reflect.Value) error {
 func checkSize(v reflect.Value) error {
 	size, ok := v.Interface().([]int)
 	if !ok || len(size) != 2 || gui.CheckSize(size[0], size[1]) != nil {
-		return fmt.Errorf("app.size requires dimensions in 1..%d and at most %d pixels", gui.MaxSide, gui.MaxPixels)
+		return fmt.Errorf("requires dimensions in 1..%d and at most %d pixels", gui.MaxSide, gui.MaxPixels)
 	}
 	return nil
 }

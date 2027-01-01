@@ -56,6 +56,9 @@ scenarios:
           - move: [30, 80]
           - drag: [30, 80, 120, 100]
           - wheel: [80, 80, -1]
+      - resize: [320, 240]
+      - remember: {name: before, masks: [[290, 210, 30, 30]]}
+      - same_as: before
       - restart: {}
       - repeat:
           count: 3

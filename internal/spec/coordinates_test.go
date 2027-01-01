@@ -110,6 +110,9 @@ func TestCoordinateEvaluate(t *testing.T) {
 		display gui.Display
 		want    string
 	}{
+		"repeat shrinks":   {step: "repeat: {count: 2, steps: [{burst: [{drag: [0, 0, '${gap}', 0]}]}, {resize: [12, 24]}]}", display: gui.DisplayX11, want: "input coordinate outside client area"},
+		"restart restores": {step: "resize: [12, 24]\n      - restart: {}\n      - click: ['${gap}', 0]", display: gui.DisplayX11},
+		"remember mask":    {step: "remember: {name: a, masks: [[0, 0, '${top}', 1]]}", display: gui.DisplayWayland, want: "mask requires"},
 		"missing display":  {step: "click: [10, '${top} + ${gap}']", display: gui.DisplayWindows, want: `vars.kago.yaml:10: s: click: "${top} + ${gap}": var top has no value for display windows (it has values for x11, wayland)`},
 		"outside":          {step: "click: ['${far}', '${gap}']", display: gui.DisplayX11, want: `vars.kago.yaml:10: s: click: ["${far}", "${gap}"] is [330, 12] on display x11 (far = 330, gap = 12): input coordinate outside client area`},
 		"negative":         {step: "move: [10, '${top} - 40']", display: gui.DisplayWayland, want: `s: move: [10, "${top} - 40"] is [10, -40] on display wayland (top = 0): coordinates must not be negative`},
