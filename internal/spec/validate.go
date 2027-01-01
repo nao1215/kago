@@ -128,11 +128,8 @@ func validateStepFields(s Step, app App, settling Settle) error {
 		return fmt.Errorf("mods require click, move, drag or wheel; hold modifiers of a key in its chord, as in key: ctrl-a")
 	}
 	if s.Resize != nil {
-		if s.Window == gui.Active {
-			return fmt.Errorf("resize only applies to the subject")
-		}
-		if s.Resize[0] > app.Size[0] || s.Resize[1] > app.Size[1] {
-			return fmt.Errorf("resize [%d, %d] exceeds app.size [%d, %d]", s.Resize[0], s.Resize[1], app.Size[0], app.Size[1])
+		if err := validateResize(s, app); err != nil {
+			return err
 		}
 	}
 	if (s.Button != "" || s.Times != 0) && s.Click == nil {
@@ -149,6 +146,16 @@ func validateStepFields(s Step, app App, settling Settle) error {
 	}
 	if s.Exec != nil {
 		return checkCommand(s.Exec.Command, s.Exec.Shell)
+	}
+	return nil
+}
+
+func validateResize(s Step, app App) error {
+	if s.Window == gui.Active {
+		return fmt.Errorf("resize only applies to the subject")
+	}
+	if s.Resize[0] > app.Size[0] || s.Resize[1] > app.Size[1] {
+		return fmt.Errorf("resize [%d, %d] exceeds app.size [%d, %d]", s.Resize[0], s.Resize[1], app.Size[0], app.Size[1])
 	}
 	return nil
 }

@@ -87,6 +87,8 @@ func (e *execution) launch(ctx context.Context) error {
 	if err := e.device.Launch(ctx, app); err != nil {
 		return shellMissing(err, e.app.RunsInShell(), command.Name)
 	}
+	e.frames.size = [2]int(e.app.Size)
+	e.unread = false
 	if e.idle != nil {
 		idle, err := e.resolveProbe(*e.idle)
 		if err != nil {
@@ -190,8 +192,8 @@ func exitFailure(exit driver.Exit, request string, quit bool) error {
 // firstShot returns the first checkpoint the steps reach, looking inside repeats.
 func firstShot(steps []spec.Step) *spec.Shot {
 	for _, step := range spec.ExpandRepeats(steps) {
-		if step.Shot != nil {
-			return step.Shot
+		if settings := step.CaptureSettings(); settings != nil {
+			return settings
 		}
 	}
 	return nil

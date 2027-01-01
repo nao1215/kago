@@ -74,7 +74,7 @@ func TestShotWaitsForALateReactionToInput(t *testing.T) {
 			suite, options := makeSpec(t)
 			suite.Settling = spec.Settling{StableFor: dur("100ms"), Timeout: dur("1s")}
 			key := "x"
-			suite.Scenarios[0].Steps = []spec.Step{{Shot: &spec.Shot{Name: "before"}}, {Key: &key}, {Shot: &spec.Shot{Name: "after"}}}
+			suite.Scenarios[0].Steps = []spec.Step{{Shot: &spec.Shot{Name: "before"}}, {Key: &key}, {Shot: &spec.Shot{Name: "after"}}, {SameAs: "after"}}
 			d := &lateReaction{fakeDriver: newFake(), late: test.late}
 			approved := filepath.Join(filepath.Dir(suite.Path), "__screens__", "test-8x8", "test")
 			for name, light := range map[string]bool{"before": false, "after": true} {

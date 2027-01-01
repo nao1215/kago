@@ -63,10 +63,13 @@ func (e *execution) inspect(ctx context.Context) (map[string]any, error) {
 	return e.evidence.inspector.Inspect(ctx)
 }
 
-// frames follows the frames the engine captured, for a shot to tell an
-// input that changed nothing on the screen from one whose change it has not
-// seen yet. Only the engine's goroutine uses it.
+// frames tracks subject dimensions, references and changes between captures.
+// Only the engine's goroutine uses it.
 type frames struct {
+	// size is the current logical subject size. app.Size stays the launch size.
+	size [2]int
+	// references holds only captures with an outstanding same_as.
+	references map[string]*reference
 	// last is a copy of the last capture that differed from the one before.
 	last *image.RGBA
 	// serial counts the captures that differed from the one before.

@@ -330,3 +330,17 @@ func TestStaleFrameRequiresUninterruptedEvidence(t *testing.T) {
 		})
 	}
 }
+
+func TestSameAsPerAttempt(t *testing.T) {
+	const steps = "  - key: left\n  - remember: page\n  - key: enter\n  - same_as: page\n"
+	j, options := approvedJob(t, steps, []byte{0, 0})
+	r := runScenario(t.Context(), j, frameAttempts(t, []byte{10, 150}, []byte{240, 240}), options, Policy{Retries: 1})
+	if !r.Flaky || r.Attempts != 2 || r.Error != "" || r.Passes != 1 {
+		t.Fatal(r)
+	}
+	j, options = approvedJob(t, steps, []byte{0, 0})
+	r = runScenario(t.Context(), j, frameAttempts(t, []byte{10, 10}, []byte{240, 240}), options, Policy{Repeat: 2})
+	if r.Flaky || r.Passes != 2 || r.Error != "" {
+		t.Fatal(r)
+	}
+}

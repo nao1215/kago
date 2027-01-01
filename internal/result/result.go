@@ -79,13 +79,15 @@ type Trace struct {
 	After string `json:"after,omitempty"`
 	// Actual locates a retained captured PNG.
 	Actual string `json:"actual,omitempty"`
+	// Reference locates the actual image a same_as compared against.
+	Reference string `json:"reference,omitempty"`
 	// Approved locates a copy of the approved PNG on failure.
 	Approved string `json:"approved,omitempty"`
 	// Diff locates a magenta difference PNG.
 	Diff string `json:"diff,omitempty"`
-	// ChangedPercent is the changed share of unmasked pixels of a shot that exceeded its threshold.
+	// ChangedPercent is the changed share of unmasked pixels in a failed comparison.
 	ChangedPercent *float64 `json:"changed_percent,omitempty"`
-	// ThresholdPercent is the share that shot allowed.
+	// ThresholdPercent is the share that comparison allowed.
 	ThresholdPercent *float64 `json:"threshold_percent,omitempty"`
 	// Error describes a failed step.
 	Error string `json:"error,omitempty"`

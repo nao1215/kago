@@ -177,7 +177,7 @@ func (s *session) locate(ctx context.Context) (node, bool, error) {
 func (s *session) fit(ctx context.Context, id int64, want rect) error {
 	command := fmt.Sprintf("[con_id=%d] floating enable, border none, resize set width %d px height %d px, move absolute position 0 0", id, want.Width, want.Height)
 	if err := s.ipc.command(ctx, command); err != nil {
-		if v, ok, _ := s.view(ctx, id); ok {
+		if v, ok, viewErr := s.view(ctx, id); viewErr == nil && ok {
 			got := v.client()
 			return &gui.SizeError{Requested: [2]int{want.Width, want.Height}, Observed: [2]int{got.Width, got.Height}, Err: err}
 		}

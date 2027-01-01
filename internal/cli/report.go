@@ -140,10 +140,10 @@ var diagCode = regexp.MustCompile(`^KGO\d{4}`)
 
 type evidenceFile struct{ role, path string }
 
-// evidence lists a step's shot images in atago's role order.
+// evidence lists a step's comparison images in atago's role order.
 func evidence(t *result.Trace) []evidenceFile {
 	var out []evidenceFile
-	for _, a := range []evidenceFile{{"approved", t.Approved}, {"actual", t.Actual}, {"diff", t.Diff}} {
+	for _, a := range []evidenceFile{{"approved", t.Approved}, {"reference", t.Reference}, {"actual", t.Actual}, {"diff", t.Diff}} {
 		if a.path != "" {
 			out = append(out, a)
 		}

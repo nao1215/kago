@@ -66,6 +66,9 @@ func (s *session) fit(ctx context.Context, h win.HWND) (image.Rectangle, error) 
 	outer := image.Rect(int(frame.Left), int(frame.Top), int(frame.Right), int(frame.Bottom))
 	p := placement{want: want, outer: outer, slack: slack(s.scale, want, outer)}
 	if err := place(h, p.outer); err != nil {
+		if got, readErr := clientRect(h); readErr == nil {
+			return got, s.sizeError(got, err)
+		}
 		return image.Rectangle{}, err
 	}
 	err := poll(ctx, func() (bool, error) {
@@ -80,10 +83,14 @@ func (s *session) fit(ctx context.Context, h win.HWND) (image.Rectangle, error) 
 	}, nil)
 	if err != nil {
 		err = fmt.Errorf("%w; the client area is %v in a frame of %v, kago last asked for the frame %v; window class %q, style %#x, extended style %#x, DPI %d", err, p.client, p.window, p.outer, className(h), style, exStyle, dpi)
-		// The diagnostic names app.size, so the sizes are logical; err keeps the device pixels.
-		return p.client, &gui.SizeError{Requested: s.sel.size, Observed: [2]int{s.scale.Logical(p.client.Dx()), s.scale.Logical(p.client.Dy())}, Err: err}
+		return p.client, s.sizeError(p.client, err)
 	}
 	return p.client, nil
+}
+
+// sizeError reports logical sizes for both launch and explicit requests.
+func (s *session) sizeError(client image.Rectangle, err error) error {
+	return &gui.SizeError{Requested: s.sel.size, Observed: [2]int{s.scale.Logical(client.Dx()), s.scale.Logical(client.Dy())}, Err: err}
 }
 
 // placement tracks fit's requests. SetWindowPos with SWP_ASYNCWINDOWPOS

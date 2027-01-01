@@ -27,7 +27,7 @@ type Options struct {
 	DebugSteps bool
 	// KeepShots retains passing full-resolution captures.
 	KeepShots bool
-	// Artifacts is the trace output directory. Every admissible capture is
+	// Artifacts is the trace output directory. Each admissible shot is
 	// also written to Artifacts/__screens__ in the layout of approved images,
 	// so the directory can be copied over them.
 	Artifacts string
@@ -58,7 +58,7 @@ type execution struct {
 	unread bool
 	// evidence is what the scenario leaves for its failed or debugged steps.
 	evidence evidence
-	// frames follows the captured frames for the stale-frame judgement.
+	// frames tracks the captures of this scenario attempt.
 	frames frames
 	// scale is the display scale the driver captures at, driver.Unscaled
 	// for a driver that is not driver.Scaled. Other scales keep approved
@@ -176,11 +176,21 @@ func (o outcome) apply(res *result.Result) {
 }
 
 func (e *execution) steps(ctx context.Context, steps []spec.Step, res *result.Result) error {
-	for _, s := range spec.ExpandRepeats(steps) {
+	steps = spec.ExpandRepeats(steps)
+	last := lastReferences(steps)
+	e.frames.references = make(map[string]*reference)
+	for i, s := range steps {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		if end, needed := last[i]; needed {
+			settings := s.CaptureSettings()
+			e.frames.references[settings.Name] = &reference{settings: *settings, last: end}
+		}
 		trace, err := e.step(ctx, len(res.Steps), s)
+		if ref := e.frames.references[s.SameAs]; ref != nil && ref.last == i {
+			delete(e.frames.references, s.SameAs)
+		}
 		res.Steps = append(res.Steps, trace)
 		if err != nil {
 			return err
@@ -218,7 +228,7 @@ func (e *execution) step(ctx context.Context, index int, s spec.Step) (trace res
 	if err := e.device.SelectWindow(ctx, s.Window); err != nil {
 		return trace, err
 	}
-	if s.Window == gui.Active && s.Shot != nil && !s.Shot.AllowBlank {
+	if s.Window == gui.Active && e.needsPaint(s) {
 		if err := e.awaitPaint(ctx); err != nil {
 			return trace, err
 		}
@@ -237,7 +247,7 @@ func (e *execution) step(ctx context.Context, index int, s spec.Step) (trace res
 		}
 		return trace, fmt.Errorf("trace capture: %w", captureErr)
 	}
-	if trace.ChangedPercent != nil && e.frames.unchangedAfterInput() {
+	if s.Shot != nil && trace.ChangedPercent != nil && e.frames.unchangedAfterInput() {
 		err = diag.StaleFrame.Errorf("%w (no visible change after input)", err)
 	}
 	if err == nil && s.Window == gui.Active {
@@ -266,6 +276,9 @@ func (e *execution) action(ctx context.Context, s spec.Step, t *result.Trace) er
 	switch {
 	case s.Burst != nil:
 		return e.burst(ctx, s, t)
+	case s.Resize != nil:
+		t.Reason = "resize"
+		return timed(t, func() error { return e.resize(ctx, [2]int(s.Resize)) })
 	case s.Restart != nil:
 		t.Reason = "restart"
 		return timed(t, func() error { return e.restart(ctx) })
@@ -277,9 +290,15 @@ func (e *execution) action(ctx context.Context, s spec.Step, t *result.Trace) er
 		return timed(t, func() error { return e.copy(ctx, *s.Clipboard) })
 	case s.Wait != nil:
 		return timed(t, func() error { return e.wait(ctx, *s.Wait, t) })
-	case s.Shot != nil:
+	case s.Shot != nil || s.Remember != nil || s.SameAs != "":
 		if err := timed(t, func() error { return e.awaitIdle(ctx, t) }); err != nil {
 			return err
+		}
+		if s.Remember != nil {
+			return e.remember(ctx, *s.Remember, t)
+		}
+		if s.SameAs != "" {
+			return e.sameAs(ctx, s.SameAs, t)
 		}
 		return e.shot(ctx, *s.Shot, t, s.Window != gui.Active, reaction)
 	}

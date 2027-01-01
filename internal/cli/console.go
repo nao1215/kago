@@ -219,6 +219,12 @@ func failingStep(r result.Result) (*result.Trace, int) {
 // stepKind names a step by its action key.
 func stepKind(s spec.Step) string {
 	switch {
+	case s.Resize != nil:
+		return "resize"
+	case s.Remember != nil:
+		return "remember"
+	case s.SameAs != "":
+		return "same_as"
 	case s.Shot != nil:
 		return "shot"
 	case s.Wait != nil:

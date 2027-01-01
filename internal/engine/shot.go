@@ -14,32 +14,34 @@ import (
 	"github.com/nao1215/kago/internal/spec"
 )
 
-// admissible rejects a capture that must not be compared or approved: a subject
-// checkpoint must have the app.size dimensions, because its baseline lives under
-// the app.size directory, and no checkpoint may be blank unless allowed.
+// admissible checks subject captures against the last requested size.
+// An active client has its own dimensions. Both must paint unless allowed blank.
 func (e *execution) admissible(s spec.Shot, cur *image.RGBA, t *result.Trace, subject bool) error {
 	if want := e.deviceSize(); subject && cur.Rect.Size() != want {
-		if err := e.evidence.save(s.Name+"-actual.png", cur, &t.Actual); err != nil {
+		if err := e.evidence.save(evidenceBase(s, t)+"-actual.png", cur, &t.Actual); err != nil {
 			return err
+		}
+		source := "app.size"
+		if e.frames.size != [2]int(e.app.Size) {
+			source = "resize"
 		}
 		if scale := e.scale.Or(); scale != driver.Unscaled {
-			return diag.WindowSize.Errorf("shot %s: the application window is %dx%d device pixels, app.size %dx%d is %dx%d at the display's %d%% scale; the application resized itself", s.Name, cur.Rect.Dx(), cur.Rect.Dy(), e.app.Size[0], e.app.Size[1], want.X, want.Y, scale)
+			return diag.WindowSize.Errorf("%s %s: the application window is %dx%d device pixels, %s %dx%d is %dx%d at the display's %d%% scale; the application resized itself", captureKey(t.Step), s.Name, cur.Rect.Dx(), cur.Rect.Dy(), source, e.frames.size[0], e.frames.size[1], want.X, want.Y, scale)
 		}
-		return diag.WindowSize.Errorf("shot %s: the application window is %dx%d, app.size is %dx%d; the application resized itself; set app.size to [%d, %d] if that size is intended", s.Name, cur.Rect.Dx(), cur.Rect.Dy(), e.app.Size[0], e.app.Size[1], cur.Rect.Dx(), cur.Rect.Dy())
+		return diag.WindowSize.Errorf("%s %s: the application window is %dx%d, %s is %dx%d; the application resized itself; set %s to [%d, %d] if that size is intended", captureKey(t.Step), s.Name, cur.Rect.Dx(), cur.Rect.Dy(), source, e.frames.size[0], e.frames.size[1], source, cur.Rect.Dx(), cur.Rect.Dy())
 	}
 	if !s.AllowBlank && frame.Blank(cur) {
-		if err := e.evidence.save(s.Name+"-actual.png", cur, &t.Actual); err != nil {
+		if err := e.evidence.save(evidenceBase(s, t)+"-actual.png", cur, &t.Actual); err != nil {
 			return err
 		}
-		return diag.BlankCapture.Errorf("shot %s is uniform; inspect %s", s.Name, t.Actual)
+		return diag.BlankCapture.Errorf("%s %s is uniform; inspect %s", captureKey(t.Step), s.Name, t.Actual)
 	}
 	return nil
 }
 
-// deviceSize is app.size in the device pixels of the display's scale, the
-// size of a subject capture.
+// deviceSize is the current subject size in captured pixels.
 func (e *execution) deviceSize() image.Point {
-	return image.Pt(e.scale.Length(e.app.Size[0]), e.scale.Length(e.app.Size[1]))
+	return image.Pt(e.scale.Length(e.frames.size[0]), e.scale.Length(e.frames.size[1]))
 }
 
 // shot checks a checkpoint against its baseline or approves it. With
@@ -48,14 +50,11 @@ func (e *execution) deviceSize() image.Point {
 // input waits for the application's late reaction (see awaitReaction) and
 // is compared once more.
 func (e *execution) shot(ctx context.Context, s spec.Shot, t *result.Trace, subject bool, reaction *pendingReaction) error {
-	cur, err := e.capture(driver.WithWitness(ctx))
+	cur, err := e.checkpointFrame(ctx, s, t)
 	if err != nil {
 		return err
 	}
 	captured := e.frames.stamp()
-	if err := e.admissible(s, cur, t, subject); err != nil {
-		return err
-	}
 	e.images.use(s.Name)
 	if err := e.images.copy(s.Name, cur); err != nil {
 		return err
@@ -64,6 +63,7 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *result.Trace, subj
 		if err := e.images.approve(s.Name, cur); err != nil {
 			return err
 		}
+		e.retain(s.Name, cur)
 		if e.options.KeepShots {
 			return e.evidence.save(s.Name+"-actual.png", cur, &t.Actual)
 		}
@@ -99,6 +99,7 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *result.Trace, subj
 		if subject {
 			e.frames.settled(captured)
 		}
+		e.retain(s.Name, cur)
 		if e.options.KeepShots {
 			return e.evidence.save(s.Name+"-actual.png", cur, &t.Actual)
 		}
@@ -110,18 +111,31 @@ func (e *execution) shot(ctx context.Context, s spec.Shot, t *result.Trace, subj
 	return e.mismatch(s, cur, old, comparison, compareErr, channel, percent, t)
 }
 
-// mismatch writes the evidence of a shot whose capture cur did not match
-// its approved image old, nil when it could not be read, and returns the
+// evidenceBase keeps a same_as failure from overwriting its shot's
+// --keep-shots copy. A capture name cannot start with an underscore.
+func evidenceBase(s spec.Shot, t *result.Trace) string {
+	if t.Step.SameAs != "" {
+		return "_same_as-" + s.Name
+	}
+	return s.Name
+}
+
+// mismatch saves the actual and approved or reference images and returns the
 // assertion: failed, the comparison's error, otherwise the changed share.
 func (e *execution) mismatch(s spec.Shot, cur, old *image.RGBA, comparison frame.Comparison, failed error, channel int, percent float64, t *result.Trace) error {
-	if err := e.evidence.save(s.Name+"-actual.png", cur, &t.Actual); err != nil {
+	base := evidenceBase(s, t)
+	role, path := "approved", &t.Approved
+	if t.Step.SameAs != "" {
+		role, path = "reference", &t.Reference
+	}
+	if err := e.evidence.save(base+"-actual.png", cur, &t.Actual); err != nil {
 		return err
 	}
 	if old != nil {
-		if err := e.evidence.save(s.Name+"-approved.png", old, &t.Approved); err != nil {
+		if err := e.evidence.save(base+"-"+role+".png", old, path); err != nil {
 			return err
 		}
-		if err := e.evidence.save(s.Name+"-diff.png", frame.Difference(old, cur, e.scale.Rectangles(s.Masks.Ints()), channel), &t.Diff); err != nil {
+		if err := e.evidence.save(base+"-diff.png", frame.Difference(old, cur, e.scale.Rectangles(s.Masks.Ints()), channel), &t.Diff); err != nil {
 			return err
 		}
 	}

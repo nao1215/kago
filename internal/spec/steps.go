@@ -99,6 +99,15 @@ type Shot struct {
 // Remember takes the same comparison settings as Shot without approving an image.
 type Remember Shot
 
+// CaptureSettings returns the settings of a shot or remember definition,
+// or nil for a step that defines no capture.
+func (s Step) CaptureSettings() *Shot {
+	if s.Remember != nil {
+		return (*Shot)(s.Remember)
+	}
+	return s.Shot
+}
+
 // Restart is a restart step: kago ends the application as it does when the
 // scenario ends and starts it again in the same workdir.
 type Restart struct{}
@@ -228,10 +237,7 @@ func validateCapture(step *Step, captures map[string]bool) error {
 			return fmt.Errorf("same_as %s requires an earlier remember or shot in this scenario", name)
 		}
 	}
-	capture := step.Shot
-	if step.Remember != nil {
-		capture = (*Shot)(step.Remember)
-	}
+	capture := step.CaptureSettings()
 	if capture == nil {
 		return nil
 	}

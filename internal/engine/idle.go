@@ -305,7 +305,7 @@ func fileEvent(event, path string) bool {
 	return event == path || strings.HasPrefix(path, event+string(filepath.Separator))
 }
 
-// awaitIdle holds a shot until app.idle holds again, so an application that
+// awaitIdle holds a checkpoint until app.idle holds again, so an application that
 // reports being idle is never captured while it reports being busy. The file
 // must hold for its stable_for, and when it did not hold or was written while
 // kago watched, the screen settles and the file is checked again, so the
@@ -325,7 +325,7 @@ func (e *execution) awaitIdle(ctx context.Context, t *result.Trace) error {
 	ctx, cancel := context.WithTimeout(ctx, p.Timeout)
 	defer cancel()
 	if err := e.fenceInput(ctx, p.Timeout); err != nil {
-		return fmt.Errorf("shot: %w", err)
+		return fmt.Errorf("%s: %w", captureKey(t.Step), err)
 	}
 	for {
 		w, err := newFileWait(e.work, p, false)
@@ -336,7 +336,7 @@ func (e *execution) awaitIdle(ctx context.Context, t *result.Trace) error {
 		changed := w.state.changed
 		closeErr := w.close()
 		if err != nil {
-			return errors.Join(fmt.Errorf("shot: %w", err), closeErr)
+			return errors.Join(fmt.Errorf("%s: %w", captureKey(t.Step), err), closeErr)
 		}
 		if closeErr != nil {
 			return closeErr

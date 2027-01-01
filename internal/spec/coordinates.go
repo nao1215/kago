@@ -261,7 +261,7 @@ func (s *Spec) eachCoordinateKey(visit func(coordinateKey) error) error {
 }
 
 // coordinateKeys lists the coordinate keys of the step: its pointer input
-// and the masks of its wait, its record's until and its shot.
+// and the masks of its wait, its record's until and its capture.
 func (s *Step) coordinateKeys(size []int) []coordinateKey {
 	var keys []coordinateKey
 	if key, points := s.pointerAction(); key != "" {
@@ -277,10 +277,8 @@ func (s *Step) coordinateKeys(size []int) []coordinateKey {
 			keys = append(keys, masksKey(w.Masks, w))
 		}
 	}
-	for _, capture := range []*Shot{s.Shot, (*Shot)(s.Remember)} {
-		if capture != nil && capture.Masks != nil {
-			keys = append(keys, masksKey(capture.Masks, capture))
-		}
+	if capture := s.CaptureSettings(); capture != nil && capture.Masks != nil {
+		keys = append(keys, masksKey(capture.Masks, capture))
 	}
 	return keys
 }
