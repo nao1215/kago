@@ -147,6 +147,6 @@ func TestReferenceLabel(t *testing.T) {
 	// #nosec G304 -- The report is inside the test-owned directory.
 	data, err := os.ReadFile(filepath.Join(dir, "report.html"))
 	if err != nil || !strings.Contains(string(data), `href="before.png">Reference</a>`) || strings.Contains(string(data), ">Approved</a>") {
-		t.Fatalf("reference labelled as an approval: %s, %v", data, err)
+		t.Fatalf("reference labeled as an approval: %s, %v", data, err)
 	}
 }

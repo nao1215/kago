@@ -58,7 +58,7 @@ kago copies the actual image of each `shot`, passed or failed, to `.kago/__scree
 
 ## Reading a failure
 
-`.kago/report.html` lists every step with its duration. `.kago/<scenario>/application.log` holds what the application wrote to its standard output and error, with a line where each step started, for passed scenarios too. For a failed `shot` it shows the approved image, the actual capture and the difference. For `same_as` the first image is labelled Reference. Neither `remember` nor `same_as` writes to the approval directory. `--debug-steps` also records the application's windows and kago's state at each step. `kago explain CODE` describes the diagnostic code printed with the failure.
+`.kago/report.html` lists every step with its duration. `.kago/<scenario>/application.log` holds what the application wrote to its standard output and error, with a line where each step started, for passed scenarios too. For a failed `shot` it shows the approved image, the actual capture and the difference. For `same_as` the first image is labeled Reference. Neither `remember` nor `same_as` writes to the approval directory. `--debug-steps` also records the application's windows and kago's state at each step. `kago explain CODE` describes the diagnostic code printed with the failure.
 
 ## Flaky scenarios
 
