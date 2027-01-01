@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.18.0] - 2027-01-02
+
 ### Added
 
 - `resize` changes the main window's client size during a scenario and waits for the new layout to settle. Each dimension can grow back up to its launch value.
@@ -405,7 +407,8 @@ Initial release.
 - Runs on Linux only: X11 applications under a headless labwc and Xwayland. kago builds on macOS and Windows, but `kago run` stops there with KGO3003.
 - Release archives for Linux amd64 and arm64 and a .deb package, with a cosign-signed `checksums.txt`, an SPDX SBOM per archive and SLSA build provenance.
 
-[Unreleased]: https://github.com/nao1215/kago/compare/v0.17.1...HEAD
+[Unreleased]: https://github.com/nao1215/kago/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/nao1215/kago/compare/v0.17.1...v0.18.0
 [0.17.1]: https://github.com/nao1215/kago/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/nao1215/kago/compare/v0.16.2...v0.17.0
 [0.16.2]: https://github.com/nao1215/kago/compare/v0.16.1...v0.16.2
